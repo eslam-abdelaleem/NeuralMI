@@ -1017,9 +1017,9 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
                        ('random_seed', seed)):
         if value is not None:
             settings[key] = value
-    # A directory becomes one file stem, named after the quantity that the call names, or else after its analysis.
+    # A directory becomes one file stem, named after the function of the call.
     save_path = resolve_model_path(settings.get('save_best_model_path'),
-                                   request.name if request is not None else analysis)
+                                   function or (request.name if request is not None else analysis))
     if save_path:
         settings['save_best_model_path'] = save_path
     return Call(analysis=analysis, quantity=kind, quantity_parameters=parameters, quantity_named=request is not None,
@@ -1266,8 +1266,8 @@ def _params_of(call: Call) -> Dict[str, Any]:
     """The settings recorded on the result: the signals of the call under the arguments that took them
     (``signals``), the window of the call and the resolved settings, with every grid key holding its grid in
     ``base_params``. A call with the correction records ``rigorous`` and the settings of the fit. A call that
-    names its quantity, or a quantity defined by time offsets, records the quantity and the values of its
-    parameters that the grid does not vary."""
+    names its quantity, or a quantity defined by time offsets, records the values of the parameters of its quantity
+    that the grid does not vary. ``function`` names the function of the call, and with it the quantity."""
     settings = call.settings
     params = {'function': call.function,
               'signals': call.signals,
@@ -1284,8 +1284,7 @@ def _params_of(call: Call) -> Dict[str, Any]:
     if call.preprocessing is not None:
         params['preprocessing'] = _describe_preprocessing(call.preprocessing)
     if call.quantity_named or call.quantity.offsets is not None:
-        params.update(quantity=call.quantity.name,
-                      **{k: v for k, v in call.quantity_parameters.items() if k not in call.grid})
+        params.update({k: v for k, v in call.quantity_parameters.items() if k not in call.grid})
     return params
 
 

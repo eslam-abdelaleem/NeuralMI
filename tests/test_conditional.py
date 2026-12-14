@@ -41,7 +41,7 @@ class TestConditionalMI:
 
         results = nmi.conditional_mi(x, y, given=w, model=_MODEL, training=_TRAINING, n_workers=1)
         assert results is not None
-        assert results.settings['quantity'] == 'conditional_mi'
+        assert results.settings['function'] == results.view['quantity']['name'] == 'conditional_mi'
         assert results.estimate is not None
         assert isinstance(results.estimate, float)
         # For independent signals CMI could be slightly negative due to noise;
@@ -106,7 +106,7 @@ class TestConditionalMI:
         plan = RowPlan(OrderedDict(x=Stream(torch.randn(N, 2, 5)), w=Stream(torch.randn(N, 2, 3)),
                                    y=Stream(torch.randn(N, 2, 5))))
         params = {**{k: v['default'] for k, v in BASE_PARAMS_SCHEMA.items() if 'default' in v}, **_PARAMS}
-        combined = combine_results(QUANTITIES['conditional'], estimate_terms(plan, 'conditional', params))
+        combined = combine_results(QUANTITIES['conditional_mi'], estimate_terms(plan, 'conditional_mi', params))
         assert np.isfinite(combined['value'])
 
 

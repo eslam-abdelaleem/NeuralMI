@@ -322,7 +322,7 @@ class TestConditionalPlot:
 
     @staticmethod
     def _result():
-        return rf.difference('conditional', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82)
+        return rf.difference('conditional_mi', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82)
 
     @patch('matplotlib.pyplot.show')
     def test_conditional_plot_returns_axes(self, mock_show):
@@ -340,7 +340,7 @@ class TestConditionalPlot:
 
     @patch('matplotlib.pyplot.show')
     def test_interaction_plot_has_four_bars(self, mock_show):
-        r = rf.difference('interaction', {'mi_xw_y': 1.0, 'mi_x_y': 0.5, 'mi_w_y': 0.4}, 0.1)
+        r = rf.difference('interaction_information', {'mi_xw_y': 1.0, 'mi_x_y': 0.5, 'mi_w_y': 0.4}, 0.1)
         ax = r.plot(show=False)
         assert len(ax.patches) == 4
         plt.close('all')

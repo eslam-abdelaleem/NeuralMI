@@ -113,7 +113,7 @@ def _top_se(result: 'Results', row: Optional[pd.Series] = None) -> float:
     return setting(result.settings.get('base_params') or {}, 'band_within_se')
 
 
-def _summary_sweep(result: 'Results', units: str, n_cfg: int) -> List[str]:
+def _summary_training(result: 'Results', units: str, n_cfg: int) -> List[str]:
     """The best configuration of a sweep by held-out MI, and those within ``band_within_se`` standard errors of it
     (:attr:`Results.best`)."""
     if n_cfg < 2 or result.dataframe is None or 'test_mi_mean' not in result.dataframe.columns:
@@ -159,7 +159,7 @@ def _summary_directions(result: 'Results', units: str, n_cfg: int) -> List[str]:
 
 # The summary of each name that a view gives (Results.view['summary']).
 SUMMARIES = {
-    'sweep': _summary_sweep,
+    'training': _summary_training,
     'precision': _summary_precision,
     'matrix': _summary_matrix,
     'dimensionality': _summary_dimensionality,
@@ -457,9 +457,6 @@ class Results:
         # A result of the rigorous correction says so beside the function of its call, as the call asked for it.
         print(f"  NeuralMI Results  |  {self._origin()}" + (", rigorous=True" if self._is_rigorous() else ""))
         print(sep)
-        quantity = self.settings.get('quantity')
-        if quantity:
-            print(f"  {'quantity':<12}: {quantity}")
         n_cfg = len(self.config_ids)
         n_rows = 0 if df is None else len(df)
         if n_rows == 1:

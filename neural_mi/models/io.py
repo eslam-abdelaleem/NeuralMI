@@ -41,9 +41,8 @@ def resolve_model_path(path: Optional[str], name: str) -> Optional[str]:
 
     A directory (an existing one, or a path ending in a separator) becomes
     ``<dir>/neuralmi_<name>_<timestamp>.pt``, numbered when that stem is taken.
-    ``name`` is the quantity of the call, or the analysis of a call that names no
-    quantity. A file name is used as given, with ``.pt`` added when it has no
-    extension.
+    ``name`` is the name of the function of the call. A file name is used as given, with ``.pt`` added when it
+    has no extension.
     """
     if not path:
         return None

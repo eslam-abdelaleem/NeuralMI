@@ -68,7 +68,7 @@ class TestTransferEntropy:
             source=x, target=y, history_window=H, future_window=1, model=_MODEL, training=_TRAINING,
             n_workers=1)
         assert results is not None
-        assert results.settings['quantity'] == 'transfer_entropy'
+        assert results.settings['function'] == results.view['quantity']['name'] == 'transfer_entropy'
         assert results.estimate is not None
         assert isinstance(results.estimate, float)
         assert np.isfinite(results.estimate)

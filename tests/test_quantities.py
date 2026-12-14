@@ -868,3 +868,38 @@ def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y)
         direct = run(x, y if with_y else None, _quantity=Quantity(name, **parameters), **settings)
     assert named.view == direct.view
     assert named.repeats['estimate'].tolist() == pytest.approx(direct.repeats['estimate'].tolist(), rel=1e-9)
+
+
+_KSG = dict(estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
+
+
+def _three_series():
+    rng = np.random.default_rng(5)
+    return tuple(rng.standard_normal((300, 1)) for _ in range(3))
+
+
+@pytest.mark.parametrize('name, call', [
+    ('mi', lambda x, y, w: nmi.mi(x, y, **_KSG)),
+    ('conditional_mi', lambda x, y, w: nmi.conditional_mi(x, y, given=w, **_KSG)),
+    ('interaction_information', lambda x, y, w: nmi.interaction_information(x, y, w, **_KSG)),
+    ('transfer_entropy', lambda x, y, w: nmi.transfer_entropy(source=x, target=y, history_window=1, **_KSG)),
+    ('active_information_storage', lambda x, y, w: nmi.active_information_storage(x, history_window=1, **_KSG)),
+    ('predictive_information', lambda x, y, w: nmi.predictive_information(x, history_window=1, **_KSG)),
+    ('cross_predictive_information',
+     lambda x, y, w: nmi.cross_predictive_information(source=x, target=y, history_window=1, **_KSG)),
+    ('mi_rate', lambda x, y, w: nmi.mi_rate(x, y, history_window=1, half_window_x=1, **_KSG)),
+    ('instantaneous_exchange', lambda x, y, w: nmi.instantaneous_exchange(x, y, history_window=1, **_KSG)),
+    ('directed_information_rate',
+     lambda x, y, w: nmi.directed_information_rate(source=x, target=y, history_window=1, **_KSG)),
+    ('custom_quantity', lambda x, y, w: nmi.custom_quantity(
+        {'x': x, 'y': y}, {'A': [('x', -1)], 'B': [('y', 0)], 'C': [('y', -1)]}, **_KSG)),
+])
+def test_a_result_names_its_quantity_by_the_name_of_its_function(name, call):
+    """The key of a quantity is the name of its function, and the result records the function once. The function
+    conditional_transfer_entropy computes the quantity transfer_entropy. A spec of custom_quantity without a group
+    C is a single MI estimate."""
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = call(*_three_series())
+    assert result.settings['function'] == result.view['quantity']['name'] == name
+    assert 'quantity' not in result.settings

@@ -195,7 +195,8 @@ class TestQuantitiesThatCannotBeNegative:
     def _rows(mode, joint, marginal, both_directions=False, back=None):
         from neural_mi.analysis.estimate import _difference_rows
         from neural_mi.analysis.quantity import QUANTITIES
-        kind = QUANTITIES[{'transfer': 'transfer_entropy'}.get(mode, mode)]
+        kind = QUANTITIES[{'transfer': 'transfer_entropy', 'conditional': 'conditional_mi',
+                           'interaction': 'interaction_information'}.get(mode, mode)]
         terms = kind.terms
         raw = {terms[0].raw: [{'train_mi': v} for v in joint],
                terms[1].raw: [{'train_mi': v} for v in marginal]}
@@ -240,7 +241,8 @@ class TestQuantitiesThatCannotBeNegative:
     def test_an_extrapolated_value(self, quantity, floored):
         from neural_mi.analysis.estimate import _fit_row
         from neural_mi.analysis.quantity import QUANTITIES
-        kind = QUANTITIES[{'estimate': 'mi'}.get(quantity, quantity)]
+        kind = QUANTITIES[{'estimate': 'mi', 'conditional': 'conditional_mi',
+                           'interaction': 'interaction_information'}.get(quantity, quantity)]
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             row = _fit_row({'mi_corrected': -0.05, 'estimate_error': 0.08}, False, kind)

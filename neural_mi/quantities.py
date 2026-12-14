@@ -320,10 +320,8 @@ def conditional_mi(x, y=None, *, given, window_size=None, step_size=None, step_f
     neural_mi.results.Results
     """
     streams = {'x': x, 'w': given} if y is None else {'x': x, 'y': y, 'w': given}
-    result = run(streams, _quantity=Quantity('conditional'), window_size=window_size, step_size=step_size,
-                 step_fraction=step_fraction, lag=lag, pairwise=pairwise, **call)
-    result.settings['quantity'] = 'conditional_mi'
-    return result
+    return run(streams, _quantity=Quantity('conditional_mi'), window_size=window_size, step_size=step_size,
+               step_fraction=step_fraction, lag=lag, pairwise=pairwise, **call)
 
 
 # ---------------------------------------------------------------------------
@@ -547,12 +545,10 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
     neural_mi.results.Results
     """
     streams = {'x': x, 'w': given} if x is not None else {'x': source, 'y': target, 'w': given}
-    result = run(streams,
-                 _quantity=Quantity('transfer_entropy', history_window=history_window,
-                                    future_window=future_window, stride=stride, both_directions=both_directions),
-                 lag=lag, pairwise=pairwise, **call)
-    result.settings['quantity'] = 'conditional_transfer_entropy'
-    return result
+    return run(streams,
+               _quantity=Quantity('transfer_entropy', history_window=history_window,
+                                  future_window=future_window, stride=stride, both_directions=both_directions),
+               lag=lag, pairwise=pairwise, **call)
 
 
 @_named
@@ -575,10 +571,8 @@ def interaction_information(x, y, w, *, window_size=None, step_size=None, step_f
     -------
     neural_mi.results.Results
     """
-    result = run({'x': x, 'y': y, 'w': w}, _quantity='interaction', window_size=window_size, step_size=step_size,
-                 step_fraction=step_fraction, **call)
-    result.settings['quantity'] = 'interaction_information'
-    return result
+    return run({'x': x, 'y': y, 'w': w}, _quantity=Quantity('interaction_information'), window_size=window_size,
+               step_size=step_size, step_fraction=step_fraction, **call)
 
 
 # ---------------------------------------------------------------------------

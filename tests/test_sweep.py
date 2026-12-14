@@ -80,7 +80,7 @@ class TestTwoTermDifference:
     def _combined(joint_vals, marginal_vals):
         from neural_mi.analysis.quantity import combine_results
         from neural_mi.analysis.quantity import QUANTITIES
-        kind = QUANTITIES['conditional']
+        kind = QUANTITIES['conditional_mi']
         results = {'mi_xw_y': [{'train_mi': v} for v in joint_vals],
                    'mi_w_y': [{'train_mi': v} for v in marginal_vals]}
         return kind, combine_results(kind, results)
@@ -101,7 +101,7 @@ class TestTwoTermDifference:
         monkeypatch.setattr(estimate, 'run_tasks', lambda tasks, *a, **k: [{'no_mi_here': True}] * len(tasks))
         plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))
         with pytest.raises(RuntimeError, match="Conditional MI.*I\\(X,W;Y\\)"):
-            estimate.estimate_terms(plan, 'conditional', {})
+            estimate.estimate_terms(plan, 'conditional_mi', {})
 
     def test_negative_difference_warns_with_the_keys_of_the_terms(self):
         """The warning names the keys under which the terms are reported."""

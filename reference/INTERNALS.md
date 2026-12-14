@@ -202,7 +202,7 @@ Each kind of name that a user can pass has one table. A new name goes into its t
 
 ### A quantity
 
-A quantity is one `QuantityKind` in `QUANTITIES` (`neural_mi/analysis/quantity.py`). Its terms (`Term`) name the mutual informations that it combines, each with its sign and with the streams of its X and its Y. A quantity at chosen times also declares its parameters, such as `history_window`, and the function `offsets` that gives the time offsets of its rows from them. Its function goes in `neural_mi/quantities.py` under the decorator `_named`:
+A quantity is one `QuantityKind` in `QUANTITIES` (`neural_mi/analysis/quantity.py`). Its key is the name of its function. Its terms (`Term`) name the mutual informations that it combines, each with its sign and with the streams of its X and its Y. A quantity at chosen times also declares its parameters, such as `history_window`, and the function `offsets` that gives the time offsets of its rows from them. Its function goes in `neural_mi/quantities.py` under the decorator `_named`:
 
 ```python
 @_named

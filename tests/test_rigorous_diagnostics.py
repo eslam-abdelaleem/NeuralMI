@@ -233,7 +233,7 @@ class TestTheLadder:
         rung's role."""
         calls = _fake_runner(monkeypatch, lambda task: {'train_mi': 0.5, 'curve_diagnosis': 'ok'})
         plan = _rows_plan(200, ('x', 'w', 'y'))
-        _quiet_ladder(plan, 'conditional', {}, None, rigorous_settings({'n_chunks': range(1, 5),
+        _quiet_ladder(plan, 'conditional_mi', {}, None, rigorous_settings({'n_chunks': range(1, 5),
                                                                         'min_fit_points': 3}))
         tasks = calls[0]
         assert len(tasks) == 2 * sum(range(1, 5))
@@ -260,7 +260,7 @@ class TestTheLadder:
             return {'train_mi': 0.0, 'curve_diagnosis': 'ok'}
 
         _fake_runner(monkeypatch, trained)
-        [fit], _ = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional', {}, None,
+        [fit], _ = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional_mi', {}, None,
                                  rigorous_settings({'n_chunks': range(1, 9), 'min_fit_points': 3}))
         assert fit['n_unresolved_chunks'] == 7 + 8 and fit['n_zero_chunks'] == 0
         assert max(fit['n_chunks_used']) <= 6
@@ -279,7 +279,7 @@ class TestTheLadder:
         _fake_runner(monkeypatch, trained)
         settings = rigorous_settings({'n_chunks': [1, 2, 3], 'min_fit_points': 5})
         [one], one_said = _quiet_ladder(_rows_plan(600), 'mi', {}, None, settings)
-        [several], several_said = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional', {}, None, settings)
+        [several], several_said = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional_mi', {}, None, settings)
         text = "Fit for this call: the fit is unreliable, because it uses fewer values of gamma than min_fit_points=5 ([1, 2, 3])."
         assert text in one_said and text in several_said
         for key in ('mi_corrected', 'has_enough_fit_points', 'is_reliable', 'n_chunks_used'):
@@ -295,7 +295,7 @@ class TestTheLadder:
         from neural_mi.exceptions import InsufficientDataError
         _fake_runner(monkeypatch, lambda task: {'train_mi': float('nan')})
         with pytest.raises(InsufficientDataError, match="no rung with a value"):
-            _quiet_ladder(_rows_plan(), 'conditional', {}, None,
+            _quiet_ladder(_rows_plan(), 'conditional_mi', {}, None,
                           rigorous_settings({'n_chunks': [1, 2], 'min_fit_points': 2}))
 
 
@@ -540,7 +540,7 @@ def test_a_rung_keeps_its_combination_warnings_to_itself():
     that failed makes the rung NaN, without a warning of the combination."""
     from neural_mi.analysis.quantity import rung_of
     from neural_mi.analysis.quantity import QUANTITIES
-    kind = QUANTITIES['conditional']
+    kind = QUANTITIES['conditional_mi']
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nothing = rung_of(kind, {'mi_xw_y': [{'train_mi': 0.3}], 'mi_w_y': [{'train_mi': 0.0, 'is_all_negative': True}]})

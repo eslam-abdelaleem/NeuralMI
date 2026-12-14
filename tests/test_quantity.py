@@ -42,22 +42,23 @@ def test_the_terms_keep_their_keys_signs_and_order():
     """The columns of a result come from the keys of the terms."""
     def terms(kind):
         return [(term.key, term.raw, term.sign) for term in kind.terms]
-    assert {name: terms(QUANTITIES[name]) for name in ('conditional', 'interaction', 'transfer_entropy')} == {
-        'conditional': [('mi_xw_y', 'raw_xw_y', 1), ('mi_w_y', 'raw_w_y', -1)],
-        'interaction': [('mi_xw_y', 'raw_xw_y', 1), ('mi_x_y', 'raw_x_y', -1), ('mi_w_y', 'raw_w_y', -1)],
+    assert {name: terms(QUANTITIES[name]) for name in ('conditional_mi', 'interaction_information',
+                                                       'transfer_entropy')} == {
+        'conditional_mi': [('mi_xw_y', 'raw_xw_y', 1), ('mi_w_y', 'raw_w_y', -1)],
+        'interaction_information': [('mi_xw_y', 'raw_xw_y', 1), ('mi_x_y', 'raw_x_y', -1), ('mi_w_y', 'raw_w_y', -1)],
         'transfer_entropy': [('mi_both_pasts_target_future', 'raw_both_pasts_target_future', 1),
                              ('mi_target_past_target_future', 'raw_target_past_target_future', -1)],
     }
     assert terms(QUANTITIES['transfer_entropy_reverse']) == [('mi_both_pasts_source_future', 'raw_both_pasts_source_future', 1),
                                                              ('mi_source_past_source_future', 'raw_source_past_source_future', -1)]
     # The joint term reads the pair in the order of its difference: the conditioning set comes second.
-    assert QUANTITIES['conditional'].joint_term.x == ('x', 'w')
-    assert QUANTITIES['interaction'].joint_term.x == ('w', 'x')
+    assert QUANTITIES['conditional_mi'].joint_term.x == ('x', 'w')
+    assert QUANTITIES['interaction_information'].joint_term.x == ('w', 'x')
 
 
 def test_a_figure_shows_the_terms_of_conditional_mi_and_interaction_information():
-    assert QUANTITIES['conditional'].components == (('mi_xw_y', 'I(X,W;Y)'), ('mi_w_y', 'I(W;Y)'))
-    assert QUANTITIES['interaction'].components == (
+    assert QUANTITIES['conditional_mi'].components == (('mi_xw_y', 'I(X,W;Y)'), ('mi_w_y', 'I(W;Y)'))
+    assert QUANTITIES['interaction_information'].components == (
         ('mi_xw_y', 'I(X,W;Y)'), ('mi_x_y', 'I(X;Y)'), ('mi_w_y', 'I(W;Y)'))
     assert QUANTITIES['transfer_entropy'].components == ()
 
@@ -68,12 +69,12 @@ def test_an_estimate_of_several_terms_shows_the_figure_of_its_kind():
     from neural_mi.analysis.modes import view_of
     assert MODES.keys() == {'estimate', 'coding_precision', 'pairwise', 'dimensionality'}
     assert view_of('estimate')['figure'] == 'training'
-    for name, figure, summary in (('conditional', 'components', None), ('interaction', 'components', None),
+    for name, figure, summary in (('conditional_mi', 'components', None), ('interaction_information', 'components', None),
                                   ('transfer_entropy', 'directions', 'directions')):
         view = view_of('estimate', QUANTITIES[name])
         assert (view['figure'], view['summary'], view['overlay']) == (figure, summary, None)
         assert view_of('estimate', QUANTITIES[name], rigorous=True)['figure'] == 'extrapolation'
-    assert view_of('pairwise', QUANTITIES['conditional'])['figure'] == 'matrix'
+    assert view_of('pairwise', QUANTITIES['conditional_mi'])['figure'] == 'matrix'
 
 
 def test_every_kind_names_its_joint_term_and_its_reverse():
@@ -86,7 +87,7 @@ def test_a_request_takes_the_defaults_of_its_kind():
     kind, parameters = resolve_quantity(Quantity('transfer_entropy', history_window=5))
     assert kind is QUANTITIES['transfer_entropy']
     assert parameters == {'history_window': 5, 'future_window': 1, 'stride': 1, 'both_directions': False}
-    assert resolve_quantity('conditional') == (QUANTITIES['conditional'], {})
+    assert resolve_quantity('conditional_mi') == (QUANTITIES['conditional_mi'], {})
 
 
 @pytest.mark.parametrize('request_, match', [

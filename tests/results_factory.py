@@ -19,8 +19,8 @@ from neural_mi.analysis.quantity import QUANTITIES
 def make_results(analysis, rows, *, config_keys=(), axis_keys=(), details=None, units='bits',
                  mean_cols=(), first_cols=(), row_scalars=None, rigorous=False, kind=None, **params):
     # An analysis that the registry does not know gives a result that names no figure. ``kind`` names the quantity of
-    # the view. Without it the quantity of the parameters names it, as the call of a named quantity does.
-    quantity = QUANTITIES[kind] if kind else QUANTITIES.get(params.get('quantity'))
+    # the view. Without it the function of the parameters names it, as the function of a quantity does.
+    quantity = QUANTITIES[kind] if kind else QUANTITIES.get(params.get('function'))
     view = view_of(analysis, quantity, rigorous) if analysis in MODES else {}
     return build_results({'units': units, **params}, rows,
                          config_keys=config_keys, axis_keys=axis_keys, mean_cols=mean_cols,

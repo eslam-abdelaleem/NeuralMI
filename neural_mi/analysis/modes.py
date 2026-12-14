@@ -95,7 +95,7 @@ _NO_NULL = 'its curve has no null distribution'
 MODES: Dict[str, Mode] = {
     # One configuration shows the training curve of each repeat. Several configurations show the best of them in
     # the summary and their MI over the swept key in plot() and compare() (assemble.shown_as).
-    'estimate': Mode(produce_estimates, figure='training', overlay='training', summary='sweep'),
+    'estimate': Mode(produce_estimates, figure='training', overlay='training', summary='training'),
     'pairwise': Mode(produce_pairwise, argument='pairwise',
                      settings={'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
                      figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,

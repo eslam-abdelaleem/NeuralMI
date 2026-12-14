@@ -154,7 +154,7 @@ class TestDifferenceOfTwoNetworks:
     def _difference(joint, marginal):
         from neural_mi.analysis.quantity import combine_results
         from neural_mi.analysis.quantity import QUANTITIES
-        combined, caught = _caught(combine_results, QUANTITIES['conditional'],
+        combined, caught = _caught(combine_results, QUANTITIES['conditional_mi'],
                                    {'mi_xw_y': joint, 'mi_w_y': marginal}, warn=True)
         return (combined['value'], combined['means']['mi_xw_y'], combined['means']['mi_w_y'],
                 combined['per_run']), caught
@@ -188,7 +188,7 @@ class TestInteractionInformation:
         from collections import OrderedDict
         from neural_mi.data.plan import RowPlan, Stream
         plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))
-        kind = QUANTITIES['interaction']
+        kind = QUANTITIES['interaction_information']
         results = estimate.estimate_terms(plan, kind, {'units': 'nats'}, {'repeat_id': [0, 1]})
         out, caught = _caught(combine_results, kind, results, warn=True)
         assert out['value'] == pytest.approx(0.8 - 0.1 - 0.2)
@@ -204,7 +204,8 @@ class TestRepeatRows:
     def _rows(mode, terms, back=None):
         from neural_mi.analysis.estimate import _difference_rows
         from neural_mi.analysis.quantity import QUANTITIES
-        kind = QUANTITIES[{'transfer': 'transfer_entropy'}.get(mode, mode)]
+        kind = QUANTITIES[{'transfer': 'transfer_entropy', 'conditional': 'conditional_mi',
+                           'interaction': 'interaction_information'}.get(mode, mode)]
         raw = {term.raw: results for term, results in zip(kind.terms, terms)}
         if back is not None:
             raw.update({term.raw: results for term, results in zip(QUANTITIES[kind.reverse].terms, back)})

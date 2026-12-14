@@ -93,7 +93,7 @@ class TestInteractionInformationPlumbing:
         r = nmi.interaction_information(x, y, w, model=_MODEL, training=_TRAINING, n_workers=1,
                                         show_progress=False)
         assert isinstance(r, nmi.Results)
-        assert r.settings['quantity'] == 'interaction_information'
+        assert r.settings['function'] == r.view['quantity']['name'] == 'interaction_information'
         assert r.estimate is not None
         assert np.isfinite(r.estimate)
 
@@ -149,7 +149,7 @@ class TestInteractionInformationPlumbing:
         from neural_mi.analysis.estimate import estimate_terms
         plan = self._plan(torch.randn(50, 1, 4), torch.randn(50, 1, 4), torch.randn(49, 1, 4))
         with pytest.raises(ValueError, match="rows do not line up"):
-            estimate_terms(plan, 'interaction', _PARAMS)
+            estimate_terms(plan, 'interaction_information', _PARAMS)
 
     def test_a_w_of_one_value_per_row_runs(self):
         """A W with a collapsed (size-1) window axis, such as a per-window
@@ -158,7 +158,7 @@ class TestInteractionInformationPlumbing:
         from neural_mi.analysis.quantity import combine_results
         from neural_mi.analysis.quantity import QUANTITIES
         plan = self._plan(torch.randn(50, 1, 4), torch.randn(50, 1, 4), torch.randn(50, 1, 1))
-        combined = combine_results(QUANTITIES['interaction'], estimate_terms(plan, 'interaction', _PARAMS))
+        combined = combine_results(QUANTITIES['interaction_information'], estimate_terms(plan, 'interaction_information', _PARAMS))
         assert np.isfinite(combined['value'])
 
     def test_summary_runs(self, capsys):

@@ -214,7 +214,7 @@ class TestResults:
         assert r2.estimate == r.estimate
         assert list(r2.dataframe.columns) == list(r.dataframe.columns)
         assert len(r2.repeats) == len(r.repeats)
-        assert r2.view == r.view and r2.view['summary'] == 'sweep'
+        assert r2.view == r.view and r2.view['summary'] == 'training'
 
     def test_load_wrong_type_raises(self, tmp_path):
         import pickle
@@ -266,9 +266,9 @@ class TestResults:
         assert r.get('coding_precision') == 0.007
 
     def test_summary_conditional_shows_components(self, capsys):
-        rf.difference('conditional', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82, quantity='conditional_mi').summary()
+        rf.difference('conditional_mi', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82, function='conditional_mi').summary()
         captured = capsys.readouterr().out
-        assert "quantity    : conditional_mi" in captured
+        assert "NeuralMI Results  |  conditional_mi" in captured
         assert "0.8200" in captured
         assert "I(X,W;Y)" in captured
         assert "I(W;Y)" in captured
@@ -276,10 +276,10 @@ class TestResults:
     def test_summary_transfer_shows_te(self, capsys):
         r = rf.difference('transfer_entropy', {'mi_both_pasts_target_future': 0.9, 'mi_target_past_target_future': 0.34,
                                                'estimate_reverse': 0.12, 'directionality_index': 0.65}, 0.56,
-                          quantity='transfer_entropy')
+                          function='transfer_entropy')
         r.summary()
         captured = capsys.readouterr().out
-        assert "quantity    : transfer_entropy" in captured
+        assert "NeuralMI Results  |  transfer_entropy" in captured
         assert "TE(source→target): 0.5600" in captured and "TE(target→source): 0.1200" in captured
         assert "Directionality" in captured
 
@@ -414,14 +414,15 @@ class TestNamedQuantityTitle:
         out = capsys.readouterr().out
         assert 'I(X_all;Y_0|Y_past):' in out and 'I(Y_past;Y_0):' in out and 'I(W;Y)' not in out
 
-    def test_summary_names_the_quantity(self, capsys):
-        rf.difference('mi_rate', self.COMPONENTS, 0.82, quantity='mi_rate').summary()
+    def test_summary_names_the_quantity_once(self, capsys):
+        """The heading names the function of the call, and with it the quantity. No row repeats it."""
+        rf.difference('mi_rate', self.COMPONENTS, 0.82, function='mi_rate').summary()
         out = capsys.readouterr().out
-        assert "quantity    : mi_rate" in out
         assert "NeuralMI Results  |  mi_rate" in out
+        assert out.count("mi_rate") == 1
 
     def test_conditional_result_without_a_quantity_is_unchanged(self, capsys):
-        r = rf.difference('conditional', self.COMPONENTS, 0.82)
+        r = rf.difference('conditional_mi', self.COMPONENTS, 0.82)
         ax = r.plot(show=False)
         assert ax.get_title() == 'Conditional MI components'
         plt.close('all')
@@ -430,7 +431,7 @@ class TestNamedQuantityTitle:
 
     def test_the_quantity_of_the_analysis_itself_is_not_repeated_in_the_title(self):
         components = {'mi_xw_y': 1.25, 'mi_x_y': 0.6, 'mi_w_y': 0.43}
-        r = rf.difference('interaction', components, 0.22, quantity='interaction_information')
+        r = rf.difference('interaction_information', components, 0.22, function='interaction_information')
         ax = r.plot(show=False)
         assert ax.get_title() == 'Interaction information components'
         plt.close('all')
@@ -451,7 +452,7 @@ def test_a_saved_result_loads_and_draws_without_the_analysis_package(tmp_path):
     results = {
         'estimate': rf.estimate(),
         'rigorous': rf.rigorous(),
-        'mi_rate': rf.difference('mi_rate', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82, quantity='mi_rate'),
+        'mi_rate': rf.difference('mi_rate', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82, function='mi_rate'),
         'transfer': rf.difference('transfer_entropy', {'mi_both_pasts_target_future': 0.9, 'mi_target_past_target_future': 0.4}, 0.5),
         'sweep': rf.sweep(),
         'precision': rf.precision(threshold_mi=1.0, coding_precision=0.6),
