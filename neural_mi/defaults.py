@@ -330,7 +330,8 @@ PROCESSOR_DEFAULTS = {
               'drop_empty_windows': True, 'warn_window_start_spike_fraction_above': 0.01,
               'start_pad_fraction': 0.0},
     'categorical': {'window_size': None, 'step_size': None, 'step_fraction': None, 'sample_rate': None,
-                    'min_coverage_fraction': 0.2, 'encoding_method': 'majority_vote', 'warn_encoding_width_above': 500},
+                    'min_coverage_fraction': 0.2, 'encoding_method': 'majority_vote', 'reading_method': 'clock',
+                    'warn_encoding_width_above': 500},
 }
 
 

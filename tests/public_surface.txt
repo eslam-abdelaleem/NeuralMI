@@ -453,6 +453,7 @@ dataclasses
     min_coverage_fraction=None
     sample_rate=None
     encoding_method=None
+    reading_method=None
     warn_encoding_width_above=None
     channel_names=None
   Continuous

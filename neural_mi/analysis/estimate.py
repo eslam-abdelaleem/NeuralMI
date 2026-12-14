@@ -710,7 +710,8 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
     and their scale. The held-out rows are counted for every configuration of `sweep_grid`. Rows a spike
     processor built far from unit scale warn when the encoders leave them as they are; a continuous
     stream's scale was checked before its rows were built (neural_mi/transforms.py). A categorical
-    processor's rows are one-hot or probabilities, with no unit to remove. `encoder_scales` says for each stream
+    processor's rows are one-hot vectors, probabilities or the number of the labels of each category in each slot,
+    with no unit to remove. `encoder_scales` says for each stream
     whether the encoders scale its input (:func:`neural_mi.models.factory._encoders_scale`)."""
     warn_scale_factor_above, check_first_rows = setting(base_params, 'warn_scale_factor_above'), setting(base_params, 'check_first_rows')
     trained = [p for p in grid_settings(base_params, sweep_grid, ('estimator', 'train_fraction',

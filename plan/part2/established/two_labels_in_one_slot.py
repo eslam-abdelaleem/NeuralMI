@@ -48,6 +48,10 @@ Part 2 | 6666 events of 2 classes at random times, window 0.5 s, 3 slots of 0.19
 'probability' | 0.58 bits on 3224 rows
 'majority_vote' | 0.43 bits on 3224 rows
 Part 3 | this version of the library has no setting `reading_method`
+
+After F-40 part 3 prints the line below.
+
+Part 3 | the rows of the call with reading_method='timestamps' and encoding_method='full_trajectory' against the rows with a count in each slot, built by hand | 323 of 323 rows are equal | 59 rows built by hand have a slot with two labels of one class | the largest entry of a row built by hand is 3
 """
 import sys
 import warnings

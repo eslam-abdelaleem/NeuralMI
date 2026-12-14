@@ -476,6 +476,7 @@ class Categorical(_Signal):
     min_coverage_fraction: Optional[float] = None
     sample_rate: Optional[float] = None
     encoding_method: Optional[str] = None
+    reading_method: Optional[str] = None
     warn_encoding_width_above: Optional[int] = None
     channel_names: Optional[List[str]] = None
 

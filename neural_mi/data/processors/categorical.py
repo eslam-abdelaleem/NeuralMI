@@ -6,7 +6,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from neural_mi.data.grid import _LABEL_GAP, sample_clock, samples_in, slotted_samples
+from neural_mi.data.grid import _LABEL_GAP, sample_clock, samples_in, slotted_samples, stamped_samples
 from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
 from neural_mi.messages import logger, user_stacklevel
 
@@ -80,27 +80,41 @@ def warn_if_encoding_is_wide(n_categories: int, samples: int, warn_encoding_widt
 
 ENCODINGS = ('majority_vote', 'probability', 'full_trajectory')
 
+# The two readings of a categorical stream. 'clock' reads its labels as samples on a clock, as a continuous window
+# reads its samples. 'timestamps' gives a window the labels that are stamped inside it.
+READINGS = ('clock', 'timestamps')
+
+
+def check_reading(reading_method) -> None:
+    """Refuse a ``reading_method`` that is not one of :data:`READINGS`."""
+    if reading_method not in READINGS:
+        raise ValueError(f"Unknown reading_method '{reading_method}'. Expected 'clock' or 'timestamps'.")
+
 
 def encode_categories(labels: torch.Tensor, n_categories: int, encoding: str) -> torch.Tensor:
     """The rows of a categorical stream from the labels of its windows. Both routes of a row plan call it.
 
-    ``labels`` has the shape ``(n_windows, n_channels, slots)`` and holds -1 where a slot has no sample.
-    ``'majority_vote'`` gives the one-hot vector of the most frequent label of a window, the lowest label
-    among the most frequent ones. ``'probability'`` gives the share of each label among the samples of a
-    window. ``'full_trajectory'`` gives the one-hot vector of each slot, slot after slot, so slot ``p``
-    fills the columns ``p * n_categories`` to ``(p + 1) * n_categories``. A window or a slot without a
-    sample gives zeros.
+    ``labels`` has the shape ``(n_windows, n_channels, slots)``, one label for each slot, or the shape
+    ``(n_windows, n_channels, slots, depth)``, up to ``depth`` labels for each slot. It holds -1 where a slot has
+    no label. ``'majority_vote'`` gives the one-hot vector of the most frequent label of a window, the lowest
+    label among the most frequent ones. ``'probability'`` gives the share of each label among the labels of a
+    window. ``'full_trajectory'`` gives the number of the labels of each category in each slot, slot after slot,
+    so slot ``p`` fills the columns ``p * n_categories`` to ``(p + 1) * n_categories``. A slot with one label
+    gives the one-hot vector of that label. A window or a slot without a label gives zeros.
     """
     if encoding not in ENCODINGS:
         raise ValueError(f"Unknown encoding_method '{encoding}'. Expected 'majority_vote', 'probability' or "
                          f"'full_trajectory'.")
+    if labels.dim() == 3:
+        labels = labels.unsqueeze(-1)
     present = labels >= 0
     one_hot = F.one_hot(labels.clamp(min=0).long(), num_classes=n_categories).float() * present.unsqueeze(-1)
-    n_windows, n_channels, slots = labels.shape
+    in_slot = one_hot.sum(dim=3)                                # the labels of each category in each slot
+    n_windows, n_channels, slots = in_slot.shape[:3]
     if encoding == 'full_trajectory':
-        return one_hot.reshape(n_windows, n_channels, slots * n_categories)
-    counts = one_hot.sum(dim=2)
-    total = present.sum(dim=2, keepdim=True)
+        return in_slot.reshape(n_windows, n_channels, slots * n_categories)
+    counts = in_slot.sum(dim=2)
+    total = present.sum(dim=(2, 3)).unsqueeze(-1)
     if encoding == 'probability':
         return counts / total.clamp(min=1)
     winner = F.one_hot(counts.argmax(dim=-1), num_classes=n_categories).float()
@@ -108,8 +122,9 @@ def encode_categories(labels: torch.Tensor, n_categories: int, encoding: str) ->
 
 
 class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
-    """Dataset for categorical time series data with one-hot encoding."""
-    
+    """Dataset of a categorical stream. Its rows are one-hot vectors, shares, or the number of the labels of each
+    category in each slot (:func:`encode_categories`)."""
+
     def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
         """
         Parameters
@@ -119,7 +134,8 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
             data has the shape ``(n_timepoints, n_channels)`` and holds integer labels. Other values are mapped
             to consecutive integers. Its time vector holds the stamp of each sample. Without one, the stamps
             come from ``sample_rate`` or are the sample numbers. The windower reads ``min_coverage_fraction``,
-            ``encoding``, ``sample_rate`` and ``warn_encoding_width_above`` (``reference/PARAMETERS.md``).
+            ``encoding_method``, ``reading_method``, ``sample_rate`` and ``warn_encoding_width_above``
+            (``reference/PARAMETERS.md``).
         window_manager : WindowManager, optional
             External window manager for temporal alignment.
         device : str, optional
@@ -138,8 +154,16 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
                 f"time_vector must be same length as data. "
                 f"Received {len(self.time_vector)} time points and {self.data_orig.shape[0]} data points"
             )
-        self._set_clock(stream, _LABEL_GAP)
-        
+        self.reading_method = settings['reading_method']
+        if self.reading_method == 'clock':
+            self._set_clock(stream, _LABEL_GAP)
+        else:
+            # No clock is fitted for a stream that is read at its time stamps. A part of a longer stream takes
+            # the period of the longer stream, so that its slots are the slots of the longer stream.
+            if stream.clock is not None:
+                self.period = float(stream.clock[0])
+            self._stretch, self.clock = None, None
+
         # Total one-hot encoded dimensions. How wide encoding_method='full_trajectory' makes a window's input is
         # known once a window manager sets the window, so move_data_to_windows checks it.
         self.encoding = settings['encoding_method']
@@ -161,8 +185,8 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
     
     def move_data_to_windows(self):
         """The windows of the stream, encoded by ``encoding`` (:func:`encode_categories`): one-hot vectors
-        or shares of shape ``(n_windows, n_channels, n_categories)``, or one one-hot vector for each slot
-        of a window under ``'full_trajectory'``. Requires an attached window manager."""
+        or shares of shape ``(n_windows, n_channels, n_categories)``, or the number of the labels of each
+        category in each slot of a window under ``'full_trajectory'``. Requires an attached window manager."""
         if self.window_manager is None:
             raise RuntimeError("Cannot move data to windows: Window manager not initialized")
         logger.debug(f"CategoricalWindowDataset: using encoding_method='{self.encoding}'")
@@ -175,28 +199,50 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
                                       self.encoding).to(self.data_device)
 
     def _window_labels(self, by_slot: bool):
-        """The labels of every window, with -1 where a window has no label, and the number of filled slots of
-        each window. A window has one slot for each period of the stream. It holds the labels of the samples that
-        a continuous window with the same start holds (:func:`neural_mi.data.grid.slotted_samples`). A window that
-        is shorter than one period holds a label only when the label lies at most 0.55 windows before its start or
-        less than 0.45 windows after it. A label that is slower than the window therefore belongs to the window
-        whose start is nearest to it. A slot without a
-        sample stays empty, so a sample after a gap keeps its place in time. With ``by_slot`` each label stays in
-        its slot. Without it a window lists its labels in time order."""
+        """The labels of every window, with -1 where a window has no label, and the number of the filled slots of
+        each window. A window has one slot for each period of the stream.
+
+        Under ``reading_method='clock'`` a window holds the labels of the samples that a continuous window with
+        the same start holds (:func:`neural_mi.data.grid.slotted_samples`). A window that is shorter than one
+        period holds a label only when the label lies at most 0.55 windows before its start or less than 0.45
+        windows after it. A label that is slower than the window therefore belongs to the window whose start is
+        nearest to it. A slot without a sample stays empty, so a sample after a gap keeps its place in time. Each
+        slot holds one label at most. ``far_from_slot`` counts the labels of each window that are stamped more than
+        0.8 slots before the time of their slot or more than 0.7 slots after it. A slot here is one period long
+        and at most as long as the window.
+
+        Under ``reading_method='timestamps'`` a window holds every label that is stamped inside it, in the slot
+        that its stamp falls in (:func:`neural_mi.data.grid.stamped_samples`). A slot can hold several labels.
+
+        With ``by_slot`` each label stays in its slot. The labels of one slot then lie along the last axis. Without
+        it a window lists its labels in time order."""
         n_windows, n_channels = self.window_manager.n_windows, self.data_orig.shape[1]
-        n_slots = self.max_samples_per_window
-        window, slot, sample = slotted_samples(self.time_vector, self.window_manager.window_times, n_slots,
-                                               self.period, self._stretch, self.clock,
-                                               window_size=self.window_manager.window_size)
-        counts = np.bincount(window, minlength=n_windows)
-        if by_slot:
-            place, width = slot, n_slots
+        n_slots, starts = self.max_samples_per_window, np.asarray(self.window_manager.window_times, dtype=float)
+        window_size = self.window_manager.window_size
+        if self.reading_method == 'clock':
+            window, slot, sample = slotted_samples(self.time_vector, starts, n_slots, self.period, self._stretch,
+                                                   self.clock, window_size=window_size)
+            away = (self.time_vector[sample] - (starts[window] + slot * self.period)) / min(self.period, window_size)
+            self.far_from_slot = np.bincount(window[(away < -0.8) | (away > 0.7)], minlength=n_windows)
         else:
+            window, slot, sample = stamped_samples(self.time_vector, starts, n_slots, self.period,
+                                                   window_size=window_size)
+            self.far_from_slot = None
+        # The entries come window by window and slot by slot, so each run of one slot of one window fills a slot.
+        key = window * n_slots + slot
+        run = np.flatnonzero(np.r_[True, key[1:] != key[:-1]]) if len(key) else np.zeros(0, dtype=np.int64)
+        filled = np.bincount(window[run], minlength=n_windows)
+        if by_slot:
+            depth = np.arange(len(key)) - np.repeat(run, np.diff(np.r_[run, len(key)]))
+            labels = np.full((n_windows, n_channels, n_slots, int(depth.max()) + 1 if len(depth) else 1), -1,
+                             dtype=np.int64)
+            labels[window, :, slot, depth] = self.data_orig[sample]
+        else:
+            counts = np.bincount(window, minlength=n_windows)
             place = np.arange(len(window)) - (np.cumsum(counts) - counts)[window]
-            width = int(counts.max()) if n_windows else 0
-        labels = np.full((n_windows, n_channels, width), -1, dtype=np.int64)
-        labels[window, :, place] = self.data_orig[sample]
-        return labels, counts
+            labels = np.full((n_windows, n_channels, int(counts.max()) if n_windows else 0), -1, dtype=np.int64)
+            labels[window, :, place] = self.data_orig[sample]
+        return labels, filled
 
     def validate_window_coverage(self):
         """Check which windows have sufficient data coverage."""

@@ -32,17 +32,53 @@ stamped inside the window. The audit added this part on 11 Dec 2026, for the ste
 Part 5 runs part 4 again with `nmi.Categorical(reading_method='timestamps')`, the setting of F-40. A version of
 the library without the setting prints one line that says so. The last piece of each line of part 4 and of
 part 5 says whether a warning or a line of the log of the call names `reading_method`. The audit added part 5
-and this piece on 12 Dec 2026. The three versions below print the same two lines for part 5.
+and this piece on 12 Dec 2026. The versions before F-40 print one line for part 5.
 
 Run it with `python plan/part2/established/labels_slower_than_the_window.py 2>/dev/null`. It takes about three
-minutes. A number after the name of the file runs that part alone. The lines below are its output of 11 Dec
-2026 on commit ae32624.
+minutes. A number after the name of the file runs that part alone. The lines below are its output of 13 Dec
+2026 after F-40.
+
+Part 1 | a second signal with one sample every 2 s, beside X at 100 Hz, window_size=0.5
+labels, one sample every 2 s on a clock | kept 100 of 399 windows | 0 of the kept windows have a sample stamped inside them | one sample is held by up to 1 windows | a window starts up to 0.02 s from the stamp of the sample that it holds | warning about dropped windows: yes | the call says how far a window starts from its sample: no
+a continuous signal, one sample every 2 s on a clock | kept 398 of 398 windows | 99 of the kept windows have a sample stamped inside them | one sample is held by up to 4 windows | a window starts up to 1.02 s from the stamp of the sample that it holds | warning about dropped windows: no | the call says how far a window starts from its sample: yes
+labels, one sample every 1 to 3 s | kept 93 of 397 windows | 26 of the kept windows have a sample stamped inside them | one sample is held by up to 1 windows | a window starts up to 2.03 s from the stamp of the sample that it holds | warning about dropped windows: yes | the call says how far a window starts from its sample: no
+a continuous signal, one sample every 1 to 3 s | kept 397 of 397 windows | 94 of the kept windows have a sample stamped inside them | one sample is held by up to 6 windows | a window starts up to 2.69 s from the stamp of the sample that it holds | warning about dropped windows: no | the call says how far a window starts from its sample: yes
+Part 2 | nmi.mi(X, labels, window_size=0.5) with one label every 2 s. A row with the right label carries 1 bit
+a label on the start of a window, an event with a response of 0.3 s | the call: 1.00 bits on 1500 of 5999 windows | one window for each label, built by hand: 1.00 bits on 1500 rows
+a label on the start of a window, a state that starts at its label | the call: 1.00 bits on 1500 of 5999 windows | one window for each label, built by hand: 1.00 bits on 1500 rows
+a label on the start of a window, a state that is sampled at the stamp | the call: 0.88 bits on 1500 of 5999 windows | one window for each label, built by hand: 0.96 bits on 1500 rows
+a label 0.15 s after the start of a window, an event with a response of 0.3 s | the call: 0.99 bits on 1499 of 6000 windows | one window for each label, built by hand: 0.99 bits on 1499 rows
+a label 0.15 s after the start of a window, a state that starts at its label | the call: 0.99 bits on 1499 of 6000 windows | one window for each label, built by hand: 0.99 bits on 1499 rows
+a label 0.15 s after the start of a window, a state that is sampled at the stamp | the call: 0.98 bits on 1499 of 6000 windows | one window for each label, built by hand: 0.99 bits on 1499 rows
+Part 3 | labels at random times, one about every 0.3 s, beside X at 100 Hz: the labels of a window against the labels stamped inside it
+window_size=0.5, 3 slots of 0.193 s | kept 346 of 399 windows | 157 windows hold exactly the labels stamped inside them | of 643 held labels, 118 are stamped outside their window, by up to 0.18 s | 137 labels are stamped inside a kept window and not held
+window_size=1, 6 slots of 0.193 s | kept 175 of 199 windows | 74 windows hold exactly the labels stamped inside them | of 638 held labels, 73 are stamped outside their window, by up to 0.15 s | 79 labels are stamped inside a kept window and not held
+Part 4 | the three encodings, window_size=0.5: the labels of a row against the labels stamped inside its window
+one label every 2 s on a clock, majority_vote | kept 100 of 399 windows | the label of a row is stamped inside its window in 48 rows and outside it in 52 | the call names `reading_method`: no
+one label every 2 s on a clock, probability | kept 100 of 399 windows | 48 rows hold exactly the labels stamped inside their window | of 100 held labels, 52 are stamped outside their window | 0 labels are stamped inside a kept window and not held | the call names `reading_method`: no
+one label every 2 s on a clock, full_trajectory | kept 100 of 399 windows | 48 rows hold exactly the labels stamped inside their window | of 100 held labels, 52 are stamped outside their window | 0 labels are stamped inside a kept window and not held | the call names `reading_method`: no
+one label every 1 to 3 s, majority_vote | kept 63 of 394 windows | the label of a row is stamped inside its window in 5 rows and outside it in 58 | the call names `reading_method`: yes
+one label every 1 to 3 s, probability | kept 63 of 394 windows | 5 rows hold exactly the labels stamped inside their window | of 63 held labels, 58 are stamped outside their window | 8 labels are stamped inside a kept window and not held | the call names `reading_method`: yes
+one label every 1 to 3 s, full_trajectory | kept 63 of 394 windows | 5 rows hold exactly the labels stamped inside their window | of 63 held labels, 58 are stamped outside their window | 8 labels are stamped inside a kept window and not held | the call names `reading_method`: yes
+labels at random times, about one every 0.3 s, majority_vote | kept 348 of 399 windows | the label of a row is stamped inside its window in 240 rows and outside it in 108 | the call names `reading_method`: yes
+labels at random times, about one every 0.3 s, probability | kept 348 of 399 windows | 158 rows hold exactly the labels stamped inside their window | of 647 held labels, 112 are stamped outside their window | 128 labels are stamped inside a kept window and not held | the call names `reading_method`: yes
+labels at random times, about one every 0.3 s, full_trajectory | kept 348 of 399 windows | 158 rows hold exactly the labels stamped inside their window | of 647 held labels, 112 are stamped outside their window | 128 labels are stamped inside a kept window and not held | the call names `reading_method`: yes
+Part 5 | the three encodings with nmi.Categorical(reading_method='timestamps'), window_size=0.5
+one label every 2 s on a clock, majority_vote | kept 99 of 399 windows | the label of a row is stamped inside its window in 99 rows and outside it in 0 | the call names `reading_method`: no
+one label every 2 s on a clock, probability | kept 99 of 399 windows | 99 rows hold exactly the labels stamped inside their window | of 99 held labels, 0 are stamped outside their window | 0 labels are stamped inside a kept window and not held | the call names `reading_method`: no
+one label every 2 s on a clock, full_trajectory | kept 99 of 399 windows | 99 rows hold exactly the labels stamped inside their window | of 99 held labels, 0 are stamped outside their window | 0 labels are stamped inside a kept window and not held | the call names `reading_method`: no
+one label every 1 to 3 s, majority_vote | kept 97 of 394 windows | the label of a row is stamped inside its window in 97 rows and outside it in 0 | the call names `reading_method`: no
+one label every 1 to 3 s, probability | kept 97 of 394 windows | 97 rows hold exactly the labels stamped inside their window | of 97 held labels, 0 are stamped outside their window | 0 labels are stamped inside a kept window and not held | the call names `reading_method`: no
+one label every 1 to 3 s, full_trajectory | kept 97 of 394 windows | 97 rows hold exactly the labels stamped inside their window | of 97 held labels, 0 are stamped outside their window | 0 labels are stamped inside a kept window and not held | the call names `reading_method`: no
+labels at random times, about one every 0.3 s, majority_vote | kept 323 of 399 windows | the label of a row is stamped inside its window in 323 rows and outside it in 0 | the call names `reading_method`: no
+labels at random times, about one every 0.3 s, probability | kept 323 of 399 windows | 323 rows hold exactly the labels stamped inside their window | of 664 held labels, 0 are stamped outside their window | 0 labels are stamped inside a kept window and not held | the call names `reading_method`: no
+labels at random times, about one every 0.3 s, full_trajectory | kept 323 of 399 windows | 323 rows hold exactly the labels stamped inside their window | of 664 held labels, 0 are stamped outside their window | 0 labels are stamped inside a kept window and not held | the call names `reading_method`: no
+
+On commit ae32624, before F-39 and F-40, the lines below differed.
 
 Part 1 | a second signal with one sample every 2 s, beside X at 100 Hz, window_size=0.5
 labels, one sample every 2 s on a clock | kept 399 of 399 windows | 99 of the kept windows have a sample stamped inside them | one sample is held by up to 4 windows | a window starts up to 1.02 s from the stamp of the sample that it holds | warning about dropped windows: no | the call says how far a window starts from its sample: no
-a continuous signal, one sample every 2 s on a clock | kept 398 of 398 windows | 99 of the kept windows have a sample stamped inside them | one sample is held by up to 4 windows | a window starts up to 1.02 s from the stamp of the sample that it holds | warning about dropped windows: no | the call says how far a window starts from its sample: yes
 labels, one sample every 1 to 3 s | kept 397 of 397 windows | 94 of the kept windows have a sample stamped inside them | one sample is held by up to 6 windows | a window starts up to 2.69 s from the stamp of the sample that it holds | warning about dropped windows: no | the call says how far a window starts from its sample: no
-a continuous signal, one sample every 1 to 3 s | kept 397 of 397 windows | 94 of the kept windows have a sample stamped inside them | one sample is held by up to 6 windows | a window starts up to 2.69 s from the stamp of the sample that it holds | warning about dropped windows: no | the call says how far a window starts from its sample: yes
 Part 2 | nmi.mi(X, labels, window_size=0.5) with one label every 2 s. A row with the right label carries 1 bit
 a label on the start of a window, an event with a response of 0.3 s | the call: 0.14 bits on 5999 of 5999 windows | one window for each label, built by hand: 1.00 bits on 1500 rows
 a label on the start of a window, a state that starts at its label | the call: 0.45 bits on 5999 of 5999 windows | one window for each label, built by hand: 1.00 bits on 1500 rows
@@ -50,9 +86,6 @@ a label on the start of a window, a state that is sampled at the stamp | the cal
 a label 0.15 s after the start of a window, an event with a response of 0.3 s | the call: 0.14 bits on 5998 of 6000 windows | one window for each label, built by hand: 0.99 bits on 1499 rows
 a label 0.15 s after the start of a window, a state that starts at its label | the call: 0.45 bits on 5998 of 6000 windows | one window for each label, built by hand: 0.99 bits on 1499 rows
 a label 0.15 s after the start of a window, a state that is sampled at the stamp | the call: 0.62 bits on 5998 of 6000 windows | one window for each label, built by hand: 0.99 bits on 1499 rows
-Part 3 | labels at random times, one about every 0.3 s, beside X at 100 Hz: the labels of a window against the labels stamped inside it
-window_size=0.5, 3 slots of 0.193 s | kept 346 of 399 windows | 157 windows hold exactly the labels stamped inside them | of 643 held labels, 118 are stamped outside their window, by up to 0.18 s | 137 labels are stamped inside a kept window and not held
-window_size=1, 6 slots of 0.193 s | kept 175 of 199 windows | 74 windows hold exactly the labels stamped inside them | of 638 held labels, 73 are stamped outside their window, by up to 0.15 s | 79 labels are stamped inside a kept window and not held
 Part 4 | the three encodings, window_size=0.5: the labels of a row against the labels stamped inside its window
 one label every 2 s on a clock, majority_vote | kept 399 of 399 windows | the label of a row is stamped inside its window in 99 rows and outside it in 300 | the call names `reading_method`: no
 one label every 2 s on a clock, probability | kept 399 of 399 windows | 99 rows hold exactly the labels stamped inside their window | of 399 held labels, 300 are stamped outside their window | 0 labels are stamped inside a kept window and not held | the call names `reading_method`: no
@@ -66,7 +99,7 @@ labels at random times, about one every 0.3 s, full_trajectory | kept 348 of 399
 Part 5 | the three encodings with nmi.Categorical(reading_method='timestamps'), window_size=0.5
 this version of the library has no setting `reading_method`
 
-On commit 2034380, after F-32 and before F-37, the lines below differed.
+On commit 2034380, after F-32 and before F-37, the lines below differed from the output of commit ae32624.
 
 Part 1 | a second signal with one sample every 2 s, beside X at 100 Hz, window_size=0.5
 labels, one sample every 2 s on a clock | kept 398 of 399 windows | 99 of the kept windows have a sample stamped inside them | one sample is held by up to 4 windows | a window starts up to 0.99 s from the stamp of the sample that it holds | warning about dropped windows: no | the call says how far a window starts from its sample: no

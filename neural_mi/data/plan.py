@@ -49,7 +49,7 @@ from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (_PAUSE_TOLERANCE, WindowManager, one_grid, refuse_mixed_streams, rows_line_up,
                                  sample_clock, samples_in, stream_period)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
-from neural_mi.data.processors.categorical import warn_if_encoding_is_wide
+from neural_mi.data.processors.categorical import check_reading, warn_if_encoding_is_wide
 from neural_mi.data.processors.continuous import (ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
                                                   interpolation_reach)
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
@@ -66,7 +66,8 @@ class Stream:
     stream of samples cut from a longer one on the grid in time (:meth:`RowPlan.cut`). It holds the period of the
     longer stream and the time of each sample on the clock fitted to its stretch in the longer stream
     (:func:`neural_mi.data.grid.nearest_samples`). The cut reads its samples on that clock, so a window of the cut
-    holds the samples that the same window of the longer stream holds.
+    holds the samples that the same window of the longer stream holds. A categorical stream that is read at its time
+    stamps has no fitted clock, so its ``clock`` holds the period and ``None``.
     """
     data: Any
     time: Any = None
@@ -115,6 +116,8 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
             raise ValueError(f"{key} in {where} must be a positive number{meaning}, got {value!r}.")
     if processor == 'continuous':
         check_interpolation(settings['interpolation_method'], settings['gap_factor'])
+    if processor == 'categorical':
+        check_reading(settings['reading_method'])
     return Stream(data, time, processor, settings)
 
 
@@ -394,6 +397,11 @@ class RowPlan:
             # An interpolation reads each value at the time of its slot. Only the grid in time reads a slot
             # between two samples, so a stream with one never takes the unfold route.
             return 'grid'
+        if any(s.processor == 'categorical' and s.params.get('reading_method') == 'timestamps'
+               for s in self.streams.values()):
+            # Labels that are read at their time stamps go to the windows that they are stamped in. Only the grid
+            # in time reads them so, so such a stream never takes the unfold route.
+            return 'grid'
         if self._times is not None or not all(regular_clock(kind) for kind in kinds):
             return 'grid'
         periods, starts, steps, lengths = [], [], [], []
@@ -500,8 +508,9 @@ class RowPlan:
         else:
             extents = [ds.get_temporal_extent() for ds in datasets.values()]
             origin = float(max(e[0] for e in extents))
-            # The grid starts on a sample of the first stream on a regular clock, at or after the latest start.
-            sampled = next((ds for ds in datasets.values() if hasattr(ds, 'time_vector')), None)
+            # The grid starts on a sample of the first stream that is read on a regular clock, at or after the
+            # latest start. A categorical stream that is read at its time stamps is read on no clock.
+            sampled = next((ds for ds in datasets.values() if getattr(ds, 'clock', None) is not None), None)
             if sampled is not None:
                 stamps = np.asarray(sampled.time_vector, dtype=float)
                 at = int(np.searchsorted(stamps, origin - 1e-9 * abs(sampled.period)))
@@ -537,6 +546,7 @@ class RowPlan:
             if not kept.any():
                 raise ValueError(f"No window is left. {drop_message(retention, drop)}")
             _warn_filled(datasets, kept)
+            _warn_labels_off_clock(datasets, kept)
             times = times[kept]
             # Each processor keeps its own rows and reports what it keeps
             # (a continuous window mostly bridged across a gap, for one).
@@ -549,6 +559,7 @@ class RowPlan:
         else:
             if self._times is None:
                 _warn_filled(datasets)
+                _warn_labels_off_clock(datasets)
             windows = OrderedDict((name, ds.data) for name, ds in datasets.items())
         # The spikes that each stream of spike times stores as its padding value, counted on the rows at
         # offset 0, before any shift moves them (warn_spikes_at_window_start).
@@ -570,9 +581,10 @@ class RowPlan:
             kept = getattr(datasets[name], 'linear_reading', lambda: None)()
             if kept is not None:
                 linear[name] = kept
-        # The clock that each stream of samples is read on. A chunk of this plan reads its samples on it (cut).
+        # The period of each stream of samples and the clock that it is read on. A chunk of this plan reads its
+        # samples with them (cut). A categorical stream that is read at its time stamps has no clock.
         clocks = OrderedDict((name, (ds.period, ds.clock)) for name, ds in datasets.items()
-                             if getattr(ds, 'clock', None) is not None)
+                             if hasattr(ds, 'time_vector'))
         return {'windows': windows, 'times': times, 'origin': origin, 'clocks': clocks,
                 'spans': {name: float(self.window) for name in datasets},
                 'retention': retention, 'drop': drop, 'at_start': at_start, 'shifter': shifter,
@@ -750,7 +762,7 @@ def _cut_in_time(stream: Stream, start: float, end: float, window: float, clock=
     stamps = _stamps(stream)
     a, b = _samples_around(stamps, start, end, _margin(stream, window))
     return replace(stream, data=stream.data[a:b], time=stamps[a:b],
-                   clock=None if clock is None else (clock[0], np.asarray(clock[1])[a:b]))
+                   clock=None if clock is None else (clock[0], None if clock[1] is None else np.asarray(clock[1])[a:b]))
 
 
 def _margin(stream: Stream, window: Optional[float] = None) -> int:
@@ -795,6 +807,30 @@ def _warn_filled(datasets, kept: Optional[np.ndarray] = None) -> None:
                 f"interpolation_method={ds.interpolation_method!r} fills every pause of up to "
                 f"gap_factor={ds.gap_factor:g} periods. A gap_factor that is shorter than a window keeps "
                 f"windows that consist of filled values out.",
+                UserWarning, stacklevel=user_stacklevel())
+
+
+def _warn_labels_off_clock(datasets, kept: Optional[np.ndarray] = None) -> None:
+    """Warn for each categorical stream that is read on a clock when its kept windows hold labels that are stamped
+    far from the time of their slot (``CategoricalWindowDataset.far_from_slot``). On a clock a slot reads a label
+    from 0.55 slots before its time to 0.45 slots after it. A stamp of a clock lies less than a quarter of a period
+    off it. A label stamped farther away lies on no clock, so reading it at its time stamp
+    (``reading_method='timestamps'``) puts it into the window that it is stamped in. ``kept`` marks the windows
+    that every stream keeps. A plan that keeps every window counts all of them."""
+    for name, ds in datasets.items():
+        far = getattr(ds, 'far_from_slot', None)
+        if far is None:
+            continue
+        rows = np.ones(len(far), dtype=bool) if kept is None else np.asarray(kept, dtype=bool)
+        n_far, n_held = int(far[rows].sum()), int(ds.filled_slots[rows].sum())
+        if n_far:
+            warnings.warn(
+                f"{n_far} of the {n_held} labels of the kept windows of the signal {signal_name(name)} are stamped "
+                f"far from the time of their slot (more than 0.8 slots before it or more than 0.7 slots after it). "
+                f"The call reads a categorical signal as samples on a clock. A label whose time stamp lies off that "
+                f"clock can then go into another window than the window that it is stamped in. "
+                f"{_settings_text(name, 'Categorical', {'reading_method': 'timestamps'})} reads each label at its "
+                f"time stamp.",
                 UserWarning, stacklevel=user_stacklevel())
 
 

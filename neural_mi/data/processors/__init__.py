@@ -132,7 +132,7 @@ PROCESSORS = {processor.name: processor for processor in (
               warn=_warn_spike_stream),
     Processor('categorical', PROCESSOR_DEFAULTS['categorical'], regular_clock=True,
               forms=(Form(CategoricalWindowDataset, ('sample_rate', 'min_coverage_fraction', 'encoding_method',
-                                                     'warn_encoding_width_above'),
+                                                     'reading_method', 'warn_encoding_width_above'),
                           kind='categorical', scaling=None),)),
 )}
 
@@ -142,8 +142,9 @@ PROCESSORS = {processor.name: processor for processor in (
 # spike stream has the same unit, so the stream takes one scale and a quiet neuron stays quiet. 'counts'
 # centres each channel of spike counts and divides it by the spread of the whole stream. 'times' divides the
 # spike times by their root mean square and leaves the padding where it is. A categorical stream is encoded as
-# one-hot vectors or as probabilities. This encoding has no unit to remove, so its rows are left as they are.
-# Rows that mix streams of different kinds ('mixed') are left as they are too.
+# one-hot vectors, as probabilities or as the number of the labels of each category in each slot. Such an encoding
+# has no unit to remove, so its rows are left as they are. Rows that mix streams of different kinds ('mixed') are
+# left as they are too.
 SCALING_OF_KIND = {**{form.kind: form.scaling for processor in PROCESSORS.values() for form in processor.forms},
                    'mixed': None}
 

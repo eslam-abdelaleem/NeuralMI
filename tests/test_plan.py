@@ -526,3 +526,31 @@ class TestAChunkContainsTheRowsOfItsParent:
             for lo in range(0, len(moved) - 40, 53):
                 chunk = moving.cut(np.arange(lo, lo + 40)).rows()['shifter'].windows_at(offset)['y'].numpy()
                 np.testing.assert_array_equal(chunk, moved[lo:lo + 40])
+
+    @staticmethod
+    def _at_their_time_stamps():
+        """The plan of X beside 666 labels of three classes at random times, about one every 0.3 s, read at their
+        time stamps under 'full_trajectory'. A slot is one label period long. A chunk measures no period of its own,
+        so its slots are the slots of the whole plan."""
+        t = np.arange(20000) / 100.0 + np.random.default_rng(3).normal(0, 0.0002, 20000)
+        stamps = np.sort(np.random.default_rng(9).uniform(0, 200.0, 666))
+        x = nmi.Continuous(np.arange(20000, dtype=float)[:, None], timestamps=t)
+        y = nmi.Categorical(np.random.default_rng(5).integers(0, 3, 666), timestamps=stamps,
+                            encoding_method='full_trajectory', reading_method='timestamps')
+        return nmi.data.create_dataset(x, y, window_size=0.5).plan
+
+    def test_a_chunk_of_labels_read_at_their_time_stamps_holds_the_rows_of_the_whole_plan(self):
+        self._chunks_hold_the_rows_of_the_whole(self._at_their_time_stamps(), 'y', 40, 23)
+
+    def test_the_moved_rows_of_labels_read_at_their_time_stamps_hold_the_labels_stamped_inside_them(self):
+        plan = self._at_their_time_stamps()
+        moving, stamps = RowPlan(plan.streams, shift=True), np.asarray(plan.streams['y'].time)
+        starts = np.asarray(moving.rows()['times'])
+        for offset in (0.0, 0.13, 0.37):
+            moved = moving.rows()['shifter'].windows_at(offset)['y'].numpy()[:, 0, :].reshape(len(starts), -1, 3)
+            for row, start in zip(moved, starts):
+                inside = (stamps >= start + offset) & (stamps < start + offset + 0.5)
+                assert row.sum() == inside.sum() or inside.sum() == 0
+            for lo in range(0, len(starts) - 40, 53):
+                chunk = moving.cut(np.arange(lo, lo + 40)).rows()['shifter'].windows_at(offset)['y'].numpy()
+                np.testing.assert_array_equal(chunk[:, 0, :].reshape(40, -1, 3), moved[lo:lo + 40])

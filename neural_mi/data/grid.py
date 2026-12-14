@@ -314,6 +314,30 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
     return window, slot, sample[window, slot]
 
 
+def stamped_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period: float, *,
+                    window_size: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The samples of a categorical stream that is read at its time stamps, as three arrays ``(window, slot,
+    sample)``, one entry for each sample that a window holds.
+
+    A window that starts at ``s`` holds every sample stamped at or after ``s`` and before ``s + window_size``. A stamp
+    less than a millionth of the window before an edge lies on the edge, so that the rounding of a time does not
+    decide. Such a sample belongs to the window that starts there. Slot k of a window starts at ``s + k * period``. A
+    sample goes into the slot that its stamp falls in, with a tolerance of a millionth of a period. A sample beyond
+    the last slot goes into the last slot. Several samples can fall into one slot. No clock is fitted. ``stamps``
+    are in time order. The entries come window by window, and in time order within a window.
+    """
+    stamps, starts = np.asarray(stamps, dtype=float), np.asarray(starts, dtype=float)
+    if not len(stamps) or not len(starts):
+        return (np.zeros(0, dtype=np.int64),) * 3
+    tolerance = _PAUSE_TOLERANCE * window_size
+    first = np.searchsorted(stamps, starts - tolerance, side='left')
+    counts = np.searchsorted(stamps, starts + window_size - tolerance, side='left') - first
+    window = np.repeat(np.arange(len(starts), dtype=np.int64), counts)
+    sample = np.repeat(first, counts) + np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
+    slot = np.floor((stamps[sample] - starts[window]) / period + _PAUSE_TOLERANCE)
+    return window, np.clip(slot, 0, n_slots - 1).astype(np.int64), sample.astype(np.int64)
+
+
 def stream_period(proc_params, time_vector):
     """Seconds per sample for one stream, or ``None`` if the reslice route
     cannot serve it.

@@ -3,6 +3,7 @@
 one stretch that follow each other, from the sample nearest to its start. A window that its stretch cannot fill
 is dropped, and so is a window whose start lies in a hole or outside the recording."""
 import logging
+import warnings
 import neural_mi as nmi
 from collections import OrderedDict
 
@@ -419,3 +420,149 @@ class TestALabelSlowerThanTheWindowBelongsToOneWindow:
         stamps = np.arange(10) * 0.0101
         window, _, sample = slotted_samples(stamps, np.array([stamps[4] - 0.00452]), 1, 0.0101, window_size=0.01)
         assert window.tolist() == [0] and sample.tolist() == [4]
+
+
+class TestLabelsReadAtTheirTimeStamps:
+    """``nmi.Categorical(reading_method='timestamps')`` gives a window every label that is stamped inside it. A label
+    goes into the slot that its stamp falls in, counted in label periods from the start of the window. Under
+    ``encoding_method='full_trajectory'`` a slot holds the number of its labels of each category."""
+
+    @staticmethod
+    def _random_times():
+        """X at 100 Hz for 200 s and 666 labels at random times, about one every 0.3 s."""
+        t = np.arange(20000) / 100.0 + np.random.default_rng(3).normal(0, 0.0002, 20000)
+        return t, np.sort(np.random.default_rng(9).uniform(0, 200.0, 666))
+
+    @staticmethod
+    def _rows(t, stamps, values, window=0.5, **settings):
+        x = nmi.Continuous(np.arange(len(t), dtype=float)[:, None], timestamps=t)
+        rows = create_dataset(x, nmi.Categorical(values, timestamps=stamps, **settings), window_size=window)
+        return rows, np.asarray(rows.stream('y').data)[:, 0, :]
+
+    @pytest.mark.filterwarnings('ignore::UserWarning')
+    @pytest.mark.parametrize('encoding', ['majority_vote', 'probability', 'full_trajectory'])
+    def test_each_row_holds_the_labels_stamped_inside_its_window(self, encoding):
+        t, stamps = self._random_times()
+        classes = np.random.default_rng(5).integers(0, 3, len(stamps))
+        rows, data = self._rows(t, stamps, classes, encoding_method=encoding, reading_method='timestamps')
+        intervals = np.diff(stamps)
+        median = np.median(intervals)
+        period = intervals[(intervals > 0.5 * median) & (intervals <= 1.5 * median)].mean()
+        n_slots = samples_in(0.5, period)
+        for row, start in zip(data, np.asarray(rows.window_times)):
+            inside = np.flatnonzero((stamps >= start) & (stamps < start + 0.5))
+            counts = np.bincount(classes[inside], minlength=3)
+            if encoding == 'majority_vote':
+                expected = np.eye(3)[counts.argmax()]
+            elif encoding == 'probability':
+                expected = counts / counts.sum()
+            else:
+                expected = np.zeros((n_slots, 3))
+                slots = np.minimum(np.floor((stamps[inside] - start) / period + 1e-6).astype(int), n_slots - 1)
+                np.add.at(expected, (slots, classes[inside]), 1.0)
+            np.testing.assert_allclose(row, expected.ravel(), atol=1e-6)
+
+    def test_a_slot_counts_the_labels_of_each_category(self):
+        # Labels every 10 ms on the samples of X, three classes in turn. One more label of class 0 lies 3 ms after the
+        # label at 0.30 s, which has class 0. One more label of class 1 lies 3 ms after the label at 0.60 s, which has
+        # class 0. A window of 0.03 s has three slots, and both extra labels fall into the first slot of their window.
+        t = np.arange(3000) / 100.0
+        stamps, classes = np.r_[t, 0.303, 0.603], np.r_[np.arange(3000) % 3, 0, 1]
+        order = np.argsort(stamps, kind='stable')
+        rows, data = self._rows(t, stamps[order], classes[order], window=0.03, encoding_method='full_trajectory',
+                                reading_method='timestamps')
+        starts = np.asarray(rows.window_times)
+        two_of_one = data[np.argmin(np.abs(starts - 0.30))].reshape(3, 3)
+        one_of_each = data[np.argmin(np.abs(starts - 0.60))].reshape(3, 3)
+        assert two_of_one.tolist() == [[2, 0, 0], [0, 1, 0], [0, 0, 1]]
+        assert one_of_each.tolist() == [[1, 1, 0], [0, 1, 0], [0, 0, 1]]
+
+    @pytest.mark.filterwarnings('ignore::UserWarning')
+    def test_under_the_clock_every_slot_holds_one_label_at_most(self):
+        t, stamps = self._random_times()
+        _, data = self._rows(t, stamps, np.random.default_rng(5).integers(0, 3, len(stamps)),
+                             encoding_method='full_trajectory', reading_method='clock')
+        assert set(np.unique(data.reshape(len(data), -1, 3).sum(2)).tolist()) <= {0.0, 1.0}
+
+    @pytest.mark.filterwarnings('ignore::UserWarning')
+    def test_one_label_every_one_to_three_seconds_is_held_by_the_window_that_it_is_stamped_in(self):
+        t = np.arange(20000) / 100.0
+        stamps = np.cumsum(np.random.default_rng(9).uniform(1.0, 3.0, 99))
+        rows, data = self._rows(t, stamps, np.arange(99), reading_method='timestamps')
+        starts = np.asarray(rows.window_times)
+        held = data.argmax(1)
+        assert np.array_equal(starts, starts[np.searchsorted(starts, stamps[held], side='right') - 1])
+        assert np.all(stamps[held] < starts + 0.5) and len(set(held.tolist())) == len(held)
+        assert len(held) == int(np.sum((stamps >= starts[0]) & (stamps < starts[-1] + 0.5)))
+
+    @pytest.mark.filterwarnings('ignore::UserWarning')
+    def test_a_label_on_the_start_of_a_window_belongs_to_that_window(self):
+        # The starts of the grid are sums of the step, so a label on a start lies a rounding error before or after it.
+        t = np.arange(20000) / 100.0
+        x = nmi.Continuous(np.arange(20000, dtype=float)[:, None], timestamps=t)
+        starts = np.asarray(create_dataset(x, x, window_size=0.5).window_times)
+        stamps = starts[::4][1:60]
+        for at in (np.nextafter(stamps, -np.inf), stamps, np.nextafter(stamps, np.inf)):
+            rows, data = self._rows(t, at, np.arange(len(at)), reading_method='timestamps')
+            held_at = np.asarray(rows.window_times)
+            assert np.allclose(held_at, stamps) and np.array_equal(data.argmax(1), np.arange(len(at)))
+
+    def test_a_reading_method_that_the_library_does_not_know_is_refused(self):
+        t = np.arange(2000) / 100.0
+        with pytest.raises(ValueError, match="Unknown reading_method 'stamps'. Expected 'clock' or 'timestamps'"):
+            self._rows(t, t, np.arange(2000) % 3, reading_method='stamps')
+
+    @pytest.mark.filterwarnings('ignore::UserWarning')
+    def test_the_grid_starts_on_a_sample_of_a_signal_that_is_read_on_a_clock(self):
+        # The labels come first in the call and begin 3 ms after X. Labels read at their time stamps lie on no clock,
+        # so the grid starts on the sample of X at or after the first label.
+        t, stamps = self._random_times()
+        x = nmi.Continuous(np.arange(len(t), dtype=float)[:, None], timestamps=t)
+        labels = nmi.Categorical(np.arange(len(stamps)) % 3, timestamps=stamps, reading_method='timestamps')
+        rows = create_dataset(labels, x, window_size=0.5)
+        assert rows.plan.route == 'grid'
+        assert rows.plan.rows()['origin'] == t[np.searchsorted(t, stamps[0])]
+
+
+class TestTheCallWarnsWhenItsLabelsLieOnNoClock:
+    """Under the default ``reading_method='clock'`` a call counts the held labels that are stamped more than 0.8
+    slots before the time of their slot or more than 0.7 slots after it. A slot is one label period long and at most
+    as long as the window. When the count is above 0, the call warns and names ``reading_method='timestamps'``."""
+
+    @staticmethod
+    def _cases():
+        rng, draw, n = np.random.default_rng(5), np.random.default_rng(9), 20000
+        x = np.arange(n) / 100.0 + rng.normal(0, 0.0002, n)
+        missing = np.delete(np.arange(n), np.concatenate([np.arange(k, k + 3) for k in range(500, n, 500)]))
+        clocks = [('the stamps of X', x.copy())]
+        clocks += [(f'a second clock {d:+g} periods off', (np.arange(n) + d) / 100.0 + rng.normal(0, 0.0002, n))
+                   for d in (-0.5, -0.3, 0.3, 0.44, 0.46)]
+        clocks += [('a clock at 100.02 Hz', np.arange(n) / 100.02 + rng.normal(0, 0.0002, n)),
+                   ('the stamps of X with 3 labels missing in every 500', x[missing]),
+                   ('a clock with a jitter of 5 % of a period', np.arange(n) / 100.0 + rng.normal(0, 0.0005, n))]
+        cases = [(True, f'{name}, window {window:g}', stamps, window) for window in (0.5, 0.01) for name, stamps in clocks]
+        slow = np.arange(100) * 2.0 + 0.15 + draw.normal(0, 0.002, 100)
+        cases += [(True, 'a clock at 30 Hz', np.arange(6000) / 30.0 + rng.normal(0, 0.0006, 6000), 0.5),
+                  (True, 'a clock at 40 Hz', np.arange(8000) / 40.0 + rng.normal(0, 0.0005, 8000), 0.0625),
+                  (True, 'one label every 2 s, window 0.5', slow, 0.5), (True, 'one label every 2 s, window 3', slow, 3.0)]
+        trials, events = np.cumsum(draw.uniform(1.0, 3.0, 100)), np.sort(draw.uniform(0, 200.0, 666))
+        cases += [(False, 'a clock at 10 Hz with one more label', np.sort(np.r_[np.arange(2000) / 10.0, 50.033]), 0.5),
+                  (False, 'one label every 0.3 s with a jitter of 20 %',
+                   np.sort(np.arange(0.05, 200.0, 0.3) + draw.normal(0, 0.06, 667)), 0.5),
+                  (False, 'one label every 1 to 3 s, window 0.5', trials, 0.5),
+                  (False, 'one label every 1 to 3 s, window 3', trials, 3.0),
+                  (False, 'labels at random times, window 0.5', events, 0.5),
+                  (False, 'labels at random times, window 1', events, 1.0)]
+        return x, {name: (on_a_clock, stamps, window) for on_a_clock, name, stamps, window in cases}
+
+    X, CASES = _cases.__func__()
+
+    @pytest.mark.parametrize('case', list(CASES))
+    def test_the_call_names_the_reading_at_the_time_stamps_only_for_labels_on_no_clock(self, case):
+        on_a_clock, stamps, window = self.CASES[case]
+        x = nmi.Continuous(np.arange(len(self.X), dtype=float)[:, None], timestamps=self.X)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            create_dataset(x, nmi.Categorical(np.arange(len(stamps)) % 50, timestamps=stamps), window_size=window)
+        named = [str(w.message) for w in caught if "reading_method='timestamps'" in str(w.message)]
+        assert not named if on_a_clock else len(named) == 1 and 'as samples on a clock' in named[0]

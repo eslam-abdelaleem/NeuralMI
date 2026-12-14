@@ -292,6 +292,8 @@ A setting given explicitly at its default value does not count. A `sweep_grid` o
 
 **`encoding_method='full_trajectory' will produce a ...-dimensional input`** The input width of a window is the number of categories times the number of samples per window, so it grows quickly with the window. The call warns when the width exceeds the processor's `warn_encoding_width_above`. Use `'majority_vote'` or `'probability'` unless the time course within the window matters.
 
+**`... of the ... labels of the kept windows of the signal ... are stamped far from the time of their slot`** A call reads a categorical signal as samples on a clock by default (`nmi.Categorical(reading_method='clock')`). A window then holds the labels of the samples that a continuous window with the same start holds. The call counts the labels of its kept windows that are stamped more than 0.8 slots before the time of their slot or more than 0.7 slots after it. A slot here is one label period long and at most as long as the window. On a clock a slot reads a label from 0.55 slots before its time to 0.45 slots after it. The stamps of a clock lie less than a quarter of a period off it. A label stamped farther away lies on no clock and can go into another window than the window that it is stamped in. Events and the labels of trials are such labels. `nmi.Categorical(..., reading_method='timestamps')` gives a window every label that is stamped inside it.
+
 **`track_embeddings=...: storing embeddings for all ... samples at every epoch`** Storing every sample at every epoch takes a lot of memory. Pass a count to track only the first samples.
 
 ---

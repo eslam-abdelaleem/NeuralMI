@@ -121,7 +121,7 @@ RULES = {
         lambda n: n.endswith(('_method', '_transform')),
         {'channel_split_method', 'channel_transform', 'chunk_method', 'corruption_method',
          'embedding_whitening_method', 'encoding_method', 'epoch_selection_method', 'interpolation_method',
-         'pooling_method', 'shuffle_method', 'split_method', 'time_transform'}),
+         'pooling_method', 'reading_method', 'shuffle_method', 'split_method', 'time_transform'}),
     'side': (
         'The signal or the part that a setting belongs to comes last',
         lambda n: n.endswith(SIDES),
