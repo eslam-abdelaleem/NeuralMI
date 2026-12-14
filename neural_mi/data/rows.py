@@ -60,11 +60,6 @@ class RowGeometry:
         return self.span > self.step + 1e-12
 
 
-def window_rows(window_size: float, step: float) -> RowGeometry:
-    """The rows a processor cuts: windows of ``window_size`` every ``step``, in the processor's unit."""
-    return RowGeometry(step=float(step), span=float(window_size))
-
-
 def offset_rows(n_steps: int, stride: int = 1) -> RowGeometry:
     """The rows sliced by offset from a series: each covers ``n_steps`` consecutive samples of the series,
     and consecutive rows start ``stride`` samples apart. The geometry is counted in samples."""

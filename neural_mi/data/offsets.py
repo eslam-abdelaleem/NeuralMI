@@ -55,10 +55,6 @@ class MissingRows:
     linear: Dict[str, np.ndarray] = dataclasses.field(default_factory=dict)
     approximate: frozenset = frozenset()
 
-    def with_rows(self, rows: Dict[str, np.ndarray]) -> 'MissingRows':
-        """The same grid with other marks."""
-        return dataclasses.replace(self, rows=rows)
-
     def after_preprocessing(self, rows: Dict[str, np.ndarray]) -> 'MissingRows':
         """The same grid with the marks ``rows`` after a preprocessing
         (:func:`neural_mi.data.streams.missing_after`). A time transform marks the rows that its filter computes

@@ -232,11 +232,6 @@ def _named(function):
     return checked
 
 
-def _is_sweep(value: Any) -> bool:
-    """Whether *value* names several values rather than one."""
-    return isinstance(value, (list, tuple, range, np.ndarray))
-
-
 # ---------------------------------------------------------------------------
 # Plain MI and conditional MI
 # ---------------------------------------------------------------------------

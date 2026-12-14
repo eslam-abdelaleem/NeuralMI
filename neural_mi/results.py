@@ -568,8 +568,6 @@ class Results:
                 raise ValueError(f"Unknown kind='{kind}'. Expected 'line', 'heatmap' or 'bar'.")
             return ax
 
-        if figure is None:
-            raise NotImplementedError("Results.plot() draws no figure for this result.")
         cid = self._one_config(config_id, "Results.plot()")
         row = self.dataframe[self.dataframe['config_id'] == cid] if self.dataframe is not None else None
         runs = self.repeats[self.repeats['config_id'] == cid] if self.repeats is not None else None

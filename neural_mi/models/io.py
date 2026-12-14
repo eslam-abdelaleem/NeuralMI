@@ -210,9 +210,6 @@ def extract_embeddings(
                 f"which could not be saved with it (a class defined inside a function cannot be). "
                 f"Pass it as base_params={{{', '.join(repr(k) + ': ...' for k in unsaved)}}}."
             )
-        logger.debug(f"Loaded new-format model from {model_path} "
-                     f"(critic={bp.get('critic')}, "
-                     f"encoder={bp.get('encoder')}).")
     else:
         raise ValueError(
             f"'{model_path}' is not a network saved by `Output(save_best_model_path=...)`. "

@@ -19,7 +19,7 @@ import sys
 from contextlib import contextmanager as _contextmanager
 from typing import Dict, Optional, Union
 
-def setup_logger(name: str = 'neural_mi', level: int = logging.INFO) -> logging.Logger:
+def setup_logger(level: int = logging.INFO) -> logging.Logger:
     """Sets up and configures a logger instance.
 
     This function creates a logger with a specified name and level, and attaches
@@ -28,8 +28,6 @@ def setup_logger(name: str = 'neural_mi', level: int = logging.INFO) -> logging.
 
     Parameters
     ----------
-    name : str, optional
-        The name for the logger. Defaults to 'neural_mi'.
     level : int, optional
         The logging level, as defined in the `logging` module (e.g.,
         `logging.INFO`, `logging.DEBUG`). Defaults to `logging.INFO`.
@@ -39,7 +37,7 @@ def setup_logger(name: str = 'neural_mi', level: int = logging.INFO) -> logging.
     logging.Logger
         A configured logger instance.
     """
-    logger = logging.getLogger(name)
+    logger = logging.getLogger('neural_mi')
 
     # Avoid adding multiple handlers if the logger is already configured
     if logger.handlers:

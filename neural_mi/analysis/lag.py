@@ -15,15 +15,6 @@ from neural_mi.config import SIGNALS
 from neural_mi.messages import logger, user_stacklevel
 
 
-def _shift_data(x_data: Any, y_data: Any, lag: int,
-                x_processor_type: Optional[str], y_processor_type: str,
-                sample_rate: Optional[float] = None) -> tuple:
-    """X and Y with X moved against Y by ``lag`` (:func:`_shift_streams`)."""
-    shifted = _shift_streams({'x': x_data, 'y': y_data}, {'x': x_processor_type, 'y': y_processor_type}, lag,
-                             sample_rate=sample_rate)
-    return shifted['x'], shifted['y']
-
-
 def _as_array(data):
     if torch.is_tensor(data):
         return data.detach().cpu().numpy()
@@ -53,13 +44,6 @@ def _lag_in_samples(lag, kind: Optional[str], shape, sample_rate: Optional[float
                 f"timepoints and lag={lag} shifts by {lag} samples."
             )
         return int(lag)
-    if kind not in ('continuous', 'categorical'):
-        raise ValueError(
-            f"_shift_data cannot apply a lag to y_processor_type={kind!r}. "
-            f"Expected 'spike', 'continuous', 'categorical' or None (pre-processed). "
-            f"Returning the data unshifted would report a lag analysis that never "
-            f"applied a lag."
-        )
     if sample_rate is not None:
         return int(round(lag * sample_rate))
     warnings.warn(
@@ -115,8 +99,3 @@ def _shift_streams(streams: Dict[str, Any], kinds: Dict[str, Optional[str]], lag
         data = _as_array(streams[name])
         out[name] = data[samples:] if samples > 0 else data[:samples]
     return out
-
-
-def _n_items(data) -> int:
-    """The number of samples, windows or spike trains of a stream."""
-    return data.shape[0] if hasattr(data, 'shape') else len(data)

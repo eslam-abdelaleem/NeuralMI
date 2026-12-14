@@ -1,9 +1,9 @@
 # neural_mi/analysis/estimate.py
 """The estimates of a quantity: its tasks, its rows and its producer.
 
-A quantity is estimated from the terms of its kind (neural_mi/analysis/quantity.py). :func:`estimate_terms`
-trains every term on the rows of one row plan, once for every point of a grid, and returns the task results of
-each term. All the tasks go to the runner in one list, so the workers serve the terms and the points together.
+A quantity is estimated from the terms of its kind (neural_mi/analysis/quantity.py). :func:`estimates` trains
+every term on the rows of one row plan, once for every point of a grid. All the tasks go to the runner in one
+list, so the workers serve the terms and the points together.
 Every term of a repeat shares the role and the seed of its repeat (neural_mi/seeds.py), so the order in which the
 tasks train changes no number.
 
@@ -145,21 +145,6 @@ def results_by_term(kind: QuantityKind, results: List[Dict[str, Any]],
         if len(kind.terms) > 1 and not any('train_mi' in r for r in by_term[term.key]):
             raise RuntimeError(f"{kind.label}: all I({term.label}) runs failed, no valid train_mi values.")
     return by_term
-
-
-def estimate_terms(plan: RowPlan, quantity, params: Dict[str, Any], grid: Optional[Dict[str, List]] = None,
-                   n_workers: Optional[int] = None) -> Dict[str, List[Dict[str, Any]]]:
-    """Train every term of ``quantity`` on the rows of ``plan``, for every point of ``grid``.
-    Return the task results by term key, in the order of the grid (:func:`term_tasks`, :func:`results_by_term`).
-
-    ``quantity`` is a kind of ``QUANTITIES`` or its name.
-    """
-    kind = quantity if isinstance(quantity, QuantityKind) else QUANTITIES[quantity]
-    tasks, sizes = term_tasks(plan, kind, params, grid)
-    if len(kind.terms) > 1:
-        logger.info(f"{kind.label}: estimating " + ", ".join(f"I({term.label})" for term in kind.terms) + "...")
-    results = run_tasks(tasks, n_workers=n_workers, desc=kind.label, show_progress=setting(params, 'show_progress'))
-    return results_by_term(kind, results, sizes)
 
 
 def report_combination(kind: QuantityKind, combined: Dict[str, Any], params: Dict[str, Any],

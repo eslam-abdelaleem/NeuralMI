@@ -521,36 +521,6 @@ class TestConditionalQuantitiesReportTheirSpread:
                     training=Training(max_epochs=3, batch_size=256),
                     show_progress=False, seed=0)
 
-    def test_combined_spread_matches_the_paired_difference(self):
-        from neural_mi.analysis.quantity import combined_spread
-        joint = [1.0, 2.0, 3.0]
-        marginal = [0.5, 0.5, 0.5]
-        expected = float(np.std([0.5, 1.5, 2.5], ddof=1))
-        assert combined_spread((joint, marginal), (1, -1)) == pytest.approx(expected)
-
-    def test_combined_spread_handles_three_terms(self):
-        from neural_mi.analysis.quantity import combined_spread
-        xw, x, w = [3.0, 4.0], [1.0, 1.0], [1.0, 2.0]
-        expected = float(np.std([1.0, 1.0], ddof=1))
-        assert combined_spread((xw, x, w), (1, -1, -1)) == pytest.approx(expected)
-
-    @pytest.mark.parametrize("lists", [
-        (([1.0], [2.0]),),                      # one run, nothing to spread
-        (([1.0, 2.0], [3.0]),),                 # a component lost a run
-    ])
-    def test_combined_spread_is_none_when_there_is_no_spread_to_report(self, lists):
-        from neural_mi.analysis.quantity import combined_spread
-        assert combined_spread(lists[0], (1, -1)) is None
-
-    def test_the_point_estimate_is_untouched_by_the_pairing(self):
-        """mean(a) - mean(b) == mean(a - b), so no existing number moves."""
-        from neural_mi.analysis.quantity import combined_spread
-        rng = np.random.default_rng(0)
-        a, b = list(rng.normal(size=7)), list(rng.normal(size=7))
-        assert np.mean(a) - np.mean(b) == pytest.approx(
-            np.mean([ai - bi for ai, bi in zip(a, b)]))
-        assert combined_spread((a, b), (1, -1)) is not None
-
     @pytest.mark.parametrize("quantity", [
         'transfer_entropy', 'conditional_transfer_entropy', 'interaction_information',
     ])

@@ -7,7 +7,7 @@ from neural_mi.devices import get_device
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.spectrum import compute_cross_covariance_spectrum, compute_spectral_metrics
 from neural_mi.models.factory import build_critic
-from neural_mi.analysis.lag import _shift_data
+from neural_mi.analysis.lag import _shift_streams
 from neural_mi.models.critics import SeparableCritic, ConcatCritic, HybridCritic
 
 # A list of all device types we want to test
@@ -284,10 +284,16 @@ def test_spectral_metrics_uniform_dimensions():
     assert np.isclose(metrics['effective_rank'], 4.0)
 
 
-# --- _shift_data: mixed-modality lag (spike paired with non-spike) ---
+# --- the shift of a lag: mixed-modality lag (spike paired with non-spike) ---
+
+def _shifted(x, y, lag, kind_x, kind_y):
+    """X and Y with X moved against Y by ``lag``, as a call moves them (lag._shift_streams)."""
+    shifted = _shift_streams({'x': x, 'y': y}, {'x': kind_x, 'y': kind_y}, lag)
+    return shifted['x'], shifted['y']
+
 
 class TestShiftDataMixedModality:
-    """_shift_data's sign convention: for lag > 0, Y is compared against its
+    """The sign convention of the shift of a lag: for lag > 0, Y is compared against its
         own future relative to X, in every modality-pairing branch.
     """
 
@@ -295,7 +301,7 @@ class TestShiftDataMixedModality:
         """Existing continuous-continuous behavior must be unchanged."""
         x = np.arange(10.0).reshape(10, 1)
         y = np.arange(100.0, 110.0).reshape(10, 1)
-        x_sh, y_sh = _shift_data(x, y, 3, 'continuous', 'continuous')
+        x_sh, y_sh = _shifted(x, y, 3, 'continuous', 'continuous')
         assert x_sh.shape[0] == 7 and y_sh.shape[0] == 7
         # x's early indices paired with y's later indices (y "in the future")
         np.testing.assert_array_equal(x_sh[:, 0], np.arange(0.0, 7.0))
@@ -305,7 +311,7 @@ class TestShiftDataMixedModality:
         """Existing spike-spike behavior (shift Y only) must be unchanged."""
         x_spikes = [np.array([1.0, 5.0])]
         y_spikes = [np.array([2.0, 6.0])]
-        x_sh, y_sh = _shift_data(x_spikes, y_spikes, 1.5, 'spike', 'spike')
+        x_sh, y_sh = _shifted(x_spikes, y_spikes, 1.5, 'spike', 'spike')
         assert x_sh is x_spikes  # untouched
         np.testing.assert_allclose(y_sh[0], [0.5, 4.5])
 
@@ -314,7 +320,7 @@ class TestShiftDataMixedModality:
         off Y); must keep working identically after accepting x_processor_type."""
         x = np.arange(10.0).reshape(10, 1)
         y_spikes = [np.array([2.0, 6.0])]
-        x_sh, y_sh = _shift_data(x, y_spikes, 1.5, 'continuous', 'spike')
+        x_sh, y_sh = _shifted(x, y_spikes, 1.5, 'continuous', 'spike')
         np.testing.assert_array_equal(x_sh, x)
         np.testing.assert_allclose(y_sh[0], [0.5, 4.5])
 
@@ -324,7 +330,7 @@ class TestShiftDataMixedModality:
         """
         x_spikes = [np.array([1.0, 5.0])]
         y = np.arange(10.0).reshape(10, 1)
-        x_sh, y_sh = _shift_data(x_spikes, y, 2.0, 'spike', 'continuous')
+        x_sh, y_sh = _shifted(x_spikes, y, 2.0, 'spike', 'continuous')
         np.testing.assert_array_equal(y_sh, y)  # y untouched
         np.testing.assert_allclose(x_sh[0], [3.0, 7.0])  # x shifted by +lag
 
@@ -347,7 +353,7 @@ class TestShiftDataMixedModality:
                 y_continuous[idx, 0] = 1.0
 
         def n_co_occurring(lag):
-            x_sh, y_sh = _shift_data(x_spikes, y_continuous, lag, 'spike', 'continuous')
+            x_sh, y_sh = _shifted(x_spikes, y_continuous, lag, 'spike', 'continuous')
             ds = create_dataset(nmi.Spikes(x_sh, max_spikes_per_window=5), nmi.Continuous(y_sh, timestamps=t.copy()), window_size=2.0)
             x_has_spike = (ds.x_data.numpy() != -1.0).any(axis=(1, 2))
             y_has_pulse = (ds.y_data.numpy() > 0.5).any(axis=(1, 2))
@@ -367,7 +373,7 @@ class TestShiftDataMixedModality:
         x_spikes = [np.array([1.0, 5.0])]
         y = np.arange(10.0).reshape(10, 1)
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            _shift_data(x_spikes, y, 2.0, 'spike', 'continuous')
+            _shifted(x_spikes, y, 2.0, 'spike', 'continuous')
         assert any('Mixed-modality lag' in r.message for r in caplog.records)
         assert len(recwarn) == 0
 

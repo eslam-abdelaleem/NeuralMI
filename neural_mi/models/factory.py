@@ -36,7 +36,7 @@ MODEL_SETTINGS = tuple(sorted(set().union(*(cls.settings for cls in (*ENCODERS.v
 
 def takes_width_list(name: str) -> bool:
     """Whether the built-in encoder `name` takes a list in `hidden_dim`, one width for each hidden layer."""
-    return getattr(ENCODERS.get(str(name).lower()), 'hidden_dim_list', None) is True
+    return getattr(ENCODERS.get(str(name)), 'hidden_dim_list', None) is True
 
 
 def _width_list_names() -> str:
@@ -243,7 +243,6 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # branched encoder) reads the call's MLP settings.
     head_settings = {**{name: values[name] for name in MLP.head_settings}, 'use_linear_path': False}
     critic_kwargs = {
-        'embedding_dim': setting(embedding_params, 'embedding_dim'),
         'max_rows_at_once': max_rows_at_once,
         'use_variational': use_variational,
     }
@@ -279,7 +278,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # switches of X.
     _own_y = bool(_y_model or _y_custom)
     spec_x = {
-        'model_type': setting(embedding_params, 'encoder').lower(),
+        'model_type': setting(embedding_params, 'encoder'),
         'custom_cls': custom_encoder,
         'hidden_dim': setting(embedding_params, 'hidden_dim'),
         'n_layers': setting(embedding_params, 'n_layers'),
@@ -288,7 +287,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         'freeze_encoder': bool(setting(embedding_params, 'freeze_encoder')),
     }
     spec_y = {
-        'model_type': _y_model.lower() if _y_model else spec_x['model_type'],
+        'model_type': _y_model or spec_x['model_type'],
         'custom_cls': _y_custom or (None if _y_model else spec_x['custom_cls']),
         # A depth of 0 and an empty list of widths are values of their own, the linear encoder, so only
         # None means unset.
@@ -540,8 +539,6 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         decision_head = MLP(input_dim=decision_head_input_dim, hidden_dim=_head_hidden_dim, embedding_dim=1,
                             n_layers=_head_n_layers, **head_settings)
         return HybridCritic(embedding_net_x=net_x, embedding_net_y=net_y, decision_head=decision_head, **critic_kwargs)
-    else:
-        raise ValueError(f"Unknown critic: {critic_type}")
 
 
 def _encoders_scale(base_params: dict) -> Dict[str, bool]:

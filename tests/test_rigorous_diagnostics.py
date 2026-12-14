@@ -188,45 +188,54 @@ def _rows_plan(n=600, streams=('x', 'y')):
 
 
 def _fake_runner(monkeypatch, value):
-    """Replace the runner of the ladder by one that trains nothing. ``value(task)`` gives each task's result.
+    """Replace the runner of the estimates by one that trains nothing. ``value(task)`` gives each task's result.
     Returns the list of the calls of the runner, each the list of its tasks."""
-    from neural_mi.analysis import ladder as ladder_module
+    from neural_mi.analysis import estimate as estimate_module
     calls = []
 
     def run(tasks, **kwargs):
         calls.append(list(tasks))
         return [{**{k: v for k, v in task.settings.items() if not k.startswith('_')}, **value(task)} for task in tasks]
 
-    monkeypatch.setattr(ladder_module, 'run_tasks', run)
+    monkeypatch.setattr(estimate_module, 'run_tasks', run)
     return calls
 
 
-def _quiet_ladder(*args, **kwargs):
-    from neural_mi.analysis.ladder import ladder
+def _quiet_ladder(plan, quantity, params, grid, settings):
+    """The fits of the gamma ladders of ``quantity`` on ``plan`` as a call makes them, with its messages."""
+    from tests.plan_factory import estimates_of
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        fits = ladder(*args, **kwargs)
-    return fits, [str(w.message) for w in caught]
+        produced = estimates_of(plan, quantity, params, grid, rigorous=settings)
+    return produced, [str(w.message) for w in caught]
+
+
+def _rungs(produced, config_id=0, repeat_id=0):
+    """The rungs of one ladder: the row of each rung in ``details[config_id]['trainings']``."""
+    trainings = produced['details'][config_id]['trainings']
+    return trainings[trainings['repeat_id'] == repeat_id]
 
 
 class TestTheLadder:
-    """ladder cuts the plan of every configuration and repeat, trains every rung in one list and fits each
-    ladder."""
+    """The estimates of a call with the correction cut the plan of every configuration and repeat, train every
+    rung in one list and fit each ladder."""
 
     def test_one_fit_for_every_configuration_and_repeat_from_one_list(self, monkeypatch):
         calls = _fake_runner(monkeypatch, lambda task: {
             'train_mi': 2.0 - 50.0 / len(task.rows.plan) + np.random.normal(0, 0.01), 'curve_diagnosis': 'ok'})
         grid = {'repeat_id': [0, 1], 'embedding_dim': [4, 8]}
-        fits, _ = _quiet_ladder(_rows_plan(), 'mi', {}, grid,
-                                rigorous_settings({'n_chunks': range(1, 6), 'min_fit_points': 3}))
+        produced, _ = _quiet_ladder(_rows_plan(), 'mi', {}, grid,
+                                    rigorous_settings({'n_chunks': range(1, 6), 'min_fit_points': 3}))
         assert len(calls) == 1 and len(calls[0]) == 4 * sum(range(1, 6))
         # The values of each fit come in the order of the grid's configurations and repeats.
-        assert [(fit['embedding_dim'], fit['repeat_id']) for fit in fits] == [(4, 0), (4, 1), (8, 0), (8, 1)]
-        for fit in fits:
-            assert {'mi_corrected', 'estimate_error', 'slope', 'is_reliable', 'n_chunks_used', 'has_large_residual',
-                    'has_high_leverage', 'chunk_method', 'n_tasks', 'rungs'} <= set(fit)
-            assert fit['n_tasks'] == sum(range(1, 6))
-            assert list(fit['rungs']['gamma']) == [g for g in range(1, 6) for _ in range(g)]
+        rows = produced['rows']
+        assert [(row['embedding_dim'], row['repeat_id']) for row in rows] == [(4, 0), (4, 1), (8, 0), (8, 1)]
+        for row in rows:
+            assert {'estimate', 'estimate_error', 'slope', 'is_reliable', 'n_chunks_used', 'has_large_residual',
+                    'has_high_leverage', 'chunk_method', 'n_tasks'} <= set(row)
+            assert row['n_tasks'] == sum(range(1, 6))
+            rungs = _rungs(produced, row['config_id'], row['repeat_id'])
+            assert list(rungs['n_chunks']) == [g for g in range(1, 6) for _ in range(g)]
 
     def test_every_term_of_a_rung_reads_the_rows_of_its_chunk(self, monkeypatch):
         """Each rung cuts the plan of X, W and Y once, and both terms of conditional MI read that cut with the
@@ -260,13 +269,15 @@ class TestTheLadder:
             return {'train_mi': 0.0, 'curve_diagnosis': 'ok'}
 
         _fake_runner(monkeypatch, trained)
-        [fit], _ = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional_mi', {}, None,
-                                 rigorous_settings({'n_chunks': range(1, 9), 'min_fit_points': 3}))
-        assert fit['n_unresolved_chunks'] == 7 + 8 and fit['n_zero_chunks'] == 0
-        assert max(fit['n_chunks_used']) <= 6
-        assert fit['mi_corrected'] == pytest.approx(1.0, abs=0.05)
-        assert len(fit['rungs']) == sum(range(1, 9))
-        assert (fit['rungs']['curve_diagnosis'] == 'not_resolved').sum() == 15
+        produced, _ = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional_mi', {}, None,
+                                    rigorous_settings({'n_chunks': range(1, 9), 'min_fit_points': 3}))
+        [row] = produced['rows']
+        assert row['n_unresolved_chunks'] == 7 + 8 and row['n_zero_chunks'] == 0
+        assert max(row['n_chunks_used']) <= 6
+        assert row['estimate'] == pytest.approx(1.0, abs=0.05)
+        rungs = _rungs(produced)
+        assert len(rungs) == sum(range(1, 9))
+        assert (rungs['curve_diagnosis'] == 'not_resolved').sum() == 15
 
     def test_a_short_ladder_warns_alike_for_one_term_and_for_several(self, monkeypatch):
         """The same values give the same fit and the same messages, whether a rung is one network of plain MI
@@ -278,18 +289,20 @@ class TestTheLadder:
 
         _fake_runner(monkeypatch, trained)
         settings = rigorous_settings({'n_chunks': [1, 2, 3], 'min_fit_points': 5})
-        [one], one_said = _quiet_ladder(_rows_plan(600), 'mi', {}, None, settings)
-        [several], several_said = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional_mi', {}, None, settings)
+        one, one_said = _quiet_ladder(_rows_plan(600), 'mi', {}, None, settings)
+        several, several_said = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional_mi', {}, None, settings)
+        [one], [several] = one['rows'], several['rows']
         text = "Fit for this call: the fit is unreliable, because it uses fewer values of gamma than min_fit_points=5 ([1, 2, 3])."
         assert text in one_said and text in several_said
-        for key in ('mi_corrected', 'has_enough_fit_points', 'is_reliable', 'n_chunks_used'):
+        for key in ('estimate', 'has_enough_fit_points', 'is_reliable', 'n_chunks_used'):
             assert one[key] == pytest.approx(several[key])
 
     def test_one_gamma_reports_nan_and_does_not_raise(self, monkeypatch):
         _fake_runner(monkeypatch, lambda task: {'train_mi': 1.0})
-        [fit], said = _quiet_ladder(_rows_plan(), 'mi', {}, None, rigorous_settings({'n_chunks': [1]}))
+        produced, said = _quiet_ladder(_rows_plan(), 'mi', {}, None, rigorous_settings({'n_chunks': [1]}))
+        [row] = produced['rows']
         assert any("only gamma=1 has rungs left" in m for m in said)
-        assert np.isnan(fit['mi_corrected']) and fit['is_reliable'] is False and fit['n_chunks_used'] == [1]
+        assert np.isnan(row['estimate']) and row['is_reliable'] is False and row['n_chunks_used'] == [1]
 
     def test_the_ladder_raises_when_no_rung_has_a_value(self, monkeypatch):
         from neural_mi.exceptions import InsufficientDataError

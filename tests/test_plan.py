@@ -271,7 +271,7 @@ class TestAWindowContainsEverySampleStampedInsideIt:
     def test_the_grid_route_cuts_windows_of_13_samples_and_says_so(self, caplog):
         """Two rates put the plan on the grid in time. The 25 Hz stream takes 13 samples in a window, and the
         step stays a duration."""
-        plan = _plan_of(OrderedDict(x=_sampled(25), y=_sampled(100)), window=0.5)
+        plan = _grid_plan(OrderedDict(x=_sampled(25), y=_sampled(100)), window=0.5)
         with caplog.at_level('INFO', logger='neural_mi'):
             windows = plan.rows()['windows']
         assert plan.route == 'grid'
@@ -313,7 +313,7 @@ def _sampled(rate, seconds=40.0, start=0.0, clock=False, stamp=False):
     return data, (t if clock else None), ({} if clock else {'sample_rate': rate})
 
 
-def _plan_of(streams, window, step=None, shift=False):
+def _grid_plan(streams, window, step=None, shift=False):
     out = OrderedDict()
     for name, (data, time, settings) in streams.items():
         kind = settings.pop('kind', 'continuous') if 'kind' in settings else 'continuous'
@@ -329,7 +329,7 @@ class TestStreamsStepTogether:
     steps differ in time would move apart row by row, so such a plan goes on the grid in time."""
 
     def test_a_step_that_is_whole_in_every_stream_is_cut_by_sample_number(self):
-        plan = _plan_of(OrderedDict(x=_sampled(30, stamp=True), y=_sampled(100, stamp=True)), window=0.5)
+        plan = _grid_plan(OrderedDict(x=_sampled(30, stamp=True), y=_sampled(100, stamp=True)), window=0.5)
         windows = plan.rows()['windows']
         assert plan.route == 'unfold'
         np.testing.assert_allclose(windows['x'][:, 0, 0].numpy(), windows['y'][:, 0, 0].numpy(), atol=1e-6)
@@ -340,7 +340,7 @@ class TestStreamsStepTogether:
         """0.25 s is 7.5 samples at 30 Hz and 25 samples at 100 Hz. Cut by sample number, the first
         stream would step by 8 samples (0.267 s) and the second by 0.25 s. On the grid in time, row i of
         every stream starts at the recorded sample nearest to the start of the row."""
-        plan = _plan_of(OrderedDict(x=_sampled(rates[0], stamp=True), y=_sampled(rates[1], stamp=True)),
+        plan = _grid_plan(OrderedDict(x=_sampled(rates[0], stamp=True), y=_sampled(rates[1], stamp=True)),
                         window=window, step=step)
         rows = plan.rows()
         assert plan.route == 'grid'
@@ -445,7 +445,7 @@ class TestAChunkContainsTheRowsOfItsParent:
     @pytest.mark.parametrize('shift', [False, True])
     def test_a_chunk_has_the_rows_of_its_parent(self, case, shift):
         streams, window, step = self.CASES[case](self)
-        plan = _plan_of(streams, window, step, shift=shift)
+        plan = _grid_plan(streams, window, step, shift=shift)
         assert plan.route == self.ROUTES[case]
         whole, n = plan.rows(), len(plan)
         for lo, hi in [(0, 5), (3, 9), (n - 6, n), (n // 2, n // 2 + 1), (0, n)]:

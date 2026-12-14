@@ -38,15 +38,14 @@ __all__ = [
 
 _UNSET = None
 
-def _non_none(obj: Any, rename: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    """Return the dataclass's set (non-None) fields, applying key renames."""
-    rename = rename or {}
+def _non_none(obj: Any) -> Dict[str, Any]:
+    """Return the dataclass's set (non-None) fields."""
     out: Dict[str, Any] = {}
     for f in fields(obj):
         val = getattr(obj, f.name)
         if val is _UNSET:
             continue
-        out[rename.get(f.name, f.name)] = val
+        out[f.name] = val
     return out
 
 

@@ -390,7 +390,7 @@ def _check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model
                 "sweep_grid varies 'units'. That setting fixes the units of the whole "
                 "result. Set Output(units=...) and leave it out of the grid."
             )
-        raise refuse_name(grid_place(function or 'mi'), key)
+        raise refuse_name(grid_place(function), key)
     # A setting that nothing reads in any configuration of the grid, asked the
     # way the settings warning asks about a fixed one.
     configs = {Model: model or Model(), Training: training or Training(), Output: output or Output(),
@@ -457,7 +457,7 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
         return n_layers if n_layers is not None else n_default
 
     def encoder(custom, name):
-        return custom if custom is not None else encoder_class((name or 'mlp').lower())
+        return custom if custom is not None else encoder_class(name or 'mlp')
 
     x_cls = encoder(model.custom_encoder, model.encoder)
     if model.custom_encoder_y is not None or model.encoder_y is not None:

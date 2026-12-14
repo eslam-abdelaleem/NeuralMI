@@ -30,12 +30,6 @@ from neural_mi.models.critics import embeds_each_side, side_embedding_sizes
 from neural_mi.models.decoders import PairDecoder, build_decoder
 from neural_mi.training.trainer import _to_device
 
-# ---------------------------------------------------------------------------
-# Saved with a network: every setting build_critic reads (models.factory.ARCHITECTURE_KEYS),
-# which extract_embeddings rebuilds it from, and the decoder's settings.
-_BUILD_PARAMS_KEYS = [*ARCHITECTURE_KEYS,
-                      'use_decoder', 'reconstruction_weight', 'reconstruction_weight_x', 'reconstruction_weight_y',
-                      'decoder_output_activation_x', 'decoder_output_activation_y']
 
 
 @dataclass
@@ -220,7 +214,7 @@ def _input_sizes(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
             sizes['input_height_x'] = _x.shape[2]
             sizes['input_width_x'] = _x.shape[3]
             _emb = setting(params, 'encoder')
-            _cls = encoder_class(str(_emb).lower())
+            _cls = encoder_class(str(_emb))
             if _cls is not None and _cls.needs_rectangular_input and not _cls.image_input:
                 raise ValueError(
                     f"encoder='{_emb}' ({_cls.__name__}) does not support 4-D input "
@@ -284,7 +278,7 @@ def _train(task: Task, dataset, rows, sizes: Dict[str, Any], device, task_seed, 
     # Save the best epoch's network with what rebuilding it needs, under a name
     # that carries the labels identifying this network within the call.
     if params.get('save_best_model_path'):
-        results['model_path'] = save_network(trainer.model, architecture, _BUILD_PARAMS_KEYS, task.labels)
+        results['model_path'] = save_network(trainer.model, architecture, ARCHITECTURE_KEYS, task.labels)
     if setting(params, 'return_embeddings'):
         results.update(_embeddings(trainer.model, run, params, device))
     result = {**_reported(params), **results, IDENTITY_KEY: rows}

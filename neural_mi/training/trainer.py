@@ -435,8 +435,8 @@ class Trainer:
         ``n_test_blocks``, ``split_gap_fraction``, ``train_indices`` and ``test_indices``), of the loop
         (``max_epochs``, ``batch_size``, ``patience``, ``min_improvement_fraction`` and ``use_random_window_offset``), of the evaluation
         (``max_eval_rows``, ``train_eval_rows``, ``test_eval_rows`` and ``track_train_mi``), of the reported
-        epoch (``epoch_selection_method``, ``peak_fraction``, ``curve_smoothing_sigma``, ``curve_median_window`` and the thresholds of
-        ``CURVE_SETTINGS``), of the embeddings (``track_embedding_spectrum``, ``track_embeddings``,
+        epoch (``epoch_selection_method``, ``peak_fraction``, ``curve_smoothing_sigma``, ``curve_median_window`` and the thresholds
+        of the curve), of the embeddings (``track_embedding_spectrum``, ``track_embeddings``,
         ``return_rotated_embeddings``, ``rotate_each_epoch`` and ``return_rotation_matrices``) and of
         the report (``output_units``, ``verbose`` and ``show_progress``). The geometry of the rows comes from the
         settings as well (:func:`neural_mi.data.rows.row_geometry`). With it the split warns when a training row

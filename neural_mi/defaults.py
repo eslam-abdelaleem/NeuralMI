@@ -274,13 +274,6 @@ BASE_PARAMS_SCHEMA = {
     'dataset_device': {'type': (str, type(None)), 'default': 'cpu'},
 }
 
-# The settings by which the trainer judges the held-out curve and warns
-# (neural_mi/training/trainer.py, neural_mi/training/epochs.py). Each is a field of
-# Training(...).
-CURVE_SETTINGS = ('top_within_noise', 'plateau_start_within_noise', 'resolved_above_noise', 'too_fast_fall_epochs', 'too_fast_fall_noise', 'band_within_se',
-                  'flat_top_change_fraction', 'above_zero_se', 'still_rising_epochs', 'still_rising_noise', 'warn_ceiling_fraction_above',
-                  'saturated_above_ceiling_fraction', 'warn_saturated_epoch_fraction_above', 'warn_held_out_shortfall_above', 'max_nan_epochs')
-
 # The settings of the data check (neural_mi/transforms.py). Each is a field of
 # Preprocessing(...).
 CHECK_SETTINGS = ('warn_scale_factor_above', 'warn_predictable_fraction_above', 'check_rows_at_once', 'check_first_rows', 'warn_scale_spread_above', 'warn_offset_above',

@@ -15,7 +15,7 @@ has the ridge as its eigenvalue in every block that holds it, so its logarithm c
 """
 import numbers
 import warnings
-from typing import Optional, Sequence
+from typing import Sequence
 
 import numpy as np
 
@@ -84,7 +84,7 @@ def _check_rows(n_rows: int, dimension: int, warn_rows_per_dimension_below: floa
 
 def gaussian_mi(x, y, ridge_fraction: float = default_of('ridge_fraction'),
                 warn_rows_per_dimension_below: float = default_of('warn_rows_per_dimension_below'),
-                seed: Optional[int] = None) -> float:
+                seed: int = 0) -> float:
     """``I(X; Y)`` of Gaussian variables with the covariance of the rows, in nats, one row per observation.
 
     ``0.5 * (log det C_X + log det C_Y - log det C_XY)``, where ``C`` is the correlation matrix of the flattened
@@ -101,7 +101,7 @@ def gaussian_mi(x, y, ridge_fraction: float = default_of('ridge_fraction'),
 
 def gaussian_cmi(x, y, z, ridge_fraction: float = default_of('ridge_fraction'),
                  warn_rows_per_dimension_below: float = default_of('warn_rows_per_dimension_below'),
-                 seed: Optional[int] = None) -> float:
+                 seed: int = 0) -> float:
     """``I(X; Y | Z)`` of Gaussian variables with the covariance of the rows, in nats, one row per observation.
 
     ``0.5 * (log det C_XZ + log det C_YZ - log det C_Z - log det C_XYZ)``, with ``C`` as for :func:`gaussian_mi`.

@@ -537,7 +537,7 @@ def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], se
         widths_x, own_y = params.get('hidden_dim'), params.get('hidden_dim_y')
         widths_y, widths_head = (widths_x if own_y is None else own_y), params.get('hidden_dim_head')
         depth_x, depth_y, depth_head = params.get('n_layers'), params.get('n_layers_y'), params.get('n_layers_head')
-        model_x = str(setting(params, 'encoder')).lower()
+        model_x = str(setting(params, 'encoder'))
         custom_x = params.get('custom_encoder')
         custom_y = params.get('custom_encoder_y') or (None if params.get('encoder_y') else custom_x)
         takes_x = custom_x is None and takes_width_list(model_x)
@@ -1114,7 +1114,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
               if params.get('encoder_y') is not None]
     for name, encoder, stream, side_data in sides:
         side_time_dim = hasattr(side_data, 'ndim') and side_data.ndim == 3
-        if (processor_of[stream] is None and getattr(ENCODERS.get(str(encoder).lower()), 'needs_time_axis', False)
+        if (processor_of[stream] is None and getattr(ENCODERS.get(str(encoder)), 'needs_time_axis', False)
                 and not side_time_dim and not offsets):
             raise ValueError(
                 f"{name}='{encoder}' needs rows with a time axis. The call takes the rows of {stream.upper()} as "

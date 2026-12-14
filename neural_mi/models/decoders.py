@@ -565,7 +565,7 @@ def build_decoder(
         n_layers=n_layers,
         output_activation=output_activation,
     )
-    decoder = DECODERS.get(embedding_model.lower())
+    decoder = DECODERS.get(embedding_model)
     if decoder is None:
         # A custom encoder or a network of torchvision (e.g. 'resnet18') has no
         # dedicated decoder -- fall back to MLP and make that visible, so a

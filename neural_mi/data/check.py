@@ -38,8 +38,8 @@ def _spike_population_extent(spikes: list, duration: Optional[float] = None) -> 
 
 def check_settings(preprocessing) -> Dict[str, Any]:
     """The settings of the data check (:data:`neural_mi.defaults.CHECK_SETTINGS`) that ``preprocessing``, a
-    ``Preprocessing`` or a dict, sets. :func:`neural_mi.defaults.setting` reads each, or its default."""
-    given = preprocessing.settings() if hasattr(preprocessing, 'settings') else dict(preprocessing or {})
+    ``Preprocessing`` or None, sets. :func:`neural_mi.defaults.setting` reads each, or its default."""
+    given = preprocessing.settings() if preprocessing is not None else {}
     checks = {name: value for name, value in given.items() if name in CHECK_SETTINGS and value is not None}
     # Checked here, where every path first reads them, so a named quantity refuses a bad value before its
     # own data check runs, as run() does.

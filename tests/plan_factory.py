@@ -35,3 +35,14 @@ def windowed(dataset, window_size, t_start, t_end, step_size=None):
     manager = WindowManager(window_size, step_size=step_size)
     _attach({'stream': dataset}, manager, np.arange(t_start, t_end, manager.resolve_step()))
     return dataset
+
+
+def estimates_of(plan, quantity, params=None, grid=None, rigorous=None):
+    """The estimates of ``quantity`` (a kind or its name) on ``plan``, as a call makes them
+    (analysis.estimate.estimates): plain, or the fits of the gamma ladders with the resolved settings ``rigorous``
+    of the correction."""
+    from neural_mi.analysis.estimate import Part, estimates
+    from neural_mi.analysis.quantity import QUANTITIES
+    kind = QUANTITIES[quantity] if isinstance(quantity, str) else quantity
+    return estimates([Part(plan, dict(params or {}))], kind, grid, {'rigorous': rigorous}, to_bits=False,
+                     n_workers=1)

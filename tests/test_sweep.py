@@ -5,7 +5,7 @@ import torch
 import numpy as np
 import neural_mi as nmi
 from neural_mi.analysis.estimate import grid_tasks
-from tests.plan_factory import rows_of
+from tests.plan_factory import estimates_of, rows_of
 
 class TestSweepMechanics:
     def test_prepare_tasks_proc_sweep(self):
@@ -90,9 +90,6 @@ class TestTwoTermDifference:
         assert combined['means']['mi_xw_y'] == pytest.approx(2.1)
         assert combined['means']['mi_w_y'] == pytest.approx(0.6)
         assert combined['value'] == pytest.approx(1.5)
-        # The per-run values come back so callers can take the spread of the
-        # difference, which averaging each component separately cannot give.
-        assert combined['per_run'] == ([2.0, 2.2], [0.5, 0.7])
 
     def test_raises_when_joint_runs_all_fail(self, monkeypatch):
         from collections import OrderedDict
@@ -101,7 +98,7 @@ class TestTwoTermDifference:
         monkeypatch.setattr(estimate, 'run_tasks', lambda tasks, *a, **k: [{'no_mi_here': True}] * len(tasks))
         plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))
         with pytest.raises(RuntimeError, match="Conditional MI.*I\\(X,W;Y\\)"):
-            estimate.estimate_terms(plan, 'conditional_mi', {})
+            estimates_of(plan, 'conditional_mi')
 
     def test_negative_difference_warns_with_the_keys_of_the_terms(self):
         """The warning names the keys under which the terms are reported."""

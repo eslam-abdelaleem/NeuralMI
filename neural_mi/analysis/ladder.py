@@ -3,8 +3,9 @@
 
 The correction estimates a quantity on smaller and smaller chunks of the rows. At each value of gamma the rows
 are cut into gamma chunks. The estimate of the quantity on one chunk is a rung. The rungs of one configuration
-and repeat form its ladder. :func:`ladder` builds the rungs of every configuration and repeat of
-a grid and trains them in one list. :func:`fit_ladder` fits the rungs of one ladder as a line in gamma and
+and repeat form its ladder. :func:`ladder_tasks` builds the rungs of every configuration and repeat of a grid,
+and :func:`neural_mi.analysis.estimate.estimates` trains them in one list. :func:`fit_ladder` fits the rungs of
+one ladder as a line in gamma and
 extrapolates the line to gamma = 0, the limit of infinite data. Each network reports its ``train_mi`` (its
 value on the training rows at the epoch that its held-out curve chose), as in every other analysis.
 """
@@ -16,8 +17,7 @@ import pandas as pd
 import statsmodels.api as sm
 
 from neural_mi.analysis.grid import merge_grid_values, split_grid
-from neural_mi.analysis.quantity import QUANTITIES, QuantityKind, rung_of
-from neural_mi.analysis.runner import run_tasks
+from neural_mi.analysis.quantity import QuantityKind, rung_of
 from neural_mi.data.plan import RowPlan, TermRows
 from neural_mi.data.rows import Roles
 from neural_mi.data.rows import kept_rows, rows_in_time
@@ -659,34 +659,6 @@ def fit_ladders(ladders: List[tuple], tables: List[pd.DataFrame], settings: Mapp
                                     setting(merge_grid_values(params, values), 'warn_ceiling_fraction_above')),
              'chunk_method': mode, 'n_tasks': len(rungs), 'rungs': table}
             for (values, mode, rungs), table in zip(ladders, tables)]
-
-
-def ladder(plan: RowPlan, quantity, params: Dict[str, Any], grid: Optional[Dict[str, List]],
-           settings: Mapping[str, Any], n_workers: Optional[int] = None) -> List[Dict[str, Any]]:
-    """One fit for every configuration and repeat of ``grid``.
-
-    ``quantity`` is a kind of ``QUANTITIES`` or its name. ``settings`` are the resolved settings of the
-    correction (:func:`neural_mi.defaults.rigorous_settings`). For every configuration, repeat and value of
-    gamma, :class:`_Chunker` cuts the rows of ``plan`` into gamma chunks. Every term of the quantity trains on
-    each chunk with the role ``gamma{g}chunk{c}``. The terms of a rung therefore read the same rows. The rungs
-    draw their seeds independently of each other (neural_mi/seeds.py). All the trainings of the call go to the
-    runner in one list. The rung of a quantity of one term is the result of its network. The rung of a
-    quantity of several terms is the combination of its terms (:func:`neural_mi.analysis.quantity.rung_of`).
-    :func:`fit_ladder` then fits the rungs of each configuration and repeat.
-
-    Returns one dict for each configuration and repeat, in the order of the grid. It holds the values of the
-    grid, the fit, ``chunk_method``, ``n_tasks`` (the number of rungs of the ladder) and ``rungs``
-    (the table of the rungs that the fit read). Raises ``InsufficientDataError`` when no rung of the call has
-    a value.
-    """
-    kind = quantity if isinstance(quantity, QuantityKind) else QUANTITIES[quantity]
-    tasks, ladders = ladder_tasks(plan, kind, params, grid, settings)
-    logger.info(f"{kind.label}: the gamma ladder trains {len(tasks)} networks for {len(ladders)} "
-                f"configuration(s) and repeat(s).")
-    results = run_tasks(tasks, n_workers=n_workers, desc="Gamma ladder", show_progress=setting(params, 'show_progress'))
-    tables = ladder_tables(kind, results, ladders)
-    refuse_valueless(tables)
-    return fit_ladders(ladders, tables, settings, params)
 
 
 def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str, Any],

@@ -205,10 +205,7 @@ def _xavier(module: nn.Module, kinds: Optional[Tuple[type, ...]] = None) -> None
                 nn.init.zeros_(m.bias)
 
 
-class _BaseMLP(BaseEncoder):
-    """Internal base class for MLP-style networks."""
-
-class MLP(_BaseMLP):
+class MLP(BaseEncoder):
     """A standard Multi-Layer Perceptron (MLP) embedding network.
 
     This network flattens the input and passes it through a series of fully-connected

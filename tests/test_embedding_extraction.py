@@ -249,15 +249,16 @@ def test_plot_embeddings_3d():
 # ---------------------------------------------------------------------------
 
 def test_build_params_keys_include_norm_and_dropout():
-    """_BUILD_PARAMS_KEYS must include dropout, norm_layer, and use_spectral_norm.
+    """The settings that a saved network carries (models.factory.ARCHITECTURE_KEYS) include dropout, norm_layer
+    and use_spectral_norm.
 
     Without these keys, models saved with BatchNorm/LayerNorm/dropout cannot
     be correctly reconstructed by extract_embeddings().
     """
-    from neural_mi.analysis.task import _BUILD_PARAMS_KEYS
+    from neural_mi.models.factory import ARCHITECTURE_KEYS
     for key in ('dropout', 'norm_layer', 'use_spectral_norm'):
-        assert key in _BUILD_PARAMS_KEYS, (
-            f"'{key}' is missing from _BUILD_PARAMS_KEYS. "
+        assert key in ARCHITECTURE_KEYS, (
+            f"'{key}' is missing from ARCHITECTURE_KEYS. "
             f"Models using this setting cannot be reloaded via extract_embeddings()."
         )
 

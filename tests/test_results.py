@@ -46,12 +46,6 @@ class TestResults:
         mock_heatmap.assert_called_once()
 
     @patch('matplotlib.pyplot.show')
-    def test_plot_raises_not_implemented(self, mock_show):
-        r = rf.make_results('unknown_mode', [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.1}])
-        with pytest.raises(NotImplementedError):
-            r.plot()
-
-    @patch('matplotlib.pyplot.show')
     def test_plot_rigorous_without_a_ladder_raises(self, mock_show):
         r = rf.make_results('estimate', [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.5}], rigorous=True)
         with pytest.raises(ValueError, match="no extrapolation to draw"):

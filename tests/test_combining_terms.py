@@ -107,7 +107,6 @@ class TestCombineTerms:
         assert combined['failed'] == [[], ['m'], []]
         assert combined['means'] == {'j': pytest.approx(1.2), 'm': pytest.approx(0.45)}
         assert combined['value'] == pytest.approx(0.75)
-        assert combined['per_run'] == ([1.0, 1.4], [0.4, 0.5])
 
     def test_a_term_that_learned_nothing_enters_as_zero(self):
         combined = combine_terms(self._terms([_net(0.8)], [NOTHING]))
@@ -118,7 +117,6 @@ class TestCombineTerms:
         combined = combine_terms(self._terms([_net(1.0)], [CONTRADICTING]))
         assert math.isnan(combined['value'])
         assert all(math.isnan(v) for v in combined['means'].values())
-        assert combined['per_run'] == ([], [])
 
     def test_a_repeat_one_term_lacks_fails(self):
         combined = combine_terms(self._terms([_net(1.0), _net(1.1)], [_net(0.4)]))
@@ -156,8 +154,7 @@ class TestDifferenceOfTwoNetworks:
         from neural_mi.analysis.quantity import QUANTITIES
         combined, caught = _caught(combine_results, QUANTITIES['conditional_mi'],
                                    {'mi_xw_y': joint, 'mi_w_y': marginal}, warn=True)
-        return (combined['value'], combined['means']['mi_xw_y'], combined['means']['mi_w_y'],
-                combined['per_run']), caught
+        return (combined['value'], combined['means']['mi_xw_y'], combined['means']['mi_w_y']), caught
 
     def test_a_contradicting_conditioning_term_no_longer_leaves_the_joint_term_alone(self):
         (difference, *_), caught = self._difference([_net(2.41, test=2.46)], [CONTRADICTING])
@@ -165,11 +162,10 @@ class TestDifferenceOfTwoNetworks:
         assert any('1 of 1 repeats are left out' in str(w.message) for w in caught)
 
     def test_the_other_repeats_still_give_the_value(self):
-        (difference, mi_joint, mi_marginal, per_run), _ = self._difference(
+        (difference, mi_joint, mi_marginal), _ = self._difference(
             [_net(2.41), _net(4.83)], [CONTRADICTING, _net(4.66)])
         assert difference == pytest.approx(0.17)
         assert (mi_joint, mi_marginal) == (pytest.approx(4.83), pytest.approx(4.66))
-        assert per_run == ([4.83], [4.66])
 
     def test_a_conditioning_term_that_learned_nothing_enters_as_zero_and_says_so(self):
         (difference, *_), caught = self._difference([_net(0.9)], [NOTHING])
@@ -181,7 +177,8 @@ class TestInteractionInformation:
 
     def test_a_failed_term_fails_the_repeat(self, monkeypatch):
         from neural_mi.analysis import estimate
-        from neural_mi.analysis.quantity import QUANTITIES, combine_results, combined_spread
+        from neural_mi.analysis.quantity import QUANTITIES
+        from tests.plan_factory import estimates_of
         # The tasks of the terms in the order of the kind: I(X,W;Y), I(X;Y), I(W;Y), two repeats each.
         canned = [_net(0.9), _net(0.8), _net(0.1), _net(0.1), CONTRADICTING, _net(0.2)]
         monkeypatch.setattr(estimate, 'run_tasks', lambda tasks, *a, **k: canned[:len(tasks)])
@@ -189,11 +186,9 @@ class TestInteractionInformation:
         from neural_mi.data.plan import RowPlan, Stream
         plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))
         kind = QUANTITIES['interaction_information']
-        results = estimate.estimate_terms(plan, kind, {'units': 'nats'}, {'repeat_id': [0, 1]})
-        out, caught = _caught(combine_results, kind, results, warn=True)
-        assert out['value'] == pytest.approx(0.8 - 0.1 - 0.2)
-        spread = combined_spread(out['per_run'], tuple(term.sign for term in kind.terms))
-        assert spread is None or math.isnan(spread)
+        produced, caught = _caught(estimates_of, plan, kind, {'units': 'nats'}, {'repeat_id': [0, 1]})
+        values = [row['estimate'] for row in produced['rows']]
+        assert math.isnan(values[0]) and values[1] == pytest.approx(0.8 - 0.1 - 0.2)
         assert any('1 of 2 repeats are left out' in str(c.message) and 'I(W;Y) in 1' in str(c.message)
                    for c in caught)
 

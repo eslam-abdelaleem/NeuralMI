@@ -13,7 +13,7 @@ import torch
 
 import neural_mi as nmi
 from neural_mi.data.rows import (RowGeometry, describe_rows, offset_rows, record_rows, row_geometry, row_identity,
-                                 same_rows, window_rows)
+                                 same_rows)
 from neural_mi.analysis.estimate import pair_plan
 from neural_mi.data.plan import resolve_stream
 from tests.plan_factory import plan_of
@@ -317,7 +317,7 @@ class TestRowIdentity:
         assert row_identity(dataset, {}) == {'count': 7, 'origin': None, 'step': None, 'spans': None,
                                              'kept': None}
         params = {}
-        record_rows(params, window_rows(3, 3))
+        record_rows(params, RowGeometry(step=3.0, span=3.0))
         assert row_identity(dataset, params)['step'] == 3.0
 
     def test_same_rows_compares_what_both_identities_know(self):

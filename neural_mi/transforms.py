@@ -295,7 +295,7 @@ def _resolve(value, table: Dict[str, type], domain: str) -> Optional[Transform]:
 
 def resolve(preprocessing) -> Dict[str, Optional[Transform]]:
     """The transforms a ``Preprocessing`` asks for, by domain: ``{'time': ..., 'channel': ...}``."""
-    settings = preprocessing.settings() if hasattr(preprocessing, 'settings') else dict(preprocessing or {})
+    settings = preprocessing.settings() if preprocessing is not None else {}
     return {'time': _resolve(settings.get('time_transform'), TIME_TRANSFORMS, 'time'),
             'channel': _resolve(settings.get('channel_transform'), CHANNEL_TRANSFORMS, 'channel')}
 

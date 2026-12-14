@@ -497,37 +497,6 @@ def rung(raw: Dict[str, Any], terms, joint: str) -> Dict[str, Any]:
     return out
 
 
-def combined_spread(value_lists, signs) -> Optional[float]:
-    """Run-to-run spread of a signed combination of component estimates.
-
-    A quantity built by subtraction reports the difference of the components'
-    means. Taking the same combination run by run instead leaves that number
-    exactly where it was, because for equal-length lists
-
-    .. math:: \\overline{a} - \\overline{b} = \\overline{(a - b)}
-
-    and it makes the spread of the combination available, which the mean of
-    each component separately cannot give. That spread is what says whether a
-    difference is resolved at all: a conditional quantity whose spread exceeds
-    its own value has neither a size nor a sign worth reading.
-
-    The pairing across components is arbitrary and that is correct here. Run
-    *r* of the joint and run *r* of the marginal are independent draws, so the
-    variance of their difference is the sum of their variances, the
-    quantity being asked for.
-
-    Returns ``None`` when there are fewer than two runs, or when a component
-    lost runs to failures and the lists no longer line up. Both cases mean
-    there is no spread to report instead of a spread of zero.
-    """
-    n = len(value_lists[0])
-    if n < 2 or any(len(values) != n for values in value_lists):
-        return None
-    combined = [sum(sign * values[i] for sign, values in zip(signs, value_lists))
-                for i in range(n)]
-    return float(np.std(combined, ddof=1))
-
-
 def term_values(results: Sequence[Dict[str, Any]]) -> Tuple[List[float], List[str]]:
     """One term's value in each repeat of a combined quantity, and what the term's network read there.
 
@@ -616,10 +585,8 @@ def combine_terms(terms: Sequence[tuple], *, quantity_name: str = '',
     Returns a dict with ``per_repeat`` (the combination in each repeat),
     ``components`` (``{key: values}``), ``failed`` and ``nothing`` (the keys of
     the terms that failed, and that learned nothing, in each repeat), ``means``
-    (``{key: mean over the repeats with a value}``), ``value`` (the mean
-    combination over those repeats, NaN when there are none) and ``per_run``
-    (each term's values over those repeats, in the order of ``terms``, for
-    :func:`combined_spread`).
+    (``{key: mean over the repeats with a value}``) and ``value`` (the mean
+    combination over those repeats, NaN when there are none).
     """
     n = max((len(results) for _, _, results, _ in terms), default=0)
     _refuse_different_rows(terms, n, quantity_name)
@@ -663,8 +630,7 @@ def combine_terms(terms: Sequence[tuple], *, quantity_name: str = '',
             DifferenceWarning, stacklevel=user_stacklevel(),
         )
     return {'per_repeat': per_repeat, 'components': components, 'failed': failed_keys,
-            'nothing': nothing_keys, 'means': means, 'value': value,
-            'per_run': tuple([components[key][i] for i in used] for _, key, _, _ in terms)}
+            'nothing': nothing_keys, 'means': means, 'value': value}
 
 
 def directionality_index(te_xy: float, estimate_reverse: float) -> float:
@@ -682,7 +648,7 @@ def directionality_index(te_xy: float, estimate_reverse: float) -> float:
 def combine_results(kind: QuantityKind, results: Dict[str, List[Dict[str, Any]]], *,
                     warn: bool = False) -> Dict[str, Any]:
     """The repeats of ``kind`` combined from the task results of its terms
-    (:func:`neural_mi.analysis.estimate.estimate_terms`), by the
+    (:func:`neural_mi.analysis.estimate.estimates`), by the
     rule of :func:`neural_mi.analysis.quantity.combine_terms`. With ``warn`` it warns about the terms that
     failed or learned nothing."""
     return combine_terms([(term.label, term.key, results.get(term.key) or [], term.sign) for term in kind.terms],

@@ -17,7 +17,7 @@ from neural_mi import Model, Training, Output
 _MODEL = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
 _TRAINING = Training(max_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
 
-# Full base_params (dict kept for the engine-level estimate_terms tests
+# Full base_params (dict kept for the engine-level tests of the estimates
 # that actually train a model, unlike the error-path-only tests elsewhere in this
 # file, which never reach build_critic and so can get away with a handful of keys).
 from neural_mi.defaults import BASE_PARAMS_SCHEMA as _SCHEMA
@@ -146,20 +146,18 @@ class TestInteractionInformationPlumbing:
         """Rows built before the call come one per row of every other stream:
                 a W with one row fewer than X and Y is refused, not trimmed.
         """
-        from neural_mi.analysis.estimate import estimate_terms
+        from tests.plan_factory import estimates_of
         plan = self._plan(torch.randn(50, 1, 4), torch.randn(50, 1, 4), torch.randn(49, 1, 4))
         with pytest.raises(ValueError, match="rows do not line up"):
-            estimate_terms(plan, 'interaction_information', _PARAMS)
+            estimates_of(plan, 'interaction_information', _PARAMS)
 
     def test_a_w_of_one_value_per_row_runs(self):
         """A W with a collapsed (size-1) window axis, such as a per-window
         categorical summary, keeps it as its part of the pair."""
-        from neural_mi.analysis.estimate import estimate_terms
-        from neural_mi.analysis.quantity import combine_results
-        from neural_mi.analysis.quantity import QUANTITIES
+        from tests.plan_factory import estimates_of
         plan = self._plan(torch.randn(50, 1, 4), torch.randn(50, 1, 4), torch.randn(50, 1, 1))
-        combined = combine_results(QUANTITIES['interaction_information'], estimate_terms(plan, 'interaction_information', _PARAMS))
-        assert np.isfinite(combined['value'])
+        [row] = estimates_of(plan, 'interaction_information', _PARAMS)['rows']
+        assert np.isfinite(row['estimate'])
 
     def test_summary_runs(self, capsys):
         x, y, w = np.random.randn(N, 1), np.random.randn(N, 1), np.random.randn(N, 1)

@@ -62,9 +62,8 @@ _ARGUMENTS_OF_THE_CALL = ('verbose', 'show_progress', 'device', 'warn_networks_a
 def grid_keys(function: str) -> Tuple[str, ...]:
     """The keys that a sweep grid of ``function`` takes: a setting of the schema that is no argument of the call, a
     setting of a signal, the window of a function that cuts windows, an argument of the quantity of ``function`` and
-    ``lag``. ``'run'`` gives the keys of every grid. A key that a call must write elsewhere is refused later, with a
-    message of its own."""
-    cuts = function == 'run' or 'window_size' in FUNCTIONS.get(function, ())
+    ``lag``. A key that a call must write elsewhere is refused later, with a message of its own."""
+    cuts = 'window_size' in FUNCTIONS.get(function, ())
     signals = tuple(name for kind in PROCESSOR_PARAMS_SCHEMA for name in PROCESSOR_PARAMS_SCHEMA[kind]
                     if cuts or name not in WINDOW_KEYS)
     schema = tuple(key for key in BASE_PARAMS_SCHEMA if key not in _ARGUMENTS_OF_THE_CALL)
@@ -81,7 +80,8 @@ def _taken_elsewhere() -> set:
 def grid_only() -> Tuple[str, ...]:
     """The keys of a grid that no other place has, such as ``split_method``."""
     elsewhere = _taken_elsewhere()
-    return tuple(key for key in grid_keys('run') if key not in elsewhere)
+    every = dict.fromkeys(key for function in FUNCTIONS for key in grid_keys(function))
+    return tuple(key for key in every if key not in elsewhere)
 
 
 def all_names() -> Tuple[str, ...]:

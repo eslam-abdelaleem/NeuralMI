@@ -285,7 +285,7 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
         x_a, x_b = x_data[:, :, :, 0::2], x_data[:, :, :, 1::2]
     else:  # diagonal or antidiagonal: triangular pixel masks
         embedding_model = setting(params, 'encoder')
-        if getattr(ENCODERS.get(str(embedding_model).lower()), 'needs_rectangular_input', False):
+        if getattr(ENCODERS.get(str(embedding_model)), 'needs_rectangular_input', False):
             raise ValueError(
                 f"channel_split_method='{channel_split_method}' produces irregularly-shaped triangular "
                 f"pixel subsets that cannot be represented as rectangular (N, C, H, W) "

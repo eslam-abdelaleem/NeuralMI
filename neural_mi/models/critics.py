@@ -289,14 +289,11 @@ class SeparableCritic(BaseCritic):
     def __init__(self, 
                  embedding_net_x: nn.Module, *, 
                  embedding_net_y: Optional[nn.Module] = None,
-                 embedding_dim: int = None, 
-                 max_rows_at_once: int = default_of('max_rows_at_once'), 
-                 use_variational: bool = default_of('use_variational'),
-                 **kwargs):
+                 max_rows_at_once: int = default_of('max_rows_at_once'),
+                 use_variational: bool = default_of('use_variational')):
         super().__init__()
         self.embedding_net_x = embedding_net_x
         self.embedding_net_y = embedding_net_y or embedding_net_x
-        self.embedding_dim = embedding_dim
         self.max_rows_at_once = max_rows_at_once
         self.use_variational = use_variational
 
@@ -335,15 +332,12 @@ class HybridCritic(BaseCritic):
                  embedding_net_x: nn.Module, *, 
                  embedding_net_y: Optional[nn.Module] = None,
                  decision_head: nn.Module,
-                 embedding_dim: int = None, 
-                 max_rows_at_once: int = default_of('max_rows_at_once'), 
-                 use_variational: bool = default_of('use_variational'),
-                 **kwargs):
+                 max_rows_at_once: int = default_of('max_rows_at_once'),
+                 use_variational: bool = default_of('use_variational')):
         super().__init__()
         self.embedding_net_x = embedding_net_x
         self.embedding_net_y = embedding_net_y or embedding_net_x
         self.decision_head = decision_head
-        self.embedding_dim = embedding_dim
         self.max_rows_at_once = max_rows_at_once
         self.use_variational = use_variational
 
@@ -408,14 +402,11 @@ class ConcatCritic(BaseCritic):
 
     def __init__(self,
                  embedding_net: nn.Module,
-                 embedding_dim: int = None,
                  max_rows_at_once: int = default_of('max_rows_at_once'),
                  use_variational: bool = default_of('use_variational'),
-                 scaling: Optional[Tuple[nn.Module, nn.Module]] = None,
-                 **kwargs):
+                 scaling: Optional[Tuple[nn.Module, nn.Module]] = None):
         super().__init__()
         self.embedding_net = embedding_net
-        self.embedding_dim = embedding_dim
         self.max_rows_at_once = max_rows_at_once
         self.use_variational = use_variational
         # Model(use_input_scaling=True): each side's InputScaling, applied before
