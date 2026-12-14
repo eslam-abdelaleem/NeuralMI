@@ -150,6 +150,9 @@ def test_random_rotation_90_changes_values(batch_4d):
 # ---------------------------------------------------------------------------
 
 def test_time_mask_introduces_zeros():
+    # _time_mask draws a width in [0, max_width] per sample, so all four samples drawing 0 is a legitimate outcome
+    # that leaves the batch untouched. The seed fixes the draw, as in test_freq_mask_introduces_zeros.
+    torch.manual_seed(0)
     x = torch.ones(4, 1, 8, 16)
     out = apply_augmentations(x, {'time_mask': {'max_width': 8}})
     assert out.shape == x.shape

@@ -200,7 +200,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_conditional_transfer_rigorous.py` | conditional MI and transfer entropy through the rigorous path, including unit conversion |
 | `test_amplification_factor.py` | the amplification arithmetic and the warnings that report it |
 | `test_analysis.py` | lag mode across data types, spectral metrics, task routing |
-| `test_pairwise.py` | self- and cross-pairwise matrices, columns, finiteness. The pairs of transfer entropy: the pairs `(i, j)` with `i < j` from one recording, the other order with `bidirectional=True`, and a listed pair that gives the number of the call on its two channels. A lag together with pairs, and the refusal of one signal without `pairwise`. The matrix holds the values of the dataframe for `mi` and for transfer entropy in both directions, each with a repeat that is reported as 0 |
+| `test_pairwise.py` | self- and cross-pairwise matrices, columns, finiteness. The pairs of transfer entropy: the pairs `(i, j)` with `i < j` from one recording, the other order with `both_directions=True`, and a listed pair that gives the number of the call on its two channels. A lag together with pairs, and the refusal of one signal without `pairwise`. The matrix holds the values of the dataframe for `mi` and for transfer entropy in both directions, each with a repeat that is reported as 0 |
 | `test_precision.py` | the sweep of `coding_precision()` under rounding and noise |
 | `test_workflow_internals.py` | the helpers of the fit: linear-region detection, extrapolation and the fit of one ladder |
 
