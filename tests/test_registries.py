@@ -16,7 +16,9 @@ from neural_mi.data.processors import PROCESSORS
 from neural_mi.defaults import NO_NORM_LAYER, PROCESSOR_DEFAULTS
 from neural_mi.estimators import ESTIMATORS
 from neural_mi.models.critics import CRITICS
-from neural_mi.models.embeddings import ACTIVATIONS, NORM_LAYERS
+from neural_mi.models.decoders import OUTPUT_ACTIVATIONS
+from neural_mi.models.embeddings import ACTIVATIONS, NORM_LAYERS, POOLING_METHODS
+from neural_mi.training.epochs import EPOCH_RULES
 from neural_mi.training.optim import OPTIMIZERS, SCHEDULER_NAMES
 from neural_mi.training.spectrum import WHITENING_METHODS
 from neural_mi.training.split import SPLIT_MODES
@@ -36,6 +38,10 @@ TABLES = {
     'units': (UNITS,),
     'norm_layer': (NO_NORM_LAYER, NORM_LAYERS),
     'embedding_whitening_method': (WHITENING_METHODS,),
+    'epoch_selection_method': (EPOCH_RULES,),
+    'pooling_method': (POOLING_METHODS,),
+    'decoder_output_activation_x': (OUTPUT_ACTIVATIONS,),
+    'decoder_output_activation_y': (OUTPUT_ACTIVATIONS,),
 }
 
 

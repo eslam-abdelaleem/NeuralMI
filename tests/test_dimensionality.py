@@ -439,8 +439,9 @@ class TestSettings:
             run_dimensionality_analysis(xy[0], {}, first_side_channels=[0, 1], n_channel_splits=3)
 
     def test_an_unknown_split_method_is_refused(self, xy):
+        """A call refuses a division of the channels that the library does not have before any work."""
         with pytest.raises(ValueError, match=r'dimensionality\(channel_split_method=...\) must be one of'):
-            run_dimensionality_analysis(xy[0], {}, channel_split_method='zigzag')
+            nmi.dimensionality(xy[0], channel_split_method='zigzag', show_progress=False)
 
     @pytest.mark.parametrize('kwargs', [dict(embedding_dims=[2, 64]),
                                         dict(embedding_dims=[2, 8], reference_dim=8)])
@@ -499,7 +500,7 @@ class TestHalves:
         assert 'gives a first half with' in caplog.text and not recwarn
 
     @pytest.mark.parametrize('indices, match', [
-        ([0, 9], 'must be a list of channel indices from 0 to 3'), ([0, 1, 2, 3], 'holds every channel'), ([], 'is empty')])
+        ([0, 9], 'must be a list of different channel indices from 0 to 3'), ([0, 1, 2, 3], 'holds every channel'), ([], 'is empty')])
     def test_bad_first_side_channels_are_refused(self, indices, match):
         with pytest.raises(ValueError, match=match):
             dim._data_halves(torch.randn(20, 4), {}, 'random', 1, first_side_channels=indices)
@@ -557,14 +558,21 @@ def test_an_embedding_dim_set_on_the_model_is_reported_as_ignored():
 
 
 @pytest.mark.parametrize('settings, match', [
-    (dict(n_restarts=0), r'dimensionality\(n_restarts=...\) must be at least 1. It is 0.'),
-    (dict(n_channel_splits=0), r'dimensionality\(n_channel_splits=...\) must be at least 1. It is 0.'),
-    (dict(plateau_fraction=1.5), r'dimensionality\(plateau_fraction=\.\.\.\) must be more than 0 and at most 1'),
-    (dict(reference_dim=1), r'dimensionality\(reference_dim=...\) must be at least 2. It is 1.'),
-    (dict(reference_dim='large'), r"dimensionality\(reference_dim=\.\.\.\) must be 'auto' or a whole number of 2"),
-    (dict(embedding_dims='all'), r"dimensionality\(embedding_dims=\.\.\.\) must be 'auto' or a list"),
-    (dict(embedding_dims=[0, 2]), r"dimensionality\(embedding_dims=\.\.\.\) must be 'auto' or a list"),
-    (dict(embedding_dims=[]), r"dimensionality\(embedding_dims=\.\.\.\) must be 'auto' or a list")])
+    (dict(n_restarts=0), r'dimensionality\(n_restarts=...\) must be a whole number of at least 1. It is 0.'),
+    (dict(n_channel_splits=0), r'dimensionality\(n_channel_splits=...\) must be a whole number of at least 1 or None. '
+                               r'It is 0.'),
+    (dict(plateau_fraction=1.5), r'dimensionality\(plateau_fraction=\.\.\.\) must be a number above 0.0 and at most '
+                                 r'1.0. It is 1.5.'),
+    (dict(reference_dim=1), r"dimensionality\(reference_dim=...\) must be a whole number of at least 2, 'auto' or None. "
+                            r"It is 1."),
+    (dict(reference_dim='large'), r"dimensionality\(reference_dim=\.\.\.\) must be a whole number of at least 2, 'auto' "
+                                  r"or None. It is 'large'."),
+    (dict(embedding_dims='all'), r"dimensionality\(embedding_dims=\.\.\.\) must be a list, a tuple or a range of one or "
+                                 r"more whole numbers of at least 1, 'auto' or None"),
+    (dict(embedding_dims=[0, 2]), r"dimensionality\(embedding_dims=\.\.\.\) must be a list, a tuple or a range of one "
+                                  r"or more whole numbers of at least 1"),
+    (dict(embedding_dims=[]), r"dimensionality\(embedding_dims=\.\.\.\) must be a list, a tuple or a range of one or "
+                              r"more whole numbers of at least 1")])
 def test_bad_settings_are_refused_before_any_fit(settings, match):
     x, y = _data()
     with pytest.raises(ValueError, match=match):

@@ -12,7 +12,6 @@ from neural_mi.data.grid import (ONE_MISSING, PAUSE_TOLERANCE, nearest_samples, 
                                  samples_in, stretches)
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import user_stacklevel
-from neural_mi.places import setting_place, wrong_value
 
 # The sinc kernel reaches this many periods to each side of a value.
 SINC_HALF_WIDTH = 16
@@ -59,11 +58,7 @@ def interpolation_kind(method):
     its name, or the user's own function ``f(timestamps, values, target_times)``."""
     if method is None or callable(method):
         return method
-    if isinstance(method, str) and method in KINDS:
-        return KINDS[method]
-    raise ValueError(wrong_value(setting_place('interpolation_method'), method,
-                                 f"None, one of {', '.join(repr(k) for k in KINDS)} or a function "
-                                 f"f(timestamps, values, target_times)"))
+    return KINDS[method]
 
 
 def check_interpolation(method, gap_factor: float) -> None:

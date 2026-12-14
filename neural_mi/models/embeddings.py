@@ -151,8 +151,9 @@ class BaseEncoder(nn.Module):
     about a setting that no network of the call reads (``reads``). A custom
     class receives every ``Model`` setting its ``__init__`` names.
 
-    Five more class attributes say what the library may assume about the class.
-    ``image_input`` is true for a class that reads an image ``(N, C, H, W)``.
+    Six more class attributes say what the library may assume about the class.
+    ``image_input`` is true for a class that reads an image ``(N, C, H, W)``, and ``needs_image`` is true for a
+    class that reads nothing else.
     ``needs_time_axis`` is true for a class that reads its input as a sequence
     in time, so it needs a processor that cuts windows. ``hidden_dim_list`` is
     true for a class that takes a list in ``hidden_dim``, one width for each
@@ -168,6 +169,7 @@ class BaseEncoder(nn.Module):
     zero_preserving: bool = True
     settings: FrozenSet[str] = frozenset()
     image_input: bool = False
+    needs_image: bool = False
     needs_time_axis: bool = False
     hidden_dim_list: Optional[bool] = None
     needs_rectangular_input: bool = False
@@ -360,6 +362,11 @@ class _Convolutional(BaseEncoder):
         return self.final_layers[-1]
 
 
+# How the CNN encoder combines its convolutions: 'flatten' keeps every position of the window, and 'mean'
+# averages over it.
+POOLING_METHODS = ('flatten', 'mean')
+
+
 class CNN1D(_Convolutional):
     """A 1D CNN embedding network for sequential data.
 
@@ -423,8 +430,9 @@ class CNN1D(_Convolutional):
             ``None`` (default) adds none.
         """
         super().__init__()
-        if pooling_method not in ('flatten', 'mean'):
-            raise ValueError(wrong_value(setting_place('pooling_method'), pooling_method, "'flatten' or 'mean'"))
+        if pooling_method not in POOLING_METHODS:
+            raise ValueError(wrong_value(setting_place('pooling_method'), pooling_method,
+                                         f"one of {listed_as([repr(m) for m in POOLING_METHODS], 'or')}"))
         if pooling_method == 'flatten' and window_size is None:
             raise ValueError(
                 "Model(pooling_method='flatten') reads every position of the window and needs the length of the "
@@ -948,6 +956,7 @@ class CNN2D(_Convolutional):
     input_style = 'channels'
     settings = frozenset({'kernel_size', 'norm_layer', 'use_bias', 'activation'})
     image_input = True
+    needs_image = True
     conv = nn.Conv2d
     hidden_dim_list = True
     needs_rectangular_input = True
@@ -1043,6 +1052,7 @@ class TorchvisionEncoder(BaseEncoder):
     settings = frozenset({'use_pretrained_weights', 'use_spectral_norm', 'dropout', 'norm_layer', 'use_bias',
                           'activation'})
     image_input = True
+    needs_image = True
     has_pretrained_weights = True
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int, network: str = 'resnet18',

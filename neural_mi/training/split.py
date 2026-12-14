@@ -13,7 +13,8 @@ import numpy as np
 from neural_mi.data.rows import RowGeometry
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import setting_place, wrong_value
+from neural_mi.places import setting_place
+
 
 # How the trainer holds out rows (Split(split_method=...)). 'blocked' holds out contiguous blocks of rows.
 # 'random' holds out rows drawn at random.
@@ -133,8 +134,43 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
         )
     else:
         train_idx = np.setdiff1d(np.arange(n), test_idx)
+    if len(train_idx) == 0:
+        raise ValueError(
+            f"Split(split_gap_fraction={gap_fraction:g}) leaves a gap of {gap_size} rows on each side of each of the "
+            f"{k} held-out blocks of {block} rows. The gaps and the blocks cover all {n} rows, so no row is left to "
+            f"train on. A smaller Split(split_gap_fraction=...) or Split(n_test_blocks=...) leaves training rows."
+        )
 
     return train_idx, test_idx
+
+
+def _shown(values: np.ndarray) -> str:
+    """The indices of a message as a list of Python, the first three and the last two of a longer list."""
+    items = [value.item() if isinstance(value, np.generic) else value for value in values]
+    if len(items) <= 8:
+        return repr(items)
+    return f"[{', '.join(repr(item) for item in items[:3])}, ..., {', '.join(repr(item) for item in items[-2:])}]"
+
+
+def check_custom_indices(train_indices, test_indices, n_rows: int) -> None:
+    """Refuse custom split indices that hold no row or that address no row of the ``n_rows`` rows of a task, and
+    warn when the two sets share rows, because the held-out MI then reads rows that the network trained on."""
+    sets = {}
+    for name, indices in (('train_indices', train_indices), ('test_indices', test_indices)):
+        values = np.asarray(indices).ravel()
+        whole = np.issubdtype(values.dtype, np.integer)
+        if values.size == 0 or not whole or values.min() < 0 or values.max() >= n_rows:
+            need = ("The network needs rows to train on." if name == 'train_indices' else
+                    "The call needs held-out rows to evaluate the network on.")
+            raise ValueError(f"{setting_place(name)} must be a list of one or more indices of the {n_rows} rows, from "
+                             f"0 to {n_rows - 1}. It is {_shown(values)}." + (f" {need}" if values.size == 0 else ''))
+        sets[name] = values
+    shared = np.intersect1d(sets['train_indices'], sets['test_indices'])
+    if shared.size:
+        warnings.warn(
+            f"Split(train_indices=...) and Split(test_indices=...) share {shared.size} row"
+            f"{'' if shared.size == 1 else 's'}. The held-out MI of the network then reads rows that it trained on.",
+            UserWarning, stacklevel=user_stacklevel())
 
 
 def select_eval_indices(idx: np.ndarray, target_size: int, contiguous: bool, rng=np.random) -> np.ndarray:
@@ -193,11 +229,11 @@ def select_eval_indices(idx: np.ndarray, target_size: int, contiguous: bool, rng
     return np.concatenate(chosen) if chosen else np.array([], dtype=idx.dtype)
 
 
-def subset_rows(value, pool: int, true_rows: int, name: str, true_text: str, pool_text: str) -> int:
+def subset_rows(value, pool: int, true_rows: int) -> int:
     """How many of ``pool`` rows a setting of the form of ``track_train_mi`` and ``track_embeddings`` asks for. False, None
     and 0 ask for none, True for ``true_rows``, 'full' and 1.0 for every row, a float in (0, 1) for that share (at
-    least 2), and an int of 1 or more for that many, never more than the pool. ``true_text`` and ``pool_text`` say
-    in the message of an unknown value what True and 'full' mean for the setting ``name``."""
+    least 2), and an int of 1 or more for that many, never more than the pool. A call checks the value before any
+    work against the entry of its setting (``validation.check_values``)."""
     if value is False or value is None or (not isinstance(value, str) and value == 0):
         return 0
     # True must be tested before the numbers: True == 1.0, and isinstance(True, int) holds.
@@ -205,13 +241,9 @@ def subset_rows(value, pool: int, true_rows: int, name: str, true_text: str, poo
         return min(true_rows, pool)
     if value == 'full' or (isinstance(value, float) and value == 1.0):
         return pool
-    if isinstance(value, float) and 0.0 < value < 1.0:
+    if isinstance(value, float):
         return max(2, min(int(pool * value), pool))
-    if isinstance(value, int) and value >= 1:
-        return min(value, pool)
-    raise ValueError(wrong_value(
-        setting_place(name), value, f"False for none, True for {true_text}, 'full' or 1.0 for {pool_text}, a number "
-        f"between 0 and 1 for a share of them or a whole number of at least 1 for that many"))
+    return min(value, pool)
 
 
 def blocks_of(n_rows: int, max_rows: int) -> Tuple[int, Optional[int]]:
@@ -235,6 +267,7 @@ def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None
     """
     train_indices, test_indices = settings.get('train_indices'), settings.get('test_indices')
     if train_indices is not None and test_indices is not None:
+        check_custom_indices(train_indices, test_indices, n_rows)
         return train_indices, test_indices
     train_fraction = setting(settings, 'train_fraction')
     if setting(settings, 'split_method') == 'random':
@@ -271,11 +304,7 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
     train_eval_rows = setting(settings, 'train_eval_rows')
     contiguous = rows is not None or setting(settings, 'split_method') != 'random'
 
-    if isinstance(test_eval_rows, str):
-        if test_eval_rows != 'full':
-            raise ValueError(wrong_value(
-                setting_place('test_eval_rows'), test_eval_rows, "a whole number of at least 1, 'full' for every "
-                "held-out row or None for the held-out rows up to Evaluation(max_eval_rows=...)"))
+    if test_eval_rows == 'full':
         test_eval_rows = len(test_idx)
     if test_eval_rows is not None and test_eval_rows > len(test_idx):
         warnings.warn(
@@ -302,11 +331,7 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
     # log(n_train), and there is no statistical reason to let a small test
     # split (e.g. 10-20% of windows by default) needlessly shrink that
     # ceiling. Only max_eval_rows and the available training pool bound it.
-    if isinstance(train_eval_rows, str):
-        if train_eval_rows != 'full':
-            raise ValueError(wrong_value(
-                setting_place('train_eval_rows'), train_eval_rows, "a whole number of at least 1, 'full' for every "
-                "training row or None for the training rows up to Evaluation(max_eval_rows=...)"))
+    if train_eval_rows == 'full':
         train_eval_rows = len(train_idx)
     n_train = train_eval_rows or min(len(train_idx), max_eval_rows)
     if train_eval_rows is not None and train_eval_rows > len(train_idx):
@@ -323,9 +348,7 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
     # The rows of the training curve (track_train_mi). 'full' or 1.0 is the whole training set, deliberately not
     # capped by max_eval_rows, so the curve can be read against the reported estimate instead of sitting
     # below it on a smaller set with a lower InfoNCE ceiling.
-    n_curve = subset_rows(setting(settings, 'track_train_mi'), len(train_idx), min(len(train_idx), max_eval_rows),
-                          'track_train_mi', f"a fixed subset of up to max_eval_rows={max_eval_rows} "
-                          f"training rows", "every training row")
+    n_curve = subset_rows(setting(settings, 'track_train_mi'), len(train_idx), min(len(train_idx), max_eval_rows))
     curve_rows = (select_eval_indices(train_idx, n_curve, contiguous, rng)
                   if n_curve > 0 and len(train_idx) > 0 else None)
     return test_rows, train_rows, curve_rows

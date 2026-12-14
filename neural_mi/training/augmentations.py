@@ -42,7 +42,7 @@ from typing import Any, Dict
 
 from neural_mi.defaults import AUGMENTATION_DEFAULTS
 from neural_mi.messages import user_stacklevel
-from neural_mi.places import listed_as
+from neural_mi.places import Place, listed_as, name_error, setting_place, wrong_value
 
 # All keys that require 4-D input
 _SPATIAL_KEYS = frozenset({
@@ -55,11 +55,36 @@ _NON_SPATIAL_KEYS = frozenset({
     'gaussian_noise', 'intensity_scale', 'channel_dropout', 'custom',
 })
 
-# The full vocabulary. Keys are checked against this set below and an
-# unrecognised one is warned about, matching how the module reports a spatial
-# augmentation it cannot apply. Skipping a typo in silence would disable the
-# augmentation you asked for while training carried on looking normal.
+# The full vocabulary. A call refuses any other key before any work (check_augmentations), because skipping a typo
+# would disable the augmentation that the call asked for.
 _VALID_KEYS = _SPATIAL_KEYS | _NON_SPATIAL_KEYS
+
+
+def check_augmentations(setting: str, params) -> None:
+    """Refuse an augmentation that the library does not have, a setting that an augmentation does not have and a
+    value of an augmentation other than True or a dict of its settings, before any work. ``setting`` is the setting
+    of the call that holds ``params``, such as ``augmentation_params_x``. The custom augmentation takes a function or a
+    list of functions. An unknown name gets the message of the rule on a name (``places.name_error``)."""
+    where = setting_place(setting)
+    names = Place(f"{where} has no augmentation `{{name}}`.", tuple(sorted(_VALID_KEYS)),
+                  "reference/USING.md lists the augmentations.")
+    for key, value in (params or {}).items():
+        if key not in _VALID_KEYS:
+            raise name_error(names, key)
+        if key == 'custom':
+            functions = value if isinstance(value, (list, tuple)) else [value]
+            if not all(callable(function) for function in functions):
+                raise TypeError(wrong_value(f"{where} with {key!r}", value, "a function or a list of functions"))
+            continue
+        if value is True:
+            continue
+        if not isinstance(value, dict):
+            raise TypeError(wrong_value(f"{where} with {key!r}", value, "True or a dict of its settings"))
+        settings = Place(f"The augmentation {key!r} of {where} has no setting `{{name}}`.",
+                         tuple(AUGMENTATION_DEFAULTS[key]), "reference/USING.md lists the settings of each augmentation.")
+        for name in value:
+            if name not in AUGMENTATION_DEFAULTS[key]:
+                raise name_error(settings, name)
 
 
 def _settings(name: str, given) -> Dict[str, Any]:
@@ -80,9 +105,7 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
         augmentation receives each part.
     aug_params : dict
         Augmentation specification.  See module docstring for valid keys.
-        An unrecognised key is ignored with a ``UserWarning`` instead of in
-        silence, since a typo would otherwise disable the augmentation without
-        any sign of it.
+        A call refuses an unknown key before any work (:func:`check_augmentations`).
 
     Returns
     -------
@@ -102,16 +125,6 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
             scale = torch.empty(parts[0].shape[0], device=parts[0].device, dtype=parts[0].dtype).uniform_(lo, hi)
             parts = tuple(part * scale.view(-1, *([1] * (part.ndim - 1))) for part in parts)
         return parts
-
-    unknown = sorted(set(aug_params) - _VALID_KEYS)
-    if unknown:
-        warnings.warn(
-            f"Training(augmentation_params=...) names {listed_as([repr(key) for key in unknown])}. The library "
-            f"has no augmentation of {'that name' if len(unknown) == 1 else 'these names'}, so the call leaves "
-            f"{'it' if len(unknown) == 1 else 'them'} out. The augmentations are "
-            f"{listed_as([repr(key) for key in sorted(_VALID_KEYS)])}.",
-            UserWarning, stacklevel=user_stacklevel(),
-        )
 
     is_4d = (x.ndim == 4)
 

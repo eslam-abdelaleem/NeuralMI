@@ -3,10 +3,9 @@
 The check of the streams (:func:`check_streams`) reads each stream as the networks will receive it and reports
 its scale, its spread and the transforms that suit it. The report on the rows that reach the estimator reads the
 grid, the split and the estimator of the call, so it sits beside the plans of a call
-(:func:`neural_mi.analysis.report.warn_small_sample`). :func:`check_settings` reads the settings of the check from
-a ``Preprocessing`` and refuses a value below its minimum.
+(:func:`neural_mi.analysis.report.warn_small_sample`). :func:`data_check_settings` reads the settings of the check from
+a ``Preprocessing``.
 """
-import numbers
 import warnings
 from typing import Any, Dict, Optional, Tuple
 
@@ -15,26 +14,18 @@ import torch
 
 from neural_mi.config import SIGNALS
 from neural_mi.data.arrays import not_finite, not_finite_text
-from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, setting
+from neural_mi.defaults import CHECK_SETTINGS, setting
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.data.processors import builds_its_rows
 from neural_mi.transforms import ARWhitening, constant_channels, describe
 
 
-def check_settings(preprocessing) -> Dict[str, Any]:
+def data_check_settings(preprocessing) -> Dict[str, Any]:
     """The settings of the data check (:data:`neural_mi.defaults.CHECK_SETTINGS`) that ``preprocessing``, a
-    ``Preprocessing`` or None, sets. :func:`neural_mi.defaults.setting` reads each, or its default."""
+    ``Preprocessing`` or None, sets. :func:`neural_mi.defaults.setting` reads each, or its default. A call checks
+    their values before any work (``validation.check_values``)."""
     given = preprocessing.settings() if preprocessing is not None else {}
-    checks = {name: value for name, value in given.items() if name in CHECK_SETTINGS and value is not None}
-    # Checked here, where every path first reads them, so a named quantity refuses a bad value before its
-    # own data check runs, as engine.run does.
-    for name, value in checks.items():
-        schema = BASE_PARAMS_SCHEMA[name]
-        kind = numbers.Integral if schema['type'] is int else numbers.Real
-        if isinstance(value, bool) or not isinstance(value, kind) or value < schema['min']:
-            raise ValueError(f"Preprocessing({name}={value!r}) must be {'a whole number' if kind is numbers.Integral else 'a number'} "
-                             f"of at least {schema['min']:g}.")
-    return checks
+    return {name: value for name, value in given.items() if name in CHECK_SETTINGS and value is not None}
 
 
 def _fmt(value: float) -> str:
@@ -132,11 +123,11 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     ``check_rows_at_once`` rows, so it never copies a large stream, fits the own past on
     the first ``check_rows_at_once`` rows, and reads quartiles and repeated values from
     the first ``check_first_rows``. Its thresholds come from ``preprocessing``
-    (:func:`check_settings`). ``missing`` marks the rows of a series that have
+    (:func:`data_check_settings`). ``missing`` marks the rows of a series that have
     no sample of their own, and the check reads the other rows.
     """
     asked = describe(preprocessing) or {}
-    checks = check_settings(preprocessing)
+    checks = data_check_settings(preprocessing)
     warn_scale_factor_above, warn_predictable_fraction_above = setting(checks, 'warn_scale_factor_above'), setting(checks, 'warn_predictable_fraction_above')
     rows, check_first_rows = setting(checks, 'check_rows_at_once'), setting(checks, 'check_first_rows')
     warn_scale_spread_above, warn_offset_above = setting(checks, 'warn_scale_spread_above'), setting(checks, 'warn_offset_above')

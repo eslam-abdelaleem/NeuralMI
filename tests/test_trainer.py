@@ -3,6 +3,8 @@
 import warnings
 
 import pytest
+
+from neural_mi.validation import check_values
 import torch
 import numpy as np
 
@@ -161,11 +163,13 @@ class TestEvalTrain:
         assert 'train_mi_history' in results, f"track_train_mi={value!r} produced no history"
         assert len(results['train_mi_history']) == 4
 
-    @pytest.mark.parametrize('value', ['fulll', 'all', 'true', -1, [1]])
-    def test_unrecognised_values_raise(self, value):
-        """An unrecognised track_train_mi raises rather than silently disabling tracking."""
-        with pytest.raises(ValueError, match=r"nmi.Output\(track_train_mi=...\) must be False for none"):
-            self._trainer().train(self._dataset(), base_settings(dict(max_epochs=2, batch_size=20, track_train_mi=value, verbose=False))).results
+    @pytest.mark.parametrize('value, error', [('fulll', ValueError), ('all', ValueError), ('true', ValueError),
+                                              (-1, ValueError), ([1], TypeError)])
+    def test_unrecognised_values_raise(self, value, error):
+        """A call refuses an unrecognised track_train_mi before any work rather than disabling tracking."""
+        with pytest.raises(error, match=r"nmi.Output\(track_train_mi=...\) must be True or False, None, a whole number "
+                                        r"of at least 0, a number of at least 0.0 and at most 1.0 or 'full'"):
+            check_values(settings={'track_train_mi': value})
 
     def test_full_is_uncapped_by_max_eval_samples(self):
         """'full' evaluates the whole training set even when max_eval_rows is smaller.
@@ -231,8 +235,10 @@ class TestTrackEmbeddings:
 
     @pytest.mark.parametrize('value', ['fulll', 'all', -1])
     def test_unrecognised_values_raise(self, value):
-        with pytest.raises(ValueError, match=r"nmi.Output\(track_embeddings=...\) must be False for none"):
-            self._trainer().train(self._dataset(), base_settings(dict(max_epochs=2, batch_size=20, track_embeddings=value, verbose=False))).results
+        """A call refuses an unrecognised track_embeddings before any work."""
+        with pytest.raises(ValueError, match=r"nmi.Output\(track_embeddings=...\) must be True or False, None, a whole "
+                                             r"number of at least 0"):
+            check_values(settings={'track_embeddings': value})
 
 
 class TestPeakFraction:

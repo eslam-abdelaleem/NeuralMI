@@ -40,9 +40,10 @@ import torch
 from scipy.spatial import cKDTree
 from scipy.special import digamma
 
-from neural_mi.defaults import default_of
+from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
 from neural_mi.messages import user_stacklevel
 from neural_mi.parallel import in_worker, process_threads
+from neural_mi.places import check_value
 from neural_mi.transforms import Copula, Standardize
 
 NOISE = 1e-8              # tie-breaking noise, in standard deviations of each column
@@ -196,6 +197,13 @@ def _check_rows(n: int, k: int, exclude: int) -> None:
             f"nmi.Estimator('ksg', ...).")
 
 
+def _check_options(function: str, **options) -> None:
+    """Refuse a value of an option that its entry does not take (``places.check_value``), as a call through
+    ``nmi.Estimator('ksg', ...)`` does before any work. ``function`` names the function in the message."""
+    for name, value in options.items():
+        check_value(f"{function}({name}=...)", BASE_PARAMS_SCHEMA[name], value)
+
+
 def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool = default_of('gaussianize'),
            exclusion_window: Union[int, str] = default_of('exclusion_window'), seed: Optional[int] = 0,
            warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> float:
@@ -206,6 +214,8 @@ def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool
     neighbour in each marginal space, and ``M`` is the number of rows a row can
     have as neighbours (``N - 1`` without an exclusion window).
     """
+    _check_options('ksg_mi', n_neighbors=n_neighbors, gaussianize=gaussianize, exclusion_window=exclusion_window,
+                   warn_tied_fraction_above=warn_tied_fraction_above)
     rng = np.random.default_rng(seed)
     w = _resolve_exclude(exclusion_window, (x, y))
     _check_rows(len(x), n_neighbors, w)
@@ -224,6 +234,8 @@ def ksg_cmi(x, y, z, n_neighbors: int = default_of('n_neighbors'), gaussianize: 
     the counts taken within the distance to the k-th neighbour in the space of all
     three.
     """
+    _check_options('ksg_cmi', n_neighbors=n_neighbors, gaussianize=gaussianize, exclusion_window=exclusion_window,
+                   warn_tied_fraction_above=warn_tied_fraction_above)
     rng = np.random.default_rng(seed)
     w = _resolve_exclude(exclusion_window, (x, y, z))
     _check_rows(len(x), n_neighbors, w)

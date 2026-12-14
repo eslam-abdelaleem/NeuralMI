@@ -23,11 +23,10 @@ from neural_mi.units import mi_report_units, units_of
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.data.plan import RowPlan, TermRows
 from neural_mi.data.rows import PAIR
-from neural_mi.data.corruption import corrupt, METHODS
+from neural_mi.data.corruption import corrupt
 from neural_mi.seeds import network_seed
 import warnings
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import listed_as, wrong_value
 
 
 def _empty_value(stream) -> float:
@@ -169,9 +168,6 @@ def run_precision_analysis(
     # Force 0.0 into the grid to log the exact baseline
     sorted_tau = sorted(list(set([0.0] + corruption_levels)))
 
-    if corruption_method not in METHODS:
-        raise ValueError(wrong_value("coding_precision(corruption_method=...)", corruption_method,
-                                     f"one of {listed_as([repr(m) for m in METHODS], 'or')}"))
     # Entries that hold no measurement (unused spike-time slots, empty bins,
     # zero-padded gaps) are never corrupted, so neither method invents activity.
     (empty_x, empty_y), (pad_x, pad_y) = empty_values, pads
@@ -304,17 +300,6 @@ def _without_baseline(corruption_levels, threshold_fraction, corruption_method: 
             'training_error': error,
         },
     }
-
-
-def check_precision_settings(call) -> None:
-    """threshold_fraction lies in (0, 1]."""
-    tr = call.analysis_settings.get('threshold_fraction')
-    if tr is not None:
-        ratios = tr if isinstance(tr, (list, tuple)) else [tr]
-        for r in ratios:
-            if not isinstance(r, (int, float)) or not (0 < r <= 1):
-                raise ValueError(wrong_value("coding_precision(threshold_fraction=...)", r,
-                                             "a number above 0 and at most 1, or a list of such numbers"))
 
 
 # ---------------------------------------------------------------------------

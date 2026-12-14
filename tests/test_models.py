@@ -708,7 +708,8 @@ class TestWindowPositions:
     def test_flatten_needs_the_window_length(self):
         with pytest.raises(ValueError, match='needs the length of the window'):
             CNN1D(1, 8, 4, 1)
-        with pytest.raises(ValueError, match=r"nmi.Model\(pooling_method=...\) must be 'flatten' or 'mean'. It is 'max'."):
+        with pytest.raises(ValueError, match=r"nmi.Model\(pooling_method=...\) must be one of 'flatten' or 'mean'. It is "
+                                             r"'max'."):
             CNN1D(1, 8, 4, 1, window_size=10, pooling_method='max')
 
     def _seen(self, monkeypatch, cls):

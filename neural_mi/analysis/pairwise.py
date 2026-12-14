@@ -35,7 +35,7 @@ from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.data.plan import RowPlan, Stream, select_channels
 from neural_mi.messages import logger, signal_name
-from neural_mi.places import channel_names_key
+from neural_mi.places import channel_names_key, wrong_value
 
 
 def pair_keys(kind) -> Tuple[str, str]:
@@ -59,6 +59,24 @@ def refuse_one_channel(n_x: int) -> None:
     if n_x < 2:
         raise ValueError(f"pairwise=True on one signal needs at least 2 channels. The signal {signal_name('x')} "
                          f"has {n_x}.")
+
+
+def check_pairs(pairs: Optional[List[Tuple[int, int]]], shape: Tuple[int, int], cross: bool, one_signal: bool) -> None:
+    """Refuse a listed pair that names a channel that the signals do not have, and a pair of a channel with itself
+    among the channels of one signal without a lag. The pairs of one signal fill a matrix with a zero diagonal
+    (reference/USING.md). Under a lag the second channel of a pair is read from the copy of X that the lag moved, so
+    a channel with itself is a pair there. ``shape`` gives the channels of the two sides, and ``cross`` says that
+    the second side is Y."""
+    for i, j in pairs or ():
+        if not (0 <= i < shape[0] and 0 <= j < shape[1]):
+            which = (f"a channel of {signal_name('x')} from 0 to {shape[0] - 1} and a channel of {signal_name('y')} "
+                     f"from 0 to {shape[1] - 1}" if cross else
+                     f"two channels of {signal_name('x')} from 0 to {shape[0] - 1}")
+            raise ValueError(wrong_value("pairwise=...", list(pairs), f"a list of pairs, each of {which}"))
+        if i == j and not cross and not one_signal:
+            raise ValueError(wrong_value("pairwise=...", list(pairs),
+                                         f"a list of pairs of two different channels of {signal_name('x')}")
+                             + " The pairs of the channels of one signal fill a matrix with a zero diagonal.")
 
 
 def channel_pairs(n_x: int, n_y: Optional[int] = None, *, both_orders: bool = False) -> List[Tuple[int, int]]:
@@ -107,6 +125,7 @@ def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Op
                 "channels, window) or both lists with one array of spike times for each neuron."
             )
         shape = (n_channels(x_data), n_channels(y_data))
+        check_pairs(pairs, shape, cross, one_signal)
         if pairs is None:
             pairs = channel_pairs(*shape)
         logger.info(f"Pairwise MI (cross): estimating {len(pairs)} pairs ({shape[0]} × {shape[1]} channels)...")
@@ -114,6 +133,7 @@ def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Op
         n_x = n_channels(x_data)
         refuse_one_channel(n_x)
         shape = (n_x, n_x)
+        check_pairs(pairs, shape, cross, one_signal)
         if pairs is None:
             pairs = channel_pairs(n_x, both_orders=one_signal)
         logger.info(f"Pairwise MI (self): estimating {len(pairs)} channel pairs across {n_x} channels...")
@@ -150,10 +170,11 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
     n_x = series['x'].shape[1]
     shape = (n_x, series['y'].shape[1]) if cross else (n_x, n_x)
     pairs = ctx.get('pairs')
-    if pairs is None:
-        pairs = channel_pairs(*shape) if cross else channel_pairs(n_x)
     if not cross:
         refuse_one_channel(n_x)
+    check_pairs(pairs, shape, cross, bool(ctx.get('one_signal')))
+    if pairs is None:
+        pairs = channel_pairs(*shape) if cross else channel_pairs(n_x)
     both = bool(ctx.get('both_directions'))
     source, target = pair_keys(kind)
     logger.info(f"{kind.label} for {len(pairs)} pairs of channels, each from its first channel to its second"

@@ -214,7 +214,8 @@ class Estimator:
 
     def __init__(self, name: Optional[str] = None, **options: Any):
         chosen = name if name is not None else default_of('estimator')
-        if chosen in ESTIMATOR_OPTIONS:
+        # A name that is no string is refused by the call, with the names of the estimators (validation.check_values).
+        if isinstance(chosen, str) and chosen in ESTIMATOR_OPTIONS:
             for option in options:
                 if option not in ESTIMATOR_OPTIONS[chosen]:
                     raise name_error(estimator_place(chosen), option)

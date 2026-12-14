@@ -170,8 +170,12 @@ def test_a_slower_stream_with_linear_gives_a_quantity_over_time_its_rows(caplog)
 
 
 def test_an_unknown_kind_is_refused():
-    with pytest.raises(ValueError, match=r"nmi.Continuous\(interpolation_method=...\) must be None, one of 'linear', 'previous', 'sinc'"):
-        _read(np.arange(20.0), np.zeros(20), [2.5], 3.0, interpolation_method='cubic')
+    """A call refuses a kind of interpolation that the library does not have where it first reads the record."""
+    t = np.arange(200) / 100.0
+    with pytest.raises(ValueError, match=r"nmi.Continuous\(interpolation_method=...\) of `x` must be one of None, "
+                                         r"'linear', 'previous' or 'sinc' or a function. It is 'cubic'."):
+        nmi.mi(nmi.Continuous(np.zeros((200, 1)), timestamps=t, interpolation_method='cubic'),
+               nmi.Continuous(np.zeros((200, 1)), timestamps=t), window_size=0.05, show_progress=False)
 
 
 def test_a_call_with_linear_runs():
@@ -197,8 +201,7 @@ def test_a_stream_with_a_kind_takes_the_grid_route_also_when_the_clocks_start_to
     np.testing.assert_allclose(rows['windows']['y'][:, 0, :].numpy(), expected, atol=1e-5)
 
 
-@pytest.mark.parametrize('settings', [{'interpolation_method': 'cubic'},
-                                      {'interpolation_method': 'sinc', 'gap_factor': 2.5}])
+@pytest.mark.parametrize('settings', [{'interpolation_method': 'sinc', 'gap_factor': 2.5}])
 def test_a_kind_that_the_windower_cannot_read_stops_where_the_settings_are_resolved(settings):
     with pytest.raises(ValueError, match='interpolation_method'):
         resolve_stream(np.zeros((100, 1)), np.arange(100.0), 'continuous', dict(window_size=5.0, **settings))

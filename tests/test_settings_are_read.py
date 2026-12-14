@@ -158,7 +158,8 @@ def _pair(n=300, seed=0):
 
 def test_a_setting_of_an_analysis_below_its_minimum_is_refused():
     x, y = _pair()
-    with pytest.raises(ValueError, match=r"dimensionality\(confirm_steps=...\) must be at least 1. It is 0."):
+    with pytest.raises(ValueError, match=r"dimensionality\(confirm_steps=...\) must be a whole number of at least 1. It "
+                                         r"is 0."):
         neural_mi.dimensionality(x, y, confirm_steps=0, show_progress=False)
 
 
@@ -171,9 +172,11 @@ def test_a_grid_over_a_data_check_setting_is_refused():
 
 def test_a_data_check_setting_is_validated_where_it_is_first_read():
     x, y = _pair()
-    with pytest.raises(ValueError, match=r"Preprocessing\(warn_scale_factor_above=0.5\) must be a number of at least 1"):
+    with pytest.raises(ValueError, match=r"nmi.Preprocessing\(warn_scale_factor_above=...\) must be a number of at least "
+                                         r"1.0. It is 0.5."):
         neural_mi.mi(x, y, window_size=1, preprocessing=neural_mi.Preprocessing(warn_scale_factor_above=0.5), show_progress=False)
-    with pytest.raises(ValueError, match=r"Preprocessing\(check_rows_at_once=2.5\) must be a whole number"):
+    with pytest.raises(TypeError, match=r"nmi.Preprocessing\(check_rows_at_once=...\) must be a whole number of at least 1. "
+                                        r"It is 2.5."):
         neural_mi.mi(x, y, preprocessing=neural_mi.Preprocessing(check_rows_at_once=2.5), show_progress=False)
 
 

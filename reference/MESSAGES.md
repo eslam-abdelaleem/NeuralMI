@@ -131,6 +131,8 @@ When the call dropped windows, the message adds their number and the setting tha
 
 **`Split(split_method='blocked') cannot place its held-out blocks in these rows`** The requested blocks do not fit the dataset, so the split fell back to a random split. A random split leaks between neighbouring windows of a time series. Reduce `Split(n_test_blocks=...)` or use more data.
 
+**`Split(train_indices=...) and Split(test_indices=...) share ... row...`** The two sets of custom split indices hold some rows in common. The held-out MI of the network then reads rows that it trained on. It therefore no longer measures what holds beyond the training rows. Give the two sets no row in common.
+
 **`nmi.Spikes(max_spikes_per_window=...) keeps ... of the ... slots that the fullest window needs`** Spikes beyond the cap are dropped in each window. Shorten the window or raise the cap if the dropped spikes matter.
 
 **`Neuron ... sets the width of the rows`** The peak count of one neuron sets the width of the tensor for every neuron, so the unused width costs memory. `nmi.Spikes(drop_bursty_neurons=True)` leaves such neurons out.
@@ -198,8 +200,6 @@ Every message of a fit begins with the configuration and repeat that the fit is 
 **`The signal ... has a clock. The signal ... has none, so its window counts samples`** A clock puts a signal in time. Spike times have one. A record with `timestamps` or a `sample_rate` has one too. A signal without a clock counts its samples, so the windows of the two signals may cover different times. The message names the two signals. Give the signal without a clock `timestamps` or a `sample_rate`. A function over time stops in this case, because it puts every signal on one grid in time.
 
 **`bin_size=... in ... is longer than ...`** A window shorter than the bin of a spike record holds one bin as wide as the window, so the spikes are counted in narrower bins than the record asks for. In a function over time the window is the shortest time step of the signals. A `window_size` of at least the `bin_size` keeps the bins of the record.
-
-**`Training(augmentation_params=...) names .... The library has no augmentation of ...`** Training looks normal, but it never applies an augmentation whose key is not in the vocabulary. The message lists the valid keys. The cause is usually a typo.
 
 **`Model(encoder='...') received 4-D input`** The encoder flattens the spatial axes. Use `cnn2d` or a network of torchvision, such as `resnet18`, for image-shaped input.
 

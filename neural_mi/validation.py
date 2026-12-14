@@ -16,66 +16,35 @@ import torch
 from neural_mi.analysis.grid import grid_settings
 from neural_mi.analysis.modes import MODES, analysis_settings, named, refusal, refuse
 from neural_mi.analysis.task import reconstruction_weight_of
-from neural_mi.config import Estimator, Evaluation, Model, Output, Split, Training
-from neural_mi.analysis.ladder import check_rigorous_settings
-from neural_mi.defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PROCESSOR_PARAMS_SCHEMA,
-                                RIGOROUS_SETTINGS, base_settings, default_of, rigorous_settings, setting)
+from neural_mi.config import SIGNALS, Estimator, Evaluation, Model, Output, Split, Training
+from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PERMUTATION_SETTINGS,
+                                PROCESSOR_PARAMS_SCHEMA, PROCESSOR_SETTINGS, RIGOROUS_SETTINGS, base_settings,
+                                default_of, rigorous_settings, setting)
+from neural_mi.devices import check_device
 from neural_mi.estimators import ESTIMATORS, options_of, trains_network
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, signal_name, user_stacklevel
-from neural_mi.places import estimator_place, grid_place, listed_as, name_error, setting_place, wrong_value
+from neural_mi.places import (Place, check_value, estimator_place, grid_place, listed_as, name_error, setting_place,
+                              setting_with)
 from neural_mi.models.critics import CRITICS, embeds_each_side
-from neural_mi.models.embeddings import (ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS, TorchvisionEncoder, encoder_class,
-                                         hidden_widths, loads_pretrained_weights, unknown_encoder)
+from neural_mi.models.decoders import OUTPUT_ACTIVATIONS
+from neural_mi.models.embeddings import (ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS, POOLING_METHODS, TorchvisionEncoder,
+                                         encoder_class, hidden_widths, loads_pretrained_weights, unknown_encoder)
 from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_SETTINGS, accepts_kwarg, names, critic_recipe_takes,
                                       takes_width_list)
+from neural_mi.data.plan import RECORD_CHOICES, check_window
 from neural_mi.data.rows import ROWS_AT_MOST_KEY
 from neural_mi.models.io import MODEL_LABELS
-from neural_mi.training.optim import OPTIMIZERS, SCHEDULER_NAMES
+from neural_mi.training.augmentations import check_augmentations
+from neural_mi.training.epochs import EPOCH_RULES
+from neural_mi.training.optim import OPTIMIZERS, SCHEDULER_NAMES, class_of, keywords_taken
 from neural_mi.training.spectrum import WHITENING_METHODS
 from neural_mi.training.split import SPLIT_MODES
 from neural_mi.units import UNITS
 from neural_mi.data.grid import rows_line_up
 
-def _check_type(value: Any, expected_type: Any, key: str, place: str) -> None:
-    """Raise TypeError unless `value` matches `expected_type`.
-
-    Two deliberate departures from a plain `isinstance` check.
-
-    `bool` is a subclass of `int` in Python, so a plain check lets
-    `max_epochs=True` silently validate as an int. Reject `bool` values unless the
-    schema explicitly lists `bool` among the expected types.
-
-    An `int` is accepted wherever a `float` is expected, following Python's own
-    numeric tower. Without this, `gap_fraction=1` fails while `gap_fraction=1.0`
-    succeeds, a distinction no caller expects to have to make, and it
-    applies to every float-typed parameter in the schema (`learning_rate=1`,
-    `dropout=0`, `mi_weight=1024` and so on). `bool` is still excluded, so
-    `dropout=True` does not quietly become 1.0.
-    """
-    allowed = expected_type if isinstance(expected_type, tuple) else (expected_type,)
-    if isinstance(value, bool) and bool not in allowed:
-        raise TypeError(wrong_value(place, value, _kind(allowed)))
-    if float in allowed and isinstance(value, int):
-        return
-    if not isinstance(value, expected_type):
-        raise TypeError(wrong_value(place, value, _kind(allowed)))
-
-
-# How a message names each type that a setting takes.
-_KINDS = {int: 'a whole number', float: 'a number', str: 'a string', bool: 'True or False', list: 'a list',
-          dict: 'a dictionary', tuple: 'a tuple', range: 'a range', type(None): 'None'}
-
-
-def _kind(allowed: Tuple[type, ...]) -> str:
-    """What a setting of the types ``allowed`` must be, as a message says it. A number covers a whole number."""
-    shown = [t for t in allowed if not (t is int and float in allowed)]
-    return listed_as(list(dict.fromkeys(_KINDS.get(t, f"a {t.__name__}") for t in shown)), 'or')
-
-
-# The words that a setting of numbers also takes.
-WORDS = {'exclusion_window': ('auto',), 'clip': ('none',)}
-
+# The values of the settings of choices that a registry of a lower layer holds. The check of a value
+# (places.check_value) reads them beside the entries of the schema.
 ALLOWED_VALUES = {
     'critic': list(CRITICS),
     'split_method': list(SPLIT_MODES),
@@ -86,7 +55,38 @@ ALLOWED_VALUES = {
     'norm_layer': [None, *NO_NORM_LAYER, *NORM_LAYERS],
     'embedding_whitening_method': [None, *WHITENING_METHODS],
     'activation': [None, *ACTIVATIONS],
+    'epoch_selection_method': list(EPOCH_RULES),
+    'pooling_method': list(POOLING_METHODS),
+    'decoder_output_activation_x': list(OUTPUT_ACTIVATIONS),
+    'decoder_output_activation_y': list(OUTPUT_ACTIVATIONS),
 }
+
+# The kinds of data that a signal of a call takes beside a record of a signal (config.SIGNALS).
+ARRAY_KINDS = (np.ndarray, torch.Tensor, list)
+
+
+def check_signal(name: str, data: Any) -> None:
+    """Refuse a signal that is neither array-like (a numpy array, a torch.Tensor or a list) nor a record of a signal,
+    such as ``nmi.Continuous(data)``, a signal without data and an array of values that are no numbers. ``name`` is
+    the name of the signal in a message (``messages.signal_name``). A record checks its own data
+    (``data.plan.check_record``)."""
+    if not isinstance(data, (*ARRAY_KINDS, *SIGNALS.values())):
+        raise TypeError(f"{name} must be an np.ndarray, a torch.Tensor, a list or a record of a signal, such as "
+                        f"nmi.Continuous(data). It is of the type {type(data).__name__}.")
+    if isinstance(data, tuple(SIGNALS.values())):
+        return
+    if (data.numel() if isinstance(data, torch.Tensor) else np.size(data) if isinstance(data, np.ndarray)
+            else len(data)) == 0:
+        raise ValueError(f"{name} holds no data.")
+    if isinstance(data, np.ndarray) and not (np.issubdtype(data.dtype, np.number) or data.dtype == bool):
+        # An array of objects that are numbers reads as numbers, and None in it as NaN.
+        try:
+            numeric = data.dtype == object and data.astype(float) is not None
+        except (TypeError, ValueError):
+            numeric = False
+        if not numeric:
+            raise TypeError(f"{name} must contain numeric data and holds type {data.dtype}.")
+
 
 class DataValidator:
     """Validates the input data for type, shape, and content for two potentially different streams."""
@@ -129,8 +129,7 @@ class DataValidator:
 
     def _validate_type(self, data: Any, name: str, proc_type: Optional[str]):
         """Validates the base type and dtype of a data stream."""
-        if not isinstance(data, (np.ndarray, torch.Tensor, list)):
-            raise TypeError(f"{name} must be an np.ndarray, a torch.Tensor or a list. Got {type(data)}.")
+        check_signal(signal_name(name), data)
 
         if proc_type in ['continuous', 'categorical']:
             is_numeric = False
@@ -218,9 +217,9 @@ class DataValidator:
 class ParameterValidator:
     """Checks the record of a call (``engine.Call``) and fills its defaults.
 
-    :meth:`validate` checks the settings that the caller gave: the base settings against the schema, the settings
-    of the analysis against its declaration and those of the rigorous correction. :meth:`apply_defaults` then fills
-    every setting that the caller left unset.
+    :meth:`validate` checks the keys of the record, the settings that the analysis needs and the checks that its
+    declaration names. Each value was checked where the call first read it (:func:`check_values`).
+    :meth:`apply_defaults` then fills every setting that the caller left unset.
     """
     def __init__(self, call):
         self.call, self.analysis = call, call.analysis
@@ -241,48 +240,15 @@ class ParameterValidator:
             raise ValueError(f"Unknown parameters: {unknown_keys}. "
                              f"Allowed: {list(BASE_PARAMS_SCHEMA.keys())}")
 
-        # Validate types and values
-        for key, value in bp.items():
-            _check_value(key, value, setting_place(key))
-
     def _validate_analysis_settings(self):
-        """The settings of the analysis against its declaration (``Mode.settings``), the checks of the analysis,
-        and the settings of the rigorous correction when the call asks for it. A required setting that is missing
-        is refused with the config that takes it."""
+        """A required setting of the analysis that is missing, refused with the function that takes it, and the
+        checks of the analysis that its declaration names (``Mode.check``)."""
         spec = MODES[self.analysis]
-        given, correction = self.call.analysis_settings, self.call.rigorous
-        schema = spec.settings
-        for key, entry in schema.items():
-            if entry.get('required') and given.get(key) is None:
+        for key, entry in spec.settings.items():
+            if entry.get('required') and self.call.analysis_settings.get(key) is None:
                 raise ValueError(f"{named(self.analysis)} needs {key}.")
-        checked = [(key, value, schema) for key, value in given.items()]
-        checked += [(key, value, RIGOROUS_SETTINGS) for key, value in (correction or {}).items()]
-        for key, value, declared in checked:
-            expected_type = declared.get(key, {}).get('type')
-            if value is not None and expected_type:
-                _check_type(value, expected_type, key,
-                            setting_place(key) if declared is RIGOROUS_SETTINGS else self._place(key))
-        _check_type(self.call.n_workers, int, 'n_workers', "n_workers=...")
-
-        # The checks of the analysis of its settings, which its declaration names.
         if spec.check is not None:
             spec.check(self.call)
-        if correction is not None:
-            check_rigorous_settings(correction)
-
-        # The minimum a setting declares, for one that the checks of the analysis leave to it.
-        for key, value, declared in checked:
-            minimum = declared.get(key, {}).get('min')
-            if (minimum is not None and isinstance(value, (int, float)) and not isinstance(value, bool)
-                    and value < minimum):
-                raise ValueError(wrong_value(setting_place(key) if declared is RIGOROUS_SETTINGS else self._place(key),
-                                             value, f"at least {minimum}"))
-
-    def _place(self, key: str) -> str:
-        """How a message writes the setting ``key`` of the analysis: as an argument of its function, as in
-        ``dimensionality(n_restarts=...)``."""
-        function = MODES[self.analysis].function
-        return f"{function}({key}=...)" if function is not None else f"{key}=..."
 
     def apply_defaults(self):
         """Fills every setting that the caller left unset: the base settings from the schema, the settings of
@@ -889,28 +855,126 @@ def check_requests(analysis: str, model: Optional[Model], output: Optional[Outpu
             )
 
 
-def _check_value(key: str, value: Any, place: str) -> None:
-    """A value of the setting ``key`` against its entry of the schema: its type, its minimum and its maximum, for a
-    setting of numbers that also takes a word the word (``WORDS``), and its allowed values (``ALLOWED_VALUES``). A
-    setting that accepts a class, such as a custom optimiser, skips the lookup of its allowed values."""
-    entry = BASE_PARAMS_SCHEMA[key]
-    _check_type(value, entry['type'], key, place)
-    if isinstance(value, str):
-        if key in WORDS and value not in WORDS[key]:
-            raise ValueError(wrong_value(place, value, f"a number or {listed_as([repr(w) for w in WORDS[key]], 'or')}"))
-    elif value is not None and not isinstance(value, (list, dict)):
-        if 'min' in entry and value < entry['min']:
-            raise ValueError(wrong_value(place, value, f"at least {entry['min']}"))
-        if 'max' in entry and value > entry['max']:
-            raise ValueError(wrong_value(place, value, f"at most {entry['max']}"))
-    if key in ALLOWED_VALUES and not isinstance(value, type) and value not in ALLOWED_VALUES[key]:
-        raise ValueError(wrong_value(place, value, f"one of {listed_as([repr(v) for v in ALLOWED_VALUES[key]], 'or')}"))
+def _entry_of(key: str) -> Tuple[Optional[Dict[str, Any]], Optional[list]]:
+    """The entry of the setting ``key``, of the schema or of a processor, with the values that a registry holds for
+    it, or ``(None, None)`` for a key without an entry."""
+    if key in BASE_PARAMS_SCHEMA:
+        return BASE_PARAMS_SCHEMA[key], ALLOWED_VALUES.get(key)
+    for settings in PROCESSOR_SETTINGS.values():
+        if key in settings:
+            return settings[key], RECORD_CHOICES.get(key)
+    return None, None
+
+
+# The settings that name a device, with the words that each takes beside a device.
+_DEVICES = {'device': (), 'dataset_device': ('auto',)}
+
+# The dicts of settings whose keys depend on another setting: the keys of an optimiser and of a scheduler.
+_KEYED = {'optimizer_params': 'optimizer', 'scheduler_params': 'scheduler'}
+_AUGMENTATIONS = ('augmentation_params', 'augmentation_params_x', 'augmentation_params_y')
+
+
+def _check_setting(key: str, value: Any, place: Optional[str] = None, trains: bool = True) -> None:
+    """One value of the setting ``key`` against its entry, and a device against the kinds of device. The device that
+    holds the rows must be a device of this machine. So must the device of the networks where a network trains
+    (``trains``), because a call that trains none does not read it."""
+    entry, choices = _entry_of(key)
+    place = place or setting_place(key)
+    check_value(place, entry, value, choices)
+    if key in _DEVICES:
+        check_device(place, value, _DEVICES[key], here=trains or key != 'device')
+
+
+def _check_keys(params: Dict[str, Any]) -> None:
+    """The keys of the dicts of settings of one configuration: the keys of ``optimizer_params`` and of
+    ``scheduler_params`` against the optimiser and the scheduler, and the augmentations. An unknown key gets the
+    message of the rule on a name."""
+    for key, owner in _KEYED.items():
+        given, chosen = params.get(key), setting(params, owner)
+        taken = keywords_taken(owner, chosen) if given else None
+        if taken is None:
+            continue
+        cls = class_of(owner, chosen)
+        written = (f"{setting_place(owner)[:-len('...)')]}{chosen.__name__})" if isinstance(chosen, type)
+                   else setting_with(owner, chosen))
+        listed = (f"help({cls.__module__}.{cls.__qualname__}) lists the settings that it takes." if cls is not None
+                  else f"reference/PARAMETERS.md lists the settings of {written}.")
+        if owner == 'optimizer':
+            listed += " nmi.Training(learning_rate=...) sets the learning rate."
+        place = Place(f"{setting_place(key)} takes no setting `{{name}}` beside {written}.", taken, listed)
+        for name in given:
+            if name not in taken:
+                raise name_error(place, name)
+    for key in _AUGMENTATIONS:
+        check_augmentations(key, params.get(key))
+
+
+def _own_place(analysis: str, key: str) -> str:
+    """How a message writes the setting ``key`` of an analysis: as an argument of its function, as in
+    ``dimensionality(n_restarts=...)``."""
+    function = MODES[analysis].function
+    return f"{function}({key}=...)" if function is not None else f"{key}=..."
+
+
+def check_values(*, settings: Optional[Dict[str, Any]] = None, grid: Optional[Dict[str, list]] = None,
+                 analysis: Optional[str] = None, own: Optional[Dict[str, Any]] = None,
+                 rigorous: Optional[Dict[str, Any]] = None, permutation: Optional[Dict[str, Any]] = None,
+                 arguments: Optional[Dict[str, Any]] = None, window: Optional[Dict[str, Any]] = None,
+                 lag: Any = None) -> None:
+    """Every value that a call gives, against its entry (:func:`neural_mi.places.check_value`), before the checks
+    that read the values of settings and before any work. ``engine.resolve_call`` calls it first. Only the checks of
+    ``pairwise``, of a custom critic, of the transforms of ``Preprocessing`` and of the form of the grid come before
+    it. They read no value that it checks.
+
+    The values are the settings of the groups (``settings``), each value of the grid, the settings of the analysis
+    (``own``), of the rigorous correction and of the permutation test, the arguments of the call, its window and its
+    lag. A setting of a group or a key of the grid takes the entry of the schema or of a processor, and a message
+    names the setting in its group (:func:`neural_mi.places.setting_place`). A device must be a CPU or a GPU. The
+    device that holds the rows must be on this machine, and so must the device of the networks where a network
+    trains. The keys of ``optimizer_params``, of ``scheduler_params`` and of the augmentations are checked in every
+    configuration of the grid. The records of the signals are checked where the call reads them
+    (:func:`neural_mi.data.plan.check_record_settings`). The windows and the stride of a quantity over time are
+    checked where the quantity is resolved (``analysis.quantity.resolve_quantity``). A value of None leaves a setting
+    unset.
+    """
+    for key, value in (settings or {}).items():
+        if key in BASE_PARAMS_SCHEMA and value is not None:
+            _check_setting(key, value)
+    for key, values in (grid or {}).items():
+        if key != 'repeat_id' and _entry_of(key)[0] is not None:
+            for value in values:
+                _check_setting(key, value, f"{setting_place(key)} in sweep_grid")
+    for params in grid_settings(settings or {}, grid, (*_KEYED, *_KEYED.values(), *_AUGMENTATIONS)):
+        _check_keys(params)
+    if analysis is not None:
+        declared = MODES[analysis].settings
+        for key, value in (own or {}).items():
+            if key in declared and key != 'pairs' and value is not None:
+                check_value(_own_place(analysis, key), declared[key], value)
+    for table, given in ((RIGOROUS_SETTINGS, rigorous), (PERMUTATION_SETTINGS, permutation)):
+        for key, value in (given or {}).items():
+            if value is not None:
+                check_value(setting_place(key), table[key], value)
+    estimators = (grid or {}).get('estimator') or [(settings or {}).get('estimator') or default_of('estimator')]
+    trains = any(trains_network(name) for name in estimators)
+    for name, value in (arguments or {}).items():
+        if value is None:
+            continue
+        if name in ARGUMENTS:
+            check_value(f"{name}=...", ARGUMENTS[name], value)
+        else:
+            _check_setting('random_seed' if name == 'seed' else name, value, f"{name}=...", trains=trains)
+    check_window(window)
+    for value in (lag if isinstance(lag, (list, tuple, range, np.ndarray)) else [lag]):
+        if value is not None:
+            check_value("lag=...", BASE_PARAMS_SCHEMA['lag'], value)
 
 
 def check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict[str, Any]]) -> None:
-    """Refuse an option that an estimator of the call does not have, and a value of an option of the grid that the
-    schema refuses, before any work. The estimators of the call are the values of the key ``estimator`` of the grid,
-    or else the name of ``estimator``. An option is one of ``nmi.Estimator(...)`` or a key of the grid."""
+    """Refuse an option that an estimator of the call does not have, before any work. The estimators of the call are
+    the values of the key ``estimator`` of the grid, or else the name of ``estimator``. An option is one of
+    ``nmi.Estimator(...)`` or a key of the grid. The values of the options were checked before
+    (:func:`check_values`)."""
     fixed = estimator.name if estimator is not None and estimator.name is not None else default_of('estimator')
     names = [name for name in (grid or {}).get('estimator', [fixed]) if name in ESTIMATORS]
     options = {option for name in ESTIMATORS for option in options_of(name)}
@@ -919,9 +983,6 @@ def check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict[
         for option in list(estimator.options if estimator is not None else ()) + in_grid:
             if option not in options_of(name):
                 raise name_error(estimator_place(name), option)
-    for key in in_grid:
-        for value in grid[key]:
-            _check_value(key, value, setting_place(key))
 
 
 def check_custom_split(analysis: str, train_indices, test_indices, processed: bool, rigorous: bool, lag,

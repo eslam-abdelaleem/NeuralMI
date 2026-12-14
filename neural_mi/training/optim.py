@@ -1,4 +1,5 @@
 """The optimiser and the learning-rate scheduler of a training run, built from its settings."""
+import inspect
 from typing import Any, Dict, Optional, Tuple
 
 import torch
@@ -7,7 +8,6 @@ import torch.optim as optim
 import torch.optim.lr_scheduler as _lr_sched
 
 from neural_mi.defaults import setting
-from neural_mi.places import listed_as, setting_place, wrong_value
 
 
 OPTIMIZERS = {
@@ -31,16 +31,13 @@ def _plateau(optimizer, max_epochs: int, params: Dict[str, Any]):
     return _lr_sched.ReduceLROnPlateau(optimizer, **{'mode': 'max', **params})
 
 
+# The settings of the warm-up and of the cosine schedule that Training(scheduler='cosine_warmup') joins.
+_WARMUP_KEYS = ('start_factor', 'end_factor', 'total_iters')
+_COSINE_KEYS = ('T_max', 'eta_min')
+
+
 def _cosine_warmup(optimizer, max_epochs: int, params: Dict[str, Any]):
-    warmup_keys = {'start_factor', 'end_factor', 'total_iters'}
-    cosine_keys = {'T_max', 'eta_min'}
-    unknown = set(params) - warmup_keys - cosine_keys
-    if unknown:
-        raise ValueError(
-            f"Training(scheduler_params=...) names {listed_as([repr(key) for key in sorted(unknown)])}, but "
-            f"Training(scheduler='cosine_warmup') takes only "
-            f"{listed_as([repr(key) for key in sorted(warmup_keys | cosine_keys)])}."
-        )
+    warmup_keys, cosine_keys = set(_WARMUP_KEYS), set(_COSINE_KEYS)
     warmup = max(1, int(max_epochs * 0.1))
     warmup_args = {'start_factor': 0.1, 'end_factor': 1.0, 'total_iters': warmup}
     warmup_args.update({k: v for k, v in params.items() if k in warmup_keys})
@@ -55,6 +52,46 @@ def _cosine_warmup(optimizer, max_epochs: int, params: Dict[str, Any]):
 # The schedulers by name, each a builder (optimizer, max_epochs, scheduler_params) -> scheduler.
 _SCHEDULERS = {'cosine': _cosine, 'step': _step, 'plateau': _plateau, 'cosine_warmup': _cosine_warmup}
 SCHEDULER_NAMES = tuple(_SCHEDULERS)
+
+
+def _keywords(cls) -> Optional[Tuple[str, ...]]:
+    """The keywords that the class ``cls`` takes after the parameters or the optimiser that come first, or None for
+    a class that takes any keyword."""
+    try:
+        parameters = list(inspect.signature(cls).parameters.values())[1:]
+    except (TypeError, ValueError):
+        return None
+    if any(parameter.kind is parameter.VAR_KEYWORD for parameter in parameters):
+        return None
+    return tuple(parameter.name for parameter in parameters
+                 if parameter.kind in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY))
+
+
+# The class that each named scheduler builds. scheduler_params can set the keywords of that class. 'cosine_warmup'
+# joins two schedules and takes the keywords of both.
+_SCHEDULER_CLASSES = {'cosine': _lr_sched.CosineAnnealingLR, 'step': _lr_sched.StepLR,
+                      'plateau': _lr_sched.ReduceLROnPlateau}
+
+
+def class_of(setting: str, value: Any) -> Optional[type]:
+    """The class that the optimiser ``value`` (``setting='optimizer'``) or the scheduler ``value``
+    (``setting='scheduler'``) builds: the class itself, or the class of torch of a name. None for no scheduler and
+    for ``'cosine_warmup'``, because ``'cosine_warmup'`` joins two schedules."""
+    if isinstance(value, type):
+        return value
+    return (OPTIMIZERS if setting == 'optimizer' else _SCHEDULER_CLASSES).get(value)
+
+
+def keywords_taken(setting: str, value: Any) -> Optional[Tuple[str, ...]]:
+    """The keys that ``optimizer_params`` can hold beside the optimiser ``value`` (``setting='optimizer'``), or that
+    ``scheduler_params`` can hold beside the scheduler ``value`` (``setting='scheduler'``). The learning rate of an
+    optimiser is ``Training(learning_rate=...)``, so ``lr`` is no key of ``optimizer_params``. None where any key can
+    stand: for a class of the user that takes any keyword, and for no scheduler."""
+    if setting == 'scheduler' and value == 'cosine_warmup':
+        return _WARMUP_KEYS + _COSINE_KEYS
+    cls = class_of(setting, value)
+    keys = _keywords(cls) if cls is not None else None
+    return None if keys is None else tuple(key for key in keys if not (setting == 'optimizer' and key == 'lr'))
 
 
 def build_optimizer_and_scheduler(
@@ -90,17 +127,8 @@ def build_optimizer_and_scheduler(
     -------
     tuple[torch.optim.Optimizer, scheduler or None]
     """
-    _opt_val = setting(params, 'optimizer')
-    if isinstance(_opt_val, type):
-        OptCls = _opt_val
-    else:
-        OptCls = OPTIMIZERS.get(str(_opt_val).lower())
-        if OptCls is None:
-            raise ValueError(
-                wrong_value(setting_place('optimizer'), _opt_val,
-                            f"one of {listed_as([repr(name) for name in OPTIMIZERS], 'or')} or a subclass of "
-                            f"torch.optim.Optimizer")
-            )
+    # A call checks the optimiser and the scheduler before any work (validation.check_values).
+    OptCls = class_of('optimizer', setting(params, 'optimizer'))
 
     # Collect all trainable parameters (critic + optional decoders).
     # When learning_rate_factor_head is set and the critic has a decision_head (i.e. hybrid),
@@ -133,12 +161,6 @@ def build_optimizer_and_scheduler(
         max_epochs = params['max_epochs']
         if isinstance(_sched_val, type):
             scheduler = _sched_val(optimizer, **_sched_params)
-        elif _sched_val in _SCHEDULERS:
-            scheduler = _SCHEDULERS[_sched_val](optimizer, max_epochs, _sched_params)
         else:
-            raise ValueError(
-                wrong_value(setting_place('scheduler'), _sched_val,
-                            f"None, one of {listed_as([repr(name) for name in sorted(_SCHEDULERS)], 'or')} or a "
-                            f"class of torch.optim.lr_scheduler")
-            )
+            scheduler = _SCHEDULERS[_sched_val](optimizer, max_epochs, _sched_params)
     return optimizer, scheduler

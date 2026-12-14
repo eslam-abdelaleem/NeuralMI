@@ -38,7 +38,6 @@ why (:func:`drop_message`, :func:`drop_details`, :func:`drop_note` and :func:`re
 filled values, labels off their clock and spikes at the start of a window.
 """
 import hashlib
-import numbers
 import warnings
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
@@ -48,18 +47,18 @@ import numpy as np
 import torch
 
 from neural_mi.config import SIGNALS
-from neural_mi.defaults import default_of
+from neural_mi.defaults import PROCESSOR_SETTINGS, default_of
 from neural_mi.devices import storage_device
 from neural_mi.exceptions import DataShapeError
 
-from neural_mi.places import class_place, name_error, setting_place, wrong_value
+from neural_mi.places import check_value, class_place, name_error, setting_place, wrong_value
 from neural_mi.data.arrays import float_tensor, placed, with_window_axis
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (ONE_MISSING, WHOLE_TOLERANCE, WindowManager, edge_tolerance, one_grid,
                                  refuse_mixed_streams, rows_line_up, sample_clock, samples_in, stream_period)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
-from neural_mi.data.processors.categorical import category_width, check_reading, warn_if_encoding_is_wide
-from neural_mi.data.processors.continuous import (ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
+from neural_mi.data.processors.categorical import ENCODINGS, READINGS, category_width, warn_if_encoding_is_wide
+from neural_mi.data.processors.continuous import (KINDS, ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
                                                   interpolation_reach)
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
 from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, attach,
@@ -101,17 +100,38 @@ def select_channels(stream: Stream, indices) -> Stream:
     return replace(stream, data=selected)
 
 
-# The settings of a stream that are positive numbers, with what the message adds about each.
-_POSITIVE = (('window_size', ''), ('sample_rate', ''), ('bin_size', ''),
-             ('step_size', ' (the distance between two window starts in the unit of window_size)'),
-             ('step_fraction', ' (the step as a fraction of window_size)'))
+# The choices of the settings of a record that a registry of the data layer holds. The entries of the settings are
+# in neural_mi.defaults.PROCESSOR_SETTINGS.
+RECORD_CHOICES = {'interpolation_method': (None, *KINDS), 'encoding_method': ENCODINGS, 'reading_method': READINGS}
+
+# The window of a call, the settings of a stream that every processor takes.
+WINDOW_KEYS = ('window_size', 'step_size', 'step_fraction')
+
+
+def check_window(window: Dict[str, Any], place=lambda key: f"{key}=...") -> None:
+    """Refuse a value of the window of a call that its entry does not take (``places.check_value``). A value of the
+    window may be a list of values, each of which is checked. ``place`` writes a key of the window in a message."""
+    for key, value in (window or {}).items():
+        values = list(value) if isinstance(value, (list, tuple, range, np.ndarray)) else [value]
+        for one in values:
+            if one is not None:
+                check_value(place(key), PROCESSOR_SETTINGS['continuous'][key], one)
+
+
+def check_record_settings(record, where: str) -> None:
+    """Refuse a setting of a record of a signal that its entry does not take (``places.check_value``). ``where``
+    names the record as the call wrote it, as in "nmi.Spikes() of `x`"."""
+    entries = PROCESSOR_SETTINGS[record.kind]
+    for name, value in record.settings().items():
+        check_value(where.replace('()', f"({name}=...)", 1), entries[name], value, RECORD_CHOICES.get(name))
 
 
 def resolve_stream(data, time=None, processor=None, params=None, where: str = 'the settings of the stream') -> Stream:
     """A stream with every setting its processor takes, from ``params`` or the schema's default.
 
-    A setting that the processor does not take is refused with the message of the record of its kind, and so is
-    a window, a rate or a step that is not a positive number. ``where`` names the settings in the message.
+    A setting that the processor does not take is refused with the message of the record of its kind. ``where``
+    names the settings in the message. The values of the settings were checked where the call first read them
+    (:func:`check_record_settings`, :func:`check_window` and ``validation.check_values``).
     """
     if processor is None:
         return Stream(data, time, None, dict(params or {}))
@@ -122,31 +142,9 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
     if unknown:
         raise name_error(class_place(SIGNALS[processor].__name__), unknown[0])
     settings = record.resolve(params)
-    for key, meaning in _POSITIVE:
-        _check_positive(settings.get(key), key, where, meaning)
-    if processor == 'spike' and not _finite_number(settings['padding_value']):
-        # The value of an empty slot reaches the rows, so it is checked as the values of a signal are
-        # (data.check.refuse_values_that_are_not_finite).
-        raise ValueError(wrong_value(setting_place('padding_value'), settings['padding_value'], "a finite number"))
     if processor == 'continuous':
         check_interpolation(settings['interpolation_method'], settings['gap_factor'])
-    if processor == 'categorical':
-        check_reading(settings['reading_method'])
     return Stream(data, time, processor, settings)
-
-
-def _finite_number(value) -> bool:
-    """Whether ``value`` is a number that is neither NaN nor infinite. A bool is no number here."""
-    return isinstance(value, numbers.Real) and not isinstance(value, bool) and bool(np.isfinite(value))
-
-
-def _check_positive(value, name: str, where: str, meaning: str = '') -> None:
-    """Refuse a window, a rate, a bin or a step of a stream that is not a positive number. A bool is no number
-    here, as in the check of the settings (``validation._check_type``). ``meaning`` says in the message what the
-    setting is."""
-    if value is not None and (isinstance(value, bool) or not isinstance(value, numbers.Real)
-                              or not np.isfinite(value) or value <= 0):
-        raise ValueError(f"{name} in {where} must be a positive number{meaning}, got {value!r}.")
 
 
 def _ragged(data) -> bool:
@@ -174,11 +172,12 @@ def check_record(record, where: str) -> None:
     data = record.data
     if data is None:
         raise ValueError(f"{where} holds no data.")
+    check_record_settings(record, where)
     if record.kind == 'spike':
         if not isinstance(data, (list, tuple)) or not data or not all(np.ndim(train) == 1 for train in data):
             raise ValueError(f"The data of {where} must be a list with one 1-D array of spike times for each "
                              f"neuron.")
-        _check_positive(record.bin_size, 'bin_size', where)
+        _check_channel_names(record, len(data), where)
         return
     if _ragged(data):
         raise ValueError(f"The data of {where} is a list of arrays of different lengths, so it has no samples. A "
@@ -186,8 +185,12 @@ def check_record(record, where: str) -> None:
     if np.ndim(data) not in (1, 2):
         raise ValueError(f"The data of {where} must be an array of shape (samples, channels), or of shape "
                          f"(samples,) for one channel. It has the shape {tuple(np.shape(data))}.")
-    _check_positive(record.sample_rate, 'sample_rate', where)
-    clock = clock_of(record)
+    _check_channel_names(record, 1 if np.ndim(data) == 1 else np.shape(data)[1], where)
+    try:
+        clock = clock_of(record)
+    except (TypeError, ValueError):
+        raise ValueError(wrong_value(where.replace('()', '(timestamps=...)', 1), record.timestamps,
+                                     "an array of one time for each sample")) from None
     if clock is None:
         return
     n_samples = len(data)
@@ -201,6 +204,18 @@ def check_record(record, where: str) -> None:
         raise ValueError(f"The timestamps of {where} hold a value that is not a finite number.")
     if n_samples > 1:
         _check_order(record, clock, where)
+
+
+def _check_channel_names(record, n_channels: int, where: str) -> None:
+    """Refuse channel names that do not give one name for each channel of the record. A string is one name rather
+    than a list of names."""
+    names = record.channel_names
+    if names is None:
+        return
+    if isinstance(names, (str, bytes)) or not isinstance(names, (list, tuple, np.ndarray)) or len(names) != n_channels:
+        raise ValueError(wrong_value(where.replace('()', '(channel_names=...)', 1), names,
+                                     f"a list of {n_channels} name{'' if n_channels == 1 else 's'}, one for each "
+                                     f"channel"))
 
 
 def _check_order(record, clock: np.ndarray, where: str) -> None:

@@ -14,10 +14,19 @@ groups, the steps and the records of a signal in :mod:`neural_mi.config` and the
 :mod:`neural_mi.estimators`. The keys of a grid come from the schemas of :mod:`neural_mi.defaults`. The rule reads
 the registers when it writes a message, so a module of a lower layer can refuse a name that only a higher layer
 knows.
+
+The module also holds the one check of a value (:func:`check_value`). It reads the entry of the setting in
+:mod:`neural_mi.defaults`: the type, the bounds, the words, the choices and the items of a list. A refusal names the
+setting at its place with the one form of :func:`wrong_value`.
 """
 import difflib
+import math
+import os
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Sequence, Tuple
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
 
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, PROCESSOR_PARAMS_SCHEMA
 
@@ -111,7 +120,9 @@ def listed_as(items: Sequence[str], word: str = 'and') -> str:
 def setting_place(name: str) -> str:
     """How a message writes the setting ``name``: in the call of its group or step, as
     ``nmi.Training(max_epochs=...)``, in the call of the record or of the estimator that has it, or as the argument
-    of the function where none of them has it."""
+    of the function where none of them has it. A name of the schema that a group writes under another name, such as
+    ``estimator``, is written with the name of the group (:data:`GRID_NAMES`)."""
+    name = next((own for own, key in GRID_NAMES.items() if key == name), name)
     holders = [(cls, keyword) for cls, (settings, keyword) in CLASSES.items() if name in settings]
     for cls, keyword in holders:
         if keyword is not None:
@@ -142,6 +153,147 @@ def wrong_value(place: str, value: Any, what: str) -> str:
     """The one form of a message for a value that a setting does not take: where the setting is written
     (:func:`setting_place`), what it must be and what it is."""
     return f"{place} must be {what}. It is {value!r}."
+
+
+# How a message names each type that a setting takes, in the singular and in the plural.
+_KINDS = {int: ('a whole number', 'whole numbers'), float: ('a number', 'numbers'), str: ('a string', 'strings'),
+          bool: ('True or False', 'True or False'), list: ('a list', 'lists'), tuple: ('a tuple', 'tuples'),
+          dict: ('a dictionary', 'dictionaries'), range: ('a range', 'ranges'), type: ('a class', 'classes'),
+          type(None): ('None', 'None'), os.PathLike: ('a path', 'paths'), Callable: ('a function', 'functions')}
+_SEQUENCES = (list, tuple, range)
+
+
+def _types(entry: Mapping[str, Any]) -> Tuple[type, ...]:
+    """The types of a value that ``entry`` takes. An entry of words alone takes strings."""
+    allowed = entry.get('type', str)
+    return allowed if isinstance(allowed, tuple) else (allowed,)
+
+
+def _bounds(entry: Mapping[str, Any]) -> str:
+    """The bounds of a number of ``entry`` as a message says them, as 'of at least 0 and at most 1'."""
+    parts = [text.format(entry[key]) for key, text in (('min', 'at least {}'), ('above', 'above {}'),
+                                                        ('max', 'at most {}'), ('below', 'below {}')) if key in entry]
+    if not parts:
+        return ''
+    joined = ' and '.join(parts)
+    return f" of {joined}" if joined.startswith('at') else f" {joined}"
+
+
+def describe(entry: Mapping[str, Any], choices: Optional[Sequence[Any]] = None, plural: bool = False,
+             finite: bool = False) -> str:
+    """What a value of ``entry`` must be, as a message says it: the types that the entry takes, the bounds of a
+    number, the words that a number setting also takes, the items of a list and the ``choices``. A whole number
+    is a number, so an entry that takes both names only the number. ``finite`` names a number a finite number."""
+    if 'kinds' in entry:
+        return listed_as([describe(kind, plural=plural, finite=finite) for kind in entry['kinds']], 'or')
+    choices = entry.get('choices') if choices is None else choices
+    allowed = _types(entry)
+    parts = []
+    if choices is not None:
+        parts.append(f"one of {listed_as([repr(c) for c in choices], 'or')}")
+        allowed = tuple(t for t in allowed if t in (type, Callable))
+    sequences = [t for t in allowed if t in _SEQUENCES]
+    for t in allowed:
+        if t is int and float in allowed:
+            continue
+        if t in (int, float):
+            name = _KINDS[t][1 if plural else 0]
+            if finite and t is float:
+                name = 'finite numbers' if plural else 'a finite number'
+            parts.append(f"{name}{_bounds(entry)}")
+        elif t is str and 'words' in entry:
+            parts += [repr(word) for word in entry['words']]
+        elif t in _SEQUENCES and 'items' in entry:
+            if t is sequences[0]:
+                least, different = entry.get('min_items'), entry.get('min_different')
+                many = 'one or more ' if least == 1 else f"at least {least} " if least else ''
+                holds = f" that holds at least {different} different values" if different else ''
+                parts.append(f"{listed_as([_KINDS[s][0] for s in sequences], 'or')} of {many}"
+                             f"{describe(entry['items'], plural=True)}{holds}")
+        else:
+            parts.append(_KINDS.get(t, (f"a {t.__name__}", f"{t.__name__}s"))[1 if plural else 0])
+    return listed_as(parts, 'or')
+
+
+def _is_number(value: Any) -> bool:
+    """Whether ``value`` is a number of Python. A bool is no number."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def plain(value: Any) -> Any:
+    """``value`` with each NumPy number, bool or string as the one of Python, also inside a list or a tuple. A call
+    checks and reads its values in this form, whichever kind the caller gave."""
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, list):
+        return [plain(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(plain(item) for item in value)
+    return value
+
+
+def _in(value: Any, choices: Sequence[Any]) -> bool:
+    """Whether ``value`` is one of ``choices``, as a value of the same type: True is no choice 1."""
+    return any(value is choice or (type(value) is type(choice) and value == choice) for choice in choices)
+
+
+def _takes(entry: Mapping[str, Any], value: Any, choices: Optional[Sequence[Any]]) -> Optional[type]:
+    """None when ``entry`` takes ``value``, or else the class of the error that refuses it: TypeError for a value
+    of a type that the entry does not take, ValueError for a value of the right type outside the entry."""
+    value = plain(value)
+    if 'kinds' in entry:
+        errors = [_takes(kind, value, None) for kind in entry['kinds']]
+        return None if None in errors else (TypeError if all(e is TypeError for e in errors) else ValueError)
+    allowed = _types(entry)
+    choices = entry.get('choices') if choices is None else choices
+    if value is None:
+        # None means unset where the setting takes None or has no default of its own.
+        return None if type(None) in allowed or ('default' in entry and entry['default'] is None) else TypeError
+    if isinstance(value, bool) and bool not in allowed and not (choices is not None and _in(value, choices)):
+        return TypeError
+    if not (isinstance(value, allowed) or (float in allowed and _is_number(value))):
+        return TypeError
+    if choices is not None and not callable(value) and not _in(value, choices):
+        return ValueError
+    if isinstance(value, str) and 'words' in entry and value not in entry['words']:
+        return ValueError
+    if _is_number(value):
+        if not math.isfinite(value):
+            return ValueError
+        for key, inside in (('min', lambda v, b: v >= b), ('above', lambda v, b: v > b),
+                            ('max', lambda v, b: v <= b), ('below', lambda v, b: v < b)):
+            if key in entry and not inside(value, entry[key]):
+                return ValueError
+    if isinstance(value, _SEQUENCES) and 'items' in entry:
+        items = list(value)
+        if len(items) < entry.get('min_items', 0):
+            return ValueError
+        if len({repr(item) for item in items}) < entry.get('min_different', 0):
+            return ValueError
+        if any(_takes(entry['items'], item, None) is not None for item in items):
+            return ValueError
+    return None
+
+
+def check_value(place: str, entry: Mapping[str, Any], value: Any, choices: Optional[Sequence[Any]] = None) -> None:
+    """The one check of a value against its entry, before any work reads the value.
+
+    An entry of :mod:`neural_mi.defaults` gives the types of a setting (``'type'``) and the bounds of a number.
+    ``'min'`` and ``'max'`` take their bound, and ``'above'`` and ``'below'`` do not. ``'words'`` lists the words that a
+    setting of numbers also takes, and ``'choices'`` the values that a setting of choices takes. ``'items'`` is the
+    entry of each item of a list, ``'min_items'`` the fewest items and ``'min_different'`` the fewest different items.
+    An entry with ``'kinds'`` takes a value that one of its kinds takes. ``'reason'`` says why a bound is where it is,
+    after the refusal. ``choices`` gives the choices that a registry of a higher layer holds. A bool is no number. An
+    int is a number. Every number must be finite. A NumPy number counts as the number of Python (:func:`plain`). A
+    class passes a setting of choices that takes a class, such as a custom optimiser. The refusal names the setting
+    at ``place`` (:func:`setting_place`), with the form of :func:`wrong_value`. It is a TypeError for a value of a
+    type that the setting does not take and a ValueError for any other value that the setting does not take."""
+    error = _takes(entry, value, choices)
+    if error is not None:
+        value = plain(value)
+        finite = _is_number(value) and not math.isfinite(value)
+        reason = f" {entry['reason']}" if 'reason' in entry else ''
+        raise error(wrong_value(place, value, describe(entry, choices, finite=finite)) + reason)
 
 
 def where(name: str, function: Optional[str] = None) -> str:
@@ -215,7 +367,9 @@ def grid_place(function: str) -> Place:
 
 
 def name_error(place: Place, name: str) -> TypeError:
-    """The error for ``name`` in a place that does not have it."""
+    """The error for ``name`` in a place that does not have it. A name that is no string is no name of any place."""
+    if not isinstance(name, str):
+        return TypeError(f"{place.start.format(name=repr(name))} A name is a string. {place.listed_by}")
     start = place.start.format(name=name)
     told = where(name, place.function)
     if place.start.startswith('sweep_grid') and name in GRID_NAMES:

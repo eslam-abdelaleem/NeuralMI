@@ -123,7 +123,9 @@ class TestNPermutationsDefault:
 
     def test_the_minimum_shift_must_stay_below_half(self):
         x, y = _pair()
-        with pytest.raises(ValueError, match='must be at least 0 and below 0.5'):
+        with pytest.raises(ValueError, match=r'Permutation\(min_shift_fraction=...\) must be a number of at least 0.0 and '
+                                             r'below 0.5. It is 0.5. A circular shift is drawn between that share of the '
+                                             r'recording and one minus it.'):
             nmi.mi(x, y, model=_MODEL, training=_TRAINING, permutation=nmi.Permutation(min_shift_fraction=0.5),
                    show_progress=False)
 
@@ -161,17 +163,17 @@ class TestNPermutationsDefault:
                        show_progress=False)
         assert bool([w for w in caught if "warn_permutations_below=" in str(w.message)]) == warned
 
-    @pytest.mark.parametrize('value', [0, 2.5, True])
-    def test_warn_permutations_below_must_be_a_positive_integer(self, value):
+    @pytest.mark.parametrize('value, error', [(0, ValueError), (2.5, TypeError), (True, TypeError)])
+    def test_warn_permutations_below_must_be_a_positive_integer(self, value, error):
         x, y = _pair()
-        with pytest.raises(ValueError, match=r'Permutation\(warn_permutations_below=...\) must be a whole number of at least 1'):
+        with pytest.raises(error, match=r'Permutation\(warn_permutations_below=...\) must be a whole number of at least 1'):
             nmi.mi(x, y, model=_MODEL, training=_TRAINING,
                    permutation=nmi.Permutation(warn_permutations_below=value), show_progress=False)
 
-    @pytest.mark.parametrize('value', [0, -1, 2.5])
-    def test_n_permutations_must_be_a_positive_integer(self, value):
+    @pytest.mark.parametrize('value, error', [(0, ValueError), (-1, ValueError), (2.5, TypeError)])
+    def test_n_permutations_must_be_a_positive_integer(self, value, error):
         x, y = _pair()
-        with pytest.raises(ValueError, match=r'Permutation\(n_permutations=...\) must be a whole number of at least 1'):
+        with pytest.raises(error, match=r'Permutation\(n_permutations=...\) must be a whole number of at least 1'):
             nmi.mi(x, y, model=_MODEL, training=_TRAINING, permutation=nmi.Permutation(n_permutations=value),
                    show_progress=False)
 

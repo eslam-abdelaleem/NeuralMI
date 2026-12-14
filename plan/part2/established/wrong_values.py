@@ -233,7 +233,7 @@ Output on 10 Dec 2026 (commit f2a49a2, CPU):
       own argument.corruption_method = 'ROUNDING'
           ValueError: corruption_method must be one of ['rounding', 'noise'], got 'ROUNDING'.
 """
-import dataclasses, json, math, signal, sys, time, warnings
+import dataclasses, json, math, os, signal, sys, time, warnings
 import numpy as np
 import neural_mi as nmi
 from neural_mi import defaults
@@ -274,7 +274,7 @@ def kind_of(name, annotation, default):
     if bool in types or 'bool' in ann and 'int' not in ann and 'float' not in ann and 'str' not in ann: return 'bool'
     if types == (int,) or (not types and 'int' in ann and 'float' not in ann and 'str' not in ann and 'List' not in ann and 'list' not in ann): return 'int'
     if types == (float,) or (not types and 'float' in ann and 'str' not in ann and 'List' not in ann): return 'float'
-    if types and all(tt in (str, type(None)) for tt in types) or (not types and ann in ("typing.Optional[str]", "<class 'str'>")): return 'str'
+    if types and all(tt in (str, os.PathLike, type(None)) for tt in types) or (not types and ann in ("typing.Optional[str]", "<class 'str'>")): return 'str'
     if isinstance(default, bool): return 'bool'
     if isinstance(default, int): return 'int'
     if isinstance(default, float): return 'float'

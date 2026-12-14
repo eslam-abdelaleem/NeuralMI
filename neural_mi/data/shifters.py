@@ -94,10 +94,11 @@ class WindowShifter:
         self.max_shift = max_shift
         self.n_windows = safe_n_windows(raw.shape[0], window_size, step_size, max_shift)
         if self.n_windows <= 0:
+            moved = (f" at every shift from 0 to {max_shift} samples. Training(use_random_window_offset=True) draws "
+                     f"such a shift within one step" if max_shift else "")
             raise ValueError(
-                f"Not enough samples ({raw.shape[0]}) to build even one window "
-                f"of size {window_size} with step {step_size}"
-                + (f" across every shift in [0, {max_shift}]." if max_shift else ".")
+                f"The {raw.shape[0]} samples of the signal hold no window of {window_size} samples with a step of "
+                f"{step_size} samples{moved}. A shorter window_size or step_size gives windows."
             )
 
     def windows_at(self, shift: int) -> torch.Tensor:
@@ -132,7 +133,8 @@ class RowPhaseShifter:
         self.n_windows = kept_rows(n_rows, {PHASES_KEY: self.phases})
         if self.n_windows <= 0:
             raise ValueError(
-                f"Not enough rows ({n_rows}) to keep one in every {self.phases} at every phase."
+                f"The {n_rows} rows are too few to keep one row in every {self.phases} (stride={self.phases}) at "
+                f"every phase that Training(use_random_window_offset=True) draws. A shorter stride gives rows."
             )
 
     def _take(self, data, shift: int):

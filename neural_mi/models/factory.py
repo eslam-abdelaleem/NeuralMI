@@ -10,9 +10,9 @@ from typing import Any, Dict, Optional, Tuple
 
 import torch.nn as nn
 
-from neural_mi.defaults import default_of, norm_layer_of, processor_setting, setting, setting_of_y
+from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of, norm_layer_of, processor_setting, setting, setting_of_y
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import listed_as
+from neural_mi.places import check_value, listed_as, setting_place
 from neural_mi.models.critics import CRITICS, BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
 from neural_mi.models.embeddings import (ENCODERS, MLP, BranchedEncoder, FrozenEncoder, InputScaling,
                                          TorchvisionEncoder, VariationalWrapper, encoder_class, unknown_encoder)
@@ -533,12 +533,9 @@ def _library_critic(critic: str, settings: Dict[str, Any],
         # Hybrid concatenates the two embeddings before scoring, so the head's
         # input is their combined width and the two may differ.
         decision_head_input_dim = spec_x['embedding_dim'] + spec_y['embedding_dim']
-        if settings.get('hidden_dim_head') == []:
-            raise ValueError(
-                "Model(hidden_dim_head=[]) asks for a head without a hidden layer. The head of "
-                "Model(critic='hybrid') needs at least one hidden layer, as the minimum of 1 for "
-                "Model(n_layers_head=...) says. Pass at least one width."
-            )
+        # The head needs a hidden layer, so its entry refuses an empty list, as a call does before any work.
+        check_value(setting_place('hidden_dim_head'), BASE_PARAMS_SCHEMA['hidden_dim_head'],
+                    settings.get('hidden_dim_head'))
         _head_hidden_dim = settings.get('hidden_dim_head') or min(64, _last_hidden)
         _head_n_layers = settings.get('n_layers_head') or max(1, n_layers - 1)
         decision_head = MLP(input_dim=decision_head_input_dim, hidden_dim=_head_hidden_dim, embedding_dim=1,

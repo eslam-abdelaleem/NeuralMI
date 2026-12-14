@@ -70,7 +70,7 @@ class TestARecord:
         spikes = nmi.Spikes(_spikes(), bin_size=-1)
         assert spikes.bin_size == -1
         t = np.arange(0, 60, 0.01)
-        with pytest.raises(ValueError, match=r"bin_size in nmi.Spikes\(\) of `x` must be a positive number"):
+        with pytest.raises(ValueError, match=r"nmi.Spikes\(bin_size=...\) of `x` must be a number above 0.0. It is -1."):
             nmi.mi(spikes, nmi.Continuous(np.sin(t)[:, None], timestamps=t), window_size=0.1, **FAST)
 
     def test_a_name_that_the_class_does_not_have_names_where_it_belongs(self):
@@ -212,8 +212,8 @@ def test_a_function_that_cuts_windows_warns_about_a_signal_without_a_clock_besid
 
 
 @pytest.mark.parametrize('record, match', [
-    (nmi.Spikes(_SPIKES, bin_size=0), "bin_size in nmi.Spikes\\(\\) of `x` must be a positive number, got 0"),
-    (nmi.Continuous(_C, sample_rate=0), "sample_rate in nmi.Continuous\\(\\) of `x` must be a positive number"),
+    (nmi.Spikes(_SPIKES, bin_size=0), "nmi.Spikes\\(bin_size=...\\) of `x` must be a number above 0.0. It is 0."),
+    (nmi.Continuous(_C, sample_rate=0), "nmi.Continuous\\(sample_rate=...\\) of `x` must be a number above 0.0. It is 0."),
     (nmi.Continuous(_C, timestamps=_T[::-1].copy()), "must increase from each sample to the next"),
     (nmi.Continuous(_C, timestamps=_T[:-5]), "has 6000 samples and 5995 timestamps"),
     (nmi.Continuous(_C, timestamps=np.where(_T > 30, np.nan, _T)), "hold a value that is not a finite number"),
@@ -239,7 +239,7 @@ def test_a_window_a_rate_and_a_bin_take_a_numpy_number_and_refuse_a_bool():
                     **_GAUSSIAN).estimate
     assert nmi.mi(nmi.Spikes(_SPIKES, bin_size=np.float32(0.125)), nmi.Spikes(_SPIKES, bin_size=0.125),
                   window_size=np.float32(1.0), **_GAUSSIAN).estimate == binned
-    with pytest.raises(ValueError, match="window_size in nmi.Continuous\\(\\) of `x` must be a positive number, got True"):
+    with pytest.raises(TypeError, match="window_size=... must be a number above 0.0. It is True."):
         nmi.mi(nmi.Continuous(_C, sample_rate=100), nmi.Continuous(_C, sample_rate=100), window_size=True, **_GAUSSIAN)
 
 

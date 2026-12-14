@@ -11,6 +11,8 @@ import numpy as np
 import torch
 import pytest
 
+from neural_mi.data.plan import check_window
+
 from neural_mi.data.grid import WindowManager, resolve_step_size, samples_in
 from neural_mi.data.plan import resolve_stream
 from neural_mi.data.processors import CategoricalWindowDataset, SpikeWindowDataset
@@ -67,8 +69,10 @@ class TestResolveStepSize:
     @pytest.mark.parametrize('kwargs', [{'step_size': 0}, {'step_size': -1}, {'step_fraction': 0},
                                         {'step_fraction': -0.5}])
     def test_rejects_non_positive(self, kwargs):
-        with pytest.raises(ValueError, match="must be > 0"):
-            resolve_step_size(10, **kwargs)
+        """A call checks the step where it first reads it, before the step is resolved."""
+        (key, value), = kwargs.items()
+        with pytest.raises(ValueError, match=rf"{key}=... must be a number above 0.0. It is {value}."):
+            check_window({'window_size': 10, **kwargs})
 
     def test_window_manager_agrees(self):
         for window, step in [(10, None), (10, 0.5), (10, 5), (0.5, 0.25)]:

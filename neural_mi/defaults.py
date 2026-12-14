@@ -3,12 +3,21 @@
 Centralized definition of default parameters and allowed keys for validation.
 """
 import copy
+import os
+from collections.abc import Callable
 from typing import Any, Dict, Mapping, Optional
 
 import torch
 
-# Every setting of a call. Each entry is a dictionary with the type of the setting, its default and, for a number,
-# its bounds ('min' and 'max').
+# The kinds of value that a setting of the form of track_train_mi takes: True or False, None, a count of rows, a
+# share of the rows or 'full' (training.split.subset_rows).
+_TRACKED = ({'type': bool}, {'type': type(None)}, {'type': int, 'min': 0}, {'type': float, 'min': 0.0, 'max': 1.0},
+            {'words': ('full',)})
+
+# Every setting of a call. Each entry is a dictionary with the type of the setting and its default. A number has
+# its bounds. 'min' and 'max' take their bound, and 'above' and 'below' do not. A setting of numbers that also takes
+# words lists them ('words'). A list gives the entry of each item ('items'). places.check_value reads an entry and
+# takes a NumPy number as the number of Python.
 BASE_PARAMS_SCHEMA = {
     # Trainer parameters
     'max_epochs': {'type': int, 'min': 1, 'default': 300},
@@ -32,9 +41,9 @@ BASE_PARAMS_SCHEMA = {
     'curve_smoothing_sigma': {'type': float, 'min': 0.0, 'default': 1.0},
     'curve_median_window': {'type': int, 'min': 1, 'default': 5},
     'min_improvement_fraction': {'type': float, 'min': 0.0, 'default': 0.001},
-    'max_eval_rows': {'type': int, 'min': 1, 'default': 5000},
-    'train_eval_rows': {'type': (int, str, type(None)), 'min': 1, 'default': None},  # count | 'full'
-    'test_eval_rows': {'type': (int, str, type(None)), 'min': 1, 'default': None},   # count | 'full'
+    'max_eval_rows': {'type': int, 'min': 2, 'default': 5000},
+    'train_eval_rows': {'type': (int, str, type(None)), 'min': 1, 'words': ('full',), 'default': None},
+    'test_eval_rows': {'type': (int, str, type(None)), 'min': 2, 'words': ('full',), 'default': None},
     'split_gap_fraction': {'type': float, 'min': 0.0, 'default': 0.5},
     'track_embedding_spectrum': {'type': bool, 'default': False},
     'return_embeddings': {'type': bool, 'default': False},
@@ -66,18 +75,18 @@ BASE_PARAMS_SCHEMA = {
     'reconstruction_weight_y': {'type': (float, type(None)), 'min': 0.0, 'default': None},
     'decoder_output_activation_x': {'type': str, 'default': 'linear'},
     'decoder_output_activation_y': {'type': str, 'default': 'linear'},
-    'max_gradient_norm': {'type': (float, type(None)), 'default': None},
-    'save_best_model_path': {'type': (str, type(None)), 'default': None},
+    'max_gradient_norm': {'type': (float, type(None)), 'min': 0.0, 'default': None},
+    'save_best_model_path': {'type': (str, os.PathLike, type(None)), 'default': None},
     'estimator': {'type': str, 'default': 'infonce'},
     # The options of the estimators, each a key of its own. An estimator reads only its own options, the
     # arguments of its function (estimators.options_of).
     # A number, or 'none' for no clip.
-    'clip': {'type': (float, str), 'min': 0.0, 'default': 5.0},
+    'clip': {'type': (float, str), 'min': 0.0, 'words': ('none',), 'default': 5.0},
     'n_neighbors': {'type': int, 'min': 1, 'default': 4},
     'gaussianize': {'type': bool, 'default': True},
     # A number of rows, or 'auto' for the autocorrelation time of the rows.
-    'exclusion_window': {'type': (int, str), 'min': 0, 'default': 'auto'},
-    'warn_tied_fraction_above': {'type': float, 'min': 0.0, 'default': 0.5},
+    'exclusion_window': {'type': (int, str), 'min': 0, 'words': ('auto',), 'default': 'auto'},
+    'warn_tied_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.5},
     'ridge_fraction': {'type': float, 'min': 0.0, 'default': 1e-6},
     'warn_rows_per_dimension_below': {'type': float, 'min': 0.0, 'default': 10.0},
     # Online augmentations applied per-batch during training only.
@@ -88,7 +97,7 @@ BASE_PARAMS_SCHEMA = {
     'augmentation_params_y': {'type': (dict, type(None)), 'default': None},
     'use_variational': {'type': bool, 'default': False},
     'mi_weight': {'type': float, 'min': 0.0, 'default': 1024.0},
-    'train_fraction': {'type': float, 'min': 0.0, 'default': 0.9},
+    'train_fraction': {'type': float, 'above': 0.0, 'below': 1.0, 'default': 0.9},
     'n_test_blocks': {'type': int, 'min': 1, 'default': 5},
     'optimizer': {'type': (str, type), 'default': 'adam'},
     'optimizer_params': {'type': dict, 'default': {}},
@@ -102,7 +111,7 @@ BASE_PARAMS_SCHEMA = {
     #   float (0, 1), that fraction of the training set.
     #   1.0 / 'full', the entire training set, uncapped.
     # An unrecognised value raises instead of silently disabling tracking.
-    'track_train_mi': {'type': (bool, float, int, str, type(None)), 'default': False},
+    'track_train_mi': {'type': (bool, float, int, str, type(None)), 'kinds': _TRACKED, 'default': False},
 
     # Per-epoch embedding tracking.
     # Controls whether embeddings are extracted and stored at every epoch.
@@ -114,7 +123,7 @@ BASE_PARAMS_SCHEMA = {
     #   'full', track all samples (emits a UserWarning about memory cost).
     # The tracked subset is always the *first* N samples so that user-supplied
     # labels (passed to result.animate()) align with the original data ordering.
-    'track_embeddings': {'type': (bool, float, int, str, type(None)), 'default': False},
+    'track_embeddings': {'type': (bool, float, int, str, type(None)), 'kinds': _TRACKED, 'default': False},
     'return_rotated_embeddings': {'type': bool, 'default': False},
     # False (default): one global rotation derived from the best epoch, applied to all
     # tracked epochs uniformly (consistent coordinate system across epochs).
@@ -129,10 +138,11 @@ BASE_PARAMS_SCHEMA = {
     # hidden_dim may be an int (uniform width) or a list of ints (per-layer widths).
     # When a list is given, n_layers is inferred from the list length and any
     # explicit n_layers value is ignored for the layers that receive a list.
-    'hidden_dim': {'type': (int, list), 'default': 64},
+    'hidden_dim': {'type': (int, list), 'min': 1, 'items': {'type': int, 'min': 1}, 'default': 64},
     'n_layers': {'type': int, 'min': 0, 'default': 2},
     'n_layers_head': {'type': (int, type(None)), 'min': 1, 'default': None},  # Hybrid critic head; None → max(1, n_layers-1)
-    'hidden_dim_head': {'type': (int, list, type(None)), 'default': None},  # Hybrid critic head; None → min(64, hidden_dim)
+    'hidden_dim_head': {'type': (int, list, type(None)), 'min': 1, 'items': {'type': int, 'min': 1}, 'min_items': 1,
+                        'default': None},  # Hybrid critic head; None → min(64, hidden_dim)
     'critic': {'type': str, 'default': 'separable'},
     'encoder': {'type': str, 'default': 'mlp'},  # a name of models.embeddings.ENCODERS
     'kernel_size': {'type': int, 'min': 1, 'default': 3}, # CNN/TCN
@@ -141,12 +151,12 @@ BASE_PARAMS_SCHEMA = {
     'n_heads': {'type': int, 'min': 1, 'default': 4}, # Transformer
     # Per-side encoder overrides. None means "same as X" throughout.
     'encoder_y': {'type': str, 'default': None},
-    'embedding_dim_y': {'type': int, 'default': None},
-    'hidden_dim_y': {'type': (int, list), 'default': None},
+    'embedding_dim_y': {'type': int, 'min': 1, 'default': None},
+    'hidden_dim_y': {'type': (int, list), 'min': 1, 'items': {'type': int, 'min': 1}, 'default': None},
     'n_layers_y': {'type': int, 'min': 0, 'default': None},
     'custom_encoder_y': {'type': type, 'default': None},
     'max_rows_at_once': {'type': int, 'min': 1, 'default': 512}, # Critic chunking
-    'dropout': {'type': float, 'min': 0.0, 'default': 0.0},
+    'dropout': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.0},
     # 'auto' is layer normalisation for the hybrid critic of dimensionality()
     # and none otherwise. Layer norm stops the fits of that analysis from stalling. It
     # also divides out each sample's overall scale and the information it carries.
@@ -173,7 +183,7 @@ BASE_PARAMS_SCHEMA = {
     # A lag of a grid (lag=[...] or sweep_grid={'lag': [...]}): samples, or seconds for a signal with a clock.
     'lag': {'type': (int, float)},
     # Reproducibility, used by engine.run and by the tasks
-    'random_seed': {'type': (int, type(None)), 'default': None},
+    'random_seed': {'type': (int, type(None)), 'min': 0, 'max': 2 ** 32 - 1, 'default': None},
 
     # Conservative epoch selection:
     # 1.0 (default) → use the epoch where smoothed test MI is maximised.
@@ -181,7 +191,7 @@ BASE_PARAMS_SCHEMA = {
     #                  This gives a more conservative train-MI estimate by avoiding the final
     #                  noisy peak.  When < 1.0, the train MI at the actual peak epoch is also
     #                  returned in details as 'train_mi_at_peak'.
-    'peak_fraction': {'type': float, 'min': 0.0, 'default': 1.0},
+    'peak_fraction': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 1.0},
     # The epoch of the held-out curve at which the reported values are taken: the earliest at its top
     # ('plateau_start') or its maximum ('peak'). See neural_mi/training/epochs.py.
     'epoch_selection_method': {'type': str, 'default': 'plateau_start'},
@@ -217,7 +227,7 @@ BASE_PARAMS_SCHEMA = {
     # The chosen epoch may be unreliable when more than warn_saturated_epoch_fraction_above of the
     # smoothed held-out curve lies above saturated_above_ceiling_fraction of its ceiling.
     'saturated_above_ceiling_fraction': {'type': float, 'min': 0.0, 'default': 0.9},
-    'warn_saturated_epoch_fraction_above': {'type': float, 'min': 0.0, 'default': 0.5},
+    'warn_saturated_epoch_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.5},
     # The held-out value of the network at the chosen epoch falls short of a positive estimate when the
     # difference is more than warn_held_out_shortfall_above of the estimate and more than above_zero_se
     # standard errors of the difference.
@@ -231,7 +241,7 @@ BASE_PARAMS_SCHEMA = {
     'warn_scale_factor_above': {'type': float, 'min': 1.0, 'default': 10.0},
     # For a rate quantity on a series, a channel whose own past predicts more than
     # warn_predictable_fraction_above of its variance is reported.
-    'warn_predictable_fraction_above': {'type': float, 'min': 0.0, 'default': 0.9},
+    'warn_predictable_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.9},
     # The check reads at most check_rows_at_once rows at a time, and fits a channel's own past on
     # the first check_rows_at_once rows.
     'check_rows_at_once': {'type': int, 'min': 1, 'default': 100_000},
@@ -249,7 +259,7 @@ BASE_PARAMS_SCHEMA = {
     'warn_heavy_tail_above': {'type': float, 'min': 0.0, 'default': 1.5},
     # A channel with more than warn_constant_fraction_above of its values equal to one value warns, as
     # padded or sparse rows do.
-    'warn_constant_fraction_above': {'type': float, 'min': 0.0, 'default': 0.9},
+    'warn_constant_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.9},
     # A call with fewer than warn_rows_below rows reaching the estimator warns that the
     # dataset is small (Evaluation(...)).
     'warn_rows_below': {'type': int, 'min': 0, 'default': 200},
@@ -264,7 +274,7 @@ BASE_PARAMS_SCHEMA = {
     # 'auto', enable on CUDA, no-op on CPU/MPS (safe default).
     # True, explicitly enable (CUDA only; silently no-ops on other devices).
     # False, explicitly disable.
-    'use_mixed_precision': {'type': (bool, str), 'default': 'auto'},
+    'use_mixed_precision': {'type': (bool, str), 'choices': (True, False, 'auto'), 'default': 'auto'},
 
     # Memory / device layout
     # 'cpu', store dataset tensors on CPU (default; safe for long sweeps).
@@ -272,6 +282,13 @@ BASE_PARAMS_SCHEMA = {
     # Any explicit device string is also accepted.
     # coding_precision() overrides this to 'auto' unless the user sets it explicitly.
     'dataset_device': {'type': (str, type(None)), 'default': 'cpu'},
+}
+
+# The arguments of every call that no group, step or record holds, with their entries. The signature of each public
+# function gives their defaults (neural_mi/quantities.py). The schema holds the others: seed is random_seed there.
+ARGUMENTS = {
+    'n_workers': {'type': int, 'min': 1},
+    'equalize_rows': {'type': bool},
 }
 
 # The settings of the data check (neural_mi/transforms.py). Each is a field of
@@ -303,42 +320,64 @@ AUGMENTATION_DEFAULTS = {
     'channel_dropout': {'p': 0.1},
 }
 
-# The processor settings' defaults, by processor. ``None`` means unset: a
-# window_size has to be given, a step_size of None is one window, and so on.
-PROCESSOR_DEFAULTS = {
-    'continuous': {'window_size': None, 'step_size': None, 'step_fraction': None, 'sample_rate': None,
-                   'warn_period_deviation_above': 0.05, 'gap_factor': 1.5, 'warn_bridged_fraction_above': 0.3,
-                   'interpolation_method': None},
-    'spike': {'window_size': None, 'step_size': None, 'step_fraction': None, 'max_spikes_per_window': None,
-              'duration': None,
-              'padding_value': 0.0, 'bin_size': None, 'convert_counts_to_rates': False,
-              'drop_bursty_neurons': False, 'burst_factor': 5.0,
-              'drop_empty_windows': True, 'warn_window_start_spike_fraction_above': 0.01,
-              'start_pad_fraction': 0.0},
-    'categorical': {'window_size': None, 'step_size': None, 'step_fraction': None, 'sample_rate': None,
-                    'min_coverage_fraction': 0.2, 'encoding_method': 'majority_vote', 'reading_method': 'clock',
-                    'warn_encoding_width_above': 500},
+# The window of a call and the time step of a record are durations on the clock of the signal, so each is a
+# positive number. A rate is a positive number too.
+_POSITIVE = {'type': float, 'above': 0.0, 'default': None}
+_WINDOW = {'window_size': _POSITIVE, 'step_size': _POSITIVE, 'step_fraction': _POSITIVE}
+
+# The settings of each processor, with their entries. A default of None means unset: a window_size has to be given,
+# a step_size of None is one window, and so on. A share of the slots, of the spikes or of the values of a window lies
+# between 0 and 1. A pause is never shorter than one period of the clock, so gap_factor is at least 1.
+PROCESSOR_SETTINGS = {
+    'continuous': {**_WINDOW, 'sample_rate': _POSITIVE,
+                   'warn_period_deviation_above': {'type': float, 'min': 0.0, 'default': 0.05},
+                   'gap_factor': {'type': float, 'min': 1.0, 'default': 1.5},
+                   'warn_bridged_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.3},
+                   'interpolation_method': {'type': (str, Callable, type(None)), 'default': None}},
+    'spike': {**_WINDOW, 'max_spikes_per_window': {'type': int, 'min': 1, 'default': None},
+              'duration': _POSITIVE,
+              'padding_value': {'type': float, 'default': 0.0}, 'bin_size': _POSITIVE,
+              'convert_counts_to_rates': {'type': bool, 'default': False},
+              'drop_bursty_neurons': {'type': bool, 'default': False},
+              'burst_factor': {'type': float, 'above': 0.0, 'default': 5.0},
+              'drop_empty_windows': {'type': bool, 'default': True},
+              'warn_window_start_spike_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.01},
+              'start_pad_fraction': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.0}},
+    'categorical': {**_WINDOW, 'sample_rate': _POSITIVE,
+                    'min_coverage_fraction': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.2},
+                    'encoding_method': {'type': str, 'default': 'majority_vote'},
+                    'reading_method': {'type': str, 'default': 'clock'},
+                    'warn_encoding_width_above': {'type': int, 'min': 0, 'default': 500}},
 }
+
+# The default of each setting of each processor.
+PROCESSOR_DEFAULTS = {processor: {name: entry['default'] for name, entry in settings.items()}
+                      for processor, settings in PROCESSOR_SETTINGS.items()}
 
 
 # The settings each processor takes.
 PROCESSOR_PARAMS_SCHEMA = {processor: list(defaults) for processor, defaults in PROCESSOR_DEFAULTS.items()}
 
 
+# The ways in which the rigorous correction cuts its chunks (RIGOROUS_SETTINGS['chunk_method']).
+CHUNK_METHODS = ('blocked', 'random')
+
 # The settings of the rigorous correction: the gamma ladder and its fit (analysis/ladder.py, fit_ladder).
 # Every analysis that takes the correction (rigorous=True or rigorous=Rigorous(...)) reads the same settings.
 RIGOROUS_SETTINGS = {
-    # At gamma the rows are cut into gamma chunks, and each chunk is estimated on its own.
-    'n_chunks': {'type': (range, list, type(None)), 'default': range(1, 11)},
+    # At gamma the rows are cut into gamma chunks, and each chunk is estimated on its own. A line of the fit needs two
+    # values of gamma (reference/MESSAGES.md).
+    'n_chunks': {'type': (type(None), range, list), 'items': {'type': int, 'min': 1}, 'min_different': 2,
+                 'default': range(1, 11)},
     # None: contiguous chunks for rows recorded in time order (neural_mi/data/rows.py), permuted otherwise.
     # 'blocked' or 'random' overrides that choice.
-    'chunk_method': {'type': (str, type(None)), 'default': None},
-    'max_fit_curvature_t': {'type': float, 'default': 2.0},
-    'min_fit_points': {'type': int, 'default': 5},
-    'confidence_level': {'type': float, 'default': 0.68},
-    'warn_residual_above': {'type': float, 'default': 2.5},
-    'warn_leverage_above': {'type': float, 'default': 0.20},
-    'max_failed_fraction': {'type': float, 'min': 0.0, 'default': 0.5},
+    'chunk_method': {'type': (str, type(None)), 'choices': (None, *CHUNK_METHODS), 'default': None},
+    'max_fit_curvature_t': {'type': float, 'above': 0.0, 'default': 2.0},
+    'min_fit_points': {'type': int, 'min': 0, 'default': 5},
+    'confidence_level': {'type': float, 'above': 0.0, 'below': 1.0, 'default': 0.68},
+    'warn_residual_above': {'type': float, 'min': 0.0, 'default': 2.5},
+    'warn_leverage_above': {'type': float, 'min': 0.0, 'default': 0.20},
+    'max_failed_fraction': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.5},
     # The rows of a chunk below which the ladder warns. None derives the line from the batch and the split.
     'warn_chunk_rows_below': {'type': int, 'min': 1, 'default': None},
 }
@@ -351,15 +390,16 @@ PERMUTATION_SETTINGS = {
     # The null trials. Each reruns the whole call.
     'n_permutations': {'type': int, 'min': 1, 'default': 25},
     # How X moves: 'circular' shifts it by one offset with wrap-around, 'block' reorders blocks of it.
-    'shuffle_method': {'type': str, 'default': 'circular'},
-    # The share of the recording within which a circular shift counts as too close to zero. It lies below 0.5.
-    'min_shift_fraction': {'type': float, 'min': 0.0, 'default': 0.1},
+    'shuffle_method': {'type': str, 'choices': ('circular', 'block'), 'default': 'circular'},
+    # The share of the recording within which a circular shift counts as too close to zero.
+    'min_shift_fraction': {'type': float, 'min': 0.0, 'below': 0.5, 'default': 0.1,
+                           'reason': "A circular shift is drawn between that share of the recording and one minus it."},
     # The call warns when a test runs fewer trials than this.
     'warn_permutations_below': {'type': int, 'min': 1, 'default': 20},
 }
 
 # The ways in which a permutation test moves X (PERMUTATION_SETTINGS['shuffle_method']).
-SHUFFLE_METHODS = ('circular', 'block')
+SHUFFLE_METHODS = PERMUTATION_SETTINGS['shuffle_method']['choices']
 
 
 def resolved(schema: Mapping[str, Dict[str, Any]], given: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:

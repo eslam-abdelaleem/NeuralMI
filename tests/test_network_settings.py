@@ -9,6 +9,8 @@ import warnings
 
 import numpy as np
 import pytest
+
+from neural_mi.validation import check_values
 import torch.nn as nn
 
 import neural_mi as nmi
@@ -276,7 +278,8 @@ class TestADepthOfZeroForYIsAValue:
 
     def test_a_negative_depth_is_refused(self):
         x = np.zeros((50, 2), dtype=np.float32)
-        with pytest.raises(ValueError, match=r"nmi.Model\(n_layers_y=...\) must be at least 0"):
+        with pytest.raises(ValueError, match=r"nmi.Model\(n_layers_y=...\) must be a whole number of at least 0. It is "
+                                             r"-1."):
             nmi.mi(x, x, model=nmi.Model(n_layers_y=-1), training=nmi.Training(max_epochs=1), show_progress=False)
 
     def test_an_encoder_that_cannot_be_linear_names_the_settings_of_its_side(self):
@@ -352,8 +355,11 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
         assert widths == [min(64, BASE_PARAMS_SCHEMA['hidden_dim']['default']), 1]
 
     def test_an_empty_list_for_the_hybrid_head_is_refused(self):
-        with pytest.raises(ValueError, match=r"Model\(hidden_dim_head=\[\]\) asks for a head without a hidden layer"):
-            build_critic('hybrid', _params(hidden_dim_head=[]))
+        """The head of the hybrid critic needs a hidden layer, so a call refuses an empty list of its widths before
+        any work."""
+        with pytest.raises(ValueError, match=r"nmi.Model\(hidden_dim_head=...\) must be a whole number of at least 1, a "
+                                             r"list of one or more whole numbers of at least 1 or None. It is \[\]."):
+            check_values(settings={'hidden_dim_head': []})
 
     def test_the_settings_warning_names_the_list(self):
         from neural_mi.validation import _unread_settings

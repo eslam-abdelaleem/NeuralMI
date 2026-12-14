@@ -10,7 +10,6 @@ import torch.nn.functional as F
 from neural_mi.data.grid import LABEL_GAP, sample_clock, samples_in, slotted_samples, stamped_samples
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import listed_as, setting_place, wrong_value
 
 def relabel_categorical_data(data, labels=None) -> np.ndarray:
     """Coerce ``data`` to non-negative, consecutive integer category codes.
@@ -98,13 +97,6 @@ ENCODINGS = ('majority_vote', 'probability', 'full_trajectory')
 READINGS = ('clock', 'timestamps')
 
 
-def check_reading(reading_method) -> None:
-    """Refuse a ``reading_method`` that is not one of :data:`READINGS`."""
-    if reading_method not in READINGS:
-        raise ValueError(wrong_value(setting_place('reading_method'), reading_method,
-                                     f"{listed_as([repr(r) for r in READINGS], 'or')}"))
-
-
 def encode_categories(labels: torch.Tensor, n_categories: int, encoding: str) -> torch.Tensor:
     """The rows of a categorical stream from the labels of its windows. Both routes of a row plan call it.
 
@@ -116,9 +108,6 @@ def encode_categories(labels: torch.Tensor, n_categories: int, encoding: str) ->
     so slot ``p`` fills the columns ``p * n_categories`` to ``(p + 1) * n_categories``. A slot with one label
     gives the one-hot vector of that label. A window or a slot without a label gives zeros.
     """
-    if encoding not in ENCODINGS:
-        raise ValueError(wrong_value(setting_place('encoding_method'), encoding,
-                                     f"one of {listed_as([repr(e) for e in ENCODINGS], 'or')}"))
     if labels.dim() == 3:
         labels = labels.unsqueeze(-1)
     present = labels >= 0

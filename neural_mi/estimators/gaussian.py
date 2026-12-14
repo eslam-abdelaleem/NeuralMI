@@ -13,14 +13,14 @@ diagonal. The value is invariant to the scale of each channel, so the correlatio
 covariance. The ridge keeps each logarithm finite when channels are collinear. A direction without variance then
 has the ridge as its eigenvalue in every block that holds it, so its logarithm cancels between the blocks.
 """
-import numbers
 import warnings
 from typing import Sequence
 
 import numpy as np
 
-from neural_mi.defaults import default_of
+from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
 from neural_mi.messages import user_stacklevel
+from neural_mi.places import check_value
 
 
 def _flat(rows) -> np.ndarray:
@@ -29,13 +29,12 @@ def _flat(rows) -> np.ndarray:
     return array.reshape(len(array), -1)
 
 
-def _check_options(ridge_fraction, warn_rows_per_dimension_below) -> None:
-    """Refuse a value of an option that the estimator cannot use, with the reason."""
+def _check_options(function: str, ridge_fraction, warn_rows_per_dimension_below) -> None:
+    """Refuse a value of an option that its entry does not take (``places.check_value``), as a call through
+    ``nmi.Estimator('gaussian', ...)`` does before any work. ``function`` names the function in the message."""
     for name, value in (('ridge_fraction', ridge_fraction),
                         ('warn_rows_per_dimension_below', warn_rows_per_dimension_below)):
-        if isinstance(value, bool) or not isinstance(value, numbers.Real) or not np.isfinite(value) or value < 0:
-            raise ValueError(f"The option {name} of the Gaussian estimator must be a finite number of at least 0, "
-                             f"and it is {value!r}.")
+        check_value(f"{function}({name}=...)", BASE_PARAMS_SCHEMA[name], value)
 
 
 def _correlation(parts: Sequence[np.ndarray], ridge_fraction: float) -> np.ndarray:
@@ -92,7 +91,7 @@ def gaussian_mi(x, y, ridge_fraction: float = default_of('ridge_fraction'),
     rows with the ridge ``ridge_fraction`` on its diagonal. ``seed`` is unused, since the value has no random part.
     The task passes it to every estimator.
     """
-    _check_options(ridge_fraction, warn_rows_per_dimension_below)
+    _check_options('gaussian_mi', ridge_fraction, warn_rows_per_dimension_below)
     x, y = _flat(x), _flat(y)
     _check_rows(len(x), x.shape[1] + y.shape[1], warn_rows_per_dimension_below)
     matrix = _correlation([x, y], ridge_fraction)
@@ -108,7 +107,7 @@ def gaussian_cmi(x, y, z, ridge_fraction: float = default_of('ridge_fraction'),
     ``0.5 * (log det C_XZ + log det C_YZ - log det C_Z - log det C_XYZ)``, with ``C`` as for :func:`gaussian_mi`.
     For transfer entropy this value is half the Granger causality statistic.
     """
-    _check_options(ridge_fraction, warn_rows_per_dimension_below)
+    _check_options('gaussian_cmi', ridge_fraction, warn_rows_per_dimension_below)
     x, y, z = _flat(x), _flat(y), _flat(z)
     _check_rows(len(x), x.shape[1] + y.shape[1] + z.shape[1], warn_rows_per_dimension_below)
     matrix = _correlation([x, y, z], ridge_fraction)

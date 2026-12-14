@@ -31,7 +31,7 @@ from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
 from neural_mi.messages import logger, signal_name, user_stacklevel
-from neural_mi.places import listed_as, wrong_value
+from neural_mi.places import wrong_value
 from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import ENCODERS
 from neural_mi.training.epochs import held_out_falls_short
@@ -208,9 +208,9 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
     if first_side_channels is not None:
         first = list(first_side_channels)
         if not all(isinstance(i, (int, np.integer)) and not isinstance(i, bool) and 0 <= i < n_channels
-                   for i in first):
+                   for i in first) or len(set(first)) != len(first):
             raise ValueError(wrong_value("dimensionality(first_side_channels=...)", first,
-                                         f"a list of channel indices from 0 to {n_channels - 1}"))
+                                         f"a list of different channel indices from 0 to {n_channels - 1}"))
         if not first:
             raise ValueError("dimensionality(first_side_channels=...) is empty, so the first half has no channel.")
         second = sorted(set(range(n_channels)) - set(first))
@@ -222,12 +222,15 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
 
     by = f"dimensionality(channel_split_method='{channel_split_method}')"
     if channel_split_method == 'lagged':
+        # The call checked the type and the minimum of the lag (MODES). Its length against the samples is checked here.
         lag = temporal_lag
-        if not isinstance(lag, (int, np.integer)) or isinstance(lag, bool) or lag < 1:
-            raise ValueError(wrong_value("dimensionality(temporal_lag=...)", lag, "a whole number of 1 or more"))
         if spikes:
             raise ValueError(f"{by} pairs each sample of {signal_name('x')} with a later sample. Spike times have no "
                              "samples, so the lagged split needs a continuous signal or rows built already.")
+        if lag >= len(x_data):
+            raise ValueError(wrong_value("dimensionality(temporal_lag=...)", lag,
+                                         f"shorter than the {len(x_data)} samples of {signal_name('x')}, so that the "
+                                         f"lagged split keeps a pair of samples"))
         x_a, x_b = x_data[:-lag, ...], x_data[lag:, ...]
         logger.info(f"The lagged split at dimensionality(temporal_lag={lag}) gives {x_a.shape[0]} pairs of "
                     f"samples.")
@@ -554,9 +557,6 @@ def run_dimensionality_analysis(
             "dimensionality(n_channel_splits=...) counts the random splits of the channels of `x` and applies "
             "without `y`. With `y` every fit compares `x` and `y`. dimensionality(n_restarts=...) sets the repeats."
         )
-    if y_data is None and channel_split_method not in SPLIT_METHODS:
-        raise ValueError(wrong_value("dimensionality(channel_split_method=...)", channel_split_method,
-                                     f"one of {listed_as([repr(m) for m in SPLIT_METHODS], 'or')}"))
     if first_side_channels is not None and channel_split_method != 'random':
         raise ValueError(
             f"dimensionality(first_side_channels=...) gives one division of the channels of `x`. "
@@ -586,6 +586,12 @@ def run_dimensionality_analysis(
     first = pair_plan(first_a, first_b if y_data is not None else None, params)
     train_idx, test_idx = _get_or_create_shared_split(params, len(first),
                                                       first.rows().get('shifter') if first.shift else None)
+    if len(train_idx) == 0 or len(test_idx) == 0:
+        n = len(first)
+        lagged = (f" dimensionality(temporal_lag={temporal_lag}) leaves {n} {'pair' if n == 1 else 'pairs'} of samples."
+                  if channel_split_method == 'lagged' and y_data is None else '')
+        raise ValueError(f"The fits of dimensionality() read {n} {'row' if n == 1 else 'rows'}, too few to hold out "
+                         f"rows and to train on the others.{lagged}")
     views = [(i, replace(a, data=ensure_cpu(a.data)), replace(b, data=ensure_cpu(b.data)),
               {**p, 'train_indices': train_idx, 'test_indices': test_idx})
              for i, (a, b, p) in enumerate(pairs)]
@@ -791,28 +797,9 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
 
 
 def check_dimensionality_settings(call) -> None:
-    """The counts and the grid, refused where they were passed, and a Y-side encoder reported."""
-    # The type and the minimum of each setting come from its declaration (analysis/modes.py, MODES), and the check of
-    # the record reads them. A fraction of the plateau lies in (0, 1], and reference_dim takes the word 'auto'.
-    ratio = call.analysis_settings.get('plateau_fraction')
-    if ratio is not None and not (0 < ratio <= 1):
-        raise ValueError(wrong_value("dimensionality(plateau_fraction=...)", ratio, "more than 0 and at most 1"))
-    ref = call.analysis_settings.get('reference_dim')
-    if isinstance(ref, str) and not _is_auto(ref):
-        raise ValueError(wrong_value("dimensionality(reference_dim=...)", ref, "'auto' or a whole number of 2 or "
-                                     "more"))
-    dims = call.analysis_settings.get('embedding_dims')
-    if not _is_auto(dims):
-        if isinstance(dims, str):
-            raise ValueError(wrong_value("dimensionality(embedding_dims=...)", dims,
-                                         "'auto' or a list of whole numbers of 1 or more"))
-        dims = list(dims)
-        bad = [k for k in dims if not isinstance(k, (int, np.integer))
-               or isinstance(k, bool) or k < 1]
-        if not dims or bad:
-            raise ValueError(wrong_value("dimensionality(embedding_dims=...)", dims,
-                                         "'auto' or a list of whole numbers of 1 or more"))
-
+    """A Y-side encoder, reported. The type, the bounds, the words and the items of each setting come from its
+    declaration (analysis/modes.py, MODES), and the check of the values of a call reads them
+    (``validation.check_values``)."""
     # The two sides of dimensionality() are two halves of one recording. An
     # encoder that differs between them is allowed and reported, because
     # it is usually unintended.

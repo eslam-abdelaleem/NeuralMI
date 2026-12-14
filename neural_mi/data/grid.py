@@ -126,13 +126,9 @@ def resolve_step_size(window_size: float, step_size: Optional[float] = None,
         raise ValueError(f"step_size={step_size:g} and step_fraction={step_fraction:g} both write the step "
                          f"between two windows. Pass one of them.")
     if step_fraction is not None:
-        if step_fraction <= 0:
-            raise ValueError(f"step_fraction must be > 0, got {step_fraction}")
         return float(step_fraction) * float(window_size)
     if step_size is None:
         return float(window_size)
-    if step_size <= 0:
-        raise ValueError(f"step_size must be > 0, got {step_size}")
     return float(step_size)
 
 

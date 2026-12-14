@@ -238,6 +238,7 @@ def test_create_dataset_writes_the_remedy_with_its_own_arguments():
 
 def test_a_threshold_above_one_is_refused():
     x, t_x, y, t_y = _pair()
-    with pytest.raises(ValueError, match=r"nmi.Evaluation\(warn_retained_window_fraction_below=...\) must be at most 1.0"):
+    with pytest.raises(ValueError, match=r"nmi.Evaluation\(warn_retained_window_fraction_below=...\) must be a number of "
+                                         r"at least 0.0 and at most 1.0. It is 1.5."):
         nmi.mi(*_signals(x, t_x, y, t_y), window_size=0.1, estimator=nmi.Estimator('ksg'),
                show_progress=False, evaluation=nmi.Evaluation(warn_retained_window_fraction_below=1.5))

@@ -3,7 +3,7 @@ import pytest
 import numpy as np
 import neural_mi as nmi
 from neural_mi import Training, Estimator, Rigorous
-from neural_mi.validation import ParameterValidator, DataValidator
+from neural_mi.validation import ParameterValidator, DataValidator, check_values
 from neural_mi.exceptions import DataShapeError
 from tests.call_factory import make_call
 
@@ -28,13 +28,13 @@ def test_a_stream_with_a_value_that_is_not_finite_is_refused():
     with pytest.raises(ValueError, match=r"`x` holds 2 values that are NaN or infinite, in channels \[5, 7\]"):
         refuse_values_that_are_not_finite({'x': Stream(x, processor='continuous')})
 
-def test_param_validator_invalid_types():
-    with pytest.raises(TypeError):
-        ParameterValidator(make_call(settings={"max_epochs": "5"})).validate()
-
-def test_param_validator_invalid_values():
-    with pytest.raises(ValueError):
-        ParameterValidator(make_call(settings={"max_epochs": 0})).validate()
+def test_the_check_of_values_refuses_a_wrong_type_and_a_value_out_of_bounds():
+    """The one check of the values of a call (validation.check_values) refuses a value of a type that the setting
+    does not take with a TypeError and a value out of its bounds with a ValueError."""
+    with pytest.raises(TypeError, match=r"nmi.Training\(max_epochs=...\) must be a whole number of at least 1. It is '5'."):
+        check_values(settings={"max_epochs": "5"})
+    with pytest.raises(ValueError, match=r"nmi.Training\(max_epochs=...\) must be a whole number of at least 1. It is 0."):
+        check_values(settings={"max_epochs": 0})
 
 def test_a_sweep_without_a_grid_runs_one_estimate():
     """A sweep needs no grid. Without one it is a single estimate."""
@@ -47,7 +47,7 @@ def test_a_sweep_without_a_grid_runs_one_estimate():
     assert len(result.repeats) == 1
 
 def test_data_validator_spike_data_errors():
-    with pytest.raises(TypeError, match="must be a non-empty list"):
+    with pytest.raises(ValueError, match="`x` holds no data"):
         DataValidator([], None, processor_x="spike", processor_y="spike").validate()
     
     with pytest.raises(TypeError, match="must be a 1D np.ndarray"):
@@ -112,7 +112,7 @@ def test_run_validates_types(small_data):
 
 def test_run_validates_min_values(small_data):
     x, y = small_data
-    with pytest.raises(ValueError, match=r"nmi.Training\(batch_size=...\) must be at least 2"):
+    with pytest.raises(ValueError, match=r"nmi.Training\(batch_size=...\) must be a whole number of at least 2"):
         nmi.mi(x, y, training=nmi.Training(max_epochs=1, batch_size=1), n_workers=1)
 
 
@@ -328,7 +328,7 @@ def test_a_padding_value_that_is_not_finite_is_refused():
     """The value of an empty slot of a spike window reaches the rows, so it is checked as a value of a signal."""
     spikes = [np.sort(np.random.default_rng(4).uniform(0, 4, 60)) for _ in range(2)]
     for value in (float('nan'), float('inf')):
-        with pytest.raises(ValueError, match=r"nmi\.Spikes\(padding_value=\.\.\.\) must be a finite number"):
+        with pytest.raises(ValueError, match=r"nmi\.Spikes\(padding_value=\.\.\.\) of `x` must be a finite number"):
             nmi.mi(nmi.Spikes(spikes, padding_value=value), nmi.Spikes(spikes), window_size=0.2, **_NET)
 
 

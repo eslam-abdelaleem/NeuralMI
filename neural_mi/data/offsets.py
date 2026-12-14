@@ -255,7 +255,7 @@ def validate_window(value: Any, name: str, quantity: str = "this quantity", mini
 
 def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
                         stride: int = 1, missing: Optional[MissingRows] = None,
-                        phases: int = 1) -> Tuple[Any, Any, Any]:
+                        phases: int = 1, set_by: Optional[str] = None) -> Tuple[Any, Any, Any]:
     """Turn an offset specification into aligned, trainable arrays.
 
     Every quantity in the temporal taxonomy is ``I(A; B | C)`` under a
@@ -329,6 +329,11 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     """
     if 'A' not in spec or 'B' not in spec:
         raise ValueError(f"spec needs both 'A' and 'B' keys, got {sorted(spec)}.")
+    others = [key for key in spec if key not in ('A', 'B', 'C')]
+    if others:
+        raise ValueError(f"A spec takes the groups 'A', 'B' and 'C'. This spec also has "
+                         f"{', '.join(repr(key) for key in others)}. The call would leave "
+                         f"{'it' if len(others) == 1 else 'them'} out.")
 
     groups = {g: list(spec.get(g) or []) for g in ('A', 'B', 'C')}
     if not groups['A'] or not groups['B']:
@@ -369,8 +374,8 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     n_positions = total - hi - start
     if n_positions <= 0:
         raise ValueError(
-            f"Offsets span {lo} to {hi} and leave no valid samples in a series "
-            f"of {total} timepoints. Shorten the offset range or use a longer recording."
+            f"The offsets{f' that {set_by} set' if set_by else ''} span {lo} to {hi} steps and leave no row in a "
+            f"series of {total} steps. Shorter windows or a longer recording give rows."
         )
     # Reference positions are start, start+stride, ... within n_positions, so
     # the count is the number of strided steps that still fit.
@@ -420,7 +425,7 @@ def spec_geometry(spec: Dict[str, Any], stride: int = 1, reach: int = 0) -> RowG
 
 def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 1, shift: bool = False,
                     kinds: Optional[Dict[str, str]] = None, missing: Optional[MissingRows] = None,
-                    reach: int = 0) -> RowPlan:
+                    reach: int = 0, set_by: Optional[str] = None) -> RowPlan:
     """The row plan of a quantity at chosen times: the rows of the groups A, B and C of ``spec``
     (:func:`build_offset_arrays`) as the streams ``x``, ``y`` and ``w`` of one plan.
 
@@ -429,10 +434,12 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
     kind of the rows of each series. A group of series of one kind has that kind, and a group that
     mixes kinds is ``'mixed'``. ``missing`` marks the rows of the series without a sample of their own, and
     a row that reads one of them is dropped (:func:`build_offset_arrays`). ``reach`` adds the steps that an
-    interpolation reads beyond a row to its geometry.
+    interpolation reads beyond a row to its geometry. ``set_by`` names the settings that set the offsets, as in
+    "history_window=5", for a message about offsets that reach beyond the series.
     """
     phases = stride if stride > 1 and shift else 1
-    a, b, c = build_offset_arrays(series, spec, stride=1 if phases > 1 else stride, missing=missing, phases=phases)
+    a, b, c = build_offset_arrays(series, spec, stride=1 if phases > 1 else stride, missing=missing, phases=phases,
+                                  set_by=set_by)
     drop = None
     if missing is not None:
         total = len(next(iter(series.values())))

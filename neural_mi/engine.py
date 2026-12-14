@@ -24,14 +24,14 @@ from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation
 from neural_mi.analysis.lag import cuts_arrays, shift_streams
 from neural_mi.analysis.modes import MODES, named, networks_of, produce, view_of
 from neural_mi.analysis.pairwise import channel_pairs, n_channels, pair_rows
-from neural_mi.analysis.permutation import (attach_nulls, check_circular_room, check_permutation_settings,
+from neural_mi.analysis.permutation import (attach_nulls, check_circular_room,
                                           permutation_nulls)
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
 from neural_mi.analysis.report import scaled_inputs
 from neural_mi.analysis.runner import one_call
 from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing, Rigorous,
                               Split, Training)
-from neural_mi.data.check import check_settings as _check_settings, refuse_values_that_are_not_finite
+from neural_mi.data.check import data_check_settings, refuse_values_that_are_not_finite
 from neural_mi.data.grid import refuse_mixed_streams
 from neural_mi.data.plan import (Stream, check_clocks, check_record, clock_of, drop_note, record_without_window,
                                  refuse_spike_times, report_dropped, resolve_streams, signal_entry,
@@ -43,16 +43,17 @@ from neural_mi.defaults import (BASE_PARAMS_SCHEMA, PERMUTATION_SETTINGS, PROCES
                                 processor_setting, resolved as resolved_settings, setting)
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import call_verbosity, logger, signal_name, signal_words, user_stacklevel
-from neural_mi.models.embeddings import ENCODERS
+from neural_mi.models.embeddings import ENCODERS, encoder_class
 from neural_mi.models.factory import check_custom_critic
 from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
-from neural_mi.places import listed_as
+from neural_mi.places import listed_as, plain, wrong_value
 from neural_mi.repeats import collect_repeats
 from neural_mi.results import Results
 from neural_mi.transforms import describe as _describe_preprocessing, resolve as _resolve_preprocessing
 from neural_mi.validation import (ENCODER_CHOICES, LOSS_SETTINGS, PROCESSOR_KEYS, DataValidator, ParameterValidator,
                                   announce_loss, check_custom_split, check_encoders, check_estimator_options,
-                                  check_grid, check_requests, normalise_grid, stream_processors,
+                                  check_grid, check_requests, check_signal, check_values, normalise_grid,
+                                  stream_processors,
                                   warn_depths_beside_a_list, warn_ineffective_settings)
 
 
@@ -247,25 +248,23 @@ def _pairs_of(pairwise) -> Optional[List[Tuple[int, int]]]:
     pairs as written. A pair is two channel indices."""
     if isinstance(pairwise, bool):
         return None
-    if not isinstance(pairwise, (list, tuple)) or not all(
+    if not isinstance(pairwise, (list, tuple)) or not pairwise or not all(
             isinstance(p, (list, tuple)) and len(p) == 2 and all(isinstance(c, (int, np.integer)) and
                                                                  not isinstance(c, bool) for c in p)
             for p in pairwise):
-        raise TypeError(f"pairwise takes True, for every pair of channels, or a list of pairs of channel indices, "
-                        f"as in pairwise=[(0, 1), (2, 5)]. It got {pairwise!r}.")
+        raise TypeError(wrong_value("pairwise=...", pairwise,
+                                    "True, for every pair of channels, or a list of one or more pairs of channel "
+                                    "indices, as in pairwise=[(0, 1), (2, 5)]"))
     return [(int(i), int(j)) for i, j in pairwise]
 
 
 def _grid_with_lags(lag, grid: Optional[dict]) -> Optional[dict]:
     """The grid of a call with the lags of ``lag`` as the key ``'lag'``. A list asks for every lag of the list
     and a number other than 0 for that lag, as ``sweep_grid={'lag': [...]}`` does. The two forms of one request
-    cannot be given together. A lag is a number of samples, or of seconds with a sample rate."""
-    lags = list(lag) if isinstance(lag, (list, tuple, range, np.ndarray)) else ([] if lag in (None, 0) else [lag])
-    given = lags or list((grid or {}).get('lag', []))
-    bad = [v for v in given if isinstance(v, bool) or not isinstance(v, (int, float, np.integer, np.floating))]
-    if bad:
-        raise ValueError(f"A lag is a number, and the call gives {bad[:5]}{'...' if len(bad) > 5 else ''}. Use "
-                         f"range(-10, 11), a list of integers or np.arange(...) for lags in seconds.")
+    cannot be given together. A lag is a number of samples, or of seconds with a sample rate. The call checked each
+    lag before (validation.check_values)."""
+    lags = [plain(value) for value in lag] if isinstance(lag, (list, tuple, range, np.ndarray)) else (
+        [] if lag in (None, 0) else [lag])
     if not lags:
         return grid
     if 'lag' in (grid or {}):
@@ -785,6 +784,33 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     if preprocessing is not None:
         _resolve_preprocessing(preprocessing)       # a name or transform it cannot use raises here
     grid = normalise_grid(sweep_grid)
+    spec = MODES[analysis]
+    # The base settings that the caller gave, and the settings of the analysis that a function runs.
+    settings: Dict[str, Any] = {}
+    for config in (model, training, evaluation, split, estimator, output):
+        if config is not None:
+            settings.update(config.settings())
+    if preprocessing is not None:
+        # The settings of the data check. Every task reads them where it checks rows.
+        settings.update(data_check_settings(preprocessing))
+    own = {name: value for name, value in (analysis_settings or {}).items() if name in spec.settings}
+    # Every value of the call against its entry, before the checks that read the values of settings and before any
+    # work. Only the checks of pairwise, of a custom critic, of the transforms and of the form of the grid come
+    # first. They read no value that this check reads.
+    check_values(settings=settings, grid=grid, analysis=analysis, own=own,
+                 rigorous=correction.settings() if correction is not None else None,
+                 permutation=permutation.settings() if permutation is not None else None,
+                 arguments={'n_workers': n_workers, 'seed': seed, 'device': device,
+                            'warn_networks_above': warn_networks_above, 'equalize_rows': equalize_rows,
+                            'verbose': verbose, 'show_progress': show_progress},
+                 window=window, lag=lag)
+    # The call reads each value as a value of Python, whichever kind the caller gave (places.plain).
+    settings, own = {key: plain(value) for key, value in settings.items()}, {key: plain(v) for key, v in own.items()}
+    grid = {key: [plain(value) for value in values] for key, values in grid.items()} if grid else grid
+    window = {key: plain(value.tolist() if isinstance(value, np.ndarray) else value)
+              for key, value in (window or {}).items()}
+    lag, n_workers, seed, equalize_rows = plain(lag), plain(n_workers), plain(seed), plain(equalize_rows)
+    warn_networks_above, verbose, show_progress = plain(warn_networks_above), plain(verbose), plain(show_progress)
     if isinstance(n_repeats, bool) or not isinstance(n_repeats, (int, np.integer)) or n_repeats < 1:
         raise ValueError(f"n_repeats is how many times each configuration runs, a whole number of at least 1. "
                          f"Got {n_repeats!r}.")
@@ -808,20 +834,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
             f"trains none. Use an estimator that trains a critic "
             f"({listed_as([repr(name) for name in ESTIMATORS if trains_network(name)], 'or')})."
         )
-    spec = MODES[analysis]
-
-    # The base settings that the caller gave.
-    settings: Dict[str, Any] = {}
-    for config in (model, training, evaluation, split, estimator, output):
-        if config is not None:
-            settings.update(config.settings())
-    if preprocessing is not None:
-        # The data check's settings, which every task reads where it checks rows.
-        settings.update(_check_settings(preprocessing))
-
-    # The settings of the analysis that a function runs, and the settings of the rigorous correction (Rigorous),
-    # which every analysis that accepts it reads.
-    own = {name: value for name, value in (analysis_settings or {}).items() if name in spec.settings}
+    # The pairs of the analysis of pairs, and the settings of the rigorous correction (Rigorous). Every analysis that
+    # accepts the correction reads them.
     if pairwise is not False:
         own['pairs'] = pairs
     corrected = correction is not None
@@ -841,14 +855,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     if seed is None:
         seed = int(np.random.randint(2 ** 31))
         logger.info(f"No seed was given: using seed={seed}, recorded in Results.settings['random_seed'].")
-    # The bound of warn_networks_above is its entry of the schema.
-    least = BASE_PARAMS_SCHEMA['warn_networks_above']['min']
-    if not isinstance(warn_networks_above, int) or isinstance(warn_networks_above, bool) or warn_networks_above < least:
-        raise ValueError(f"warn_networks_above must be an int of at least {least}, got {warn_networks_above!r}.")
-    # The settings of the permutation test, resolved and checked in one place, or None without a test.
+    # The settings of the permutation test, resolved, or None without a test.
     tested = resolved_settings(PERMUTATION_SETTINGS, permutation.settings()) if permutation is not None else None
-    if tested is not None:
-        check_permutation_settings(tested)
 
     # How each stream is read, resolved once with every setting of its processor (data.plan.resolve_streams). Y is
     # resolved without data too, because a producer that builds its Y from the channels of X reads it with the
@@ -857,6 +865,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         (name, data) for name, data in (('x', x_data), ('y', y_data), ('w', w_data)) if data is not None)
     if w_data is not None and 'w' not in data_of:
         data_of['w'] = w_data
+    for name, signal in data_of.items():
+        check_signal(signal_name(name), signal)
     # A record of a signal (Continuous, Spikes, Categorical) describes its stream, and a plain array that the window
     # of the call cuts is a continuous signal without a clock.
     described, labels = _described_signals(data_of, window, kind, grid)
@@ -1009,6 +1019,16 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
               for params in grid_settings(settings, grid, ('encoder_y',))
               if params.get('encoder_y') is not None]
     for name, encoder, stream, side_data in sides:
+        # An encoder that reads only images takes rows of four axes. The call passes such rows as they are.
+        if (getattr(encoder_class(encoder) if isinstance(encoder, str) else None, 'needs_image', False)
+                and not offsets and (processor_of[stream] is not None or getattr(side_data, 'ndim', 4) != 4)):
+            have = ("windows of shape (samples, channels, window)" if processor_of[stream] is not None
+                    else f"of the shape {tuple(side_data.shape)}")
+            raise ValueError(
+                f"Model({name}='{encoder}') reads images, rows of shape (samples, channels, height, width). The rows "
+                f"of {signal_name(stream)} are {have}. Pass the images as they are, without a window, or choose an "
+                f"encoder for rows of their shape, such as Model({name}='mlp')."
+            )
         side_time_dim = hasattr(side_data, 'ndim') and side_data.ndim == 3
         if (processor_of[stream] is None and getattr(ENCODERS.get(str(encoder)), 'needs_time_axis', False)
                 and not side_time_dim and not offsets):

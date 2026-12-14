@@ -34,6 +34,7 @@ from neural_mi.estimators import ESTIMATORS
 from neural_mi.exceptions import DifferenceWarning
 from neural_mi.messages import user_stacklevel
 from neural_mi.models.io import saved_paths
+from neural_mi.places import check_value
 from neural_mi.transforms import RATE_QUANTITIES
 from neural_mi.training.epochs import stands_above_zero
 from neural_mi.units import mi_report_units
@@ -150,16 +151,18 @@ def resolve_quantity(quantity) -> Tuple[QuantityKind, Dict[str, Any]]:
         if name == 'stride':
             value = validate_stride(value, f"{kind.name}()")
         elif schema['type'] is int and isinstance(value, (list, tuple, range, np.ndarray)):
-            # A list for a window runs every value, one preparation of the rows each.
+            # A list for a window runs every value, one preparation of the rows each, as a list for the window of a
+            # call does (engine._grid_with_window).
+            if len(value) == 0:
+                raise ValueError(f"{name} is an empty list. It needs one value at least.")
             value = [validate_window(v, name, f"{kind.name}()", schema.get('min', 1)) for v in value]
         elif schema['type'] is int and value is None and 'default' in schema and schema['default'] is None:
             # A window that is unset takes the length of another window (_OPTIONAL_WINDOW).
             value = None
         elif schema['type'] is int:
             value = validate_window(value, name, f"{kind.name}()", schema.get('min', 1))
-        elif not isinstance(value, schema['type']):
-            raise TypeError(f"The parameter {name} of the quantity '{kind.name}' must be of type "
-                            f"{schema['type'].__name__}, got {type(value).__name__}.")
+        else:
+            check_value(f"{kind.name}({name}=...)", schema, value)
         resolved[name] = value
     return kind, resolved
 

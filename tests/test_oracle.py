@@ -342,7 +342,7 @@ class TestBuilderBehaviour:
                                 {'A': [('x', 0)], 'B': [('y', 0)]})
 
     def test_offsets_wider_than_the_series_rejected(self, data):
-        with pytest.raises(ValueError, match="no valid samples"):
+        with pytest.raises(ValueError, match="leave no row in a series of"):
             build_offset_arrays(data, {'A': [('x', -200)], 'B': [('x', 0)]})
 
     def test_missing_group_keys_rejected(self, data):

@@ -102,7 +102,7 @@ def test_a_call_warns_above_warn_networks_above_and_runs():
 
 
 def test_warn_networks_above_is_a_positive_int():
-    with pytest.raises(ValueError, match="warn_networks_above must be an int of at least 1"):
+    with pytest.raises(ValueError, match=r"warn_networks_above=... must be a whole number of at least 1. It is 0."):
         nmi.mi(np.zeros((50, 2)), np.zeros((50, 2)), warn_networks_above=0)
 
 

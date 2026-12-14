@@ -1353,6 +1353,40 @@ Some of the 152 values are values that the setting allows, such as `n_layers=0`.
 
 **Done when.** The lines of the script that start with F-20 show refusals that name the setting and its group. `established/wrong_values.py` has no value in its two columns of errors of Python, and each value that still runs is a value that its setting allows.
 
+
+**As executed.** One function checks a value against its entry: `places.check_value`. It reads the type, the bounds, the words that a setting of numbers also takes, the choices and the items of a list. `min` and `max` take their bound, and `above` and `below` do not. A list can ask for a fewest count of items and of different items. A setting that takes several kinds of value lists them (`track_train_mi` and `track_embeddings`). Every number must be finite. A NumPy number, bool or string counts as the one of Python (`places.plain`). A refusal has the form of F-14, item 3, and names the setting in its group, as in "nmi.Split(train_fraction=...) must be a number above 0.0 and below 1.0. It is 2.0." A value of a grid is named as "nmi.Model(dropout=...) in sweep_grid". `validation.check_values` calls the function at the start of `engine.resolve_call` for the settings of the groups, each value of a grid, the settings of the analysis, of the rigorous correction and of the permutation test, and the arguments of the call. Only the checks of `pairwise`, of a custom critic, of the transforms and of the form of the grid come before it. They read no value that it checks. The call then reads each value as a value of Python. A record of a signal checks its settings where the call first reads it (`data.plan.check_record_settings`), also in `create_dataset`. The settings of the records have typed entries (`defaults.PROCESSOR_SETTINGS`), and `PROCESSOR_DEFAULTS` is read from them. The checks that the function replaces are gone: the type and range checks of `ParameterValidator`, `ladder.check_rigorous_settings`, `permutation.check_permutation_settings`, the positive numbers of `data.plan`, the check of the data-check settings, the check of a lag in the engine and the late checks of the trainer, the split, the optimiser builder, the spectrum, the step, the interpolation, `dimensionality()` and the categorical encoder. The public functions that read a setting themselves use the same entries: `ksg_mi`, `ksg_cmi`, `gaussian_mi`, `gaussian_cmi`, `extract_embeddings`, `create_dataset` and `build_critic`. The items follow.
+
+1. Each value of a grid takes the entry of its setting.
+2. The settings of the records take their entries. `burst_factor` lies above 0, `gap_factor` is at least 1 (a pause is at least one period) and `min_coverage_fraction` lies between 0 and 1.
+3. `n_workers` is at least 1, and a seed lies between 0 and 2**32 - 1. A device must be a CPU, a GPU of CUDA or the GPU of a Mac (`devices.check_device`). The device that holds the rows must be on this machine. The device of the networks must be on this machine where a network trains, because KSG and the Gaussian estimator never read it.
+4. The settings of `nmi.Rigorous` and `nmi.Permutation` take their entries. `min_fit_points` is at least 0.
+5. `Split(train_fraction=...)` lies above 0 and below 1. A width is at least 1.
+6. `epoch_selection_method`, the outputs of the decoders and `pooling_method` are checked before any work.
+7. A call refuses an empty signal, an array of values that are no numbers and rows of three axes for an encoder that reads only images (`BaseEncoder.needs_image`). A spike time that is NaN was refused already (F-23).
+8. Every number must be finite.
+9. A share of a whole lies between 0 and 1. `warn_ceiling_fraction_above` and `saturated_above_ceiling_fraction` keep no upper bound, because a bound such as smile can exceed the InfoNCE ceiling.
+10. A word of a grid takes the choices of its setting. A grid of `nmi.Estimator` objects is refused, because the key `estimator` takes names.
+11. `corrupted_signal` and `use_mixed_precision` take their choices.
+12. A spec of `custom_quantity` takes the groups 'A', 'B' and 'C' only.
+13. `Rigorous(n_chunks=...)` takes whole numbers of at least 1 with two different values at least, because a line of the fit needs two values of gamma. A value that stands twice runs, because the fit counts the different values (E-06).
+14. An empty list of history windows, of pairs or of corruption levels is refused. `lag=[]` still runs as lag 0 (F-24).
+15. A pair must name channels that the signals have. Among the channels of one signal without a lag, a pair of a channel with itself is refused, because `reference/USING.md` says that their matrix has a zero diagonal.
+16. Custom split indices outside the rows or without a row are refused, and two sets that share rows warn. A gap that leaves no training row is refused with `split_gap_fraction`. `dimensionality()` refuses rows too few for its split, with the lag of a lagged split.
+17. Each width of a list is at least 1.
+18. Every signal of a call, `given` included, must be array-like or a record.
+19. A record gives one name for each channel.
+20. The keys of `optimizer_params` and `scheduler_params` are checked against the optimiser and the scheduler, and the augmentations against their names and their settings, with the rule on a name. An augmentation that the library does not have is refused. The call warned and left it out before.
+21. `track_train_mi`, `track_embeddings`, `train_eval_rows`, `test_eval_rows` and `corruption_method` are checked before any work.
+22. `n_noise_draws` is at least 1, and a corruption level is at least 0. `first_side_channels` must name different channels.
+
+The refusals of a window, a history or a stride that the data cannot hold name the setting. The pairs and the parameters of a quantity, such as `both_directions`, have the form of a wrong value.
+
+Each bound follows the meaning that the pages give the setting, or what the code can do (decision 1 of `CLAUDE.md`). A share of a whole lies between 0 and 1. A fraction of the rows for training lies above 0 and below 1. An evaluation of the held-out rows reads two rows at least, because one row gives NaN. The report of the session lists every bound with the sentence that it follows.
+
+A review checked the step before its commit, with four readers on a smaller model. The first form refused NumPy numbers in a lag, in the items of a list and in a grid, where they ran before. G-10 says that a count takes a NumPy integer, and the window, the rate, the bin, the data-check settings and the lag took NumPy numbers before. The one check therefore reads a NumPy number as the number of Python. The settings of the groups take NumPy numbers now, where they refused them before. Three bounds of the first form had no written source and refused values that the code can use: `min_fit_points` of 2, `train_eval_rows` of 2 and `warn_encoding_width_above` of 1. A repeated value of gamma was refused as well. These follow the code now. The first form checked `device='cuda'` against this machine in a call of KSG. KSG never reads that device. The first form also removed the refusal of an empty list of widths of the head from `build_critic`. A user can call that function. It blamed `Split(train_indices=...)` for the split of `dimensionality()`. The readers also found late checks that the one check had made unreachable, messages that were not in the form of a wrong value and sentences that joined two statements. Each point is fixed. Some points remain for the owner, as the values inside the dicts of settings.
+
+The script `established/wrong_values.py` gives 898 wrong values: 866 stop with a reason before any training, none stops with an error of Python or after the training has started, 4 run with a warning that names the setting and 28 run without a message. Each value that runs is a value that its setting allows, such as `n_layers=0` or `split_gap_fraction=1.5`. The script counted a type of a path as no string, so it passed 'a' as `save_best_model_path`, and the call wrote a file. Its `kind_of` reads a path as a string now, as its docstring needs. In `established/audit_reproductions.py` the lines of F-20 show refusals that name the setting and its group. The lines of F-14 show the texts of the one check. The line of F-24 for `lag=5000` on 3000 rows gives "`x` holds no data.", because the lag cuts the arrays to nothing before the check of item 7. The other five scripts print what they printed before, apart from a temporary path and the tag that the unpacked old code cannot see. The record of `established/rules_as_checks.py` is the same before and after the step in all 638 calls. 21 test files followed the change. `tests/test_wrong_values.py` has 39 new cases. 38 of them fail on the old code. The one that passes guards values that the old code ran as well. `python -m pytest -m "not slow"` gives 3472 passed and 2 skipped. The documentation site builds without a warning.
+
 ### F-21 The warning of the blocked split counts the row between
 
 **Older.** `origin/dev` has the same rule (utils.py:1260).
@@ -2460,7 +2494,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 
 **Older behaviour**
 - [ ] F-19 A lag that is no whole number of samples (replaced by F-24)
-- [ ] F-20 Every value is checked before any work
+- [x] F-20 Every value is checked before any work
 - [x] F-21 The warning of the blocked split counts the row between
 - [x] F-22 The log of the defaults
 - [x] F-23 Smaller points of the older behaviour

@@ -8,7 +8,6 @@ from typing import Dict, Optional
 import numpy as np
 
 from neural_mi.defaults import default_of
-from neural_mi.places import listed_as, setting_place, wrong_value
 from neural_mi.transforms import CHANNEL_TRANSFORMS
 
 
@@ -22,9 +21,6 @@ def _whiten(z: np.ndarray, whitening: Optional[str]) -> np.ndarray:
     (zero) scale instead of being divided by it. None is the default."""
     if whitening is None:
         whitening = default_of('embedding_whitening_method')
-    if whitening not in WHITENING_METHODS:
-        raise ValueError(wrong_value(setting_place('embedding_whitening_method'), whitening,
-                                     f"one of {listed_as([repr(m) for m in WHITENING_METHODS], 'or')}"))
     # A method of whitening other than 'none' is a channel transform of Preprocessing (CHANNEL_TRANSFORMS).
     return z if whitening == 'none' else CHANNEL_TRANSFORMS[whitening]().fit(z).transform(z)
 

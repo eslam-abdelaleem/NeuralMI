@@ -31,7 +31,7 @@ from neural_mi.defaults import setting
 from neural_mi.messages import logger
 from neural_mi.places import setting_place, wrong_value
 from neural_mi.data.arrays import float_tensor
-from neural_mi.devices import get_device
+from neural_mi.devices import check_device, get_device
 from neural_mi.models.factory import build_critic
 
 
@@ -262,6 +262,7 @@ def extract_embeddings(
         )
 
     # --- Rebuild critic ---
+    check_device("extract_embeddings(device=...)", device)
     _device = get_device(device)
     critic = build_critic(setting(bp, 'critic'), bp)
     critic.load_state_dict(state_dict, strict=True)

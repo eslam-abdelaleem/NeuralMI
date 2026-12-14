@@ -11,12 +11,12 @@ from typing import Optional, Tuple
 
 import numpy as np
 
-from neural_mi.data.plan import (RowPlan, Stream, check_clocks, record_without_window, refuse_spike_times,
-                                 report_dropped, resolve_streams, signal_entry, warn_spikes_at_window_start,
-                                 window_without_signal)
+from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, record_without_window,
+                                 refuse_spike_times, report_dropped, resolve_streams, signal_entry,
+                                 warn_spikes_at_window_start, window_without_signal)
 from neural_mi.data.arrays import placed
 from neural_mi.data.check import refuse_values_that_are_not_finite
-from neural_mi.devices import storage_device
+from neural_mi.devices import check_device, storage_device
 from neural_mi.repeats import groups_repeats
 
 
@@ -138,6 +138,9 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
     """
     window = {key: value for key, value in (('window_size', window_size), ('step_size', step_size),
                                             ('step_fraction', step_fraction)) if value is not None}
+    check_window(window, place=lambda key: f"create_dataset({key}=...)")
+    check_device("create_dataset(device=...)", device)
+    check_device("create_dataset(data_device=...)", data_device, ('auto',))
     if isinstance(x, Mapping):
         if y is not None:
             raise ValueError("create_dataset received a mapping of signals and a second signal `y`. Put every signal "

@@ -50,7 +50,7 @@ neural_mi/
   validation.py        the checks of the settings and of the data that run before any work, and the messages about settings
   config.py            the groups of settings, the steps, Estimator and the records of a signal
   defaults.py          every setting with its type and default (BASE_PARAMS_SCHEMA, PROCESSOR_DEFAULTS)
-  places.py            the places that take a name, and the one message for a name that a place does not have
+  places.py            the places that take a name, the one message for a name that a place does not have, and the one check of a value
   results.py           the Results object that draws and summarises itself from its view
   transforms.py        the transforms of a stream before rows are built from it
   parallel.py          worker_pool, the one pool of workers, and the return of the messages of a worker
@@ -204,7 +204,7 @@ Each kind of name that a user can pass has one table. A new name goes into its t
 
 ### A setting
 
-A setting is a key of `BASE_PARAMS_SCHEMA` (`neural_mi/defaults.py`) with its type, its default and its bounds. It is a field of its group in `neural_mi/config.py` with the default `None`, so that the group records only what a call sets. A setting that takes one of a few words lists them in `ALLOWED_VALUES` (`neural_mi/validation.py`). The check of the settings reads the type, the bounds and the words from these entries (`validation._check_value`). The code reads the setting with `defaults.setting`. That function gives the default of the schema where a call leaves the setting out. The name of the setting follows the rules of `tests/test_setting_names.py`. Document the setting once in [PARAMETERS.md](PARAMETERS.md) with its default. `tests/test_docs_drift.py` compares the row with the schema.
+A setting is a key of `BASE_PARAMS_SCHEMA` (`neural_mi/defaults.py`) with its type, its default and its bounds. It is a field of its group in `neural_mi/config.py` with the default `None`, so that the group records only what a call sets. A setting that takes one of the names of a registry, such as the critics, finds them in `ALLOWED_VALUES` (`neural_mi/validation.py`). One function checks a value against its entry. `places.check_value` reads the type, the bounds, the words, the choices and the items of a list. It takes a NumPy number as the number of Python. `validation.check_values` calls it at the start of `engine.resolve_call` for the settings of the groups, each value of a grid, the settings of the analysis, of the rigorous correction and of the permutation test, and the arguments of the call. The checks that read the values of settings come after it. The call then reads each value as a value of Python (`places.plain`). A record of a signal checks its settings where the call first reads it (`data.plan.check_record_settings`). The code reads the setting with `defaults.setting`. That function gives the default of the schema where a call leaves the setting out. The name of the setting follows the rules of `tests/test_setting_names.py`. Document the setting once in [PARAMETERS.md](PARAMETERS.md) with its default. `tests/test_docs_drift.py` compares the row with the schema.
 
 ### A quantity
 
@@ -227,7 +227,7 @@ The options of an estimator are the arguments of its function. Each option is a 
 
 ### An encoder
 
-An encoder is a subclass of `BaseEncoder` (`neural_mi/models/embeddings.py`) that maps its input to an array of shape `(batch, embedding_dim)`. Declare in its `settings` the `Model` settings that it reads, each a keyword of its `__init__`. Set the class attributes that describe it: `input_style`, `zero_preserving`, `image_input`, `needs_time_axis`, `hidden_dim_list`, `needs_rectangular_input` and `has_pretrained_weights`. An encoder that `Model(freeze_encoder=True)` should freeze only in part names that part in a property `frozen_part`. Register the class under its name in `ENCODERS` at the end of the module. `check_encoders` and `MODEL_SETTINGS` read the table. If the encoder has a decoder of its own, register the decoder in `DECODERS` at the end of `neural_mi/models/decoders.py`. The decoder names the settings that it reads in `reads`. Add any new setting to `BASE_PARAMS_SCHEMA` and give it a `default_of` default.
+An encoder is a subclass of `BaseEncoder` (`neural_mi/models/embeddings.py`) that maps its input to an array of shape `(batch, embedding_dim)`. Declare in its `settings` the `Model` settings that it reads, each a keyword of its `__init__`. Set the class attributes that describe it: `input_style`, `zero_preserving`, `image_input`, `needs_image`, `needs_time_axis`, `hidden_dim_list`, `needs_rectangular_input` and `has_pretrained_weights`. An encoder that `Model(freeze_encoder=True)` should freeze only in part names that part in a property `frozen_part`. Register the class under its name in `ENCODERS` at the end of the module. `check_encoders` and `MODEL_SETTINGS` read the table. If the encoder has a decoder of its own, register the decoder in `DECODERS` at the end of `neural_mi/models/decoders.py`. The decoder names the settings that it reads in `reads`. Add any new setting to `BASE_PARAMS_SCHEMA` and give it a `default_of` default.
 
 ### A critic
 

@@ -12,6 +12,8 @@ import math
 
 import numpy as np
 import pytest
+
+from neural_mi.validation import check_values
 import torch
 
 import neural_mi as nmi
@@ -85,8 +87,10 @@ class TestTrainSubsetSize:
         assert 'evaluated on all 360 rows' in caplog.text
 
     def test_unrecognised_string_raises(self):
-        with pytest.raises(ValueError, match="must be a whole number of at least 1, 'full'"):
-            self._train(train_eval_rows='all')
+        """A call refuses a word that the setting does not take before any work."""
+        with pytest.raises(ValueError, match=r"nmi.Evaluation\(train_eval_rows=...\) must be a whole number of at "
+                                             r"least 1, 'full' or None. It is 'all'."):
+            check_values(settings={'train_eval_rows': 'all'})
 
 
 class TestHeldOutRows:
@@ -157,9 +161,11 @@ class TestHeldOutRows:
         assert results['test_mi_ceiling'] == pytest.approx(math.log(100))
         assert f'The held-out MI is evaluated on all {n_test} rows in 2 blocks' in caplog.text
 
-    def test_unrecognised_string_raises(self, monkeypatch):
-        with pytest.raises(ValueError, match="must be a whole number of at least 1, 'full'"):
-            self._held_out_rows(monkeypatch, 100, test_eval_rows='all')
+    def test_unrecognised_string_raises(self):
+        """A call refuses a word that the setting does not take before any work."""
+        with pytest.raises(ValueError, match=r"nmi.Evaluation\(test_eval_rows=...\) must be a whole number of at "
+                                             r"least 2, 'full' or None. It is 'all'."):
+            check_values(settings={'test_eval_rows': 'all'})
 
 
 def test_full_reaches_run_and_is_reported_per_repeat():

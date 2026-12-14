@@ -45,6 +45,7 @@ from neural_mi.data.streams import missing_after, prepare
 from neural_mi.defaults import setting
 from neural_mi.estimators import trains_network
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.places import listed_as
 from neural_mi.transforms import RATE_QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.analysis.task import Task, make_task
@@ -97,7 +98,9 @@ def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[st
     params = dict(params)
     shift = bool(params.get('use_random_window_offset'))
     spec = offsets_of(kind, parameters, 'w' in series)
-    plan = plan_by_offsets(series, spec, stride, shift, kinds, missing=missing, reach=reach)
+    windows = [f"{name}={value}" for name, value in parameters.items() if name.endswith('window') and value is not None]
+    plan = plan_by_offsets(series, spec, stride, shift, kinds, missing=missing, reach=reach,
+                           set_by=listed_as(windows) if windows else None)
     record_rows(params, spec_geometry(spec, stride, reach))
     if stride > 1 and shift:
         params[PHASES_KEY] = stride

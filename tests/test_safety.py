@@ -99,16 +99,17 @@ def test_train_subset_size_clamp_emits_warning():
 @pytest.mark.parametrize('max_epochs, stop', [(3, 'Training stopped after 3 consecutive NaN values of the held-out MI'),
                                                (2, 'Every epoch gave a held-out MI of NaN, so no epoch can be read')])
 def test_a_network_without_held_out_rows_fails_with_the_reason(max_epochs, stop):
-    """A split that holds out no row gives NaN at every epoch. Both stops of the trainer name that reason."""
+    """A split that holds out fewer than two rows gives NaN at every epoch. Both stops of the trainer name that reason.
+    On 300 rows a training fraction of 0.999 holds out one row."""
     rng = np.random.default_rng(0)
     x = rng.normal(size=(300, 2))
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.mi(x, x + rng.normal(size=(300, 2)), split=nmi.Split(train_fraction=1.0),
+        nmi.mi(x, x + rng.normal(size=(300, 2)), split=nmi.Split(train_fraction=0.999),
                training=Training(max_epochs=max_epochs), seed=0, show_progress=False)
     failed = [str(w.message) for w in caught if 'failed to train' in str(w.message)]
     assert failed and stop in failed[0]
-    assert 'The split holds out 0 rows, fewer than the 2 that a held-out MI needs.' in failed[0]
+    assert 'The split holds out 1 row, fewer than the 2 that a held-out MI needs.' in failed[0]
 
 
 def test_rows_that_are_not_finite_stop_the_call_with_the_reason():

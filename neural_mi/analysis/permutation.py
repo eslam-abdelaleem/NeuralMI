@@ -25,20 +25,19 @@ Two shuffles are available through ``shuffle_method``:
 """
 import math
 import warnings
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 import torch
 
-from neural_mi.defaults import PERMUTATION_SETTINGS, SHUFFLE_METHODS, setting
+from neural_mi.defaults import setting
 from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.grid import hashable
 from neural_mi.data.processors.spikes import spike_population_extent
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
 from neural_mi.data.grid import samples_in
 from neural_mi.messages import logger, signal_name, user_stacklevel
-from neural_mi.places import listed_as, setting_place, wrong_value
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import network_seed
 from neural_mi.data.arrays import is_spike_input
@@ -262,26 +261,6 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
 # ---------------------------------------------------------------------------
 # The null of every row
 # ---------------------------------------------------------------------------
-
-def check_permutation_settings(settings: Mapping[str, Any]) -> None:
-    """Refuse settings of the permutation test (``defaults.PERMUTATION_SETTINGS``) that the test cannot run: a
-    count below 1, an unknown shuffle, or a share of the recording outside [0, 0.5)."""
-    for name in ('n_permutations', 'warn_permutations_below'):
-        value = settings[name]
-        if isinstance(value, bool) or not isinstance(value, int) or value < PERMUTATION_SETTINGS[name]['min']:
-            raise ValueError(wrong_value(setting_place(name), value,
-                                         f"a whole number of at least {PERMUTATION_SETTINGS[name]['min']}"))
-    if settings['shuffle_method'] not in SHUFFLE_METHODS:
-        raise ValueError(wrong_value(setting_place('shuffle_method'), settings['shuffle_method'],
-                                     f"one of {listed_as([repr(m) for m in SHUFFLE_METHODS], 'or')}"))
-    share, least = settings['min_shift_fraction'], PERMUTATION_SETTINGS['min_shift_fraction']['min']
-    # The share lies below 0.5, because a shift is drawn between the share and one minus it.
-    if isinstance(share, bool) or not isinstance(share, (int, float)) or not least <= share < 0.5:
-        raise ValueError(
-            wrong_value(setting_place('min_shift_fraction'), share, f"at least {least:g} and below 0.5")
-            + " A circular shift is drawn between that share of the recording and one minus it."
-        )
-
 
 def permutation_nulls(produce: Callable[..., Dict[str, Any]], analysis: str, plan: RowPlan, settings: Dict[str, Any],
                       grid, *, ctx: Dict[str, Any], to_bits: bool, n_permutations: int, n_workers: int,

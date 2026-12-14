@@ -3,6 +3,8 @@
 """
 
 import pytest
+
+from neural_mi.validation import check_values
 import torch
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.models.factory import build_critic
@@ -38,9 +40,10 @@ class TestBuildOptimizerAndScheduler:
         assert isinstance(optimizer, torch.optim.SGD)
 
     def test_unknown_optimizer_raises_with_helpful_message(self):
-        critic = self._critic()
-        with pytest.raises(ValueError, match="or a subclass of torch.optim.Optimizer"):
-            build_optimizer_and_scheduler({'learning_rate': 1e-3, 'optimizer': 'nonexistent'}, critic)
+        """A call refuses an optimiser that the library does not have before any work."""
+        with pytest.raises(ValueError, match=r"nmi.Training\(optimizer=...\) must be one of 'adam', 'adamw', 'sgd', "
+                                             r"'rmsprop' or 'adagrad' or a class. It is 'nonexistent'."):
+            check_values(settings={'optimizer': 'nonexistent'})
 
     def test_missing_learning_rate_raises_keyerror(self):
         """Strict access: must not silently substitute a different default
@@ -75,16 +78,16 @@ class TestBuildOptimizerAndScheduler:
         assert s._milestones == [6]
 
     def test_cosine_warmup_refuses_an_unknown_scheduler_param(self):
-        with pytest.raises(ValueError, match="cosine_warmup"):
-            build_optimizer_and_scheduler(
-                {'learning_rate': 1e-3, 'max_epochs': 30, 'scheduler': 'cosine_warmup',
-                 'scheduler_params': {'gamma': 0.5}}, self._critic())
+        """A call refuses a setting that its scheduler does not take before any work."""
+        with pytest.raises(TypeError, match=r"nmi.Training\(scheduler_params=...\) takes no setting `gamma` beside "
+                                            r"nmi.Training\(scheduler='cosine_warmup'\)."):
+            check_values(settings={'scheduler': 'cosine_warmup', 'scheduler_params': {'gamma': 0.5}})
 
     def test_unknown_scheduler_raises_with_helpful_message(self):
-        critic = self._critic()
-        with pytest.raises(ValueError, match="or a class of torch.optim.lr_scheduler"):
-            build_optimizer_and_scheduler(
-                {'learning_rate': 1e-3, 'max_epochs': 20, 'scheduler': 'nonexistent'}, critic)
+        """A call refuses a scheduler that the library does not have before any work."""
+        with pytest.raises(ValueError, match=r"nmi.Training\(scheduler=...\) must be one of None, 'cosine', 'step', "
+                                             r"'plateau' or 'cosine_warmup' or a class. It is 'nonexistent'."):
+            check_values(settings={'scheduler': 'nonexistent'})
 
     def test_decoder_params_included_in_optimizer(self):
         """Decoder parameters (task.py's use case) must be part of the

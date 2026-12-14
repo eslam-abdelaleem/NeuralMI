@@ -131,14 +131,17 @@ def test_a_copy_of_a_channel_leaves_the_value_unchanged_at_any_scale():
 
 
 @pytest.mark.parametrize('options, error, match', [
-    ({'ridge_fraction': -1.0}, ValueError, r"nmi.Estimator\('gaussian', ridge_fraction=...\) must be at least 0.0. It is -1.0."),
-    ({'ridge_fraction': 'a'}, TypeError, r"nmi.Estimator\('gaussian', ridge_fraction=...\) must be a number. It is 'a'."),
-    ({'ridge_fraction': float('nan')}, ValueError, "ridge_fraction of the Gaussian estimator must be a finite number"),
+    ({'ridge_fraction': -1.0}, ValueError, r"nmi.Estimator\('gaussian', ridge_fraction=...\) must be a number of at least "
+                                            r"0.0. It is -1.0."),
+    ({'ridge_fraction': 'a'}, TypeError, r"nmi.Estimator\('gaussian', ridge_fraction=...\) must be a number of at least "
+                                         r"0.0. It is 'a'."),
+    ({'ridge_fraction': float('nan')}, ValueError, r"nmi.Estimator\('gaussian', ridge_fraction=...\) must be a finite "
+                                                   r"number of at least 0.0. It is nan."),
     ({'warn_rows_per_dimension_below': 'a'}, TypeError, r"nmi.Estimator\('gaussian', warn_rows_per_dimension_below=...\) must be a number"),
 ])
 def test_a_value_of_an_option_that_the_estimator_cannot_use_is_refused(options, error, match):
-    """The schema refuses a value of the wrong type or below its minimum before any work. The estimator refuses a
-    value that is no finite number."""
+    """The one check of a value refuses a value of the wrong type, below its minimum or not finite before any
+    work."""
     x = np.random.default_rng(0).standard_normal((500, 2))
     with pytest.raises(error, match=match):
         nmi.mi(x[:, :1], x[:, 1:], **dict(GAUSSIAN, estimator=nmi.Estimator('gaussian', **options)))
@@ -147,7 +150,8 @@ def test_a_value_of_an_option_that_the_estimator_cannot_use_is_refused(options, 
 def test_the_estimator_refuses_a_value_of_an_option_when_it_is_called_directly():
     from neural_mi.estimators.gaussian import gaussian_mi
     x = np.random.default_rng(0).standard_normal((500, 2))
-    with pytest.raises(ValueError, match="ridge_fraction of the Gaussian estimator must be a finite number of at least 0"):
+    with pytest.raises(ValueError, match=r"gaussian_mi\(ridge_fraction=...\) must be a number of at least 0.0. It is "
+                                         r"-1.0."):
         gaussian_mi(x[:, :1], x[:, 1:], ridge_fraction=-1.0)
 
 

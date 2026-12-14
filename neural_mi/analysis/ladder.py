@@ -24,7 +24,6 @@ from neural_mi.defaults import default_of, setting
 from neural_mi.estimators import trains_network
 from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import listed_as, setting_place, wrong_value
 from neural_mi.models.io import with_model_labels
 from neural_mi.analysis.task import make_task
 from neural_mi.seeds import generator as seed_generator
@@ -548,11 +547,6 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
 # The ladder
 # ---------------------------------------------------------------------------
 
-# The values of chunk_method. 'blocked' cuts each chunk as a stretch of the rows in their order, and 'random'
-# as a random subset of them.
-CHUNK_METHODS = ('blocked', 'random')
-
-
 class _Chunker:
     """The rows of a plan cut into the chunks of the gamma ladder.
 
@@ -707,16 +701,3 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
         )
 
 
-def check_rigorous_settings(settings: Mapping[str, Any]) -> None:
-    """max_fit_curvature_t is positive, confidence_level lies in (0, 1) and chunk_method is one of
-    ``CHUNK_METHODS``, among the settings of the rigorous correction that a call gave."""
-    dt = settings.get('max_fit_curvature_t')
-    if dt is not None and (not isinstance(dt, (int, float)) or dt <= 0):
-        raise ValueError(wrong_value(setting_place('max_fit_curvature_t'), dt, "a number above 0"))
-    cl = settings.get('confidence_level')
-    if cl is not None and (not isinstance(cl, (int, float)) or not (0 < cl < 1)):
-        raise ValueError(wrong_value(setting_place('confidence_level'), cl, "a number above 0 and below 1"))
-    method = settings.get('chunk_method')
-    if method is not None and method not in CHUNK_METHODS:
-        raise ValueError(wrong_value(setting_place('chunk_method'), method,
-                                     f"one of {listed_as([repr(m) for m in CHUNK_METHODS], 'or')}"))

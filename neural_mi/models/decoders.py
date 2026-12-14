@@ -43,6 +43,11 @@ from neural_mi.models.embeddings import resolve_activation, xavier, check_heads
 from neural_mi.models.embeddings import LRUBlock
 
 
+# The activations of the output of a decoder: 'linear' and 'sigmoid' with the mean squared error, 'softmax' with the
+# cross-entropy.
+OUTPUT_ACTIVATIONS = ('linear', 'sigmoid', 'softmax')
+
+
 def _get_output_activation(name: str, dim: int = 1):
     """Return a callable that applies the named activation to a 3-D tensor."""
     if name == 'linear':
@@ -54,7 +59,8 @@ def _get_output_activation(name: str, dim: int = 1):
     else:
         raise ValueError(wrong_value("nmi.Model(decoder_output_activation_x=...) or "
                                      "nmi.Model(decoder_output_activation_y=...)", name,
-                                     "one of 'linear', 'sigmoid' or 'softmax'"))
+                                     f"one of {', '.join(repr(a) for a in OUTPUT_ACTIVATIONS[:-1])} or "
+                                     f"{OUTPUT_ACTIVATIONS[-1]!r}"))
 
 
 class BaseDecoder(nn.Module):

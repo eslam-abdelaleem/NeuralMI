@@ -11,14 +11,15 @@ permutation trial can be sent to a worker process.
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
-from neural_mi.analysis.dimensionality import (CRITIC as DIMENSIONALITY_CRITIC, prepare_dimensionality,
+from neural_mi.analysis.dimensionality import (CRITIC as DIMENSIONALITY_CRITIC, SPLIT_METHODS, prepare_dimensionality,
                                                produce_dimensionality, networks_per_estimate,
                                                check_dimensionality_settings, analysis_defaults)
 from neural_mi.analysis.estimate import produce_estimates
 from neural_mi.analysis.grid import split_grid
 from neural_mi.analysis.pairwise import prepare_pairwise, pair_keys, produce_pairwise
-from neural_mi.analysis.precision import prepare_precision, check_precision_settings, produce_precision
+from neural_mi.analysis.precision import prepare_precision, produce_precision
 from neural_mi.analysis.quantity import QUANTITIES, QuantityKind
+from neural_mi.data.corruption import METHODS as CORRUPTION_METHODS
 from neural_mi.defaults import rigorous_settings, resolved
 
 
@@ -106,20 +107,21 @@ MODES: Dict[str, Mode] = {
                            settings={
                                # The embedding dimensions to fit. 'auto' (or None) chooses them from the
                                # reference fit (analysis/dimensionality.py, GRID_REACH and the constants after it).
-                               'embedding_dims': {'type': (list, tuple, range, str, type(None)), 'default': 'auto'},
+                               'embedding_dims': {'type': (list, tuple, range, str, type(None)), 'words': ('auto',),
+                                                  'items': {'type': int, 'min': 1}, 'min_items': 1,
+                                                  'default': 'auto'},
                                'n_restarts': {'type': int, 'min': 1, 'default': 4},
-                               # It lies in (0, 1] (check_dimensionality_settings).
-                               'plateau_fraction': {'type': float, 'default': 0.95},
+                               # A fraction of the plateau.
+                               'plateau_fraction': {'type': float, 'above': 0.0, 'max': 1.0, 'default': 0.95},
                                # 'auto' (or None) is 64, fitted again larger when its participation ratio comes
                                # close to that.
-                               'reference_dim': {'type': (int, str, type(None)), 'min': 2, 'default': 'auto'},
-                               # 'random', 'spatial', 'lagged', 'horizontal', 'vertical', 'row_interleaved',
-                               # 'column_interleaved', 'diagonal' or 'antidiagonal'.
-                               'channel_split_method': {'type': str, 'default': 'random'},
+                               'reference_dim': {'type': (int, str, type(None)), 'min': 2, 'words': ('auto',),
+                                                 'default': 'auto'},
+                               'channel_split_method': {'type': str, 'choices': SPLIT_METHODS, 'default': 'random'},
                                # Random channel splits of X, no two alike; the other split methods give one.
                                'n_channel_splits': {'type': (int, type(None)), 'min': 1, 'default': None},
-                               # With channel_split_method='lagged'.
-                               'temporal_lag': {'type': int, 'default': 1},
+                               # With channel_split_method='lagged'. A lag of 0 pairs each sample with itself.
+                               'temporal_lag': {'type': int, 'min': 1, 'default': 1},
                                # The channels of the first side, which select the split. The second side is the
                                # rest.
                                'first_side_channels': {'type': (list, tuple, type(None)), 'default': None},
@@ -142,14 +144,20 @@ MODES: Dict[str, Mode] = {
                            several_terms='it reads the embeddings of one critic', rigorous=_NO_LADDER,
                            permutation=_NO_NULL, repeats='its restarts are its repeats (n_restarts=...)'),
     'coding_precision': Mode(produce_precision, function='coding_precision', axis=('corruption_level',),
-                             settings={'corruption_levels': {'type': list, 'required': True},
+                             settings={'corruption_levels': {'type': list, 'items': {'type': float, 'min': 0.0},
+                                                             'min_items': 1, 'required': True},
                                        # corrupted_signal: 'x' corrupts only X, 'y' only Y, 'both' corrupts both
                                        # simultaneously (useful for measuring shared spike-timing precision).
-                                       'corrupted_signal': {'type': str, 'default': 'x'},
-                                       'corruption_method': {'type': str, 'default': 'rounding'},
-                                       'n_noise_draws': {'type': int, 'default': 50},
-                                       'threshold_fraction': {'type': (float, list, tuple), 'default': 0.9}},
-                             reads_critic=True, prepare=prepare_precision, check=check_precision_settings,
+                                       'corrupted_signal': {'type': str, 'choices': ('x', 'y', 'both'),
+                                                            'default': 'x'},
+                                       'corruption_method': {'type': str, 'choices': CORRUPTION_METHODS,
+                                                             'default': 'rounding'},
+                                       'n_noise_draws': {'type': int, 'min': 1, 'default': 50},
+                                       # A fraction of the baseline, or a list of such fractions.
+                                       'threshold_fraction': {'type': (float, list, tuple), 'above': 0.0, 'max': 1.0,
+                                                              'items': {'type': float, 'above': 0.0, 'max': 1.0},
+                                                              'min_items': 1, 'default': 0.9}},
+                             reads_critic=True, prepare=prepare_precision,
                              figure='precision', summary='precision', draws_per_config=True,
                              several_terms='it evaluates one frozen critic', rigorous=_NO_LADDER, permutation=_NO_NULL,
                              repeats=('it trains one baseline network for each configuration, and its noise draws '

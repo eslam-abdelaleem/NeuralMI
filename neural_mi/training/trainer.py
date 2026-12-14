@@ -24,10 +24,9 @@ from neural_mi.defaults import default_of, setting
 from neural_mi.devices import synchronize
 from neural_mi.models.critics import batch_size_of
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import listed_as, setting_place, wrong_value
 from neural_mi.exceptions import TrainingError
 from neural_mi.units import mi_report_units
-from neural_mi.training.epochs import (EPOCH_RULES, EvalRows, Reading, band_floor, choose_epoch, diagnose,
+from neural_mi.training.epochs import (EvalRows, Reading, band_floor, choose_epoch, diagnose,
                                      standard_error, top_band)
 from neural_mi.training.spectrum import (compute_cross_covariance_rotation, compute_cross_covariance_spectrum,
                                          compute_spectral_metrics)
@@ -208,8 +207,7 @@ class _EmbeddingTracker:
         none. The tracked rows are always the FIRST rows, so that the labels of the user align with the order of the
         data."""
         track_embeddings = setting(settings, 'track_embeddings')
-        n_tracked = subset_rows(track_embeddings, n_rows, _TRACKED_ROWS, 'track_embeddings',
-                                f"the first {_TRACKED_ROWS} samples", "every sample")
+        n_tracked = subset_rows(track_embeddings, n_rows, _TRACKED_ROWS)
         if track_embeddings == 'full' or (isinstance(track_embeddings, float) and track_embeddings == 1.0):
             warnings.warn(
                 f"Output(track_embeddings={track_embeddings!r}) stores the embeddings of all {n_rows} rows at "
@@ -465,9 +463,6 @@ class Trainer:
         show_progress = setting(settings, 'show_progress')
         epoch_selection_method = setting(settings, 'epoch_selection_method')
         band_within_se = setting(settings, 'band_within_se')
-        if epoch_selection_method not in EPOCH_RULES:
-            raise ValueError(wrong_value(setting_place('epoch_selection_method'), epoch_selection_method,
-                                         f"one of {listed_as([repr(r) for r in EPOCH_RULES], 'or')}"))
         nats_to_bits, _ = mi_report_units(output_units=output_units)
         rows = row_geometry(settings)
         # A seed of the library lies below 2**31 already (neural_mi.seeds).
