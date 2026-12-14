@@ -633,3 +633,16 @@ For the owner, from this batch:
 - In F-05 a grid answers `random_seed` with "No other part of the library has it". The step expected the answer of `n_workers`. The settings of a call hold `_padding_values`.
 - In F-06 `data.streams.prepare` keeps `rate`, although item 6 of the step lists it. `estimate.prepare_offsets` passes a value that depends on the quantity.
 - In F-06 `_warn_if_shift_windows_dead` lost its unused default `user_set_keys=None` as well. The step names the same default of `dimensionality`.
+
+### 14 Dec 2026: the fixes of the audit, batch `registry`
+
+The batch has two steps. Each step is one commit. Both rest on a clause of a ruling that point 7 of "What waits for the owner" holds, so each leaves that clause out.
+
+1. F-07 (`ef15637`). The package has one table of the analyses, `MODES`, and says "analysis" for an analysis. The entry `precision` is `coding_precision`. The settings of an analysis no longer carry `n_workers` or the settings of the correction. Four messages that no public call reached are gone. `Mode`, `MODES` and `analysis/modes.py` keep their names until the owner answers for the clause of G-01. The record does not change.
+2. F-08 (`9a44abf`). The keys of the quantities are the names of their functions. A result records its function and no key `quantity`. The summary of an estimate is named `training`. The clause of G-02 on the messages and on own entries for `conditional_transfer_entropy` waits, and so do `RATE_QUANTITIES` and `DIRECTED`. The record does not change.
+
+At the end of the batch the fast suite gives 3360 passed and 2 skipped. The commits are local.
+
+For the owner, from this batch:
+- Point 7: the clause of G-01 renames `Mode`, `MODES` and `analysis/modes.py`. Until the owner answers, these three names keep the word "mode". The clause of G-02 gives `conditional_transfer_entropy` entries of its own and names a quantity by its function in messages. Items 2, 3 and 6 of F-08 and the lists `RATE_QUANTITIES` and `DIRECTED` wait with it.
+- F-08, item 8: the summary of an estimate is named `training`, after its figure. Every other entry names its summary after its figure. The step names no word, so the form of the library settled it.
