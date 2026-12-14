@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: a value written twice is a configuration of its own (F-26, item 8)
+
+- A key of the grid, a list of lags, a list of windows and a list of `history_window` that hold one value twice run it twice, as two configurations with a `config_id` each. The call warns and names the value. Before, two equal values of a key of the grid merged into one configuration with two repeats, and two equal lags, windows or values of `history_window` gave two rows with one `config_id`.
+- A task carries the place of its configuration (`analysis.grid.CONFIG_KEY`), and the lookup of a configuration reads it before the values (`config_lookup`). The fits of a ladder carry it as well. The parts of a preparation grid map their configurations into the whole grid by the places of their values (`analysis.assemble.merge_results`).
+- The configurations of one value give the same estimate, because the seeds of a network come from its repeat and its role.
+- A pair of channels that a list of pairs names twice stays two repeats of one row, because a pair is an axis inside a configuration.
+
 ### Changed: the call says which rows it leaves out (F-26)
 
 - Each training of a blocked split gives in a line of the log the rows that its gaps leave out and the rows that it trains on. The line was at the debug level.

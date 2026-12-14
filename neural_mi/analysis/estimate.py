@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.analysis.assemble import convert_record, network_values, single_network_rows
-from neural_mi.analysis.grid import product, config_lookup, merge_grid_values, split_grid
+from neural_mi.analysis.grid import CONFIG_KEY, config_lookup, merge_grid_values, placed_points, split_grid
 from neural_mi.analysis.ladder import (FIT_KEYS, PER_GAMMA_KEYS, fit_ladders, ladder_tables, ladder_tasks,
                                       refuse_valueless, rungs_left_out)
 from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, error_amplification, combine_results,
@@ -126,9 +126,11 @@ def grid_tasks(rows: TermRows, params: Dict[str, Any], grid: Optional[Dict[str, 
     grid plays no part.
     """
     tasks = []
-    for point in product(grid or {}):
-        # Each network saved from a grid is named by its grid values.
+    for place, point in placed_points(grid or {}):
+        # Each network saved from a grid is named by its grid values. The task carries the place of its
+        # configuration, so that two equal values of a key stay two configurations.
         task_params = with_model_labels(merge_grid_values(params, point), **point)
+        task_params[CONFIG_KEY] = place
         tasks.append(make_task(rows, task_params, term=term))
     logger.debug(f"Created {len(tasks)} tasks for the grid.")
     return tasks

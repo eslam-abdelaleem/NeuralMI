@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.analysis.quantity import QUANTITIES
-from neural_mi.analysis.grid import hashable, config_lookup, split_grid
+from neural_mi.analysis.grid import config_lookup, config_place, hashable, split_grid, value_places
 from neural_mi.messages import user_stacklevel
 from neural_mi.units import NATS_TO_BITS
 from neural_mi.results import Results
@@ -344,20 +344,27 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
     ----------
     parts : list of (dict, Results)
         The grid values a call held fixed, and that call's result. Each call ran
-        the grid without those keys.
+        the grid without those keys. The parts come in the order of the configurations of the keys that they fix
+        (:func:`neural_mi.analysis.grid.split_grid`), so the place of a part gives the place of each of its values,
+        also for two equal values.
     sweep_grid : dict
         The full grid the caller passed.
     params : dict
         The call's parameters, recorded on the merged result.
     """
 
-    config_keys, _, find = config_lookup(sweep_grid)
+    config_keys, _, _ = config_lookup(sweep_grid)
     runs_parts, frames, details = [], [], {}
     axis_keys: List[str] = []
-    for fixed, part in parts:
+    fixed_keys = list(parts[0][0]) if parts else []
+    fixed_grid = {k: (sweep_grid or {})[k] for k in fixed_keys}
+    for at, (fixed, part) in enumerate(parts):
         inner_grid = {k: v for k, v in (sweep_grid or {}).items() if k not in fixed}
         inner_configs, _ = split_grid(inner_grid)
-        remap = {cid: find({**fixed, **cfg}) for cid, cfg in enumerate(inner_configs)}
+        # The place of each value of the part and of each value of its inner configuration gives the place of the
+        # configuration in the whole grid.
+        remap = {cid: config_place(sweep_grid, {**value_places(fixed_grid, at), **value_places(inner_grid, cid)})
+                 for cid in range(len(inner_configs))}
         axis_keys = list(part.settings.get('axis_keys') or [])
         for table, out in ((part.repeats, runs_parts), (part.dataframe, frames)):
             table = table.copy()

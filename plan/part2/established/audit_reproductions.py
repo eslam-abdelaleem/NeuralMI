@@ -12,8 +12,9 @@ Step F-24 changed two lines on 14 Dec 2026. The line of F-14 about the log of a 
 lag pairs ("At lag=..."). The line of F-24 with a pause passes lag=[0, 0.03], because a lag on time stamps is in the
 unit of the stamps since that step. The output below shows the call of 10 Dec 2026 with lag=[0, 3].
 
-Step F-26 changed one line and added seven on 14 Dec 2026. The line of F-26 on the default split shows the line of the
-log that gives the rows that the gaps of the split leave out. The seven lines after it show what a call says about
+Step F-26 changed four lines and added seven on 14 Dec 2026. The line of F-26 on the default split shows the line of
+the log that gives the rows that the gaps of the split leave out. The three lines of item 8 show the config_id of each
+row. The seven lines after it show what a call says about
 the samples outside the stretch that every signal covers, about two plain arrays of different length with a window and
 in a quantity over time, about the spikes after the duration of a record, about the spikes beyond the cap of the slots
 and about the rows that equalize_rows keeps, and the windows of create_dataset against a default call.
@@ -558,7 +559,7 @@ for label, call in (("mi(x, y, sweep_grid={'n_neighbors': [3, 3]})", lambda: nmi
                     ("mi(x, pairwise=[(0, 1), (0, 1)])", lambda: nmi.mi(zp, pairwise=[(0, 1), (0, 1)], **KSG, **FAST)),
                     ("mi(x, y, lag=[1, 1])", lambda: nmi.mi(zp[:, :1], zp[:, 1:2], lag=[1, 1], **KSG, **FAST))):
     r, error, _, _ = observe(call)
-    show('F-26', label, error or f"{len(r.dataframe)} row(s), n_repeats = {r.dataframe['n_repeats'].tolist()}")
+    show('F-26', label, error or f"{len(r.dataframe)} row(s), config_id = {r.dataframe['config_id'].tolist()}, n_repeats = {r.dataframe['n_repeats'].tolist()}")
 
 # F-24  The lag of a function over time, and what a default call shows when a lag is moved to another sample
 show('F-24', "transfer_entropy(source=x, target=y, history_window=1, lag=[0, 2, 3]) on plain arrays",

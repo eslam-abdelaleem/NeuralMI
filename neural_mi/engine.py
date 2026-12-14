@@ -20,7 +20,7 @@ import torch
 from neural_mi.analysis import estimate, report
 from neural_mi.analysis.assemble import build_results, merge_results
 from neural_mi.analysis.estimate import offsets_of, prepare_offsets, stream_plan
-from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation
+from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation, written_twice
 from neural_mi.analysis.modes import MODES, named, networks_of, produce, view_of
 from neural_mi.analysis.pairwise import channel_pairs, n_channels, pair_rows
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room,
@@ -831,6 +831,10 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     grid = _grid_with_lags(lag, grid)
     window, grid = _grid_with_window(window or {}, grid)
     x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid)
+    for key, value, count in written_twice(grid):
+        warnings.warn(f"{key}={value!r} is written {'twice' if count == 2 else f'{count} times'}. Each written value "
+                      f"runs as a configuration of its own, with a config_id of its own.", UserWarning,
+                      stacklevel=user_stacklevel())
     # A window of the call cuts its rows, alone or as a key of the grid.
     windowed = 'window_size' in (window or {}) or 'window_size' in (grid or {})
     warn_ineffective_settings(analysis, model, training, output, split, estimator, several_terms=several,

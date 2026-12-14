@@ -28,6 +28,56 @@ def hashable(value: Any) -> Any:
     return value
 
 
+# The place of the configuration of a task among the configurations of its grid. Two written values that are equal
+# are two configurations, so a task carries its place, and the lookup of a configuration reads the place before the
+# values (config_lookup).
+CONFIG_KEY = '_config_id'
+
+
+def config_place(grid: Optional[Dict[str, Sequence]], places: Dict[str, int]) -> int:
+    """The place of a configuration among the configurations of ``grid`` (:func:`split_grid`). ``places`` gives for
+    each key other than ``repeat_id`` the place of its value among the written values of the key."""
+    place = 0
+    for key in [k for k in (grid or {}) if k != 'repeat_id']:
+        place = place * len(grid[key]) + places[key]
+    return place
+
+
+def value_places(grid: Optional[Dict[str, Sequence]], place: int) -> Dict[str, int]:
+    """For each key of ``grid`` other than ``repeat_id``, the place of its value in the configuration at ``place``:
+    the inverse of :func:`config_place`."""
+    places = {}
+    for key in reversed([k for k in (grid or {}) if k != 'repeat_id']):
+        place, places[key] = divmod(place, len(grid[key]))
+    return places
+
+
+def placed_points(grid: Optional[Dict[str, Sequence]]) -> List[Tuple[int, Dict[str, Any]]]:
+    """Every point of ``grid`` in the order of :func:`product`, with the place of its configuration among the
+    configurations of :func:`split_grid`. Two equal values of a key are two configurations."""
+    keys = list(grid or {})
+    points = []
+    for at in itertools.product(*(range(len(grid[k])) for k in keys)):
+        places = dict(zip(keys, at))
+        points.append((config_place(grid, places), {k: grid[k][places[k]] for k in keys}))
+    return points
+
+
+def written_twice(grid: Optional[Dict[str, Sequence]]) -> List[Tuple[str, Any, int]]:
+    """Each value that a key of ``grid`` other than ``repeat_id`` holds more than once, as ``(key, value, count)``,
+    in the order of the keys and of the values."""
+    found = []
+    for key, values in (grid or {}).items():
+        if key == 'repeat_id':
+            continue
+        counts = {}
+        for value in values:
+            entry = counts.setdefault(hashable(value), [value, 0])
+            entry[1] += 1
+        found.extend((key, value, count) for value, count in counts.values() if count > 1)
+    return found
+
+
 def split_grid(sweep_grid: Optional[Dict[str, Sequence]]) -> Tuple[List[Dict[str, Any]], List[Any]]:
     """Split a ``sweep_grid`` into its configurations and its repeat indices.
 
@@ -53,14 +103,16 @@ def config_lookup(sweep_grid: Optional[Dict[str, Sequence]]):
     """Map a task's grid values back to its ``config_id``.
 
     Returns ``(config_keys, configs, find)``, where ``find(task_params)`` reads
-    the configuration keys out of a task's parameter dict and returns the
-    ``config_id`` they belong to.
+    the ``config_id`` of a task: the place that the task carries (``CONFIG_KEY``), or else the configuration
+    that the values of its keys belong to.
     """
     configs, _ = split_grid(sweep_grid)
     config_keys = [k for k in (sweep_grid or {}) if k != 'repeat_id']
     index = {tuple(hashable(c[k]) for k in config_keys): i for i, c in enumerate(configs)}
 
     def find(task_params: Dict[str, Any]) -> int:
+        if task_params.get(CONFIG_KEY) is not None:
+            return int(task_params[CONFIG_KEY])
         point = {**task_params, **(task_params.get(GRID_VALUES_KEY) or {})}
         return index[tuple(hashable(point.get(k)) for k in config_keys)]
 

@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 
-from neural_mi.analysis.grid import merge_grid_values, split_grid
+from neural_mi.analysis.grid import CONFIG_KEY, merge_grid_values, split_grid
 from neural_mi.analysis.quantity import QuantityKind, rung_of
 from neural_mi.data.plan import RowPlan, TermRows
 from neural_mi.data.rows import Roles
@@ -600,13 +600,14 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
                  settings: Mapping[str, Any]) -> Tuple[List[tuple], List[tuple]]:
     """The trainings of the ladder of every configuration and repeat of ``grid``, and the ladders that read them.
 
-    Each ladder is ``(values of the grid, chunking mode, rungs)``. Each rung is ``(gamma, chunk, index of its
+    Each ladder is ``(values of the grid, chunking mode, rungs, place of its configuration)``. Each rung is
+    ``(gamma, chunk, index of its
     first training)``. The estimates of a call fit them (:func:`neural_mi.analysis.estimate.estimates`).
     """
     several = len(kind.terms) > 1
     configs, repeat_ids = split_grid(grid)
     tasks, ladders = [], []
-    for config in configs:
+    for place, config in enumerate(configs):
         chunker = _Chunker(plan, merge_grid_values(params, config), chunk_method=settings['chunk_method'])
         for repeat_id in repeat_ids:
             point = {**config, 'repeat_id': repeat_id}
@@ -627,7 +628,7 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
                         labels = dict(values, n_chunks=gamma, chunk_id=c, **({'term': term.key} if several else {}))
                         tasks.append(make_task(TermRows(chunk_plan, Roles(x=term.x, y=term.y)),
                                                with_model_labels(rung, **labels), role=role, term=several))
-            ladders.append((values, chunker.mode, rungs))
+            ladders.append((values, chunker.mode, rungs, place))
     return tasks, ladders
 
 
@@ -636,7 +637,7 @@ def ladder_tables(kind: QuantityKind, results: List[Dict[str, Any]], ladders: Li
     of a quantity of one term is the result of its network. The rung of a quantity of several terms combines
     its terms (:func:`neural_mi.analysis.quantity.rung_of`)."""
     tables = []
-    for _, _, rungs in ladders:
+    for _, _, rungs, _ in ladders:
         records = []
         for gamma, c, first in rungs:
             trained = results[first:first + len(kind.terms)]
@@ -663,10 +664,11 @@ def fit_ladders(ladders: List[tuple], tables: List[pd.DataFrame], settings: Mapp
     read). ``params`` are the settings that the tasks of the ladders were made from. Each fit reads
     ``warn_ceiling_fraction_above`` of its configuration from them. The messages of a fit name the values of its
     grid and of ``axis``, such as its lag. ``direction`` names the reverse direction of transfer entropy."""
-    return [{**values, **fit_ladder(table, settings, _fit_label({**(axis or {}), **values}, direction),
-                                    setting(merge_grid_values(params, values), 'warn_ceiling_fraction_above')),
+    return [{**values, CONFIG_KEY: place,
+             **fit_ladder(table, settings, _fit_label({**(axis or {}), **values}, direction),
+                          setting(merge_grid_values(params, values), 'warn_ceiling_fraction_above')),
              'chunk_method': mode, 'n_tasks': len(rungs), 'rungs': table}
-            for (values, mode, rungs), table in zip(ladders, tables)]
+            for (values, mode, rungs, place), table in zip(ladders, tables)]
 
 
 def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str, Any],

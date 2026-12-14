@@ -706,7 +706,7 @@ The grid refuses four kinds of key, because each would run the same call under d
 - a key that the analysis sets itself, such as `embedding_dim` and `repeat_id` in `dimensionality()`
 - a setting that nothing in the call reads, such as `embedding_dim` under the concat critic
 
-A fixed setting that nothing reads is ignored with a warning instead. Each configuration of a grid computes what a separate call with its settings computes. The window, the settings of a record, `use_input_scaling` and `use_random_window_offset` change how the call prepares its data, so a grid over one of them prepares the data once for each of its values. Before you commit to a rigorous run, sweep the capacity of the network (`embedding_dim`, `hidden_dim`, `n_layers`) and `max_epochs` to find a configuration whose estimate no longer changes.
+A fixed setting that nothing reads is ignored with a warning instead. Each configuration of a grid computes what a separate call with its settings computes. A value that a list or a key of the grid holds twice runs twice, as two configurations with a `config_id` each, and the call warns. Repeats come from `n_repeats` alone. The window, the settings of a record, `use_input_scaling` and `use_random_window_offset` change how the call prepares its data, so a grid over one of them prepares the data once for each of its values. Before you commit to a rigorous run, sweep the capacity of the network (`embedding_dim`, `hidden_dim`, `n_layers`) and `max_epochs` to find a configuration whose estimate no longer changes.
 
 ### Sweeps, repeats and rigour
 
