@@ -206,7 +206,8 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         Under ``reading_method='clock'`` a window holds the labels of the samples that a continuous window with
         the same start holds (:func:`neural_mi.data.grid.slotted_samples`). A window that is shorter than one
         period holds a label only when the label lies at most 0.55 windows before its start or less than 0.45
-        windows after it. A label that is slower than the window therefore belongs to the window whose start is
+        windows after it. Both bounds lie a millionth of a window earlier, so that the rounding of a time stamp
+        does not decide. A label that is slower than the window therefore belongs to the window whose start is
         nearest to it. A slot without a sample stays empty, so a sample after a gap keeps its place in time. Each
         slot holds one label at most. ``far_labels`` holds the window, the slot and the sample of each label that
         is stamped more than 0.8 slots before the time of its slot or more than 0.7 slots after it. A slot here is

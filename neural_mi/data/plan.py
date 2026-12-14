@@ -46,8 +46,8 @@ from neural_mi.exceptions import DataShapeError
 from neural_mi.places import class_place, refuse
 from neural_mi.data.arrays import float_tensor, placed, storage_device, with_window_axis
 from neural_mi.data.dataset import RowsDataset
-from neural_mi.data.grid import (_PAUSE_TOLERANCE, WindowManager, one_grid, refuse_mixed_streams, rows_line_up,
-                                 sample_clock, samples_in, stream_period)
+from neural_mi.data.grid import (_PAUSE_TOLERANCE, _WHOLE_TOLERANCE, WindowManager, one_grid, refuse_mixed_streams,
+                                 rows_line_up, sample_clock, samples_in, stream_period)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import check_reading, warn_if_encoding_is_wide
 from neural_mi.data.processors.continuous import (ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
@@ -408,6 +408,12 @@ class RowPlan:
         for s in self.streams.values():
             period = stream_period(s.params, s.time)
             if period is None:
+                return 'grid'
+            if s.processor == 'categorical' and self.window is not None \
+                    and self.window < (1.0 - _WHOLE_TOLERANCE) * period:
+                # A window that is shorter than one period of its labels holds a label only near its start
+                # (grid.slotted_samples, with the hundredth of a period of samples_in). Only the grid in time reads
+                # that rule, so such a stream never takes the unfold route.
                 return 'grid'
             periods.append(period)
             starts.append(float(np.asarray(s.time, dtype=float).ravel()[0])

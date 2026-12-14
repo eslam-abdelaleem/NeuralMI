@@ -260,9 +260,11 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
     A window of ``window_size`` that is shorter than one period has one slot. The slot holds the sample that the
     start of the window reads only when that sample lies at most 0.55 windows before the start or less than 0.45
     windows after it, on the clock of its stretch. These are the bounds of :func:`nearest_samples` with the window
-    in the place of the period. With a step as long as the window, each sample of a stream that is slower than the
-    window is then held by the one window whose start is nearest to it. A window within a hundredth of a period of
-    one period counts as one period, as in :func:`samples_in`.
+    in the place of the period. Both bounds lie a millionth of a window earlier, so that the rounding of a time
+    stamp does not decide which window holds a sample on a bound. With a step as long as the window, each sample of
+    a stream that is slower than the window is then held by the one window whose start is nearest to it. A window
+    within a hundredth of a period of one period counts as one period, as in :func:`samples_in`. A row plan sends
+    such a stream to the grid in time (``RowPlan.route``), because the route by sample number reads no bound.
     """
     stamps, starts = np.asarray(stamps, dtype=float), np.asarray(starts, dtype=float)
     none = (np.zeros(0, dtype=np.int64),) * 3
@@ -277,7 +279,8 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
         at, hit = nearest_samples(stamps, times, period, stretch, clock)
         if shorter:
             since = clock[np.clip(at, 0, len(stamps) - 1)] - times
-            hit = hit & (since >= -(0.55 + _PAUSE_TOLERANCE) * window_size) & (since < 0.45 * window_size)
+            hit = hit & (since >= -(0.55 + _PAUSE_TOLERANCE) * window_size) \
+                & (since < (0.45 - _PAUSE_TOLERANCE) * window_size)
         return at, hit
 
     stretch_end = np.searchsorted(stretch, stretch, side='right') - 1     # the last sample of the stretch of each sample

@@ -645,3 +645,82 @@ class TestALabelWithTheStampOfTheSampleBesideItIsNotCounted:
         x = np.arange(20000) / 100.0 + np.random.default_rng(5).normal(0, 0.0002, 20000)
         stamps = np.arange(100) * 2.0 + 0.15 + np.random.default_rng(0).normal(0, 0.2, 100)
         assert len(self._named(self._signals(x, stamps), 0.5)) == 1
+
+
+class TestASlowLabelFollowsItsRuleOnEveryRoute:
+    """A window that is shorter than one period of its labels holds a label only when the label lies at most 0.55
+    windows before its start or less than 0.45 windows after it. Both bounds lie a millionth of a window earlier. A
+    call on a regular clock whose step is a whole number of label periods follows the rule as well, because it takes
+    the grid in time. X holds its sample number, and each label holds its own number."""
+
+    @staticmethod
+    def _x(start=0.0, n=20000):
+        """X at 100 Hz from ``start``."""
+        return nmi.Continuous(np.arange(n, dtype=float)[:, None], timestamps=start + np.arange(n) / 100.0)
+
+    @staticmethod
+    def _held(rows):
+        """The number of the label that each row holds, and the start of each row."""
+        return np.asarray(rows.stream('y').data)[:, 0, :].argmax(1), np.asarray(rows.window_times)
+
+    @pytest.mark.parametrize('first', [0.0, 0.1, 0.2, 0.3, 0.6, 0.9])
+    def test_on_exact_time_stamps_a_window_holds_a_label_only_within_the_bounds(self, first):
+        # X at 100 Hz from 0 s, one label every 2 s from `first`, a window of 0.5 s and a step of 2 s.
+        stamps = first + np.arange(98) * 2.0
+        rows = create_dataset(self._x(), nmi.Categorical(np.arange(98), timestamps=stamps), window_size=0.5,
+                              step_size=2.0)
+        held, starts = self._held(rows)
+        since = stamps[held] - starts
+        assert np.all((since >= -0.275 - 1e-9) & (since < 0.225)) and len(set(held.tolist())) == len(held)
+
+    @pytest.mark.parametrize('first', [-0.3, -0.9])
+    def test_a_call_whose_windows_hold_no_label_of_their_own_stops(self, first):
+        # Every label lies 0.6 or 1.8 windows before the start of a window and farther from the next start.
+        stamps = first + np.arange(98) * 2.0
+        with pytest.raises(ValueError, match="No window is left.*has no label in"):
+            create_dataset(self._x(), nmi.Categorical(np.arange(98), timestamps=stamps), window_size=0.5,
+                           step_size=2.0)
+
+    def test_labels_with_a_sample_rate_follow_the_bounds_as_well(self):
+        # Labels at 0.5 Hz without time stamps lie at 0 s, 2 s and so on. X starts at 0.9 s, so every label lies
+        # 1.8 windows before the start of a window or 2.2 windows after it.
+        with pytest.raises(ValueError, match="No window is left.*has no label in"):
+            create_dataset(self._x(0.9, 10000), nmi.Categorical(np.arange(50), sample_rate=0.5), window_size=0.5,
+                           step_size=2.0)
+
+    def test_a_moved_row_holds_a_label_only_within_the_bounds_of_its_moved_window(self):
+        # One label every 2 s from 0.1 s and a step of 2 s. A row moves only while a label lies within the bounds of
+        # its moved window. Otherwise it keeps its unmoved window.
+        stamps = 0.1 + np.arange(98) * 2.0
+        plan = create_dataset(self._x(), nmi.Categorical(np.arange(98), timestamps=stamps), window_size=0.5,
+                              step_size=2.0).plan
+        moving = RowPlan(plan.streams, shift=True)
+        shifter = moving.rows()['shifter']
+        for seconds in (0.05, 0.2, 0.5, 1.5, 1.99):
+            moved = shifter.windows_at(int(round(seconds * 100)) if moving.route == 'unfold' else seconds)
+            start = np.asarray(moved['x'])[:, 0, 0] / 100.0
+            since = stamps[np.asarray(moved['y'])[:, 0, :].argmax(1)] - start
+            assert np.all((since >= -0.275 - 1e-9) & (since < 0.225))
+
+    @pytest.mark.parametrize('place', [0.0, -1e-9, 1e-9])
+    def test_a_label_on_the_bound_after_a_start_is_held_by_one_window(self, place):
+        # One label every 0.075 s and a window of 0.05 s. Every third label lies 0.45 windows after a start and 0.55
+        # windows before the next start, or a billionth of a second earlier or later.
+        stamps = 0.0075 + place + np.arange(533) * 0.075
+        x = nmi.Continuous(np.zeros((4000, 1)), timestamps=np.arange(4000) / 100.0)
+        held, _ = self._held(create_dataset(x, nmi.Categorical(np.arange(533), timestamps=stamps), window_size=0.05))
+        assert np.bincount(held).max() == 1
+
+    def test_labels_stamped_in_whole_milliseconds_are_held_by_one_window(self):
+        # One label every 0.3 s from -0.21 s, rounded to whole milliseconds, and a window of 0.2 s.
+        stamps = np.round(-0.21 + np.arange(134) * 0.3, 3)
+        x = nmi.Continuous(np.zeros((4000, 1)), timestamps=np.arange(4000) / 100.0)
+        held, _ = self._held(create_dataset(x, nmi.Categorical(np.arange(134), timestamps=stamps), window_size=0.2))
+        assert np.bincount(held).max() == 1
+
+    def test_a_sample_within_a_millionth_of_a_window_before_the_bound_belongs_to_the_later_window(self):
+        # A window of 1 s on samples every 4 s. The sample at 12.45 s, half a millionth of a window earlier, lies
+        # 0.45 windows after the start at 12 s and 0.55 windows before the start at 13 s.
+        stamps = np.arange(10) * 4.0 + 0.45 - 0.5e-6
+        window, _, sample = slotted_samples(stamps, np.array([12.0, 13.0]), 1, 4.0, window_size=1.0)
+        assert window.tolist() == [1] and sample.tolist() == [3]

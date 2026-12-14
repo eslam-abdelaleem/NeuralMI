@@ -31,41 +31,59 @@ Run it with
 
 It takes about 7 seconds.
 
-Output on b542968 (13 Dec 2026):
+Output after step F-52 (14 Dec 2026):
 
 Part 1 | X at 100 Hz from 0 s, one label every 2 s, window_size=0.5, step_size=2
-the first label +0 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +0.00 to +0.00 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label +0 s from the first sample of X, exact time stamps | route grid | 98 of 99 windows kept | a held label is stamped +0.00 to +0.00 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
 the first label +0 s from the first sample of X, a jitter of 0.01 ms | route grid | 98 of 99 windows kept | a held label is stamped -0.02 to -0.02 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
-the first label +0.1 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +0.20 to +0.20 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label +0.1 s from the first sample of X, exact time stamps | route grid | 98 of 99 windows kept | a held label is stamped +0.00 to +0.00 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
 the first label +0.1 s from the first sample of X, a jitter of 0.01 ms | route grid | 98 of 99 windows kept | a held label is stamped -0.02 to -0.02 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
-the first label +0.2 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +0.40 to +0.40 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label +0.2 s from the first sample of X, exact time stamps | route grid | 98 of 99 windows kept | a held label is stamped +0.00 to +0.00 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
 the first label +0.2 s from the first sample of X, a jitter of 0.01 ms | route grid | 98 of 99 windows kept | a held label is stamped -0.02 to -0.02 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
-the first label +0.3 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +0.60 to +0.60 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label +0.3 s from the first sample of X, exact time stamps | route grid | 98 of 99 windows kept | a held label is stamped +0.00 to +0.00 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
 the first label +0.3 s from the first sample of X, a jitter of 0.01 ms | route grid | 98 of 99 windows kept | a held label is stamped -0.00 to +0.00 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
-the first label +0.6 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +1.20 to +1.20 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label +0.6 s from the first sample of X, exact time stamps | route grid | 98 of 99 windows kept | a held label is stamped +0.00 to +0.00 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
 the first label +0.6 s from the first sample of X, a jitter of 0.01 ms | route grid | 98 of 99 windows kept | a held label is stamped -0.00 to +0.00 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
-the first label +0.9 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +1.80 to +1.80 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label +0.9 s from the first sample of X, exact time stamps | route grid | 98 of 99 windows kept | a held label is stamped +0.00 to +0.00 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
 the first label +0.9 s from the first sample of X, a jitter of 0.01 ms | route grid | 98 of 99 windows kept | a held label is stamped -0.02 to -0.02 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
-the first label -0.3 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped -0.60 to -0.60 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label -0.3 s from the first sample of X, exact time stamps | the call stops: No window is left. 99 of 99 windows were dropped (100%). The signal `y` has no label in 99 of t
 the first label -0.3 s from the first sample of X, a jitter of 0.01 ms | the call stops: No window is left. 99 of 99 windows were dropped (100%). The signal `y` has no label in 99 of t
-the first label -0.9 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped -1.80 to -1.80 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label -0.9 s from the first sample of X, exact time stamps | the call stops: No window is left. 98 of 98 windows were dropped (100%). The signal `y` has no label in 98 of t
 the first label -0.9 s from the first sample of X, a jitter of 0.01 ms | the call stops: No window is left. 98 of 98 windows were dropped (100%). The signal `y` has no label in 98 of t
-labels with sample_rate=0.5 and no time stamps, X stamped from 0.9 s | route unfold | 50 of 50 windows kept | a held label is stamped -1.80 to -1.80 windows after the start of its window
+labels with sample_rate=0.5 and no time stamps, X stamped from 0.9 s | the call stops: No window is left. 50 of 50 windows were dropped (100%). The signal `y` has no label in 50 of t
 nmi.mi, the first label +0.1 s from the first sample of X | exact time stamps: 1.00 bits on 1500 of 1500 windows, 0 warnings about the labels or the windows | a jitter of 0.01 ms: 1.00 bits on 1500 of 1500 windows, 0 warnings about the labels or the windows
-nmi.mi, the first label +0.9 s from the first sample of X | exact time stamps: 0.01 bits on 1500 of 1500 windows, 0 warnings about the labels or the windows | a jitter of 0.01 ms: 1.00 bits on 1500 of 1500 windows, 0 warnings about the labels or the windows
+nmi.mi, the first label +0.9 s from the first sample of X | exact time stamps: 1.00 bits on 1500 of 1500 windows, 0 warnings about the labels or the windows | a jitter of 0.01 ms: 1.00 bits on 1500 of 1500 windows, 0 warnings about the labels or the windows
 Part 2 | a label 0.45 windows after a start, with a step as long as the window
-one label every 0.075 s, window_size=0.05, every third label 0.45 windows after a start | route grid | 728 of 799 windows kept | a held label is stamped -0.55 to +0.45 windows after the start of its window | 195 labels are held by two windows | warning about dropped windows: no
+one label every 0.075 s, window_size=0.05, every third label 0.45 windows after a start | route grid | 533 of 799 windows kept | a held label is stamped -0.55 to -0.05 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
 one label every 0.075 s, window_size=0.05, every third label a billionth of a second later | route grid | 533 of 799 windows kept | a held label is stamped -0.55 to -0.05 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
-one label every 0.075 s, window_size=0.05, every third label a billionth of a second earlier | route grid | 799 of 799 windows kept | a held label is stamped -0.55 to +0.45 windows after the start of its window | 266 labels are held by two windows | warning about dropped windows: no
-time stamps in whole milliseconds: one label every 0.3 s from -0.21 s, window_size=0.2 | route grid | 163 of 200 windows kept | a held label is stamped -0.55 to +0.45 windows after the start of its window | 30 labels are held by two windows | warning about dropped windows: no
+one label every 0.075 s, window_size=0.05, every third label a billionth of a second earlier | route grid | 533 of 799 windows kept | a held label is stamped -0.55 to -0.05 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+time stamps in whole milliseconds: one label every 0.3 s from -0.21 s, window_size=0.2 | route grid | 133 of 200 windows kept | a held label is stamped -0.55 to -0.05 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
 Part 3 | two labels with one time stamp under reading_method='timestamps'
 the call | stops: The timestamps of nmi.Categorical() of 'y' must increase from each sample to the next.
 grid.stamped_samples on the same time stamps | the two labels go into window [27, 27] and slot [1, 1] | every label inside a window is held once: yes
 two spikes with one time stamp, nmi.Spikes([times]) | runs and keeps 119 windows
 two labels on every time stamp | the call stops: The timestamps of nmi.Categorical() of 'y' must increase from each sample to the next. | grid.sample_clock gives a period of 0 s, where the time stamps without their copies give 0.226 s
 Part 4 | the moved rows: X at 100 Hz from 0 s, one label every 2 s from 0.1 s, window_size=0.5, step_size=2
-exact time stamps | route unfold | 97 rows | offset 0.05 s: X moves in 97 rows, the labels stay in every row | offset 0.2 s: X moves in 97 rows, the labels stay in every row | offset 0.5 s: X moves in 97 rows, the labels stay in every row | offset 1.5 s: X moves in 97 rows, the labels stay in every row | offset 1.99 s: X moves in 97 rows, the labels stay in every row
+exact time stamps | route grid | 98 rows | offset 0.05 s: X moves in 98 rows, the labels stay in every row | offset 0.2 s: X moves in 98 rows, the labels stay in every row | offset 0.5 s: X moves in 0 rows, the labels stay in every row | offset 1.5 s: X moves in 0 rows, the labels stay in every row | offset 1.99 s: X moves in 97 rows, the labels stay in a part of the rows
 a jitter of 0.01 ms | route grid | 98 rows | offset 0.05 s: X moves in 98 rows, the labels stay in every row | offset 0.2 s: X moves in 98 rows, the labels stay in every row | offset 0.5 s: X moves in 0 rows, the labels stay in every row | offset 1.5 s: X moves in 0 rows, the labels stay in every row | offset 1.99 s: X moves in 97 rows, the labels stay in a part of the rows
+
+14 lines changed with F-52. The script now catches the refusal of the call with labels that have a
+sample_rate, as it does for the other calls of part 1. On b542968 the changed lines printed:
+
+the first label +0 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +0.00 to +0.00 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label +0.1 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +0.20 to +0.20 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label +0.2 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +0.40 to +0.40 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label +0.3 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +0.60 to +0.60 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label +0.6 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +1.20 to +1.20 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label +0.9 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped +1.80 to +1.80 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label -0.3 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped -0.60 to -0.60 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+the first label -0.9 s from the first sample of X, exact time stamps | route unfold | 98 of 98 windows kept | a held label is stamped -1.80 to -1.80 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
+labels with sample_rate=0.5 and no time stamps, X stamped from 0.9 s | route unfold | 50 of 50 windows kept | a held label is stamped -1.80 to -1.80 windows after the start of its window
+nmi.mi, the first label +0.9 s from the first sample of X | exact time stamps: 0.01 bits on 1500 of 1500 windows, 0 warnings about the labels or the windows | a jitter of 0.01 ms: 1.00 bits on 1500 of 1500 windows, 0 warnings about the labels or the windows
+one label every 0.075 s, window_size=0.05, every third label 0.45 windows after a start | route grid | 728 of 799 windows kept | a held label is stamped -0.55 to +0.45 windows after the start of its window | 195 labels are held by two windows | warning about dropped windows: no
+one label every 0.075 s, window_size=0.05, every third label a billionth of a second earlier | route grid | 799 of 799 windows kept | a held label is stamped -0.55 to +0.45 windows after the start of its window | 266 labels are held by two windows | warning about dropped windows: no
+time stamps in whole milliseconds: one label every 0.3 s from -0.21 s, window_size=0.2 | route grid | 163 of 200 windows kept | a held label is stamped -0.55 to +0.45 windows after the start of its window | 30 labels are held by two windows | warning about dropped windows: no
+exact time stamps | route unfold | 97 rows | offset 0.05 s: X moves in 97 rows, the labels stay in every row | offset 0.2 s: X moves in 97 rows, the labels stay in every row | offset 0.5 s: X moves in 97 rows, the labels stay in every row | offset 1.5 s: X moves in 97 rows, the labels stay in every row | offset 1.99 s: X moves in 97 rows, the labels stay in every row
 """
 import warnings
 
@@ -116,12 +134,16 @@ def part_1():
         line(f"the first label {first:+g} s from the first sample of X, a jitter of 0.01 ms", tx + rng.normal(0, 1e-5, len(tx)),
              stamps + rng.normal(0, 1e-5, len(stamps)), 0.5, 2.0)
     # Labels with a sample rate and no time stamps are stamped 0 s, 2 s and so on.
-    rows = nmi.data.create_dataset(nmi.Continuous(np.arange(10000, dtype=float)[:, None], timestamps=0.9 + np.arange(10000) / 100.0),
-                                   nmi.Categorical(np.arange(50), sample_rate=0.5, encoding_method='full_trajectory'), window_size=0.5,
-                                   step_size=2.0)
-    away = (np.asarray(rows.stream('y').data)[:, 0, :].argmax(1) * 2.0 - np.asarray(rows.window_times)) / 0.5
-    print(f"labels with sample_rate=0.5 and no time stamps, X stamped from 0.9 s | route {rows.plan.route} | {rows.n_windows_retained} of "
-          f"{rows.n_windows_built} windows kept | a held label is stamped {away.min():+.2f} to {away.max():+.2f} windows after the start of its window")
+    try:
+        rows = nmi.data.create_dataset(nmi.Continuous(np.arange(10000, dtype=float)[:, None], timestamps=0.9 + np.arange(10000) / 100.0),
+                                       nmi.Categorical(np.arange(50), sample_rate=0.5, encoding_method='full_trajectory'), window_size=0.5,
+                                       step_size=2.0)
+    except ValueError as error:
+        print(f"labels with sample_rate=0.5 and no time stamps, X stamped from 0.9 s | the call stops: {str(error)[:95]}")
+    else:
+        away = (np.asarray(rows.stream('y').data)[:, 0, :].argmax(1) * 2.0 - np.asarray(rows.window_times)) / 0.5
+        print(f"labels with sample_rate=0.5 and no time stamps, X stamped from 0.9 s | route {rows.plan.route} | {rows.n_windows_retained} of "
+              f"{rows.n_windows_built} windows kept | a held label is stamped {away.min():+.2f} to {away.max():+.2f} windows after the start of its window")
     training = nmi.Training(max_epochs=40, patience=10, use_random_window_offset=False)
     n_labels = 1500
     n = n_labels * 200

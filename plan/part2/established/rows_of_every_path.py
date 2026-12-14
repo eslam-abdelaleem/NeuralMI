@@ -13,7 +13,7 @@ written rule of its kind of signal:
   the end of a stretch the labels from the next slot whose start reads a later sample (G-31);
 - a categorical window that is shorter than a period of its labels, by more than a hundredth of a period, holds the
   label that its start reads only when the label lies at most 0.55 windows before the start or less than 0.45 windows
-  after it (F-39);
+  after it (F-39). Both bounds lie a millionth of a window earlier (F-52);
 - a window of binned spikes holds in each bin the number of the spikes inside that bin;
 - a window of spike times holds the time of each spike since its start. A spike on the start is left out on both
   sides, because W-11 covers it.
@@ -24,13 +24,17 @@ its samples there. Part 1 takes two signals on a clock in eleven situations and 
 beside a signal on a clock. Part 3 counts the rows of a categorical signal that hold the labels of the samples of
 the continuous signal beside it, when both have the same time stamps. Part 4 repeats part 3 with the default
 encoding on a slow label at 30 Hz. Part 5 puts labels that are slower than the window beside a continuous signal.
+Part 6 does the same on exact time stamps with a step of one label period. A call in part 6 that stops with "No
+window is left" follows the rule when no window of its grid holds a label by the rule.
 
 Run it with `python plan/part2/established/rows_of_every_path.py 2>/dev/null`. It takes about a minute. The lines
 below are its output of 13 Dec 2026 after F-39, with the rule of a categorical window of the amended G-31 and the
 limit of F-39. The output of 10 Dec 2026 on commit f2a49a2 used the slot that a stamp falls in. The paragraphs
 **As executed** of F-32, F-37 and F-39 in `6_audit_fixes.md` give the counts of the code in between. On commit
 47841fb, before F-39, the two cases of part 1 with labels at half the rate and a window of 1 sample broke the rule.
-No case of part 5 followed it there.
+No case of part 5 followed it there. Part 6 was added with F-52 on 14 Dec 2026. On commit 6f23ef6, before F-52, 7
+of its 16 cases broke the rule, because such a call cut its rows by sample number. Parts 1 to 5 print the same
+lines before and after F-52.
 
 Part 1 | two signals on a clock
 continuous beside continuous | the same stamps | right in 3 of 3 windows
@@ -143,6 +147,16 @@ slower labels beside continuous | 0.4 windows of 5 samples late | right in 3 of 
 continuous beside slower labels | half a window of 5 samples late | right in 3 of 3 windows
 slower labels beside continuous | half a window of 5 samples late | right in 3 of 3 windows
 Part 5 | 24 cases, 24 follow the rule of their kind of signal, 0 do not
+Part 6 | labels that are slower than the window on exact time stamps, with a step of one label period
+continuous beside slower labels | on the samples of X | right in 2 of 2 windows
+slower labels beside continuous | on the samples of X | right in 2 of 2 windows
+continuous beside slower labels | 0.3 periods of X late | right in 2 of 2 windows
+slower labels beside continuous | 0.3 periods of X late | right in 2 of 2 windows
+continuous beside slower labels | 0.4 windows of 5 samples late | right in 2 of 2 windows
+slower labels beside continuous | 0.4 windows of 5 samples late | right in 2 of 2 windows
+continuous beside slower labels | half a window of 5 samples late | right in 2 of 2 windows
+slower labels beside continuous | half a window of 5 samples late | right in 2 of 2 windows
+Part 6 | 16 cases, 16 follow the rule of their kind of signal, 0 do not
 """
 import itertools
 import sys
@@ -218,13 +232,14 @@ class Signal:
             # hold the samples that follow it in its stretch. After the end of a stretch, the next slot whose start
             # reads a later sample starts a new run (G-31). A window that is shorter than a period by more than a
             # hundredth of a period holds the sample that its start reads only when the sample lies at most 0.55
-            # windows before the start or less than 0.45 windows after it (F-39).
+            # windows before the start or less than 0.45 windows after it (F-39). Both bounds lie a millionth of a
+            # window earlier (F-52).
             out = np.full(n_slots, -1)
             last, slot = -1, 0
             shorter = width < 0.99 * self.period
             while slot < n_slots:
                 head = self.reads(start + slot * self.period)
-                if head is not None and shorter and not (-0.55 * width * (1 + TOL) <= self.stamps[head] - start < 0.45 * width):
+                if head is not None and shorter and not (-(0.55 + TOL) * width <= self.stamps[head] - start < (0.45 - TOL) * width):
                     head = None
                 if head is None or head <= last:
                     slot += 1
@@ -345,12 +360,15 @@ def situations(make_a, make_b):
     yield 'both start 3 samples late (stamps from 0.03)', make_a(t + 0.03), make_b(t + 0.03)
 
 
-def report(pair, situation, cases):
-    """One line for a pair of signals in one situation: right in every window, or what breaks in each window."""
+def report(pair, situation, cases, stop_rule=None):
+    """One line for a pair of signals in one situation: right in every window, or what breaks in each window. A call
+    that stops is right when ``stop_rule`` says that the rule leaves it no window."""
     parts, right = [], 0
     for w_label, a, b, window, step in cases:
         r = check(a, b, window, step)
-        if 'stops' in r:
+        if 'stops' in r and stop_rule is not None and stop_rule(a, b, window, step, r['stops']):
+            right += 1
+        elif 'stops' in r:
             parts.append(f"{w_label}: stops, {r['stops']}")
         elif r['wrong_x'] or r['wrong_y'] or r['missing']:
             parts.append(f"{w_label}: {r['kept']} of {r['built']} windows kept, {r['wrong_x'] + r['wrong_y']} rows break the rule, "
@@ -455,3 +473,30 @@ for place, late in (('on the samples of X', 0.0), ('0.3 periods of X late', 0.3 
     report('continuous beside slower labels', place, [(w_label, continuous(t), slow_labels, window, step) for window, step, w_label in WINDOWS])
     report('slower labels beside continuous', place, [(w_label, slow_labels, continuous(t), window, step) for window, step, w_label in WINDOWS])
 print(f"Part 5 | {TOTAL['cases']} cases, {TOTAL['right']} follow the rule of their kind of signal, {TOTAL['cases'] - TOTAL['right']} do not")
+
+
+# Part 6: labels that are slower than the window on exact time stamps, with a step of one label period (F-52). Before
+# F-52 such a call cut its rows by sample number, so each row held the label with its own number wherever that label
+# was stamped. A call whose grid gives no window a label by the rule stops with "No window is left".
+def stops_by_the_rule(a, b, window, step, message):
+    """Whether a call that stops follows the rule: no window of its grid holds a label. The grid starts on the sample
+    of the first signal at or after the latest start of the two signals and ends one window before the earlier end."""
+    if 'No window is left' not in message:
+        return False
+    labels = a if a.kind == 'categorical' else b
+    origin = a.stamps[np.searchsorted(a.stamps, max(a.stamps[0], b.stamps[0]) - 1e-9 * a.period)]
+    starts = np.arange(origin, min(a.stamps[-1] + a.period, b.stamps[-1] + b.period) - window, step)
+    return all(labels.expected(start, window, 1) is None for start in starts)
+
+
+print("Part 6 | labels that are slower than the window on exact time stamps, with a step of one label period")
+TOTAL.update(cases=0, right=0)
+STEPPED = ((P, SLOW * P, '1 sample that steps by one label period'), (5 * P, SLOW * P, '5 samples that step by one label period'))
+for place, late in (('on the samples of X', 0.0), ('0.3 periods of X late', 0.3 * P), ('0.4 windows of 5 samples late', 0.02),
+                    ('half a window of 5 samples late', 0.025)):
+    slow_labels = categorical(t[::SLOW] + late, period=SLOW * P, numbers=np.arange(N // SLOW))
+    report('continuous beside slower labels', place, [(w_label, continuous(t), slow_labels, window, step) for window, step, w_label in STEPPED],
+           stop_rule=stops_by_the_rule)
+    report('slower labels beside continuous', place, [(w_label, slow_labels, continuous(t), window, step) for window, step, w_label in STEPPED],
+           stop_rule=stops_by_the_rule)
+print(f"Part 6 | {TOTAL['cases']} cases, {TOTAL['right']} follow the rule of their kind of signal, {TOTAL['cases'] - TOTAL['right']} do not")
