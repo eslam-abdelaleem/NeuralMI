@@ -11,6 +11,9 @@ written rule of its kind of signal:
 - a categorical window holds the labels of the samples that a continuous window with the same start holds: the
   label of the sample that its start reads, then the labels of the samples that follow it in its stretch, and after
   the end of a stretch the labels from the next slot whose start reads a later sample (G-31);
+- a categorical window that is shorter than a period of its labels, by more than a hundredth of a period, holds the
+  label that its start reads only when the label lies at most 0.55 windows before the start or less than 0.45 windows
+  after it (F-39);
 - a window of binned spikes holds in each bin the number of the spikes inside that bin;
 - a window of spike times holds the time of each spike since its start. A spike on the start is left out on both
   sides, because W-11 covers it.
@@ -20,12 +23,14 @@ counts a window as wrongly dropped when it lies between the first and the last k
 its samples there. Part 1 takes two signals on a clock in eleven situations and three windows. Part 2 puts spikes
 beside a signal on a clock. Part 3 counts the rows of a categorical signal that hold the labels of the samples of
 the continuous signal beside it, when both have the same time stamps. Part 4 repeats part 3 with the default
-encoding on a slow label at 30 Hz.
+encoding on a slow label at 30 Hz. Part 5 puts labels that are slower than the window beside a continuous signal.
 
 Run it with `python plan/part2/established/rows_of_every_path.py 2>/dev/null`. It takes about a minute. The lines
-below are its output of 11 Dec 2026 after F-37, with the rule of a categorical window of the amended G-31. The output
-of 10 Dec 2026 on commit f2a49a2 used the slot that a stamp falls in. The paragraphs **As executed** of F-32 and F-37
-in `6_audit_fixes.md` give the counts of the code in between.
+below are its output of 13 Dec 2026 after F-39, with the rule of a categorical window of the amended G-31 and the
+limit of F-39. The output of 10 Dec 2026 on commit f2a49a2 used the slot that a stamp falls in. The paragraphs
+**As executed** of F-32, F-37 and F-39 in `6_audit_fixes.md` give the counts of the code in between. On commit
+47841fb, before F-39, the two cases of part 1 with labels at half the rate and a window of 1 sample broke the rule.
+No case of part 5 followed it there.
 
 Part 1 | two signals on a clock
 continuous beside continuous | the same stamps | right in 3 of 3 windows
@@ -128,6 +133,16 @@ jitter of 0.1% of a period, a window of 1 frame | 9000 of 9000 windows kept, 0 r
 jitter of 1.0% of a period, a window of 15 frames | 600 of 600 windows kept, 0 rows hold another label than most of their frames
 jitter of 1.0% of a period, a window of 3 frames | 3000 of 3000 windows kept, 0 rows hold another label than most of their frames
 jitter of 1.0% of a period, a window of 1 frame | 9000 of 9000 windows kept, 0 rows hold another label than most of their frames
+Part 5 | labels that are slower than the window, beside a continuous signal on a clock
+continuous beside slower labels | on the samples of X | right in 3 of 3 windows
+slower labels beside continuous | on the samples of X | right in 3 of 3 windows
+continuous beside slower labels | 0.3 periods of X late | right in 3 of 3 windows
+slower labels beside continuous | 0.3 periods of X late | right in 3 of 3 windows
+continuous beside slower labels | 0.4 windows of 5 samples late | right in 3 of 3 windows
+slower labels beside continuous | 0.4 windows of 5 samples late | right in 3 of 3 windows
+continuous beside slower labels | half a window of 5 samples late | right in 3 of 3 windows
+slower labels beside continuous | half a window of 5 samples late | right in 3 of 3 windows
+Part 5 | 24 cases, 24 follow the rule of their kind of signal, 0 do not
 """
 import itertools
 import sys
@@ -201,11 +216,16 @@ class Signal:
         if self.kind == 'categorical':
             # A run of slots starts with the sample that the start of its first slot reads. The next slots of the run
             # hold the samples that follow it in its stretch. After the end of a stretch, the next slot whose start
-            # reads a later sample starts a new run (G-31).
+            # reads a later sample starts a new run (G-31). A window that is shorter than a period by more than a
+            # hundredth of a period holds the sample that its start reads only when the sample lies at most 0.55
+            # windows before the start or less than 0.45 windows after it (F-39).
             out = np.full(n_slots, -1)
             last, slot = -1, 0
+            shorter = width < 0.99 * self.period
             while slot < n_slots:
                 head = self.reads(start + slot * self.period)
+                if head is not None and shorter and not (-0.55 * width * (1 + TOL) <= self.stamps[head] - start < 0.45 * width):
+                    head = None
                 if head is None or head <= last:
                     slot += 1
                     continue
@@ -368,6 +388,7 @@ for kind_b, make_b in KINDS.items():
         report(f"{kind_b} beside spikes", label, [(w_label, b, a, window, step) for window, step, w_label in SPIKE_WINDOWS])
 print(f"Parts 1 and 2 | {TOTAL['cases']} cases, {TOTAL['right']} follow the rule of their kind of signal, {TOTAL['cases'] - TOTAL['right']} do not")
 
+
 # Part 3: the labels of a signal that shares its time stamps with a continuous signal. This part counts the rows whose
 # labels are the labels of the samples that the continuous window holds.
 print("Part 3 | a categorical signal that shares its time stamps with a continuous signal")
@@ -423,3 +444,14 @@ for share in (0.0, 0.001, 0.01):
     for window, w_label in ((15 * P4, '15 frames'), (3 * P4, '3 frames'), (P4, '1 frame')):
         print(f"jitter of {share:.1%} of a period, a window of {w_label} | {other_labels(stamps, window)}")
 
+# Part 5: labels that are slower than the window (F-39). One label comes every 20 periods of X. A window of 1 or 5
+# samples of X is then shorter than a period of the labels and holds a label only near its start.
+print("Part 5 | labels that are slower than the window, beside a continuous signal on a clock")
+TOTAL.update(cases=0, right=0)
+SLOW = 20
+for place, late in (('on the samples of X', 0.0), ('0.3 periods of X late', 0.3 * P), ('0.4 windows of 5 samples late', 0.02),
+                    ('half a window of 5 samples late', 0.025)):
+    slow_labels = categorical(t[::SLOW] + late, period=SLOW * P, numbers=np.arange(N // SLOW))
+    report('continuous beside slower labels', place, [(w_label, continuous(t), slow_labels, window, step) for window, step, w_label in WINDOWS])
+    report('slower labels beside continuous', place, [(w_label, slow_labels, continuous(t), window, step) for window, step, w_label in WINDOWS])
+print(f"Part 5 | {TOTAL['cases']} cases, {TOTAL['right']} follow the rule of their kind of signal, {TOTAL['cases'] - TOTAL['right']} do not")

@@ -91,7 +91,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 |--|--|----|
 | `data` | required | The labels, of shape `(n_timepoints, n_channels)`. |
 | `timestamps` | `None` | The time of each label. The window of the call is then in the unit of the time stamps. |
-| `min_coverage_fraction` | `0.2` | Fraction of a window that must contain samples for the window to be kept. A window never runs past the first or the last sample of the stream, whatever this setting allows. |
+| `min_coverage_fraction` | `0.2` | The share of the slots of a window that must hold a label for the window to be kept. A window without a label is dropped at every value. A window never runs past the first or the last sample of the stream, whatever this setting allows. |
 | `sample_rate` | `None` | The labels per second. Without `timestamps` the labels then lie at $t_i = i / \mathrm{sample\_rate}$ seconds, so the window of the call is in seconds. A lag (`lag=`) counts in seconds with it. Without `timestamps` and `sample_rate` the window counts labels. |
 | `encoding_method` | `'majority_vote'` | `'majority_vote'` (the most frequent label, one-hot), `'probability'` (the label frequencies) or `'full_trajectory'` (each sample that a continuous window with the same start holds, one-hot in its own slot, so a missing sample leaves its slot empty). |
 | `warn_encoding_width_above` | `500` | With `encoding='full_trajectory'`, the call warns when a window's input would be wider than this. The width is the number of categories times the samples per window. |

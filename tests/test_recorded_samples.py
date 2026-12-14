@@ -306,7 +306,7 @@ class TestALabelWindowHoldsTheSamplesOfAContinuousWindow:
         assert np.all(labels == samples % 50)
 
     def test_a_start_midway_between_two_samples_reads_the_earlier_one_first(self):
-        window, slot, sample = slotted_samples(np.array([0.995, 1.005, 1.015]), np.array([1.0]), 2, 0.01)
+        window, slot, sample = slotted_samples(np.array([0.995, 1.005, 1.015]), np.array([1.0]), 2, 0.01, window_size=0.02)
         assert (window.tolist(), slot.tolist(), sample.tolist()) == ([0, 0], [0, 1], [0, 1])
 
     def test_neither_rounding_nor_the_jitter_of_a_stamp_moves_a_sample_into_another_slot(self):
@@ -316,14 +316,14 @@ class TestALabelWindowHoldsTheSamplesOfAContinuousWindow:
         # a period after the start of its slot. The clock fitted to the stamps does not.
         late = on_slots + 0.004 + np.random.default_rng(0).normal(0, 0.0005, 2000)
         for stamps in (on_slots, late):
-            window, slot, sample = slotted_samples(stamps, 1.0 + first * 0.01, 5, 0.01)
+            window, slot, sample = slotted_samples(stamps, 1.0 + first * 0.01, 5, 0.01, window_size=0.05)
             assert len(sample) == 5 * len(first) and np.all(sample == first[window] + slot)
 
     def test_on_stamps_that_fit_no_clock_a_window_holds_the_samples_of_a_continuous_window(self):
         # The first two stamps lie 2 ms apart on a clock of 10 ms. The start of the first window reads the first
         # sample. Its second slot holds the sample that follows it.
         stamps = np.array([0.999, 1.001, 1.01, 1.02])
-        window, slot, sample = slotted_samples(stamps, np.array([1.0, 1.01]), 2, 0.01)
+        window, slot, sample = slotted_samples(stamps, np.array([1.0, 1.01]), 2, 0.01, window_size=0.02)
         assert list(zip(window.tolist(), slot.tolist(), sample.tolist())) == [(0, 0, 0), (0, 1, 1), (1, 0, 2), (1, 1, 3)]
         first, found = nearest_samples(stamps, np.array([1.0, 1.01]), 0.01, stretches(stamps, 0.01, 1.5))
         assert found.all() and first.tolist() == [0, 2]
@@ -334,5 +334,88 @@ class TestALabelWindowHoldsTheSamplesOfAContinuousWindow:
         # first sample of a stretch only from 0.45 periods before it. The start at 6 s lies 0.53 periods after that
         # sample and reads it, as a continuous window that starts at 6 s does.
         stamps = np.array([0.0, 1.0, 2.0, 5.47, 6.47, 7.47])
-        window, slot, sample = slotted_samples(stamps, np.array([0.0]), 8, 1.0)
+        window, slot, sample = slotted_samples(stamps, np.array([0.0]), 8, 1.0, window_size=8.0)
         assert slot.tolist() == [0, 1, 2, 6, 7] and sample.tolist() == [0, 1, 2, 3, 4]
+
+
+class TestALabelSlowerThanTheWindowBelongsToOneWindow:
+    """A window that is shorter than one period of its labels holds a label only when the label lies at most 0.55
+    windows before its start or less than 0.45 windows after it. A label that is slower than the window therefore
+    belongs to the window whose start is nearest to it. The other windows hold no label, and the call drops them and
+    says why. Each label holds its own number, so a row shows which label it holds."""
+
+    # X has 100 samples in a second from 0 s, or from 1 s where the labels begin after it. One label comes every 2 s.
+    # The grid starts on the first sample of X at or after the latest start of the two signals, so the labels lie
+    # 0.006 s before a start, 0.15 s after a start or 0.40 s after a start.
+    PLACES = {'just before a start': (1.0, 3.004), 'on 0.15 s after a start': (0.0, 1.15),
+              'on 0.40 s after a start': (0.0, 1.40)}
+
+    @staticmethod
+    def _rows(x_start, first_label, step=None, encoding='full_trajectory', every=2.0, n_labels=95):
+        stamps = first_label + np.arange(n_labels) * every
+        x = nmi.Continuous(np.random.default_rng(0).normal(size=(20000, 1)), timestamps=x_start + np.arange(20000) / 100.0)
+        labels = nmi.Categorical(np.arange(n_labels), timestamps=stamps, encoding_method=encoding)
+        rows = create_dataset(x, labels, window_size=0.5, **({'step_size': step} if step else {}))
+        data = np.asarray(rows.stream('y').data)[:, 0, :]
+        return rows, stamps, data, data.argmax(1)
+
+    @pytest.mark.filterwarnings('ignore::UserWarning')
+    @pytest.mark.parametrize('encoding', ['majority_vote', 'probability', 'full_trajectory'])
+    @pytest.mark.parametrize('place', list(PLACES))
+    def test_each_label_is_held_by_the_window_whose_start_is_nearest_to_it(self, place, encoding):
+        rows, stamps, _, held = self._rows(*self.PLACES[place], encoding=encoding)
+        starts = np.asarray(rows.window_times)
+        assert np.bincount(held, minlength=len(stamps)).max() == 1
+        inner = (stamps > starts[0] + 0.5) & (stamps < starts[-1] - 0.5)
+        assert np.all(np.isin(np.flatnonzero(inner), held))
+        since = stamps[held] - starts
+        assert np.all((since >= -0.275 - 1e-9) & (since < 0.225))
+
+    @pytest.mark.filterwarnings('ignore::UserWarning')
+    def test_the_three_encodings_give_the_same_rows(self):
+        built = [self._rows(*self.PLACES['on 0.40 s after a start'], encoding=encoding)
+                 for encoding in ('majority_vote', 'probability', 'full_trajectory')]
+        for rows, _, data, _ in built[1:]:
+            assert np.array_equal(rows.window_times, built[0][0].window_times) and np.array_equal(data, built[0][2])
+
+    @pytest.mark.filterwarnings('ignore::UserWarning')
+    def test_with_a_step_of_a_fifth_of_the_window_each_label_is_held_by_five_windows(self):
+        rows, stamps, _, held = self._rows(*self.PLACES['on 0.15 s after a start'], step=0.1)
+        starts = np.asarray(rows.window_times)
+        inner = (stamps > starts[0] + 0.5) & (stamps < starts[-1] - 0.5)
+        assert np.all(np.bincount(held, minlength=len(stamps))[inner] == 5)
+
+    def test_the_call_drops_the_windows_without_a_label_and_names_that_cause(self):
+        with pytest.warns(UserWarning, match='dropped') as caught:
+            rows, stamps, _, _ = self._rows(*self.PLACES['on 0.15 s after a start'])
+        message = next(str(w.message) for w in caught if 'dropped' in str(w.message))
+        unlabelled = rows.n_windows_built - rows.n_windows_retained
+        assert f"has no label in {unlabelled} of them" in message
+        assert 'min_coverage_fraction' not in message
+
+    def test_labels_as_fast_as_the_window_are_read_as_a_continuous_window_reads_them(self):
+        # One label every 0.5 s, 0.40 s after a start. Each window holds the label that is stamped 0.10 s before it,
+        # as a continuous window on the same stamps holds that sample.
+        stamps = 1.40 + np.arange(390) * 0.5
+        x = nmi.Continuous(np.arange(20000, dtype=float)[:, None], timestamps=np.arange(20000) / 100.0)
+        labels = create_dataset(x, nmi.Categorical(np.arange(390), timestamps=stamps), window_size=0.5)
+        values = create_dataset(x, nmi.Continuous(np.arange(390, dtype=float)[:, None], timestamps=stamps), window_size=0.5)
+        assert np.array_equal(labels.window_times, values.window_times)
+        held = np.asarray(labels.stream('y').data)[:, 0, :].argmax(1)
+        assert np.array_equal(held, np.rint(np.asarray(values.stream('y').data)[:, 0, 0]).astype(int))
+
+    def test_a_label_midway_between_two_starts_belongs_to_the_later_one(self):
+        # A window of 0.5 s on labels every 2 s. The label at 10 s lies 0.25 s after the start at 9.75 s and 0.25 s
+        # before the start at 10.25 s. A label is held from 0.55 windows before a start to less than 0.45 windows
+        # after it, so the start at 10.25 s holds it. The starts at 10.7 s and 9.3 s lie more than half a window away.
+        stamps = np.array([6.0, 8.0, 10.0, 12.0, 14.0])
+        window, slot, sample = slotted_samples(stamps, np.array([9.3, 9.75, 10.25, 10.7]), 1, 2.0, window_size=0.5)
+        assert window.tolist() == [2] and slot.tolist() == [0] and sample.tolist() == [2]
+
+    def test_a_window_within_a_hundredth_of_a_period_of_one_period_holds_the_sample_that_its_start_reads(self):
+        # The period of 0.0101 s is longer than the window of 0.01 s by less than a hundredth of a period, so the
+        # window counts as one period (samples_in). The start lies 0.00452 s before a sample. That is 0.448 periods
+        # and 0.452 windows. A start reads a sample that lies less than 0.45 periods after it, so the window holds it.
+        stamps = np.arange(10) * 0.0101
+        window, _, sample = slotted_samples(stamps, np.array([stamps[4] - 0.00452]), 1, 0.0101, window_size=0.01)
+        assert window.tolist() == [0] and sample.tolist() == [4]

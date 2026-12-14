@@ -803,8 +803,9 @@ class StreamDrop:
     """What one stream dropped from the windows (or rows) of a call, and why.
 
     ``hole`` counts the windows that meet a hole of a continuous stream, ``outside`` those that reach outside
-    its recording, ``empty`` the windows of a spike stream without a spike and ``labels`` the windows of a
-    categorical stream with too few labels. ``between`` counts the rows of a quantity over time that read a row
+    its recording, ``empty`` the windows of a spike stream without a spike, ``unlabelled`` the windows of a
+    categorical stream without a label and ``labels`` the windows of a categorical stream with labels in fewer
+    than ``min_coverage_fraction`` of their slots. ``between`` counts the rows of a quantity over time that read a row
     between the samples of a stream that is slower than the grid. Its ``period`` and the ``step`` of the grid
     name the fix. A window can fail in several streams. ``common`` is the most
     frequent hole and ``longest`` the longest pause, in periods. ``gap`` is the ``gap_factor`` with which
@@ -817,6 +818,7 @@ class StreamDrop:
     hole: int = 0
     outside: int = 0
     empty: int = 0
+    unlabelled: int = 0
     labels: int = 0
     between: int = 0
     period: Optional[float] = None
@@ -835,8 +837,8 @@ class StreamDrop:
 
     @property
     def any(self) -> bool:
-        return bool(self.hole or self.outside or self.empty or self.labels or self.between or self.slipped
-                    or self.created)
+        return bool(self.hole or self.outside or self.empty or self.unlabelled or self.labels or self.between
+                    or self.slipped or self.created)
 
 
 def _drops(datasets, valid, kept) -> list:
@@ -860,7 +862,10 @@ def _drops(datasets, valid, kept) -> list:
                                                 if other != name] or [np.ones(len(kept), dtype=bool)])
                 drop.gap, drop.rescued = remedy[0], int((remedy[1] & others).sum())
         elif getattr(ds, 'min_coverage_fraction', None) is not None:
-            drop.labels, drop.min_coverage = int(invalid.sum()), ds.min_coverage_fraction
+            # A window without any label is a cause of its own, because no min_coverage_fraction keeps it.
+            unlabelled = invalid & (np.asarray(ds.filled_slots) == 0)
+            drop.unlabelled, drop.labels = int(unlabelled.sum()), int((invalid & ~unlabelled).sum())
+            drop.min_coverage = ds.min_coverage_fraction
         else:
             drop.empty = int(invalid.sum())
         if drop.any:
@@ -932,6 +937,8 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
             fills = fills or d.linear_keeps is not None
         if d.empty:
             parts.append(f"The signal {signal_name(d.name)} has no spike in {d.empty} of them.")
+        if d.unlabelled:
+            parts.append(f"The signal {signal_name(d.name)} has no label in {d.unlabelled} of them.")
         if d.labels:
             parts.append(f"The signal {signal_name(d.name)} has labels in less than min_coverage_fraction={d.min_coverage:g} of "
                          f"{d.labels} of them.")

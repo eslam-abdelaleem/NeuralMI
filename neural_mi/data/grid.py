@@ -13,6 +13,9 @@ import numpy as np
 
 from neural_mi.exceptions import DataShapeError
 
+# A duration within this share of a period of a whole number of periods counts as that number of periods.
+_WHOLE_TOLERANCE = 1e-2
+
 
 def samples_in(duration: float, period: float) -> int:
     """The samples stamped inside a window of ``duration`` that starts on a sample, for one sample every
@@ -27,7 +30,7 @@ def samples_in(duration: float, period: float) -> int:
     """
     ratio = duration / period
     nearest = round(ratio)
-    if nearest >= 1 and abs(ratio - nearest) <= max(1e-2, 1e-9 * nearest):
+    if nearest >= 1 and abs(ratio - nearest) <= max(_WHOLE_TOLERANCE, 1e-9 * nearest):
         return int(nearest)
     return max(1, math.ceil(ratio))
 
@@ -239,8 +242,8 @@ def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch:
 
 
 def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period: float,
-                    stretch: Optional[np.ndarray] = None,
-                    clock: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+                    stretch: Optional[np.ndarray] = None, clock: Optional[np.ndarray] = None, *,
+                    window_size: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The sample in each slot of each window of a categorical stream, as three arrays ``(window, slot, sample)``,
     one entry for each slot that a sample fills.
 
@@ -253,6 +256,13 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
     pause longer than 1.5 periods starts a new stretch, as at the default ``gap_factor`` of a continuous stream.
     ``clock`` is the clock of the stretches, as for :func:`nearest_samples`. ``stamps`` are in time order. The
     entries come window by window, and slot by slot within a window.
+
+    A window of ``window_size`` that is shorter than one period has one slot. The slot holds the sample that the
+    start of the window reads only when that sample lies at most 0.55 windows before the start or less than 0.45
+    windows after it, on the clock of its stretch. These are the bounds of :func:`nearest_samples` with the window
+    in the place of the period. With a step as long as the window, each sample of a stream that is slower than the
+    window is then held by the one window whose start is nearest to it. A window within a hundredth of a period of
+    one period counts as one period, as in :func:`samples_in`.
     """
     stamps, starts = np.asarray(stamps, dtype=float), np.asarray(starts, dtype=float)
     none = (np.zeros(0, dtype=np.int64),) * 3
@@ -260,6 +270,16 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
         return none
     stretch = stretches(stamps, period, _LABEL_GAP) if stretch is None else np.asarray(stretch)
     clock = _fitted_clock(stamps, stretch, period) if clock is None else np.asarray(clock, dtype=float)
+    shorter = window_size < (1.0 - _WHOLE_TOLERANCE) * period
+
+    def read(times):
+        """The sample that each of ``times`` reads, and whether the slot that starts there holds it."""
+        at, hit = nearest_samples(stamps, times, period, stretch, clock)
+        if shorter:
+            since = clock[np.clip(at, 0, len(stamps) - 1)] - times
+            hit = hit & (since >= -(0.55 + _PAUSE_TOLERANCE) * window_size) & (since < 0.45 * window_size)
+        return at, hit
+
     stretch_end = np.searchsorted(stretch, stretch, side='right') - 1     # the last sample of the stretch of each sample
     slots = np.arange(n_slots)
     sample = np.full((len(starts), n_slots), -1, dtype=np.int64)
@@ -275,20 +295,20 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
                                    sample[windows])
         last[windows], free[windows] = head + length - 1, at + length
 
-    head, found = nearest_samples(stamps, starts, period, stretch, clock)
+    head, found = read(starts)
     fill(np.flatnonzero(found), np.zeros(int(found.sum()), dtype=np.int64), head[found])
     # A window whose start reads no sample, or whose stretch ends inside it, reads the starts of its other slots.
     windows = np.flatnonzero(free < n_slots)
     if len(windows):
         times = starts[windows, None] + slots[None, :] * period
-        read, hit = nearest_samples(stamps, times.ravel(), period, stretch, clock)
-        read, hit = read.reshape(times.shape), hit.reshape(times.shape)
+        sample_at, hit = read(times.ravel())
+        sample_at, hit = sample_at.reshape(times.shape), hit.reshape(times.shape)
         open_ = np.ones(len(windows), dtype=bool)
         while open_.any():
-            fresh = hit & (read > last[windows, None]) & (slots[None, :] >= free[windows, None]) & open_[:, None]
+            fresh = hit & (sample_at > last[windows, None]) & (slots[None, :] >= free[windows, None]) & open_[:, None]
             open_ &= fresh.any(axis=1)
             at = fresh.argmax(axis=1)
-            fill(windows[open_], at[open_], read[open_, at[open_]])
+            fill(windows[open_], at[open_], sample_at[open_, at[open_]])
             open_ &= free[windows] < n_slots
     window, slot = np.nonzero(sample >= 0)
     return window, slot, sample[window, slot]

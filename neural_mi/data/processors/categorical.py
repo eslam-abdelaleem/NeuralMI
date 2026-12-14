@@ -170,20 +170,24 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         if by_slot:
             warn_if_encoding_is_wide(self.n_categories, samples_in(self.window_manager.window_size, self.period),
                                      self.warn_encoding_width_above)
-        labels, self._window_counts = self._window_labels(by_slot)
+        labels, self.filled_slots = self._window_labels(by_slot)
         self.data = encode_categories(torch.as_tensor(labels), self.n_categories,
                                       self.encoding).to(self.data_device)
 
     def _window_labels(self, by_slot: bool):
         """The labels of every window, with -1 where a window has no label, and the number of filled slots of
         each window. A window has one slot for each period of the stream. It holds the labels of the samples that
-        a continuous window with the same start holds (:func:`neural_mi.data.grid.slotted_samples`). A slot
-        without a sample stays empty, so a sample after a gap keeps its place in time. With ``by_slot`` each label
-        stays in its slot. Without it a window lists its labels in time order."""
+        a continuous window with the same start holds (:func:`neural_mi.data.grid.slotted_samples`). A window that
+        is shorter than one period holds a label only when the label lies at most 0.55 windows before its start or
+        less than 0.45 windows after it. A label that is slower than the window therefore belongs to the window
+        whose start is nearest to it. A slot without a
+        sample stays empty, so a sample after a gap keeps its place in time. With ``by_slot`` each label stays in
+        its slot. Without it a window lists its labels in time order."""
         n_windows, n_channels = self.window_manager.n_windows, self.data_orig.shape[1]
         n_slots = self.max_samples_per_window
         window, slot, sample = slotted_samples(self.time_vector, self.window_manager.window_times, n_slots,
-                                               self.period, self._stretch, self.clock)
+                                               self.period, self._stretch, self.clock,
+                                               window_size=self.window_manager.window_size)
         counts = np.bincount(window, minlength=n_windows)
         if by_slot:
             place, width = slot, n_slots
@@ -200,7 +204,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
             return None
         max_samples = self.max_samples_per_window
         min_count = max(1, int(np.ceil(self.min_coverage_fraction * max_samples)))
-        return self._window_counts >= min_count
+        return self.filled_slots >= min_count
     
     def __getitem__(self, idx):
         """Return one-hot encoded windowed data at index."""

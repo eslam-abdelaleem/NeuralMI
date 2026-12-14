@@ -147,7 +147,7 @@ def by_stamps(stamps, starts, low, high):
 
 def today(stamps, starts, window, period, slot_within_window=False):
     """The labels of each window by the reader of the library, optionally with the change of F-39."""
-    window_of, _, sample = slotted_samples(stamps, starts, samples_in(window, period), period)
+    window_of, _, sample = slotted_samples(stamps, starts, samples_in(window, period), period, window_size=window)
     rows = [[] for _ in starts]
     for i, k in zip(window_of, sample):
         outside = not (starts[i] - 0.55 * window - 1e-9 <= stamps[k] < starts[i] + 0.45 * window - 1e-9)
@@ -280,7 +280,7 @@ def part_4():
         period = sample_clock(len(stamps), stamps)[1]
         slot_length = min(period, window)
         clock = _fitted_clock(stamps, stretches(stamps, period, 1.5), period)
-        window_of, slot, sample = slotted_samples(stamps, starts, samples_in(window, period), period)
+        window_of, slot, sample = slotted_samples(stamps, starts, samples_in(window, period), period, window_size=window)
         # The change of F-39: a slot is no longer than the window. The reach is judged on the clock of the stretch.
         since = clock[sample] - starts[window_of]
         keep = np.ones(len(sample), dtype=bool) if period <= window else (since >= -0.55 * window - 1e-9) & (since < 0.45 * window - 1e-9)
