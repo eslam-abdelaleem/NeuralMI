@@ -5,7 +5,6 @@ Every function draws from the generator that it is given: the trainer's own gene
 generator of a caller that trains no network, such as the fits of ``dimensionality()``
 (neural_mi/analysis/dimensionality.py). The same generator therefore gives the same split everywhere.
 """
-import math
 import warnings
 from typing import Any, List, Mapping, Optional, Tuple
 
@@ -83,13 +82,14 @@ def create_random_split(n: int, frac: float, rng=np.random) -> Tuple[np.ndarray,
 
 
 def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fraction: float = 0.0,
-                         span: Optional[float] = None, step: Optional[float] = None,
+                         span: Optional[float] = None, step: Optional[float] = None, moves: bool = False,
                          leak_check_label: str = "") -> Tuple[np.ndarray, np.ndarray]:
     """The training and the held-out rows of ``n`` rows, held out in ``k`` contiguous blocks at random places.
 
     ``gap_fraction`` of a block is left out on each side of every block, so that the training rows next to a
-    block share no sample with it. ``span`` and ``step`` are the geometry of the rows, with which the split
-    warns when a training row can share samples with a held-out row (:func:`warn_if_blocked_split_leaks`).
+    block share no sample with it. ``span`` and ``step`` are the geometry of the rows, and ``moves`` says that
+    the training rows move each epoch. With them the split warns when a training row can share samples with a
+    held-out row (:func:`warn_if_blocked_split_leaks`).
     """
     n_test = held_out_rows(n, frac)
     if n_test == 0:
@@ -113,7 +113,7 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
 
     gap_size = int(round(gap_fraction * block)) if block > 0 else 0
     if span is not None and step is not None:
-        warn_if_blocked_split_leaks(gap_size, block, step, span, gap_fraction,
+        warn_if_blocked_split_leaks(gap_size, block, step, span, gap_fraction, moves=moves,
                                     path_label=leak_check_label)
     if gap_size > 0:
         gap_idx = set()
@@ -246,13 +246,11 @@ def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None
         # The rows' geometry is recorded where they were built: a processor
         # (the engine, or the task for windowing done there), an offset builder
         # of a named quantity, transfer entropy (neural_mi/data/rows.py).
-        leak = {'span': rows.span, 'step': rows.step}
-        if setting(settings, 'use_random_window_offset') and shifter is not None and getattr(shifter, 'moves', True):
-            # A shift moves a training row by less than one row step, so a
-            # row reaches that much further. Whether it can move is the
-            # shifter's to say: the step is in the rows' own unit, seconds
-            # or samples.
-            leak['span'] = rows.span + rows.step
+        # A shift moves a training row by less than one row step, so a row reaches that much further. Whether it
+        # can move is the shifter's to say. The step is in the rows' own unit, seconds or samples.
+        leak = {'span': rows.span, 'step': rows.step,
+                'moves': bool(setting(settings, 'use_random_window_offset') and shifter is not None
+                              and getattr(shifter, 'moves', True))}
     return create_blocked_split(n_rows, train_fraction, setting(settings, 'n_test_blocks'), rng,
                                 gap_fraction=setting(settings, 'split_gap_fraction'), **leak)
 
@@ -339,36 +337,40 @@ ROW_UNITS = "in the units of window_size or, for a quantity over time, in steps 
 
 
 def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
-                                 span: float, gap_fraction: float,
+                                 span: float, gap_fraction: float, moves: bool = False,
                                  path_label: str = "") -> bool:
     """Warn when a training row of a blocked split can share samples with a held-out row.
 
     ``gap_size`` is the count of rows that the caller leaves out on each side of a held-out block. ``step`` is
     the distance between the starts of consecutive rows and ``span`` the stretch that one row covers
     (:mod:`neural_mi.data.rows`). The nearest training row of a held-out row starts ``(gap_size + 1) * step``
-    away from it, because the rows of the gap lie between the two. When this separation is shorter than a row,
-    a training row and a held-out row share samples although their indices do not. The gap that removes the
-    overlap is a whole number of rows, one less than the rows that one span takes in
-    (:attr:`neural_mi.data.rows.RowGeometry.rows_per_span`). The warning asks for that gap as a fraction of the
-    block, rounded up at the fourth decimal so that the fraction gives at least that many rows.
+    away from it, because the rows of the gap lie between the two. A training row that ``moves`` reaches one
+    step further. When the separation is shorter than the reach of a row, a training row and a held-out row
+    share samples although their indices do not. The gap that removes the overlap is a whole number of rows,
+    one less than the rows that one reach takes in (:attr:`neural_mi.data.rows.RowGeometry.rows_per_span`). The
+    warning asks for that gap as a fraction of the block, with six significant digits, so that the fraction
+    gives that many rows.
 
     Returns True if a leak was detected (and a warning raised), else False.
     """
     if step <= 0 or span <= 0:
         return False
-    needed = RowGeometry(step, span).rows_per_span - 1
+    reach = span + step if moves else span
+    needed = RowGeometry(step, reach).rows_per_span - 1
     if gap_size >= needed:
         return False
     separation = (gap_size + 1) * step
-    min_gap_fraction = math.ceil(needed / block * 1e4 - 1e-9) / 1e4 if block > 0 else float('inf')
+    asked = (np.format_float_positional(needed / block, precision=6, unique=False, fractional=False, trim='-')
+             if block > 0 else 'inf')
+    moving = (f" A training row moves by less than one step each epoch, so it reaches {reach:.3g} from the start "
+              f"of its place." if moves else "")
     _where = f" ({path_label})" if path_label else ""
     warnings.warn(
         f"Split(split_method='blocked') may let a training row and a held-out row share samples{_where}. "
-        f"Consecutive rows start {step:.3g} apart and cover {span:.3g} each, {ROW_UNITS}. With a gap of "
+        f"Consecutive rows start {step:.3g} apart and cover {span:.3g} each, {ROW_UNITS}.{moving} With a gap of "
         f"{gap_size} rows around a held-out block, the nearest training row starts {separation:.3g} away from a "
-        f"held-out row, so a training row and a held-out row can share up to {span - separation:.3g}. Increase "
-        f"Split(split_gap_fraction=...) to at least {min_gap_fraction:.4f} (currently {gap_fraction}) to "
-        f"eliminate this.",
+        f"held-out row, so a training row and a held-out row can share up to {reach - separation:.3g}. Increase "
+        f"Split(split_gap_fraction=...) to at least {asked} (currently {gap_fraction}) to eliminate this.",
         UserWarning, stacklevel=user_stacklevel()
     )
     return True

@@ -71,7 +71,7 @@ A call logs the default of each setting that it leaves unset at the debug level,
 
 ### Fixed: the warning of the blocked split counts the row between (F-21)
 
-The nearest training row of a held-out row starts one row step beyond the gap. The warning of `Split(split_method='blocked')` counted one step too few, so windows that tile a recording warned in every default call. It now warns when a training row can share samples with a held-out row. For rows that stay put it gives the largest such overlap. It asks for the smallest whole number of rows that removes the overlap. Fewer calls warn. No estimate changes.
+The nearest training row of a held-out row starts one row step beyond the gap. The warning of `Split(split_method='blocked')` counted one step too few, so windows that tile a recording warned in every default call. It now warns when a training row can share samples with a held-out row. For rows that stay put it gives the largest such overlap. For rows that move it gives the span of a row and how far a training row reaches. It asks for the smallest whole number of rows that removes the overlap. Fewer calls warn. No estimate changes.
 
 ### Changed: the tutorials and the figure notebook run on the library of today (F-15)
 

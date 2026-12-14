@@ -144,6 +144,28 @@ class TestTheSplitReadsTheRecord:
         asked = float(re.search(r"at least ([\d.]+)", warned(0.0)[0]).group(1))
         assert not warned(asked)
 
+    def test_the_warning_gives_the_span_and_the_reach_of_a_row_that_moves(self):
+        """A training row that moves reaches one step further than its span. The warning gives the span of a row
+        as the span, says how far a moving row reaches, and counts the overlap with the reach."""
+        from neural_mi.training.split import warn_if_blocked_split_leaks
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            warn_if_blocked_split_leaks(0, 10, 3.0, 5.0, 0.0, moves=True)
+        message = str(caught[0].message)
+        assert "start 3 apart and cover 5 each" in message and "so it reaches 8" in message
+        assert "can share up to 5." in message
+
+    @pytest.mark.parametrize('block', [10, 30000, 1_000_000])
+    def test_the_warning_asks_for_the_smallest_gap(self, block):
+        """The fraction that the warning asks for gives the smallest whole number of rows that removes the overlap,
+        7 rows of 8 samples one sample apart, for small and for large blocks."""
+        from neural_mi.training.split import warn_if_blocked_split_leaks
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            warn_if_blocked_split_leaks(0, block, 1.0, 8.0, 0.0)
+        asked = float(re.search(r"at least ([\d.]+)", str(caught[0].message)).group(1))
+        assert round(asked * block) == 7
+
     def test_a_random_split_of_overlapping_rows_warns(self):
         """The warning names the encoders the copies fool: in tutorial 04's windows a recurrent encoder
         and a CNN averaging over positions read a random split far above the exact value, and the MLP
