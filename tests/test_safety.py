@@ -262,7 +262,7 @@ def test_blocked_split_leakage_warns_on_small_gap_fraction():
                split=nmi.Split(split_method='blocked', split_gap_fraction=min(recommended_gap_fraction, 0.99),
                                n_test_blocks=3),
                training=train_cfg, n_workers=1, show_progress=False, seed=0)
-    leak_msgs_after = [str(w.message) for w in caught if 'may leak' in str(w.message)]
+    leak_msgs_after = [str(w.message) for w in caught if 'may let a training row' in str(w.message)]
     assert not leak_msgs_after, (
         f"Recommended gap_fraction={recommended_gap_fraction} should clear the check, "
         f"but it warned again: {leak_msgs_after}"

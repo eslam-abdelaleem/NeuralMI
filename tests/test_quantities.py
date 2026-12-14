@@ -707,9 +707,9 @@ class TestStride:
     # ---- the split check has to see the real stride -----------------------
 
     def test_the_row_step_carries_the_stride(self):
-        """At stride 1 a one-row gap buys one sample of separation, so a
-        wrong value here waves through a split that shares almost a whole
-        row."""
+        """At stride 1 a one-row gap puts the nearest training row two samples
+        from a held-out row, so a wrong value here waves through a split that
+        shares almost a whole row."""
         import neural_mi.analysis.estimate as estimate_mod
         x, y = self._oracle.sample(1200, seed=4)
         seen = {}

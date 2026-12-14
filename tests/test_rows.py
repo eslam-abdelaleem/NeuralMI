@@ -5,6 +5,7 @@ processors their windows, the named quantities the rows they slice by offset,
 transfer entropy its histories. The split's leak checks, the rigorous chunks
 and the block shuffle read that record and nothing else.
 """
+import re
 import warnings
 
 import numpy as np
@@ -104,11 +105,44 @@ class TestTheSplitReadsTheRecord:
 
     def test_a_gap_shorter_than_a_row_warns_for_rows_built_by_offset(self):
         # 370 rows of span 31, 37 held out in five blocks of 7: a gap of 4 rows
-        # buys 4 samples, far short of a row.
+        # puts the nearest training row 5 samples from a held-out row, far short of a row.
         x, _ = _series(400)
         _, messages = _quiet(nmi.active_information_storage, x, history_window=30)
         assert any("Split(split_method='blocked') may let a training row and a held-out row share samples" in m
                    for m in messages)
+
+    @pytest.mark.parametrize('step, window, gap', [(5, 5, 0), (1, 5, 2), (2, 10, 1), (1, 5, 4)])
+    def test_the_warning_gives_the_largest_overlap(self, step, window, gap):
+        """The nearest training row of a held-out row starts one row more than the gap away. The overlap that
+        the warning gives is then the largest overlap of a held-out row with a training row, and rows that share
+        no sample give no warning (60 rows that stay put, one held-out block of 10)."""
+        from neural_mi.training.split import create_blocked_split
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            train, test = create_blocked_split(60, 5 / 6, 1, np.random.default_rng(0), gap_fraction=gap / 10,
+                                               span=float(window), step=float(step))
+        starts = np.arange(60) * step
+        largest = max(max(0, min(starts[i], starts[j]) + window - max(starts[i], starts[j]))
+                      for i in test for j in train)
+        said = [float(re.search(r"can share up to (\S+?)\. Increase", str(w.message)).group(1)) for w in caught
+                if "may let a training row" in str(w.message)]
+        assert said == ([largest] if largest else [])
+
+    def test_the_gap_that_the_warning_asks_for_removes_the_overlap(self):
+        """The warning asks for a whole number of rows as a fraction of the block, rounded up. 30000 held-out
+        rows of 8 samples, one sample apart, need a gap of 7 rows, 0.000233 of the block. The fraction that the
+        warning gives leaves out at least 7 rows, so a call with it gets no warning."""
+        from neural_mi.training.split import create_blocked_split
+
+        def warned(gap_fraction):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter('always')
+                create_blocked_split(36000, 1 / 6, 1, np.random.default_rng(0), gap_fraction=gap_fraction,
+                                     span=8.0, step=1.0)
+            return [str(w.message) for w in caught if "may let a training row" in str(w.message)]
+
+        asked = float(re.search(r"at least ([\d.]+)", warned(0.0)[0]).group(1))
+        assert not warned(asked)
 
     def test_a_random_split_of_overlapping_rows_warns(self):
         """The warning names the encoders the copies fool: in tutorial 04's windows a recurrent encoder
@@ -265,12 +299,13 @@ class TestShiftingRowsAStrideThins:
 
     def test_a_row_reaches_one_step_further_when_it_shifts(self):
         # 200 rows of span 5 and step 3, 20 held out in five blocks of 4: a gap of
-        # 2 rows buys 6 samples, enough for a row of 5 that stays put and short of
-        # the 8 a shifting row reaches.
+        # 1 row puts the nearest training row 6 samples from a held-out row, enough
+        # for a row of 5 that stays put and short of the 8 a shifting row reaches.
         x, _ = _series(604)
         for shift, leaks in ((False, False), (True, True)):
             training = nmi.Training(max_epochs=2, batch_size=16, use_random_window_offset=shift)
-            _, messages = _quiet(nmi.active_information_storage, x, history_window=4, stride=3, training=training)
+            _, messages = _quiet(nmi.active_information_storage, x, history_window=4, stride=3, training=training,
+                                 split=nmi.Split(split_gap_fraction=0.25))
             assert any("Split(split_method='blocked') may let a training row" in m for m in messages) == leaks
 
     @pytest.mark.parametrize('params', [{'window_size': 5, 'step_size': 3},
@@ -278,14 +313,14 @@ class TestShiftingRowsAStrideThins:
                              ids=['samples', 'seconds'])
     def test_the_step_a_shift_adds_does_not_depend_on_the_unit(self, params):
         """The same rows cut by the call, counted in samples and in seconds (a step_fraction of 0.6 is 3 of the
-        5 samples): 200 rows of 5 samples every 3, whose gap of 2 rows clears a row that stays put and
+        5 samples): 200 rows of 5 samples every 3, whose gap of 1 row clears a row that stays put and
         is short of a shifting row's reach. The rows move by whole samples either way, so both warn."""
         x, y = _series(605)
         training = nmi.Training(max_epochs=2, batch_size=16)
         window = {key: params[key] for key in ('window_size', 'step_size', 'step_fraction') if key in params}
         clock = {key: value for key, value in params.items() if key not in window}
         _, messages = _quiet(nmi.mi, nmi.Continuous(x, **clock), nmi.Continuous(y, **clock), **window,
-                             training=training)
+                             training=training, split=nmi.Split(split_gap_fraction=0.25))
         assert any("Split(split_method='blocked') may let a training row" in m for m in messages)
 
     def test_a_block_of_rows_built_at_every_step_holds_one_span(self):

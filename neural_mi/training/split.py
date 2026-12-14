@@ -5,11 +5,13 @@ Every function draws from the generator that it is given: the trainer's own gene
 generator of a caller that trains no network, such as the fits of ``dimensionality()``
 (neural_mi/analysis/dimensionality.py). The same generator therefore gives the same split everywhere.
 """
+import math
 import warnings
 from typing import Any, List, Mapping, Optional, Tuple
 
 import numpy as np
 
+from neural_mi.data.rows import RowGeometry
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import setting_place, wrong_value
@@ -87,7 +89,7 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
 
     ``gap_fraction`` of a block is left out on each side of every block, so that the training rows next to a
     block share no sample with it. ``span`` and ``step`` are the geometry of the rows, with which the split
-    warns when the gap is shorter than a row (:func:`warn_if_blocked_split_leaks`).
+    warns when a training row can share samples with a held-out row (:func:`warn_if_blocked_split_leaks`).
     """
     n_test = held_out_rows(n, frac)
     if n_test == 0:
@@ -339,30 +341,34 @@ ROW_UNITS = "in the units of window_size or, for a quantity over time, in steps 
 def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
                                  span: float, gap_fraction: float,
                                  path_label: str = "") -> bool:
-    """Warn if a blocked train/test split's gap doesn't fully separate rows in time.
+    """Warn when a training row of a blocked split can share samples with a held-out row.
 
-    ``gap_size`` (a count of *rows* excluded on each side of a test block,
-    already computed by the caller) buys a stretch of time ``gap_size * step``,
-    where ``step`` is the distance between the starts of consecutive rows and
-    ``span`` the stretch one row covers (:mod:`neural_mi.data.rows`). When rows
-    overlap and the buffer is shorter than a row, a training row and a held-out
-    row can share samples although their indices do not.
+    ``gap_size`` is the count of rows that the caller leaves out on each side of a held-out block. ``step`` is
+    the distance between the starts of consecutive rows and ``span`` the stretch that one row covers
+    (:mod:`neural_mi.data.rows`). The nearest training row of a held-out row starts ``(gap_size + 1) * step``
+    away from it, because the rows of the gap lie between the two. When this separation is shorter than a row,
+    a training row and a held-out row share samples although their indices do not. The gap that removes the
+    overlap is a whole number of rows, one less than the rows that one span takes in
+    (:attr:`neural_mi.data.rows.RowGeometry.rows_per_span`). The warning asks for that gap as a fraction of the
+    block, rounded up at the fourth decimal so that the fraction gives at least that many rows.
 
     Returns True if a leak was detected (and a warning raised), else False.
     """
     if step <= 0 or span <= 0:
         return False
-    buffer = gap_size * step
-    if buffer >= span:
+    needed = RowGeometry(step, span).rows_per_span - 1
+    if gap_size >= needed:
         return False
-    min_gap_fraction = (span / (block * step)) if (block > 0 and step > 0) else float('inf')
+    separation = (gap_size + 1) * step
+    min_gap_fraction = math.ceil(needed / block * 1e4 - 1e-9) / 1e4 if block > 0 else float('inf')
     _where = f" ({path_label})" if path_label else ""
     warnings.warn(
         f"Split(split_method='blocked') may let a training row and a held-out row share samples{_where}. "
-        f"Consecutive rows start {step:.3g} apart and cover {span:.3g} each, {ROW_UNITS}. The gap of {gap_size} "
-        f"rows around a held-out block spans {buffer:.3g}, so a training row and a held-out row can share up to "
-        f"{span - buffer:.3g}. Increase Split(split_gap_fraction=...) to at least {min_gap_fraction:.4f} "
-        f"(currently {gap_fraction}) to eliminate this.",
+        f"Consecutive rows start {step:.3g} apart and cover {span:.3g} each, {ROW_UNITS}. With a gap of "
+        f"{gap_size} rows around a held-out block, the nearest training row starts {separation:.3g} away from a "
+        f"held-out row, so a training row and a held-out row can share up to {span - separation:.3g}. Increase "
+        f"Split(split_gap_fraction=...) to at least {min_gap_fraction:.4f} (currently {gap_fraction}) to "
+        f"eliminate this.",
         UserWarning, stacklevel=user_stacklevel()
     )
     return True

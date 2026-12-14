@@ -1385,6 +1385,19 @@ In every case with a warning, the warning gives at least one step more than the 
 
 **Done when.** The line of the script that starts with F-21 gives the same number for the warning and for the measurement.
 
+**As executed.** The nearest training row of a held-out row starts `(gap_size + 1) * step` away. The warning comes when this separation is shorter than the span of a row. The gap that the warning asks for is a whole number of rows, one less than `RowGeometry.rows_per_span`. That property counts the rows that one span takes in with the tolerance of `data.grid.samples_in`, as the warning of the random split does. The fraction of the block in the message is rounded up at the fourth decimal, so that it gives at least that many rows. A block of 30000 held-out rows of 8 samples, one sample apart, needs 7 rows. The fraction 0.0002 would give 6. The script `established/split_gap_overlap.py` reads the warning by its first words of 10 Dec 2026. F-14 changed those words, so the script finds no warning on either code. A copy that reads the words of today gives the table below for six of its thirty cases. Where the rows stay put, the warning gives the largest overlap that was measured. Where they move, it gives one sample more, because a row moves by less than one step. No case without a warning has an overlap.
+
+| Rows | Random window offset | Rows of the gap | The old warning | The new warning | Largest overlap that was measured |
+|---|---|---|---|---|---|
+| a window of 5 samples every 5 samples | off | 0 | 5 samples | no warning | 0 |
+| the same rows | on | 0 | 10 samples | 5 samples | 4 samples |
+| the same rows | on | 1 | 5 samples | no warning | 0 |
+| a window of 5 samples every sample | off | 0 | 5 samples | 4 samples | 4 samples |
+| the same rows | off | 4 | 1 sample | no warning | 0 |
+| a window of 10 samples every 2 samples | on | 4 | 4 samples | 2 samples | 1 sample |
+
+The five tests follow. Two of them need a call in which only a moving row reaches a held-out row, so they set a gap of one row. `tests/test_safety.py` looked for the words "may leak" to check that the asked gap clears the warning. No message has these words. The test now reads the words of today. Two new tests are in `tests/test_rows.py`. The first checks in four cases that the warning gives the largest overlap. It fails on the old code. The second checks the rounding of a block of 30000 rows. The old code passes it, because its fraction asked for more rows. The line of F-21 shows no warning for the 60 rows that share no sample, where the old warning said 5. No estimate changes. The record of `rules_as_checks.py` does not change.
+
 ### F-22 The log of the defaults
 
 **Older.** `origin/dev` logs the same lines (validation.py:412).
@@ -2421,7 +2434,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 **Older behaviour**
 - [ ] F-19 A lag that is no whole number of samples (replaced by F-24)
 - [ ] F-20 Every value is checked before any work
-- [ ] F-21 The warning of the blocked split counts the row between
+- [x] F-21 The warning of the blocked split counts the row between
 - [ ] F-22 The log of the defaults
 - [ ] F-23 Smaller points of the older behaviour
 
