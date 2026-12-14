@@ -691,3 +691,26 @@ For the owner, from these batches:
 - F-18: two of the new guards pass on commit `f2a49a2`, the guard of the docstrings of the public names and the guard that reads the files of `git ls-files`.
 - Point 7: the clauses of G-19 on the attributes of `create_dataset`, of G-20 on the file of the encoders and of G-21 on `T` and `use_torch` wait.
 - A fault that no step names: `result.animate()` of `nmi.mi` with `Output(track_embeddings=True)` on 200 rows of 4 channels and 2 epochs did not return in 67 minutes.
+
+### 14 Dec 2026: the fixes of the audit, batch `older`
+
+The batch has five steps. F-19 waits for F-24, because F-24 replaces it. The other four steps are five commits.
+
+1. F-21 (`7cdfcc5` and `2e4b57b`). The warning of the blocked split counts the row between the nearest training row and a held-out row. It gives the span of a row, the smallest gap that keeps the two rows apart and the fraction of a block that asks for that gap.
+2. F-22 (`84d5a92`). Each default that a call fills is a line of the log at the debug level. The progress bar follows `show_progress` alone.
+3. F-23 (`fe91f9a`). Twelve smaller points of the older behaviour. One check refuses NaN and infinity in every signal before any work. `coding_precision` runs its configurations through the runner. A chunk keeps the width of the rows of its whole plan.
+4. F-20 (`5c50c00`). One function checks every value of a call against the entry of its setting before any work (`places.check_value`). The refusal names the setting in its group. A NumPy number counts as the number of Python. A review of four readers found that the first form refused NumPy numbers that ran before, three bounds without a written source and late checks that the one check had made unreachable. Each point is fixed.
+
+The record of `rules_as_checks.py` does not change in the batch. Its 638 calls give the same results. Its checks give 20 failures before and after the batch, all of F-48. The six scripts of the audit print the same rows and numbers, apart from the lines whose messages the steps changed, the estimates of a grid with `equalize_rows` on spike times and labels (F-23, item 12) and the lines of F-20. Those lines now show refusals. `established/wrong_values.py` gives no error of Python and no stop after the training has started. At the end of the batch the fast suite gives 3472 passed and 2 skipped. The commits are local.
+
+For the owner, from this batch:
+- F-20: each new bound follows the written meaning of its setting or what the code can do. The report of the session lists them. `warn_ceiling_fraction_above` and `saturated_above_ceiling_fraction` keep no upper bound, because a smile estimate can exceed the InfoNCE ceiling. Item 9 of F-20 names `warn_ceiling_fraction_above=1.5` among the wrong values.
+- F-20: the settings of the groups take NumPy numbers now. They refused `np.int64` and `np.float32` before. G-10 says that a count takes a NumPy integer, and the window, the rate, the data-check settings and the lag took NumPy numbers before.
+- F-20: an augmentation that the library does not have is refused. The call warned and left it out before.
+- F-20: a pair of a channel with itself among the channels of one signal without a lag is refused, because `reference/USING.md` says that their matrix has a zero diagonal.
+- F-20: `sweep_grid={'split_method': [None]}` ran before and is refused now. The values inside `optimizer_params` and the augmentations reach torch unchecked, as before, because item 20 names the keys only.
+- F-21: the fraction that the warning asks for is rounded up at the fourth decimal, so that it gives the whole number of rows at least.
+- F-23, item 2: the configurations of `coding_precision` run through the runner, as `reference/INTERNALS.md` says of every list of tasks. The field **Done when** of F-23 asked for a warning there.
+- F-23, item 12: the rows that `equalize_rows` keeps have the width of the whole plan for spike times and labels, so the estimates of such grids changed.
+- F-23, item 9: a transformer saved before the step no longer loads.
+- A fault that no step names: a call of the transformer encoder without a device ran more than 18 minutes of CPU, probably in the timing of the GPU of the Mac. With `device='cpu'` it runs in 1.4 s.
