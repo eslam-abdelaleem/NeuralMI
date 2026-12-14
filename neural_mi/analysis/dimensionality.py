@@ -485,7 +485,7 @@ def run_dimensionality_analysis(
     warn_restart_spread_above: float,
     warn_reference_held_out_shortfall_above: float,
     n_workers: int,
-    user_set_keys: Optional[set] = None,
+    user_set_keys: set,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """The MI against embedding dimension and the smallest dimension that carries it.
 
@@ -530,7 +530,7 @@ def run_dimensionality_analysis(
         ``warn_reference_held_out_shortfall_above`` of it.
     n_workers : int
         Worker processes for the fits.
-    user_set_keys : set, optional
+    user_set_keys : set
         The keys of ``base_params`` the caller set before defaults were filled, so that the defaults of the
         function apply only where the caller chose nothing.
 
@@ -548,7 +548,7 @@ def run_dimensionality_analysis(
         stopped before its last value).
     """
     params = dict(base_params)
-    user_set = set(user_set_keys) if user_set_keys is not None else set(base_params)
+    user_set = set(user_set_keys)
 
     # The hybrid critic is this mode's default. A separable critic works with a
     # warning. run() refuses a critic without an embedding of each side before
@@ -844,7 +844,7 @@ def check_dimensionality_settings(call) -> None:
 # The producer of dimensionality() and its settings
 # ---------------------------------------------------------------------------
 
-def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_kwargs, user_set_keys=None):
+def produce_dimensionality(plan, base_params, grid, *, ctx, to_bits, n_workers):
     """One curve of MI against embedding dimension per configuration.
 
     A repeat is one network: a restart at one embedding dimension of one split.
@@ -852,10 +852,10 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_k
     the best restart (``best_restart_mi``) and the curve (``mi_running_max``), the running
     maximum of the best restarts over increasing dimension.
     """
-    x, y = stream_records(x)
+    x, y = stream_records(plan)
+    dim_kwargs, user_set = ctx['dim_kwargs'], set(ctx['user_set_keys'])
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'repeat_id']
-    user_set = set(user_set_keys) if user_set_keys is not None else set(base_params)
     scale = NATS_TO_BITS if to_bits else 1.0
     rows, details = [], {}
     for cid, cfg in enumerate(configs):
@@ -896,9 +896,4 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_k
 
 def _prepare_dimensionality(call) -> Dict[str, Any]:
     return {'dim_kwargs': dict(call.mode_settings), 'user_set_keys': call.set_by_caller}
-
-
-def _dimensionality(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
-    return produce_dimensionality(x, y, base_params, grid, to_bits=to_bits, n_workers=n_workers,
-                                  dim_kwargs=ctx.get('dim_kwargs'), user_set_keys=ctx.get('user_set_keys'))
 

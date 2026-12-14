@@ -1,0 +1,37 @@
+# tests/plan_factory.py
+"""Plans of rows (:class:`neural_mi.data.plan.RowPlan`) and windowed datasets for the tests that call a part of the
+library below :func:`neural_mi.run`.
+
+A call builds one plan of the records of its streams (:class:`neural_mi.data.plan.Stream`). Every part below the
+call reads that plan. These helpers build the plan from arrays, so that a test can call such a part directly.
+"""
+from collections import OrderedDict
+
+import numpy as np
+
+from neural_mi.data.grid import WindowManager
+from neural_mi.data.plan import PAIR, RowPlan, Stream, TermRows
+from neural_mi.data.rows import PHASES_KEY, row_geometry
+from neural_mi.data.shifters import _attach
+
+
+def plan_of(x, y=None, params=None, *, w=None):
+    """The plan of the rows ``x``, ``w`` and ``y``, built already, with the settings ``params``. A call builds the
+    plan of rows that arrive built in the same way (engine._estimate)."""
+    params = dict(params or {})
+    streams = OrderedDict((name, Stream(data)) for name, data in (('x', x), ('w', w), ('y', y)) if data is not None)
+    return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1), row_geometry=row_geometry(params))
+
+
+def rows_of(x, y, params=None):
+    """The rows of a task on ``x`` and ``y`` (:class:`neural_mi.data.plan.TermRows`)."""
+    return TermRows(plan_of(x, y, params), PAIR)
+
+
+def windowed(dataset, window_size, t_start, t_end, step_size=None):
+    """``dataset`` cut into windows that start from ``t_start`` up to ``t_end``, one step apart. A plan attaches its
+    grid of starts to its datasets in the same way (data.shifters._attach). The step is one window unless
+    ``step_size`` is given."""
+    manager = WindowManager(window_size, step_size=step_size)
+    _attach({'stream': dataset}, manager, np.arange(t_start, t_end, manager.resolve_step()))
+    return dataset

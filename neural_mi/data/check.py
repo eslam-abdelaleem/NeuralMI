@@ -106,7 +106,8 @@ def _channels(indices) -> str:
 
 
 def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]], *, quantity: str,
-                  rate: bool, preprocessing=None, encoder_scales=False, missing=None) -> None:
+                  rate: bool, preprocessing=None, encoder_scales: Optional[Dict[str, bool]] = None,
+                  missing=None) -> None:
     """Report what the streams of a call look like before any network sees them, and change nothing.
 
     For each regularly sampled stream or array of rows: its channels, their
@@ -121,8 +122,8 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     the option that addresses it.
 
     ``encoder_scales`` says whether the encoders scale their own inputs
-    (``Model(use_input_scaling=...)``): one answer for every stream, or a stream's
-    name to its answer. The check reads every row in stretches of
+    (``Model(use_input_scaling=...)``): a stream's name to its answer. A stream
+    that it leaves out is not scaled. The check reads every row in stretches of
     ``check_rows_at_once`` rows, so it never copies a large stream, fits the own past on
     the first ``check_rows_at_once`` rows, and reads quartiles and repeated values from
     the first ``check_first_rows``. Its thresholds come from ``preprocessing``
@@ -150,7 +151,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         if marks is not None:
             kept = ~np.asarray(marks, dtype=bool)
             data = data[torch.as_tensor(kept)] if torch.is_tensor(data) else np.asarray(data)[kept]
-        scaled = bool(encoder_scales.get(name, False) if isinstance(encoder_scales, dict) else encoder_scales)
+        scaled = bool((encoder_scales or {}).get(name, False))
         finite, mean, std = _channel_moments(data, rows)
         if not finite.all():
             bad = np.flatnonzero(~finite).tolist()

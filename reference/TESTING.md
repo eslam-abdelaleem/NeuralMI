@@ -89,6 +89,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_schema_defaults.py` | every default below `engine.run()` comes from the schema. No fallback of a `.get` writes a default a second time. Below the public signatures, a parameter named after a setting of the schema or of a mode defaults to `None` or to `default_of()`. A saved network carries every setting that its build uses, so `extract_embeddings` rebuilds it as it was trained |
 | `results_factory.py` | not a test: builds `Results` objects of any mode through the same `build_results` every mode uses, for the tests of `Results` and its plots |
 | `call_factory.py` | not a test: builds records of a call (`engine.Call`) with chosen fields, for the tests of the checks that read a record |
+| `plan_factory.py` | not a test: builds the plan of rows of arrays (`data.plan.RowPlan`) as a call builds it, and cuts a dataset into windows as a plan cuts it, for the tests that call a part of the library below `run()` |
 
 ### Estimators and bounds
 

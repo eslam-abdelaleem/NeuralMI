@@ -6,9 +6,7 @@ from abc import ABC, abstractmethod
 import numpy as np
 from torch.utils.data import Dataset
 
-from neural_mi.data.arrays import storage_device
 from neural_mi.data.grid import _fitted_clock, stretches
-from neural_mi.devices import get_device
 
 
 class TemporalWindowDataset(Dataset, ABC):
@@ -20,23 +18,11 @@ class TemporalWindowDataset(Dataset, ABC):
     2. data: The data moved to windows (n_windows, n_timepoints_in_window, n_channels)
     """
     
-    def __init__(self, window_manager=None, device=None, data_device='cpu'):
-        """
-        Parameters
-        ----------
-        window_manager : WindowManager, optional
-            External window manager for alignment.
-        device : str, optional
-            Compute device used by the model. The data is stored on it only with ``data_device='auto'``.
-        data_device : str, optional
-            Device on which ``self.data`` tensors are stored.  Defaults to
-            ``'cpu'`` so that large windowed arrays live in pageable system RAM
-            and the OS can reclaim memory freely between training tasks.  Pass
-            ``'auto'`` to co-locate data with the compute device.
-        """
-        self.window_manager = window_manager
-        self.device = get_device(device)
-        self.data_device = storage_device(device, data_device)
+    def __init__(self):
+        """The windows are cut once a plan attaches its grid (:meth:`set_window_manager`). They are stored on the
+        CPU, so that large windowed arrays live in pageable system RAM and the OS can reclaim memory freely
+        between training tasks."""
+        self.window_manager = None
         self.data = None         # Allocated when moving to windows
 
     # ------ Window handling

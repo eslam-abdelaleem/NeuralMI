@@ -309,18 +309,19 @@ class TestBuilderBehaviour:
                 'y': rng.normal(size=(100, 3)).astype('float32')}
 
     def test_valid_count_is_the_offset_span(self, data):
-        a, b, c, n = build_offset_arrays(
+        a, b, c = build_offset_arrays(
             data, {'A': [('x', s) for s in range(-10, 0)], 'B': [('x', 3)]})
+        n = len(a)
         assert n == 100 - 10 - 3
         assert a.shape == (n, 2, 10) and b.shape == (n, 2, 1)
 
     def test_channels_concatenate_across_processes(self, data):
-        a, _, _, _ = build_offset_arrays(
+        a, _, _ = build_offset_arrays(
             data, {'A': [('x', -1), ('y', -1)], 'B': [('x', 0)]})
         assert a.shape[1] == 2 + 3
 
     def test_one_dimensional_input_is_promoted(self):
-        a, b, _, n = build_offset_arrays(
+        a, b, _ = build_offset_arrays(
             {'x': np.arange(50, dtype='float32')},
             {'A': [('x', -1)], 'B': [('x', 0)]})
         assert a.shape == (49, 1, 1)
@@ -358,7 +359,7 @@ class TestBuilderEndToEnd:
         data = o.sample(T=4000, seed=0)
         k = 8
         spec = {'A': [('x', s) for s in range(-k, 0)], 'B': [('x', 0)]}
-        a, b, c, n = build_offset_arrays(data, spec)
+        a, b, c = build_offset_arrays(data, spec)
         exact = o.exact(spec['A'], spec['B'])
 
         result = nmi.mi(a, b, model=nmi.Model(embedding_dim=8, hidden_dim=32, n_layers=2),
@@ -386,16 +387,17 @@ class TestBuildOffsetArraysStride:
     def test_stride_one_is_unchanged(self):
         data = self._data()
         spec = {'A': [('x', -2), ('x', -1)], 'B': [('y', 0)]}
-        a1, b1, _, n1 = build_offset_arrays(data, spec)
-        a2, b2, _, n2 = build_offset_arrays(data, spec, stride=1)
-        assert n1 == n2
+        a1, b1, _ = build_offset_arrays(data, spec)
+        a2, b2, _ = build_offset_arrays(data, spec, stride=1)
+        assert len(a1) == len(a2)
         assert torch.equal(a1, a2) and torch.equal(b1, b2)
 
     @pytest.mark.parametrize("stride", [1, 2, 3, 4])
     def test_groups_stay_on_the_same_reference_positions(self, stride):
         data = self._data()
         spec = {'A': [('x', -2)], 'B': [('y', 0)], 'C': [('x', -1)]}
-        a, b, c, n = build_offset_arrays(data, spec, stride=stride)
+        a, b, c = build_offset_arrays(data, spec, stride=stride)
+        n = len(a)
         assert a.shape[0] == b.shape[0] == c.shape[0] == n
         for i in range(n):
             ref = float(b[i, 0, 0]) - 1000.0          # B sits at offset 0
@@ -407,9 +409,9 @@ class TestBuildOffsetArraysStride:
         data = self._data(T=60)
         spec = {'A': [('x', -2)], 'B': [('y', 0)]}
         # 58 reference positions (-lo = 2 consumed at the start)
-        assert build_offset_arrays(data, spec, stride=1)[3] == 58
-        assert build_offset_arrays(data, spec, stride=2)[3] == 29
-        assert build_offset_arrays(data, spec, stride=5)[3] == 12
+        assert len(build_offset_arrays(data, spec, stride=1)[0]) == 58
+        assert len(build_offset_arrays(data, spec, stride=2)[0]) == 29
+        assert len(build_offset_arrays(data, spec, stride=5)[0]) == 12
 
     @pytest.mark.parametrize("bad", [0, -1, 0.5, 'two'])
     def test_rejects_a_bad_stride(self, bad):

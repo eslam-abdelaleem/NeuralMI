@@ -59,11 +59,11 @@ def circular_room(length: int, min_shift: float) -> Tuple[int, int]:
     return max(1, int(math.ceil(lo))), min(int(length) - 1, int(math.floor(hi)))
 
 
-def check_circular_room(x_data: Any, min_shift: float) -> None:
+def check_circular_room(plan: RowPlan, min_shift: float) -> None:
     """Refuse a circular shuffle whose X leaves no whole shift between its two bounds (:func:`circular_room`). Every
-    trial would then run the observed call again. A spike population moves by a time, which always lies between its
-    bounds, so it has room. ``x_data`` is the plan of the call or the raw series that :func:`shift_x` moves."""
-    data = x_data.streams['x'].data if isinstance(x_data, RowPlan) else x_data
+    trial would then run the observed call again. A spike population moves by a time. A time always lies between
+    the bounds, so a spike population has room. ``plan`` is the plan of the call."""
+    data = plan.streams['x'].data
     if _is_spike_list(data):
         return
     n = data.shape[0] if hasattr(data, 'shape') else len(data)
@@ -139,39 +139,25 @@ def _block_shuffle_spike_population(spikes: list, t_start: float, t_end: float,
     return shifted
 
 
-def _window_rows(x: Any, base_params: Dict[str, Any]) -> int:
+def _window_rows(plan: RowPlan, base_params: Dict[str, Any]) -> int:
     """How many rows of X one block of a block shuffle holds: the rows that one row's span takes in.
 
-    Rows in time order carry their geometry (:mod:`neural_mi.data.rows`), and a
-    block is as many of them as one row covers, so a block keeps whole the rows
-    that share samples. Rows not known to be in time order move one at a time.
-    A raw series that is windowed later moves in blocks of one window, its
-    ``window_size`` converted to samples with the stream's sample rate or
-    clock. Transfer entropy's raw series move in blocks of one of its rows,
-    whose recorded span is in samples. For X in a plan, the geometry and the
-    phases of rows built already come from the plan, and a raw stream reads
-    its own window and clock.
+    Rows in time order carry their geometry (:mod:`neural_mi.data.rows`). A block
+    is as many of them as one row covers, so a block keeps whole the rows that
+    share samples. Rows not known to be in time order move one at a time. The
+    geometry and the phases of rows built already come from the plan. A raw
+    stream that its processor windows moves in blocks of one window
+    (:func:`_stream_window_rows`).
     """
-    if isinstance(x, RowPlan):
-        stream = x.streams['x']
-        if stream.processor is None:
-            rows = x.geometry() or row_geometry(base_params)
-            if rows is None:
-                return 1
-            # Rows built at every step for shifting are one step apart, not one row step.
-            phases = x.phases if x.phases > 1 else int(base_params.get(PHASES_KEY) or 1)
-            return RowGeometry(rows.step / phases, rows.span).rows_per_span
+    stream = plan.streams['x']
+    if stream.processor is not None:
         return _stream_window_rows(stream, base_params)
-    rows = row_geometry(base_params)
-    if getattr(x, 'ndim', 2) != 2:
-        if rows is None:
-            return 1
-        # Rows built at every step for shifting are one step apart, not one row step.
-        phases = int(base_params.get(PHASES_KEY) or 1)
-        return RowGeometry(rows.step / phases, rows.span).rows_per_span
-    # No processor windows a raw series: its rows are built from it by offset (transfer entropy), or they are its
-    # samples.
-    return samples_in(rows.span, 1.0) if rows is not None else 1
+    rows = plan.geometry() or row_geometry(base_params)
+    if rows is None:
+        return 1
+    # Rows built at every step for shifting are one step apart, not one row step.
+    phases = plan.phases if plan.phases > 1 else int(base_params.get(PHASES_KEY) or 1)
+    return RowGeometry(rows.step / phases, rows.span).rows_per_span
 
 
 def _stream_window_rows(stream, base_params: Dict[str, Any]) -> int:
@@ -203,21 +189,17 @@ def _reorder_rows(x: Any, order: np.ndarray) -> Any:
     return np.asarray(x)[order]
 
 
-def shift_x(x_data: Any, base_params: Dict[str, Any], shuffle_method: str,
-            ctx: Optional[Dict[str, Any]] = None, *, min_shift: float) -> Any:
-    """One shifted copy of X, drawn from numpy's global generator.
+def shift_x(plan: RowPlan, base_params: Dict[str, Any], shuffle_method: str, *, min_shift: float) -> RowPlan:
+    """The plan of the call with X shifted once, drawn from numpy's global generator.
 
     See the module docstring for the two shuffles. A spike population is moved
     in time; any other X is moved along its first (time or sample) axis.
     """
-    if isinstance(x_data, RowPlan):
-        # X moves inside the quantity's plan, whose grid stays where it is, so
-        # every term of the trial reads the same rows as every other.
-        stream = x_data.streams['x']
-        return x_data.replace('x', _move_stream(stream.data, stream.params if stream.processor is not None else {},
-                                                shuffle_method, min_shift, lambda: _window_rows(x_data, base_params)))
-    # The raw series of transfer entropy, which builds its rows itself.
-    return _move_stream(x_data, {}, shuffle_method, min_shift, lambda: _window_rows(x_data, base_params))
+    # X moves inside the quantity's plan. The grid of the plan stays where it is, so every term of the trial reads
+    # the same rows as every other.
+    stream = plan.streams['x']
+    return plan.replace('x', _move_stream(stream.data, stream.params if stream.processor is not None else {},
+                                          shuffle_method, min_shift, lambda: _window_rows(plan, base_params)))
 
 
 def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_shift: float,
@@ -260,9 +242,9 @@ def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
 def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
     """One permutation trial: the producer of the mode on the data with X moved. Module-level, so that it can run
     in a worker process."""
-    produce, mode, x, y, w, base_params, grid, ctx, to_bits, seed, shuffle_method, min_shift = args
+    produce, mode, plan, base_params, grid, ctx, to_bits, seed, shuffle_method, min_shift = args
     np.random.seed(seed)
-    x_null = shift_x(x, base_params, shuffle_method, ctx, min_shift=min_shift)
+    moved = shift_x(plan, base_params, shuffle_method, min_shift=min_shift)
     try:
         # A trial's networks train on data whose dependence was destroyed on
         # purpose, so the warnings they raise (an estimate near or below zero,
@@ -270,8 +252,7 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
         # intended. The observed call has already raised its own.
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            produced = produce(mode, x_null, y, w, base_params, grid, ctx=ctx, to_bits=to_bits,
-                               n_workers=1)
+            produced = produce(mode, moved, base_params, grid, ctx=ctx, to_bits=to_bits, n_workers=1)
     except Exception as exc:
         warnings.warn(f"Permutation trial failed: {exc}", UserWarning, stacklevel=user_stacklevel())
         return None
@@ -300,7 +281,7 @@ def check_permutation_settings(settings: Mapping[str, Any]) -> None:
         )
 
 
-def permutation_nulls(produce: Callable[..., Dict[str, Any]], mode: str, x, y, w, base_params: Dict[str, Any],
+def permutation_nulls(produce: Callable[..., Dict[str, Any]], mode: str, plan: RowPlan, base_params: Dict[str, Any],
                       grid, *, ctx: Dict[str, Any], to_bits: bool, n_permutations: int, n_workers: int,
                       shuffle_method: str,
                       min_shift_fraction: float) -> List[Optional[Dict[tuple, Tuple[float, float]]]]:
@@ -322,7 +303,7 @@ def permutation_nulls(produce: Callable[..., Dict[str, Any]], mode: str, x, y, w
     # A null is drawn for the value of the direction from X to Y only, so a trial trains no reverse direction
     # of transfer entropy.
     trial_ctx = {**ctx, 'both_directions': False, 'reverse': None}
-    args = [(produce, mode, x, y, w, trial_params, grid, trial_ctx, to_bits, seed, shuffle_method,
+    args = [(produce, mode, plan, trial_params, grid, trial_ctx, to_bits, seed, shuffle_method,
              min_shift_fraction) for seed in seeds]
     show_progress = setting(base_params, 'show_progress')
     logger.info(f"Permutation test: {n_permutations} trials across "

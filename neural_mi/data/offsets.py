@@ -255,9 +255,8 @@ def validate_window(value: Any, name: str, quantity: str = "this quantity", mini
 
 
 def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
-                        dtype: torch.dtype = torch.float32,
                         stride: int = 1, missing: Optional[MissingRows] = None,
-                        phases: int = 1) -> Tuple[Any, Any, Any, int]:
+                        phases: int = 1) -> Tuple[Any, Any, Any]:
     """Turn an offset specification into aligned, trainable arrays.
 
     Every quantity in the temporal taxonomy is ``I(A; B | C)`` under a
@@ -294,15 +293,13 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     spec : dict
         Keys ``'A'`` and ``'B'`` are required, ``'C'`` is optional. Each maps
         to a sequence of ``(process_name, offset)`` pairs.
-    dtype : torch.dtype, optional
-        Element type of the returned tensors. Defaults to ``torch.float32``.
 
     Returns
     -------
-    tuple of (Tensor, Tensor, Tensor or None, int)
-        Arrays for A, B and C, each of shape
-        ``(n_valid, n_channels, n_offsets)``, plus ``n_valid``. C is ``None``
-        when the group is empty or absent.
+    tuple of (Tensor, Tensor, Tensor or None)
+        Arrays of float32 for A, B and C, each of shape
+        ``(n_valid, n_channels, n_offsets)``. C is ``None`` when the group is
+        empty or absent.
 
     Raises
     ------
@@ -319,7 +316,7 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
 
     >>> from neural_mi.data.offsets import build_offset_arrays
     >>> spec = {'A': [('x', s) for s in range(-10, 0)], 'B': [('x', 0)]}
-    >>> a, b, c, n = build_offset_arrays({'x': signal}, spec)   # doctest: +SKIP
+    >>> a, b, c = build_offset_arrays({'x': signal}, spec)   # doctest: +SKIP
 
     Transfer entropy from x to y, ``I(X_past; Y_0 | Y_past)``:
 
@@ -350,7 +347,7 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
                 f"Process {name!r} has shape {tuple(t.shape)}. Expected "
                 f"(n_timepoints, n_channels)."
             )
-        tensors[name] = t.to(dtype)
+        tensors[name] = t.to(torch.float32)
         lengths.add(t.shape[0])
     if len(lengths) > 1:
         raise ValueError(
@@ -412,7 +409,7 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
             )
         out[group_name] = torch.cat(blocks, dim=1)
 
-    return out['A'], out['B'], out['C'], n_valid
+    return out['A'], out['B'], out['C']
 
 
 def spec_geometry(spec: Dict[str, Any], stride: int = 1, reach: int = 0) -> RowGeometry:
@@ -466,7 +463,7 @@ def build_rows(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 1,
     Returns ``(a, b, c, geometry)``, with ``c`` None when the spec has no C
     group (:func:`build_offset_arrays`, :func:`spec_geometry`).
     """
-    a, b, c, _ = build_offset_arrays(series, spec, stride=stride, missing=missing, phases=phases)
+    a, b, c = build_offset_arrays(series, spec, stride=stride, missing=missing, phases=phases)
     return a, b, c, spec_geometry(spec, stride)
 
 

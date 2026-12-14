@@ -12,6 +12,7 @@ import pytest
 import neural_mi as nmi
 from neural_mi.defaults import PERMUTATION_SETTINGS
 from neural_mi import Model, Training, Rigorous
+from tests.plan_factory import plan_of
 
 _MODEL = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
 _TRAINING = Training(max_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
@@ -401,12 +402,13 @@ class TestTheNullMovesX:
                    for _ in range(3))
         seen = {}
 
-        def fake_produce(mode, x_, y_, w_, *args, **kwargs):
-            seen.update(x=x_, y=y_, w=w_)
+        def fake_produce(mode, plan, *args, **kwargs):
+            seen.update({name: stream.data for name, stream in plan.streams.items()})
             return {'rows': [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.0, 'train_mi_raw': 0.0}],
                     'details': {}, 'axis_keys': []}
 
-        permutation._trial((fake_produce, 'estimate', x, y, w, {}, None, {}, True, 1, 'circular', MIN_SHIFT))
+        permutation._trial((fake_produce, 'estimate', plan_of(x, y, w=w), {}, None, {}, True, 1, 'circular',
+                            MIN_SHIFT))
         assert not torch.equal(seen['x'], x)
         assert torch.equal(seen['y'], y) and torch.equal(seen['w'], w)
 
@@ -416,7 +418,7 @@ class TestTheNullMovesX:
         x = torch.arange(n, dtype=torch.float32)[:, None, None]
         for seed in range(40):
             np.random.seed(seed)
-            shifted = shift_x(x, {}, 'circular', min_shift=MIN_SHIFT)
+            shifted = shift_x(plan_of(x, x), {}, 'circular', min_shift=MIN_SHIFT).streams['x'].data
             offset = int(shifted[0, 0, 0].item())       # row 0 now holds row (n - k) % n
             k = (n - offset) % n
             assert MIN_SHIFT * n <= k <= (1 - MIN_SHIFT) * n, (n, k)
@@ -428,14 +430,14 @@ class TestTheNullMovesX:
         x = torch.arange(n, dtype=torch.float32)[:, None, None]
         for seed in range(40):
             np.random.seed(seed)
-            offset = int(shift_x(x, {}, 'circular', min_shift=0.3)[0, 0, 0].item())
+            offset = int(shift_x(plan_of(x, x), {}, 'circular', min_shift=0.3).streams['x'].data[0, 0, 0].item())
             assert 0.3 * n <= (n - offset) % n <= 0.7 * n
 
     def test_a_raw_series_rolls_its_samples(self):
         from neural_mi.analysis.permutation import shift_x
         x = np.arange(50, dtype=float)[:, None]
         np.random.seed(0)
-        shifted = shift_x(x, {}, 'circular', min_shift=MIN_SHIFT)
+        shifted = shift_x(plan_of(x, x), {}, 'circular', min_shift=MIN_SHIFT).streams['x'].data
         assert sorted(shifted[:, 0]) == sorted(x[:, 0])
         assert np.all(np.diff(np.concatenate([shifted[:, 0], shifted[:1, 0]])) % 50 == 1)
 
@@ -468,7 +470,7 @@ class TestTheNullMovesX:
         from neural_mi.analysis.permutation import shift_x
         x = torch.arange(30, dtype=torch.float32).reshape(10, 1, 3)
         np.random.seed(1)
-        shuffled = shift_x(x, {}, 'block', min_shift=MIN_SHIFT)
+        shuffled = shift_x(plan_of(x, x), {}, 'block', min_shift=MIN_SHIFT).streams['x'].data
         assert sorted(shuffled[:, 0, 0].tolist()) == sorted(x[:, 0, 0].tolist())
         assert torch.equal(shuffled[:, 0, 1] - shuffled[:, 0, 0], torch.ones(10))
 
@@ -489,7 +491,7 @@ def test_a_trial_raises_no_warnings_of_its_own():
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        values = permutation._trial((noisy_produce, 'estimate', x, x, None, {}, None, {}, True, 1, 'circular',
+        values = permutation._trial((noisy_produce, 'estimate', plan_of(x, x), {}, None, {}, True, 1, 'circular',
                                      MIN_SHIFT))
     assert caught == []
     assert values == {(0,): (0.0, -0.01)}

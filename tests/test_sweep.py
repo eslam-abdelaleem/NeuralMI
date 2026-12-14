@@ -5,20 +5,21 @@ import torch
 import numpy as np
 import neural_mi as nmi
 from neural_mi.analysis.estimate import grid_tasks
+from tests.plan_factory import rows_of
 
 class TestSweepMechanics:
     def test_prepare_tasks_proc_sweep(self):
         # A grid value lands in the settings of the task, and the task keeps the data. The records of the streams
         # take a setting of a signal in the preparation loop of the call, before any task (engine._run_preparation_grid).
         x = np.random.randn(100, 5)
-        tasks = grid_tasks(x, {}, {'window_size': [10]})
+        tasks = grid_tasks(rows_of(x, x), {}, {'window_size': [10]})
         assert tasks[0].settings['window_size'] == 10
-        assert tasks[0].rows.shape[0] == 100
+        assert tasks[0].rows.plan.streams['x'].data.shape[0] == 100
 
     def test_prepare_tasks_save_model_path(self):
         x = np.random.randn(10, 5)
         y = np.random.randn(10, 5)
-        tasks = grid_tasks(x, {'save_best_model_path': 'model.pth'}, {'dim': [4]})
+        tasks = grid_tasks(rows_of(x, y), {'save_best_model_path': 'model.pth'}, {'dim': [4]})
         from neural_mi.models.io import model_file
         # The labels of a saved network are a field of its task.
         assert tasks[0].labels == {'dim': 4}
@@ -32,7 +33,7 @@ class TestSweepMechanics:
         """Tasks built without dataset_device default to 'cpu' in params."""
         x = np.random.randn(20, 4)
         y = np.random.randn(20, 4)
-        tasks = grid_tasks(x, {}, {})
+        tasks = grid_tasks(rows_of(x, y), {}, {})
         params = tasks[0].settings
         # dataset_device should be absent (resolved inside task.py) or 'cpu'
         assert params.get('dataset_device', 'cpu') in ('cpu', None)
@@ -57,15 +58,13 @@ class TestSweepMechanics:
         """More than 20 tasks in sequence with dataset_device other than 'cpu' warn before they train."""
         import warnings
         from neural_mi.analysis import runner
-        from neural_mi.analysis.estimate import pair_plan
-        from neural_mi.data.plan import PAIR, TermRows
         monkeypatch.setattr(runner, 'run_training_task', lambda task: {})
         monkeypatch.setattr(runner, 'choose_device', lambda tasks, n_workers: 'cpu')
         x = np.random.randn(50, 4, 1)
         y = np.random.randn(50, 4, 1)
         params = {'dataset_device': 'mps', 'max_epochs': 1, 'batch_size': 16, 'patience': 1,
                   'embedding_dim': 4, 'hidden_dim': 8, 'n_layers': 1}
-        tasks = grid_tasks(TermRows(pair_plan(x, y, params), PAIR), params,
+        tasks = grid_tasks(rows_of(x, y, params), params,
                            {'embedding_dim': list(range(4, 25))})       # 21 tasks
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter('always')

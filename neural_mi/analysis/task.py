@@ -26,7 +26,6 @@ from neural_mi.data.processors import scaled_streams, side_scaling, stream_kind_
 from neural_mi.defaults import default_of, setting
 from neural_mi.seeds import network_seed, repeat_seed
 from neural_mi.data.plan import TermRows
-from neural_mi.data.rows import PAIR
 from neural_mi.models.critics import embeds_each_side, side_embedding_sizes
 from neural_mi.models.decoders import PairDecoder, build_decoder
 from neural_mi.training.trainer import _to_device
@@ -52,7 +51,7 @@ class Task:
     ``coding_precision()``.
     ``time_steps`` times training steps instead of training (:func:`neural_mi.analysis.runner.choose_device`).
     """
-    rows: Any
+    rows: TermRows
     settings: Dict[str, Any]
     role: str = ''
     repeat_id: Any = 0
@@ -67,7 +66,7 @@ class Task:
 TRAINED_KEY = '_trained'
 
 
-def make_task(rows: Any, params: Dict[str, Any], *, role: str = '', term: bool = False,
+def make_task(rows: TermRows, params: Dict[str, Any], *, role: str = '', term: bool = False,
               keep_trained: bool = False) -> Task:
     """The task of ``rows`` with ``params``: the settings, the repeat that they give and the labels that a
     producer added to them (:func:`neural_mi.models.io.with_model_labels`), which become a field of the task."""
@@ -310,19 +309,15 @@ def _scale_inputs(task: Task) -> None:
     the stream behind it decides. The record goes with the network, so that it rebuilds the same way
     (data.processors.side_scaling)."""
     params, rows = task.settings, task.rows
-    if isinstance(rows, TermRows):
-        x_streams, y_stream = rows.roles.x, rows.roles.y
-        if rows.plan.kinds is not None:
-            # Rows built from several series, such as the histories of transfer entropy, scale as the
-            # kinds of their groups ask, which the plan carries.
-            params['_scaled_streams'] = scaled_streams(params, rows.plan.kinds)
-        elif '_scaled_streams' not in params:
-            # A task that no call prepared reads the records of its plan (data.plan.Stream).
-            params['_scaled_streams'] = scaled_streams(params, {name: stream_kind_of(s.processor, s.params)
-                                                                for name, s in rows.plan.streams.items()})
-    else:
-        x_streams, y_stream = PAIR.x, PAIR.y
-    params['input_scaling_x'], params['input_scaling_y'] = side_scaling(params, x_streams, y_stream)
+    if rows.plan.kinds is not None:
+        # Rows built from several series, such as the histories of transfer entropy, scale as the
+        # kinds of their groups ask, which the plan carries.
+        params['_scaled_streams'] = scaled_streams(params, rows.plan.kinds)
+    elif '_scaled_streams' not in params:
+        # A task that no call prepared reads the records of its plan (data.plan.Stream).
+        params['_scaled_streams'] = scaled_streams(params, {name: stream_kind_of(s.processor, s.params)
+                                                            for name, s in rows.plan.streams.items()})
+    params['input_scaling_x'], params['input_scaling_y'] = side_scaling(params, rows.roles.x, rows.roles.y)
 
 
 def _critic(params: Dict[str, Any], architecture: Dict[str, Any]):

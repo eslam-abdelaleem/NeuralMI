@@ -7,10 +7,10 @@ import warnings
 import neural_mi as nmi
 
 from neural_mi.data import create_dataset
-from neural_mi.data.grid import WindowManager
 from neural_mi.data import RowsDataset
 from neural_mi.data.plan import resolve_stream
 from neural_mi.data.processors import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
+from tests.plan_factory import windowed
 
 
 def _stream(data, time=None, kind='continuous', **settings):
@@ -34,20 +34,11 @@ def categorical_data():
     """Generate categorical data and time vector."""
     return np.random.randint(0, 3, size=(100, 2)), np.arange(100)
 
-# WindowManager Tests
-def test_window_manager_creation():
-    """Test basic creation of WindowManager."""
-    wm = WindowManager(window_size=1.0, t_start=0.0, t_end=10.0)
-    assert wm.n_windows == 10
-    assert np.allclose(wm.window_times, np.arange(0.0, 10.0, 1.0))
-
-
 # ContinuousWindowDataset Tests
 def test_continuous_window_dataset(continuous_data):
     """Test ContinuousWindowDataset windowing."""
     data, time = continuous_data
-    wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = ContinuousWindowDataset(_stream(data, time), window_manager=wm)
+    dataset = windowed(ContinuousWindowDataset(_stream(data, time)), 10, 0, 100)
     dataset.move_data_to_windows()
     assert len(dataset) == 10
     assert dataset.data.shape[0] == 10
@@ -112,13 +103,12 @@ class TestTheChecksAreProcessorSettings:
 
     def test_max_encoding_width(self):
         data = np.random.default_rng(3).integers(0, 3, size=(100, 1))
-        wm = WindowManager(window_size=10, t_start=0, t_end=100)
         for width, warned in ((None, False), (20, True)):
             settings = {} if width is None else {'warn_encoding_width_above': width}
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                CategoricalWindowDataset(_stream(data, np.arange(100), 'categorical', encoding_method='full_trajectory',
-                                                 **settings), window_manager=wm)
+                windowed(CategoricalWindowDataset(_stream(data, np.arange(100), 'categorical',
+                                                          encoding_method='full_trajectory', **settings)), 10, 0, 100)
             messages = [str(w.message) for w in caught if 'full_trajectory' in str(w.message)]
             assert bool(messages) == warned
         assert 'warn_encoding_width_above=20' in messages[0]
@@ -137,8 +127,8 @@ def test_continuous_window_with_jumps():
     x = np.hstack((np.linspace(0, 100, 1000), np.linspace(200, 300, 1000)))
     dat = np.arange(len(x), dtype=float)[:, None]
     window_size = 1.5
-    wm = WindowManager(window_size, t_start=x[0], t_end=x[-1])
-    dataset = ContinuousWindowDataset(_stream(dat, x), window_manager=wm)
+    dataset = windowed(ContinuousWindowDataset(_stream(dat, x)), window_size, x[0], x[-1])
+    wm = dataset.window_manager
     valid = dataset.validate_window_coverage()
     assert wm.n_windows == len(valid) and valid.any() and not valid.all()
     kept = dataset.data[valid, 0, :].numpy()
@@ -151,8 +141,8 @@ def test_continuous_window_with_jumps():
 # SpikeWindowDataset Tests
 def test_spike_window_dataset(spike_data):
     """Test SpikeWindowDataset windowing."""
-    wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-    dataset = SpikeWindowDataset(_stream(spike_data, None, 'spike'), window_manager=wm)
+    dataset = windowed(SpikeWindowDataset(_stream(spike_data, None, 'spike')), 1.0, 0, 100)
+    wm = dataset.window_manager
     dataset.move_data_to_windows()
     assert len(dataset) == 100
     assert dataset.data.shape[0] == wm.n_windows
@@ -163,8 +153,7 @@ def test_spike_window_dataset(spike_data):
 def test_categorical_window_dataset(categorical_data):
     """Test CategoricalWindowDataset windowing."""
     data, time = categorical_data
-    wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = CategoricalWindowDataset(_stream(data, time, 'categorical'), window_manager=wm)
+    dataset = windowed(CategoricalWindowDataset(_stream(data, time, 'categorical')), 10, 0, 100)
     dataset.move_data_to_windows()
     assert len(dataset) == 10
     assert dataset.data.shape[0] == 10
@@ -218,8 +207,8 @@ def test_large_time_jumps(continuous_data):
     data, time = continuous_data
     time[50:] += 100  # Create a large jump in the middle
     
-    wm = WindowManager(window_size=10, t_start=0, t_end=200)
-    dataset = ContinuousWindowDataset(_stream(data, time), window_manager=wm)
+    dataset = windowed(ContinuousWindowDataset(_stream(data, time)), 10, 0, 200)
+    wm = dataset.window_manager
     
     
     dataset.move_data_to_windows()
@@ -403,21 +392,9 @@ class TestDatasetDevice:
         """ContinuousWindowDataset should store windowed data on CPU by default."""
         data = np.random.randn(100, 2)
         time = np.arange(100, dtype=float)
-        wm = WindowManager(window_size=10, t_start=0, t_end=100)
-        ds = ContinuousWindowDataset(_stream(data, time), window_manager=wm)
+        ds = windowed(ContinuousWindowDataset(_stream(data, time)), 10, 0, 100)
         ds.move_data_to_windows()
         assert ds.data.device.type == 'cpu'
-
-    def test_temporal_dataset_auto(self):
-        """ContinuousWindowDataset with data_device='auto' uses compute device."""
-        from neural_mi.devices import get_device
-        compute_dev = get_device()
-        data = np.random.randn(100, 2)
-        time = np.arange(100, dtype=float)
-        wm = WindowManager(window_size=10, t_start=0, t_end=100)
-        ds = ContinuousWindowDataset(_stream(data, time), window_manager=wm, data_device='auto')
-        ds.move_data_to_windows()
-        assert ds.data.device.type == compute_dev.type
 
     def test_dataset_device_propagates_through_run(self):
         """run() with Training(dataset_device='cpu') completes without error."""
@@ -472,8 +449,7 @@ class TestPipelineInvariants:
         """
         data = np.random.randint(0, 3, size=50)
         time = np.arange(50, dtype=float)
-        wm = WindowManager(window_size=5.0, t_start=0.0, t_end=50.0)
-        ds = CategoricalWindowDataset(_stream(data, time, 'categorical'), window_manager=wm)
+        ds = windowed(CategoricalWindowDataset(_stream(data, time, 'categorical')), 5.0, 0.0, 50.0)
         ds.move_data_to_windows()
         assert ds.data_orig.shape == (50, 1)
         assert ds.data.shape[1] == 1  # single channel
@@ -509,26 +485,13 @@ class TestPipelineInvariants:
         actual_bin_width = window_size / n_bins
         # One spike per bin's start, well inside a single window at t=0.
         spikes = np.array([0.1])
-        wm = WindowManager(window_size=window_size, t_start=0.0, t_end=window_size)
-        ds = BinnedSpikeDataset(_stream([spikes], None, 'spike', bin_size=bin_size, convert_counts_to_rates=True), window_manager=wm)
+        ds = windowed(BinnedSpikeDataset(_stream([spikes], None, 'spike', bin_size=bin_size, convert_counts_to_rates=True)),
+                      window_size, 0.0, window_size)
         # A count of 1 spike normalized should equal 1/actual_bin_width, not 1/bin_size.
         expected = 1.0 / actual_bin_width
         actual = ds.data[0, 0, :].max().item()
         assert actual == pytest.approx(expected, rel=1e-5)
         assert actual != pytest.approx(1.0 / bin_size, rel=1e-5)
-
-    def test_binned_spike_validate_window_coverage_works_on_mps(self):
-        """validate_window_coverage() must work when data lives on an
-        accelerator -- .numpy() requires a CPU tensor first."""
-        if not torch.backends.mps.is_available():
-            pytest.skip("MPS not available on this machine")
-        from neural_mi.data.processors import BinnedSpikeDataset
-        spikes = [np.sort(np.random.rand(20) * 50)]
-        wm = WindowManager(window_size=5.0, t_start=0.0, t_end=50.0)
-        ds = BinnedSpikeDataset(_stream(spikes, None, 'spike', bin_size=1.0), window_manager=wm, data_device='mps')
-        valid = ds.validate_window_coverage()
-        assert isinstance(valid, np.ndarray)
-        assert valid.dtype == bool
 
 class TestCreateDatasetDiagnostics:
     """create_dataset's positional trap and the built window width."""
@@ -816,8 +779,8 @@ class TestTrajectoryPlacesALabelAtItsTime:
 
     def test_a_window_that_starts_between_two_samples(self):
         labels, times = self._recording()
-        manager = WindowManager(window_size=1.0, t_start=0.05, t_end=5.0)
-        dataset = CategoricalWindowDataset(_stream(labels, times, 'categorical', encoding_method='full_trajectory'), window_manager=manager)
+        dataset = windowed(CategoricalWindowDataset(_stream(labels, times, 'categorical', encoding_method='full_trajectory')),
+                           1.0, 0.05, 5.0)
         # The window starts at 0.05 s, midway between two samples. It starts with the earlier sample, as a continuous
         # window does, so it holds the samples stamped 0 s to 0.9 s.
         assert self._labels_by_slot(dataset.data[0, 0].numpy()) == [0, 1, 2, 0, 1, 2, 0, 1, 2, 0]

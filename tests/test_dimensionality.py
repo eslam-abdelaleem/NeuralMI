@@ -27,7 +27,8 @@ def run_dimensionality_analysis(x, params, y_data=None, user_set_keys=None, **gi
     def record(data):
         return data if data is None or isinstance(data, Stream) else Stream(data)
     return _run_dimensionality_analysis(record(x), params, y_data=record(y_data), n_workers=1,
-                                        user_set_keys=user_set_keys, **mode_settings('dimensionality', given))
+                                        user_set_keys=set(params) if user_set_keys is None else user_set_keys,
+                                        **mode_settings('dimensionality', given))
 from neural_mi.analysis.modes import MODES
 
 # The settings of the function at their defaults, declared in MODES.

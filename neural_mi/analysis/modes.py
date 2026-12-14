@@ -11,7 +11,7 @@ their own modules. They are module-level functions, so that a permutation trial 
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
-from neural_mi.analysis.dimensionality import (_dimensionality, _prepare_dimensionality,
+from neural_mi.analysis.dimensionality import (_prepare_dimensionality, produce_dimensionality,
                                                check_dimensionality_settings, mode_defaults as dimensionality_defaults)
 from neural_mi.analysis.estimate import produce_estimates
 from neural_mi.analysis.grid import split_grid
@@ -42,7 +42,7 @@ class Mode:
     :data:`ANALYSES`. Adding a mode takes a producer and one entry in
     :data:`MODES`.
     """
-    # Runs the mode: (mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers).
+    # Runs the mode on the plan of the call: (plan, base_params, grid, *, ctx, to_bits, n_workers).
     produce: Callable[..., Dict[str, Any]]
     # The settings its config gives run(), each with its type, bounds and default.
     settings: Mapping[str, Dict[str, Any]] = field(default_factory=lambda: dict(_WORKERS))
@@ -111,7 +111,7 @@ MODES: Dict[str, Mode] = {
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
                      figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,
                      axis_is_networks=True, pairs_of_channels=True),
-    'dimensionality': Mode(_dimensionality, analysis='dimensionality', function='dimensionality',
+    'dimensionality': Mode(produce_dimensionality, analysis='dimensionality', function='dimensionality',
                            axis=('channel_split_id', 'embedding_dim'),
                            settings={
                                **_WORKERS,
@@ -317,14 +317,15 @@ def refuse(mode: str, request: str, asked: str, advice: str = '', function: Opti
                          + (f" {advice}" if advice else ''))
 
 
-def produce(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
-    """Run `mode`'s producer. The observed call and every permutation trial come
-    through here with the same arguments, except that a trial's `x` is moved in
-    time (see :mod:`neural_mi.analysis.permutation`).
+def produce(mode, plan, base_params, grid, *, ctx, to_bits, n_workers):
+    """Run `mode`'s producer on the plan of the rows of the call. The observed call and every permutation trial
+    come through here with the same arguments, except that X of a trial's plan is moved in time (see
+    :mod:`neural_mi.analysis.permutation`). Every producer takes the plan, the settings, the grid and the keyword
+    arguments below.
 
     `ctx` carries the mode's own settings (``pairs``, the rigorous fit
     settings, ``history_window``, ...), prepared once by :func:`neural_mi.engine.run`.
     """
     spec = MODES[mode]
-    produced = spec.produce(mode, x, y, w, base_params, grid, ctx=ctx, to_bits=to_bits, n_workers=n_workers)
+    produced = spec.produce(plan, base_params, grid, ctx=ctx, to_bits=to_bits, n_workers=n_workers)
     return {**produced, 'axis_keys': produced.get('axis_keys', list(spec.axis))}

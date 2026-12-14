@@ -417,7 +417,7 @@ class TestEncodersThatScaleTheirInputs:
 
     def test_the_stream_check_leaves_the_scale_to_them(self):
         x = np.random.default_rng(20).standard_normal((200, 2)) * 1e3
-        _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False, encoder_scales=True)
+        _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False, encoder_scales={'x': True})
         assert not any('typical scale' in m for m in messages)
 
     def test_the_rows_check_leaves_the_scale_to_them(self):

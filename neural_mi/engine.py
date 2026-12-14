@@ -1166,7 +1166,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     # once its streams are on one grid (estimate.prepare_offsets).
     if not offsets:
         prepared = _prepare_streams(OrderedDict(x=x_data, y=y_data, w=w_data), processor_of, call.preprocessing,
-                                    quantity=named(call.mode, call.function), rate=False, check=True,
+                                    quantity=named(call.mode, call.function), rate=False,
                                     encoder_scales=_encoders_scale(settings))
         x_data, y_data, w_data = prepared['x'], prepared['y'], prepared['w']
     # Every mode cuts its rows from one plan of the streams it reads (neural_mi/data/plan.py). Under use_random_window_offset
@@ -1220,10 +1220,10 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         built = plan.rows()
         if plan.geometry() is not None:
             record_rows(settings, plan.geometry())
-        estimate._warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings, call.mode,
+        estimate._warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings,
                                       rows=dict(built['windows']), streams=streams, sweep_grid=grid,
                                       encoder_scales=_encoders_scale(settings), dropped=dropped)
-    estimate._warn_if_shift_windows_dead(settings, call.mode, shifts or (offsets and int(parameters.get('stride') or 1) > 1),
+    estimate._warn_if_shift_windows_dead(settings, shifts or (offsets and int(parameters.get('stride') or 1) > 1),
                                 user_set_keys=call.set_by_caller, offsets=offsets)
 
     record = _params_of(call)
@@ -1255,7 +1255,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     if call.permutation is not None and call.permutation['shuffle_method'] == 'circular':
         # The shift moves the samples of X in the plan, so its room is known once the plan is built.
         check_circular_room(plan, call.permutation['min_shift_fraction'])
-    produced = produce(call.mode, plan, None, None, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=call.n_workers)
+    produced = produce(call.mode, plan, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=call.n_workers)
     result = build_results(record, produced['rows'],
                            config_keys=produced['config_keys'],
                            axis_keys=produced['axis_keys'],
@@ -1267,7 +1267,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     if call.permutation is not None:
         # resolve_call refused a null the mode cannot give (_check_requests).
         trials = permutation_nulls(
-            produce, call.mode, plan, None, None, settings, grid, ctx=ctx, to_bits=to_bits,
+            produce, call.mode, plan, settings, grid, ctx=ctx, to_bits=to_bits,
             n_permutations=call.permutation['n_permutations'], n_workers=call.n_workers,
             shuffle_method=call.permutation['shuffle_method'],
             min_shift_fraction=call.permutation['min_shift_fraction'])

@@ -126,7 +126,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
     """Dataset of a categorical stream. Its rows are one-hot vectors, shares, or the number of the labels of each
     category in each slot (:func:`encode_categories`)."""
 
-    def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
+    def __init__(self, stream):
         """
         Parameters
         ----------
@@ -137,14 +137,8 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
             come from ``sample_rate`` or are the sample numbers. The windower reads ``min_coverage_fraction``,
             ``encoding_method``, ``reading_method``, ``sample_rate`` and ``warn_encoding_width_above``
             (``reference/PARAMETERS.md``).
-        window_manager : WindowManager, optional
-            External window manager for temporal alignment.
-        device : str, optional
-            Compute device. The data is stored on it only with ``data_device='auto'``.
-        data_device : str, optional
-            Device for storing ``self.data``.  Defaults to ``'cpu'``.
         """
-        super().__init__(window_manager, device, data_device)
+        super().__init__()
         data, settings = stream.data, stream.params
         self.data_orig = relabel_categorical_data(data)
 
@@ -172,13 +166,6 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         self.warn_encoding_width_above = settings['warn_encoding_width_above']
         self.min_coverage_fraction = settings['min_coverage_fraction']
 
-        # Process data if window manager is available
-        if window_manager is not None:
-            self.set_window_manager(window_manager)
-            self.move_data_to_windows()
-        else:
-            self.window_manager = None
-    
     def _compute_max_samples_per_window(self):
         """Compute maximum samples that fit in a window."""
         self.max_samples_per_window = samples_in(
@@ -196,8 +183,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
             warn_if_encoding_is_wide(self.n_categories, samples_in(self.window_manager.window_size, self.period),
                                      self.warn_encoding_width_above)
         labels, self.filled_slots = self._window_labels(by_slot)
-        self.data = encode_categories(torch.as_tensor(labels), self.n_categories,
-                                      self.encoding).to(self.data_device)
+        self.data = encode_categories(torch.as_tensor(labels), self.n_categories, self.encoding)
 
     def _window_labels(self, by_slot: bool):
         """The labels of every window, with -1 where a window has no label, and the number of the filled slots of

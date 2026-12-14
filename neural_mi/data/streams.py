@@ -10,17 +10,16 @@ from neural_mi.transforms import apply_preprocessing
 
 
 def prepare(streams: Dict[str, Any], processors: Dict[str, Optional[str]], preprocessing, *, quantity: str,
-            rate: bool, check: bool = True, encoder_scales=False,
+            rate: bool, encoder_scales: Dict[str, bool],
             missing: Optional[Dict[str, np.ndarray]] = None) -> 'OrderedDict[str, Any]':
     """The streams of a call transformed as ``preprocessing`` asks (:func:`apply_preprocessing`), and
     checked as the networks will receive them (:func:`check_streams`, which reads ``encoder_scales``): the
-    one step every path of a call takes before rows are built. ``check=False`` leaves the check to a caller
-    that ran it already. ``missing`` marks the rows of a series that have no sample of their own. The
-    transforms fit on the other rows, and the check reads the other rows (:func:`missing_after`)."""
+    one step every path of a call takes before rows are built. ``missing`` marks the rows of a series that
+    have no sample of their own. The transforms fit on the other rows, and the check reads the other rows
+    (:func:`missing_after`)."""
     out = apply_preprocessing(streams, processors, preprocessing, quantity=quantity, rate=rate, missing=missing)
-    if check:
-        check_streams(out, processors, quantity=quantity, rate=rate, preprocessing=preprocessing,
-                      encoder_scales=encoder_scales, missing=missing_after(streams, out, missing))
+    check_streams(out, processors, quantity=quantity, rate=rate, preprocessing=preprocessing,
+                  encoder_scales=encoder_scales, missing=missing_after(streams, out, missing))
     return out
 
 

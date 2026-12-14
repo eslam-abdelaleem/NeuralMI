@@ -14,7 +14,7 @@ import neural_mi as nmi
 import neural_mi.analysis.task as task
 from neural_mi import Model, Rigorous, Split, Training
 from neural_mi.analysis.dimensionality import _data_halves
-from neural_mi.analysis.estimate import pair_plan
+from tests.plan_factory import plan_of
 from neural_mi.analysis.ladder import _Chunker
 from neural_mi.data.corruption import corrupt
 from neural_mi.seeds import network_seed, repeat_seed
@@ -142,7 +142,7 @@ def test_ksg_draws_its_tie_breaking_from_each_repeat(monkeypatch):
 
 def test_the_ladder_deals_its_rows_by_repeat_whatever_else_drew_first():
     rows = np.zeros((60, 1), dtype=np.float32)
-    chunker = _Chunker(pair_plan(rows, rows, {}), {'random_seed': 3}, chunk_method='random')
+    chunker = _Chunker(plan_of(rows, rows), {'random_seed': 3}, chunk_method='random')
     first = chunker.order.copy()
     np.random.seed(0)
     np.random.permutation(10)

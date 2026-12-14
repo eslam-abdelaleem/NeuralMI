@@ -56,7 +56,8 @@ def test_the_rows_of_a_hole_are_missing_and_no_row_of_the_quantity_reads_them():
     np.testing.assert_array_equal(hole, np.arange(800, 840))
     assert np.isnan(series['x'][hole].numpy()).all()
     spec = {'A': [('x', s) for s in range(-3, 0)], 'B': [('x', 0)]}
-    a, b, _, n = build_offset_arrays(series, spec, missing=missing)
+    a, b, _ = build_offset_arrays(series, spec, missing=missing)
+    n = len(a)
     assert n == len(series['x']) - 3 - 43             # the 40 rows of the hole and the 3 rows after it
     assert np.isfinite(a.numpy()).all() and np.isfinite(b.numpy()).all()
     # Each row of the quantity reads four samples that follow each other.
@@ -115,7 +116,8 @@ def test_a_source_half_as_fast_keeps_the_rows_whose_history_has_a_sample(caplog)
                                                   y=_continuous(rng.standard_normal((2000, 1)),
                                                                 np.arange(2000) / 100.0, 0.01)), 'test')
     spec = {'A': [('x', -1)], 'B': [('y', 0)], 'C': [('y', -1)]}
-    a, _, _, n = build_offset_arrays(series, spec, missing=missing)
+    a, _, _ = build_offset_arrays(series, spec, missing=missing)
+    n = len(a)
     history = a.numpy()[:, 0, 0]
     assert n == int((~missing.rows['x'][:-1]).sum())
     np.testing.assert_array_equal(history, np.arange(len(history), dtype=float))

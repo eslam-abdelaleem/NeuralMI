@@ -69,7 +69,7 @@ def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float
 class SpikeWindowDataset(TemporalWindowDataset):
     """Dataset for spike train data."""
     
-    def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
+    def __init__(self, stream):
         """
         Parameters
         ----------
@@ -80,14 +80,8 @@ class SpikeWindowDataset(TemporalWindowDataset):
             ``duration``, ``drop_empty_windows`` and ``start_pad_fraction`` (``reference/PARAMETERS.md``).
             A slot holds the time of its spike since the start of the window plus ``start_pad_fraction``
             of the window. A slot without a spike holds ``padding_value``.
-        window_manager : WindowManager, optional
-            External window manager for temporal alignment.
-        device : str, optional
-            Compute device. The data is stored on it only with ``data_device='auto'``.
-        data_device : str, optional
-            Device for storing ``self.data``.  Defaults to ``'cpu'``.
         """
-        super().__init__(window_manager, device, data_device)
+        super().__init__()
         spike_times, settings = stream.data, stream.params
         self.data_orig = [np.array(st) for st in spike_times]
         for i, st in enumerate(self.data_orig):
@@ -106,11 +100,6 @@ class SpikeWindowDataset(TemporalWindowDataset):
         self._n_seconds = settings['duration']
         self.start_pad_fraction = settings['start_pad_fraction']
 
-        if window_manager is not None:
-            self.set_window_manager(window_manager)
-            self.move_data_to_windows()
-        else:
-            self.window_manager = None
     
     def _compute_max_samples_per_window(self):
         per_neuron_max = np.array([
@@ -219,8 +208,7 @@ class SpikeWindowDataset(TemporalWindowDataset):
             np.add.at(self._empty_per_window, window[stored == np.float32(self.padding_value)], 1)
             self._cached_window_inds.append(np.unique(window))
 
-        # Convert to tensor on data_device.
-        self.data = torch.tensor(data, device=self.data_device)
+        self.data = torch.tensor(data)
 
     def remove_invalid_windows(self):
         """Keep the windows that every stream is valid on, with their counts of stored spikes."""

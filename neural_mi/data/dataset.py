@@ -36,14 +36,13 @@ class RowsDataset(Dataset):
     built. X and Y whose rows do not line up one for one are refused, as every call refuses them.
     """
     x_data: Any = field(repr=False)
-    y_data: Any = field(default=None, repr=False)
+    y_data: Any = field(repr=False)
     shifter: Any = None
     identity: Optional[Dict[str, Any]] = None
     retention: Optional[Tuple[int, int, float]] = None
 
     def __post_init__(self):
-        if self.y_data is not None:
-            rows_line_up({'x': _count(self.x_data), 'y': _count(self.y_data)})
+        rows_line_up({'x': _count(self.x_data), 'y': _count(self.y_data)})
 
     def replace_rows(self, x_data, y_data) -> None:
         """Put the rows of an epoch in place of the current ones, as the shifter gives them."""
@@ -53,4 +52,4 @@ class RowsDataset(Dataset):
         return _count(self.x_data)
 
     def __getitem__(self, idx):
-        return _take(self.x_data, idx), (self.y_data[idx] if self.y_data is not None else None)
+        return _take(self.x_data, idx), self.y_data[idx]

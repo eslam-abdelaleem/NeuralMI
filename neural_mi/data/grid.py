@@ -65,34 +65,23 @@ def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None)
 class WindowManager:
     """Centralized manager for creating and aligning temporal windows."""
 
-    def __init__(self, window_size, t_start=None, t_end=None, step_size=None, keep_every_window=False):
+    def __init__(self, window_size, step_size=None, keep_every_window=False):
         self.window_size = window_size
         self.step_size = step_size  # None = step of one whole window, so windows tile
         # A plan that keeps every window of its grid (RowPlan(keep_every_window=True)) asks its windowers to keep
         # every window. A continuous windower marks a window without a sample of its own as missing.
         self.keep_every_window = keep_every_window
-        self.t_start = t_start
-        self.t_end = t_end
+        # The plan attaches its grid of window starts (data.shifters._attach).
+        self.t_start = None
+        self.t_end = None
         self.window_times = None
         self.valid_windows = None
         self.n_windows = 0
-        if t_start is not None and t_end is not None:
-            self.create_windows()
-        
+
     def resolve_step(self):
         """The step between two window starts in time units: ``step_size`` as given, or one window when it
         is ``None`` (:func:`resolve_step_size`)."""
         return resolve_step_size(self.window_size, self.step_size)
-
-    def create_windows(self):
-        """Create window times for a given temporal range."""
-        if self.t_start is None or self.t_end is None:
-            raise RuntimeError("t_start and t_end parameters need to be set to create windows")
-        step = self.resolve_step()
-        self.window_times = np.arange(self.t_start, self.t_end, step)
-        self.n_windows = len(self.window_times)
-        # Initialize all windows as valid - will be updated by datasets
-        self.valid_windows = np.full(self.window_times.size, True, dtype=bool)
 
     def __len__(self):
         """len() will return however many valid windows there are"""

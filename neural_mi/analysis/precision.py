@@ -16,12 +16,12 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from neural_mi.defaults import processor_setting, setting
 from neural_mi.analysis.task import TRAINED_KEY, make_task, run_training_task
 from neural_mi.analysis.assemble import convert_record
-from neural_mi.analysis.estimate import _floor_at_zero, _produced, pair_plan
+from neural_mi.analysis.estimate import _floor_at_zero, _produced
 from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.models.io import with_model_labels
 from neural_mi.units import NATS_TO_BITS
 from neural_mi.analysis.runner import with_device
-from neural_mi.data.plan import TermRows
+from neural_mi.data.plan import RowPlan, TermRows
 from neural_mi.data.rows import PAIR
 from neural_mi.data.corruption import corrupt, METHODS
 from neural_mi.seeds import network_seed
@@ -62,7 +62,7 @@ def side_padding(call) -> Dict[str, Tuple[float, float]]:
             'pads': (_pad(x, window), _pad(y, window))}
 
 def run_precision_analysis(
-    x_data: Any, y_data: Any, base_params: Dict[str, Any], *,
+    plan: RowPlan, base_params: Dict[str, Any], *,
     corruption_levels: List[float], corrupted_signal: str, corruption_method: str, n_noise_draws: int,
     threshold_fraction: Union[float, List[float]], empty_values: Tuple[float, float], pads: Tuple[float, float],
 ) -> Dict[str, Any]:
@@ -76,10 +76,8 @@ def run_precision_analysis(
 
     Parameters
     ----------
-    x_data : array-like
-        Preprocessed data for variable X, shape ``(n_samples, n_channels, window_size)``.
-    y_data : array-like
-        Preprocessed data for variable Y, same leading dimension as *x_data*.
+    plan : RowPlan
+        The plan of X and Y that the call built (:class:`neural_mi.data.plan.RowPlan`).
     base_params : Dict[str, Any]
         Parameters for the MI estimator (model architecture, training schedule, etc.).
         See ``run()`` documentation for the full list of accepted keys.
@@ -133,9 +131,8 @@ def run_precision_analysis(
     logger.info("Training baseline model at maximum precision...")
     # The settings arrive resolved, as for every analysis.
     params = dict(base_params)
-    # The plan of the pair, built here when its rows do not shift. Rows that shift stay unbuilt, and the
+    # The rows of the plan are built here when they do not shift. Rows that shift stay unbuilt, and the
     # record of the training run keeps the rows at offset 0 for the corruption below (TrainingRun.x).
-    plan = pair_plan(x_data, y_data, params)
     plan = plan if plan.shift else plan.materialize()
     [task] = with_device([make_task(TermRows(plan, PAIR), params, keep_trained=True)], 1)
     baseline_results = run_training_task(task)
@@ -319,14 +316,14 @@ def check_precision_settings(call) -> None:
 # The producer of coding_precision() and its settings
 # ---------------------------------------------------------------------------
 
-def produce_precision(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
+def produce_precision(plan, base_params, grid, *, ctx, to_bits, n_workers):
     """One baseline network for each configuration of the grid, evaluated at every tau."""
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'repeat_id']
     rows, details = [], {}
     for cid, cfg in enumerate(configs):
         params = with_model_labels(merge_grid_values(base_params, cfg), **cfg)
-        out = run_precision_analysis(x, y, params, **(ctx.get('precision_kwargs') or {}))
+        out = run_precision_analysis(plan, params, **(ctx.get('precision_kwargs') or {}))
         rows.extend(_precision_rows(out, cid, {k: cfg.get(k) for k in config_keys}, to_bits))
         details[cid] = _precision_details(out, to_bits)
     return _produced(rows, details, config_keys, mean_cols=())

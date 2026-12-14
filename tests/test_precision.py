@@ -24,8 +24,9 @@ def run_precision_analysis(x, y, params, record=None, time=None, **given):
     padding = {'empty_values': (precision_module._empty_value(x),
                                 precision_module._empty_value(y if y.processor is not None else x)),
                'pads': (precision_module._pad(x, window), precision_module._pad(y, window))}
-    return precision_module.run_precision_analysis(x, y, base_settings(params), **mode_settings('precision', given),
-                                                   **padding)
+    settings = base_settings(params)
+    return precision_module.run_precision_analysis(pair_plan(x, y, settings), settings,
+                                                   **mode_settings('precision', given), **padding)
 from neural_mi.data.corruption import corrupt
 from neural_mi.data.shifters import WindowShifter
 from neural_mi.training.trainer import Trainer

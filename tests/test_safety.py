@@ -13,6 +13,7 @@ from neural_mi import Rigorous
 from tests.train_settings import train_settings
 from neural_mi import Model, Training, Evaluation, Split
 from neural_mi.analysis.estimate import grid_tasks
+from tests.plan_factory import rows_of
 from neural_mi.defaults import default_of
 from neural_mi.exceptions import TrainingError
 from neural_mi.training.trainer import Trainer
@@ -198,7 +199,7 @@ def test_separable_critic_embedding_dim_sweep_does_not_raise():
         'input_dim_x': 4, 'input_dim_y': 4,
         'n_channels_x': 4, 'n_channels_y': 4,
     }
-    tasks = grid_tasks(x, bp, {'embedding_dim': [4, 8]})
+    tasks = grid_tasks(rows_of(x, y, bp), bp, {'embedding_dim': [4, 8]})
     assert len(tasks) == 2
 
 

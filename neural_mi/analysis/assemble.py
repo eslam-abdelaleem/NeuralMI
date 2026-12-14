@@ -78,15 +78,13 @@ def convert_record(record: Dict[str, Any], to_bits: bool) -> Dict[str, Any]:
 
 
 def single_network_rows(task_results: List[Dict[str, Any]], sweep_grid: Optional[Dict[str, Sequence]],
-                        to_bits: bool, axis: Sequence[str] = ()):
+                        to_bits: bool):
     """Repeat rows for modes whose repeat is one trained network.
 
-    Returns ``(rows, details, config_keys)``. Each row carries the network's
+    Returns ``(rows, details)``. Each row carries the network's
     measurements, with ``mi`` its training-side estimate (0 when its test MI
     never rose above zero). Embeddings, when requested, go to
-    ``details[config_id]['embeddings'][repeat_id]``, or under
-    ``(*axis values, repeat_id)`` for a mode with an axis, so that every lag keeps
-    its own.
+    ``details[config_id]['embeddings'][repeat_id]``.
     """
     config_keys, configs, find = config_lookup(sweep_grid)
     has_run_id = 'repeat_id' in (sweep_grid or {})
@@ -96,14 +94,13 @@ def single_network_rows(task_results: List[Dict[str, Any]], sweep_grid: Optional
         rid = result.get('repeat_id', 0) if has_run_id else 0
         values = convert_record(network_values(result), to_bits)
         mi = 0.0 if result.get('is_all_negative') else values.get('train_mi')
-        row = {'config_id': cid, **{k: result.get(k) for k in config_keys},
-               **{k: result.get(k) for k in axis}, 'repeat_id': rid, 'estimate': mi, **values}
+        row = {'config_id': cid, **{k: result.get(k) for k in config_keys}, 'repeat_id': rid, 'estimate': mi,
+               **values}
         rows.append(row)
         embeddings = embedding_values(result)
         if embeddings:
-            key = (*(result.get(k) for k in axis), rid) if axis else rid
-            details[cid].setdefault('embeddings', {})[key] = embeddings
-    return rows, details, config_keys
+            details[cid].setdefault('embeddings', {})[rid] = embeddings
+    return rows, details
 
 
 def network_values(task_result: Dict[str, Any]) -> Dict[str, Any]:
@@ -116,7 +113,7 @@ def embedding_values(task_result: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in task_result.items() if k.startswith(EMBEDDING_PREFIXES)}
 
 
-def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'estimate',
+def aggregate(runs: pd.DataFrame, group_cols: Sequence[str],
               mean_cols: Iterable[str] = (), first_cols: Iterable[str] = (),
               counted: Optional[Mapping[str, str]] = None) -> pd.DataFrame:
     """One row per group: ``estimate_mean``, ``estimate_std``, ``n_repeats``, ``n_zero_repeats``, ``n_failed_repeats`` and column means.
@@ -170,7 +167,7 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'e
         n_rows = len(group)
         # A group is measured when its repeats carry their measured value. A repeat of a trained network in the
         # same result carries none: it has a value and no estimate_raw.
-        measured = with_raw and not (group['estimate_raw'].isna() & group[value_col].notna()).any()
+        measured = with_raw and not (group['estimate_raw'].isna() & group['estimate'].notna()).any()
         # The repeats without a value in a counted column, read before any repeat is left out of the means.
         counts = {key: int(pd.to_numeric(group[f'{col}_raw' if f'{col}_raw' in group.columns else col],
                                           errors='coerce').isna().sum())
@@ -179,7 +176,7 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'e
             values, n_zero_repeats = pd.to_numeric(group['estimate_raw'], errors='coerce'), 0
             n_failed_repeats = int(values.isna().sum())
         else:
-            values = pd.to_numeric(group[value_col], errors='coerce')
+            values = pd.to_numeric(group['estimate'], errors='coerce')
             n = int(values.notna().sum())
             n_failed_repeats = n_rows - n
             n_zero_repeats = int((values == 0).sum())

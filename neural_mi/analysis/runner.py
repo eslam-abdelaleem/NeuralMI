@@ -166,12 +166,15 @@ def _warn_memory(tasks: List[Task], n_workers: int) -> None:
         )
 
 
-def _nbytes(data) -> int:
-    """The bytes that a task's data holds: a tensor, an array, a pair of them, or the streams of a plan."""
-    if isinstance(data, TermRows):
-        return sum(_nbytes(stream.data) for stream in data.plan.streams.values())
+def _nbytes(rows: TermRows) -> int:
+    """The bytes that the streams of the plan of a task hold."""
+    return sum(_data_nbytes(stream.data) for stream in rows.plan.streams.values())
+
+
+def _data_nbytes(data) -> int:
+    """The bytes of the data of one stream: a tensor, an array, or a list of them (a spike population)."""
     if isinstance(data, (tuple, list)):
-        return sum(_nbytes(part) for part in data)
+        return sum(_data_nbytes(part) for part in data)
     if isinstance(data, torch.Tensor):
         return data.element_size() * data.nelement()
     return int(getattr(data, 'nbytes', 0) or 0)

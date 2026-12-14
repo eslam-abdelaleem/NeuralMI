@@ -111,7 +111,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
     ``'linear'`` keeps with a ``gap_factor`` half a period above the most frequent hole.
     """
 
-    def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
+    def __init__(self, stream):
         """
         Parameters
         ----------
@@ -122,14 +122,8 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             Without one, the stamps come from ``sample_rate`` or are the sample numbers. The windower reads
             ``sample_rate``, ``warn_period_deviation_above``, ``gap_factor``, ``warn_bridged_fraction_above`` and
             ``interpolation_method`` (``reference/PARAMETERS.md``).
-        window_manager : WindowManager, optional
-            External window manager for temporal alignment.
-        device : str, optional
-            Compute device. The data is stored on it only with ``data_device='auto'``.
-        data_device : str, optional
-            Device for storing ``self.data``.  Defaults to ``'cpu'``.
         """
-        super().__init__(window_manager, device, data_device)
+        super().__init__()
         data, settings = stream.data, stream.params
         warn_period_deviation_above = settings['warn_period_deviation_above']
 
@@ -193,11 +187,6 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         self.created_values = self.filled_values = None
         self.start_distance, self.slipped_windows = 0.0, 0
 
-        if window_manager is not None:
-            self.set_window_manager(window_manager)
-            self.move_data_to_windows()
-        else:
-            self.window_manager = None
 
     def _compute_max_samples_per_window(self):
         """How many samples a window of ``window_size`` holds: every sample stamped inside it
@@ -252,7 +241,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             self.missing, self._valid = ~valid, np.ones(len(starts), dtype=bool)
         else:
             self.missing, self._valid, self.unowned = None, valid, None
-        self.data = torch.tensor(data, dtype=torch.float32, device=self.data_device)
+        self.data = torch.tensor(data, dtype=torch.float32)
         # How far the first sample of a kept window lies from its start, and how many kept windows reach across
         # a missing sample because gap_factor lets them (their later values are one slot early).
         self.start_distance = float(np.max(np.abs(self.time_vector[first_at] - starts)[valid])) if valid.any() \
@@ -364,7 +353,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         else:
             self.missing, self._valid = None, valid
         self.unowned = np.zeros(n_windows, dtype=bool)
-        self.data = torch.tensor(data, dtype=torch.float32, device=self.data_device)
+        self.data = torch.tensor(data, dtype=torch.float32)
         self.start_distance, self.slipped_windows = 0.0, 0
         self.slipped = np.zeros(n_windows, dtype=bool)
 

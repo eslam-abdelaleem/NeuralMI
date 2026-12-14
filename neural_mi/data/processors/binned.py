@@ -21,24 +21,16 @@ class BinnedSpikeDataset(TemporalWindowDataset):
         windows in which the population was active. ``False`` keeps silent windows. The two are different
         quantities, because a shared silence carries information. ``False`` is safe only when the whole
         extent was recorded, because spike times alone cannot tell no spike from no recording.
-    window_manager : WindowManager, optional
-    device : str or torch.device, optional
-    data_device : str, optional
     """
 
-    def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
-        super().__init__(window_manager, device, data_device)
+    def __init__(self, stream):
+        super().__init__()
         settings = stream.params
         self.drop_empty_windows = settings['drop_empty_windows']
         self.data_orig = [np.sort(np.array(st)) for st in stream.data]
         self.bin_size = settings['bin_size']
         self._n_seconds = settings['duration']
         self.convert_counts_to_rates = settings['convert_counts_to_rates']
-        if window_manager is not None:
-            self.set_window_manager(window_manager)
-            self.move_data_to_windows()
-        else:
-            self.window_manager = None
 
     def _compute_max_samples_per_window(self):
         """Number of bins per window = ceil(window_size / bin_size)."""
@@ -83,7 +75,7 @@ class BinnedSpikeDataset(TemporalWindowDataset):
             if self.convert_counts_to_rates:
                 data[:, i, :] /= actual_bin_width
 
-        self.data = torch.tensor(data, device=self.data_device)
+        self.data = torch.tensor(data)
 
     def validate_window_coverage(self):
         """Mark a window valid if at least one neuron fired in it.

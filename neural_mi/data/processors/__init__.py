@@ -46,9 +46,9 @@ class Form:
         """The names among ``settings`` that the form reads."""
         return tuple(name for name in settings if name in self.settings)
 
-    def build(self, stream, device=None, data_device='cpu'):
+    def build(self, stream):
         """The dataset of a stream with every setting of its processor."""
-        return self.dataset(stream, device=device, data_device=data_device)
+        return self.dataset(stream)
 
 
 @dataclass(frozen=True)
@@ -194,8 +194,7 @@ def side_scaling(params: Dict[str, Any], x_streams=('x',), y_stream: str = 'y'
     return tuple(scaling(names) for names in x_streams), scaling(y_stream)
 
 
-def create_single_dataset(stream, device=None, data_device='cpu'):
+def create_single_dataset(stream):
     """The windower of one stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`),
-    from the form of its processor that its settings choose. ``data_device='auto'`` stores the windows on the
-    compute device ``device``."""
-    return PROCESSORS[stream.processor].form(stream.params).build(stream, device=device, data_device=data_device)
+    from the form of its processor that its settings choose."""
+    return PROCESSORS[stream.processor].form(stream.params).build(stream)

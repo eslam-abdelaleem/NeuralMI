@@ -16,6 +16,7 @@ from neural_mi.data.plan import resolve_stream
 from neural_mi.data.processors import CategoricalWindowDataset, SpikeWindowDataset
 from neural_mi.data.processors.categorical import encode_categories, relabel_categorical_data
 from neural_mi.data.shifters import BundleShifter, WindowShifter
+from tests.plan_factory import windowed
 
 
 def test_samples_in():
@@ -139,10 +140,9 @@ class TestCategoricalEncoderMatchesCategoricalWindowDataset:
         raw = rng.integers(0, K, size=(T, C)).astype(np.int64)
         window_size = step_size = 20  # non-overlapping so both paths tile identically
 
-        wm = WindowManager(window_size=window_size, step_size=step_size,
-                           t_start=0, t_end=T - window_size + 1)
         stream = resolve_stream(raw, None, 'categorical', {'encoding_method': encoding, 'min_coverage_fraction': 0.0})
-        old = CategoricalWindowDataset(stream, window_manager=wm).data.numpy()
+        old = windowed(CategoricalWindowDataset(stream), window_size, 0, T - window_size + 1,
+                       step_size=step_size).data.numpy()
 
         arr = relabel_categorical_data(raw)
         raw_t = torch.as_tensor(arr, dtype=torch.long)
@@ -257,9 +257,9 @@ class TestVectorizedSpikeWindowingMatchesReference:
                  for _ in range(n_neurons)]
         spikes.append(np.array([]))  # empty-neuron edge case
 
-        wm = WindowManager(window_size=window_size, step_size=step_size,
-                           t_start=0, t_end=n_seconds - window_size)
-        ds = SpikeWindowDataset(resolve_stream([s.copy() for s in spikes], None, 'spike', {}), window_manager=wm)
+        ds = windowed(SpikeWindowDataset(resolve_stream([s.copy() for s in spikes], None, 'spike', {})), window_size,
+                      0, n_seconds - window_size, step_size=step_size)
+        wm = ds.window_manager
 
         # Take the padding sentinel from the dataset rather than assuming one.
         # What this test checks is that the vectorised windowing agrees with the

@@ -16,6 +16,7 @@ from neural_mi.data.rows import (RowGeometry, describe_rows, offset_rows, record
                                  same_rows, window_rows)
 from neural_mi.analysis.estimate import pair_plan
 from neural_mi.data.plan import resolve_stream
+from tests.plan_factory import plan_of
 
 _MODEL = nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1)
 _TRAINING = nmi.Training(max_epochs=2, batch_size=32)
@@ -136,27 +137,29 @@ class TestTheSplitReadsTheRecord:
 class TestRigorousChunks:
 
     @staticmethod
-    def _chunker(x, params, **kwargs):
+    def _chunker(plan, params, **kwargs):
         from neural_mi.analysis.ladder import _Chunker
-        return _Chunker(pair_plan(x, x, params), params, **kwargs)
+        return _Chunker(plan, params, **kwargs)
 
     def test_recorded_rows_are_cut_in_time_order(self):
-        chunker = self._chunker(torch.zeros(10, 1, 3), {'row_step': 1, 'row_span': 3})
+        rows, params = torch.zeros(10, 1, 3), {'row_step': 1, 'row_span': 3}
+        chunker = self._chunker(plan_of(rows, rows, params), params)
         assert chunker.mode == 'blocked'
         assert [c.tolist() for c in chunker.chunks(2)] == [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]]
 
     def test_other_rows_are_cut_in_a_random_order_unless_told(self):
         np.random.seed(0)
-        assert self._chunker(torch.zeros(10, 1), {}).mode == 'random'
-        assert self._chunker(torch.zeros(10, 1), {}, chunk_method='blocked').mode == 'blocked'
+        rows = torch.zeros(10, 1)
+        assert self._chunker(plan_of(rows, rows), {}).mode == 'random'
+        assert self._chunker(plan_of(rows, rows), {}, chunk_method='blocked').mode == 'blocked'
 
     def test_a_recording_each_chunk_windows_cannot_be_permuted(self):
         # A recording that each chunk windows is the record of a stream with its processor (data.plan.Stream).
         params = {'use_random_window_offset': True}
         x = resolve_stream(torch.zeros(200, 1), None, 'continuous', {'window_size': 5})
-        assert self._chunker(x, params).mode == 'blocked'
+        assert self._chunker(pair_plan(x, x, params), params).mode == 'blocked'
         with pytest.raises(ValueError, match=r"chunk_method='random'\) cannot apply"):
-            self._chunker(x, params, chunk_method='random')
+            self._chunker(pair_plan(x, x, params), params, chunk_method='random')
 
     @pytest.mark.parametrize('call', [
         lambda x, y, **kw: nmi.active_information_storage(x, history_window=3, **kw),
@@ -193,8 +196,10 @@ class TestBlockShuffle:
         if isinstance(x, str):
             # A raw series that its processor windows later is a stream of a plan, with the window in its record.
             record = resolve_stream(torch.zeros(400, 1), None, 'continuous', {'window_size': 10})
-            x = RowPlan(OrderedDict(x=record, y=record))
-        assert _window_rows(x, params) == rows
+            plan = RowPlan(OrderedDict(x=record, y=record))
+        else:
+            plan = plan_of(x, x, params)
+        assert _window_rows(plan, params) == rows
 
 
 class TestOffsetQuantity:
@@ -285,7 +290,8 @@ class TestShiftingRowsAStrideThins:
     def test_a_block_of_rows_built_at_every_step_holds_one_span(self):
         from neural_mi.analysis.permutation import _window_rows
         params = {'row_step': 3.0, 'row_span': 5.0, '_row_phases': 3}
-        assert _window_rows(torch.zeros(40, 1, 5), params) == 5
+        rows = torch.zeros(40, 1, 5)
+        assert _window_rows(plan_of(rows, rows, params), params) == 5
 
 
 class TestRowIdentity:

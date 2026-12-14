@@ -164,7 +164,7 @@ def pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str,
     return min(min(len(plan), len(reverse) if reverse is not None else len(plan)) for _, _, plan, reverse, _ in plans)
 
 
-def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
+def produce_pairwise(plan, base_params, grid, *, ctx, to_bits, n_workers):
     """The procedure of the pairs: the estimate of the call's quantity for every channel pair, plain or with the
     rigorous correction, for every configuration and repeat (:func:`estimates`). A stream W stays whole in every
     pair.
@@ -179,15 +179,15 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
     kind = ctx['quantity']
     first, second = pair_keys(kind)
     if 'offsets' in ctx:
-        offset_plans, shape, cross = _offset_pairs(x, kind, base_params, ctx)
+        offset_plans, shape, cross = _offset_pairs(plan, kind, base_params, ctx)
         for *_, built in offset_plans[:1]:
             base_params.update(built)
         plans = [(i, j, plan) for i, j, plan, _, _ in offset_plans]
         reverses = {(i, j): reverse for i, j, _, reverse, _ in offset_plans}
     else:
-        x_record, y_record = stream_records(x)
+        x_record, y_record = stream_records(plan)
         plans, shape, cross = pair_plans(x_record, y_record, base_params, ctx.get('pairs'),
-                                         w=x.streams.get('w') if isinstance(x, RowPlan) else None,
+                                         w=plan.streams.get('w'),
                                          one_signal=bool(ctx.get('one_signal')))
         reverses = {}
     parts = [Part(plan, with_model_labels(base_params, **{first: i, second: j}), {first: i, second: j},

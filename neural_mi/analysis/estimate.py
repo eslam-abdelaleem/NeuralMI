@@ -30,7 +30,7 @@ from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, error_amplifi
                                          directionality_index, rung, warn_combination)
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.data.check import _spike_population_extent
-from neural_mi.data.arrays import _as_tensor, _ensure_cpu
+from neural_mi.data.arrays import _as_tensor
 from neural_mi.data.plan import RowPlan, Stream, TermRows, drop_note, report_dropped, resolve_stream
 from neural_mi.data.offsets import one_step_series, plan_by_offsets, spec_geometry
 from neural_mi.data.grid import samples_in
@@ -50,20 +50,15 @@ from neural_mi.training.split import held_out_rows, too_few_held_out
 from neural_mi.units import NATS_TO_BITS, mi_report_units
 
 
-def pair_plan(x, y, params: Dict[str, Any]) -> RowPlan:
-    """The plan of the pair that a producer receives: a plan as it is, the records of two streams that each task
-    windows (:class:`neural_mi.data.plan.Stream` with a processor), or rows built already, of which a task keeps one
-    in every phase when a stride thins them and they shift (``_row_phases``)."""
-    if isinstance(x, RowPlan):
-        return x
-    if isinstance(x, Stream) and x.processor is not None:
-        streams = OrderedDict(x=x)
-        if y is not None:
-            streams['y'] = y
-        return RowPlan(streams, shift=setting(params, 'use_random_window_offset'))
-    streams = OrderedDict(x=x if isinstance(x, Stream) else Stream(x))
+def pair_plan(x: Stream, y: Optional[Stream], params: Dict[str, Any]) -> RowPlan:
+    """The plan of the records of a pair (:class:`neural_mi.data.plan.Stream`): of two streams that each task
+    windows when X has a processor, or of rows built already, of which a task keeps one in every phase when a
+    stride thins them and they shift (``_row_phases``)."""
+    streams = OrderedDict(x=x)
     if y is not None:
-        streams['y'] = y if isinstance(y, Stream) else Stream(y)
+        streams['y'] = y
+    if x.processor is not None:
+        return RowPlan(streams, shift=setting(params, 'use_random_window_offset'))
     return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1), row_geometry=row_geometry(params))
 
 
@@ -103,7 +98,7 @@ def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[st
     return plan, params
 
 
-def grid_tasks(rows, params: Dict[str, Any], grid: Optional[Dict[str, List]] = None, *,
+def grid_tasks(rows: TermRows, params: Dict[str, Any], grid: Optional[Dict[str, List]] = None, *,
                term: bool = False) -> List[Task]:
     """One training task (:class:`neural_mi.analysis.task.Task`) on ``rows`` for each point of ``grid``, with the
     point's settings. ``term`` marks the term of a quantity of several terms.
@@ -115,8 +110,7 @@ def grid_tasks(rows, params: Dict[str, Any], grid: Optional[Dict[str, List]] = N
     for point in _product(grid or {}):
         # Each network saved from a grid is named by its grid values.
         task_params = with_model_labels(merge_grid_values(params, point), **point)
-        # Tensors must be on CPU before crossing the process boundary.
-        tasks.append(make_task(_ensure_cpu(rows), task_params, term=term))
+        tasks.append(make_task(rows, task_params, term=term))
     logger.debug(f"Created {len(tasks)} tasks for the sweep.")
     return tasks
 
@@ -312,7 +306,7 @@ def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
             by_term = results_by_term(direction, results, sizes)
             raw.update({term.raw: by_term[term.key] for term in direction.terms})
         if len(kind.terms) == 1:
-            found, entries, _ = single_network_rows(raw[kind.terms[0].raw], grid, to_bits)
+            found, entries = single_network_rows(raw[kind.terms[0].raw], grid, to_bits)
             if not kind.signed:
                 _floor_plain_estimates(found, part, configs, kind, to_bits)
             rows.extend({**row, **part.axis} for row in found)
@@ -537,16 +531,12 @@ def _difference_scalars(kind, rows, both_directions) -> Dict[str, Any]:
     return scalars
 
 
-def _part(x, y, params, ctx, axis=None) -> Part:
-    """The part of an estimate of the streams of a call: the plan of the call, and for transfer entropy with
-    ``both_directions`` the plan of the reverse direction (:func:`prepare_offsets`)."""
-    return Part(pair_plan(x, y, params), params, axis or {}, ctx.get('reverse'))
-
-
-def produce_estimates(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
+def produce_estimates(plan, base_params, grid, *, ctx, to_bits, n_workers):
     """estimate, sweep, rigorous, conditional, interaction and transfer: the estimates of the mode's quantity for
-    every configuration and repeat, plain or with the rigorous correction (:func:`estimates`)."""
-    part = _part(x, y, base_params, ctx)
+    every configuration and repeat, plain or with the rigorous correction (:func:`estimates`). The part is the plan
+    of the call, and for transfer entropy with ``both_directions`` the plan of the reverse direction
+    (:func:`prepare_offsets`)."""
+    part = Part(plan, base_params, {}, ctx.get('reverse'))
     produced = estimates([part], ctx['quantity'], grid, ctx, to_bits=to_bits, n_workers=n_workers)
     if ctx['quantity'] is QUANTITIES['transfer_entropy'] and ctx.get('rigorous') is None:
         # The histories that every term of transfer entropy trains on.
@@ -563,11 +553,6 @@ def stream_records(plan: RowPlan) -> Tuple[Stream, Optional[Stream]]:
         windows = plan.rows()['windows']
         return Stream(windows['x']), (Stream(windows['y']) if windows.get('y') is not None else None)
     return plan.streams['x'], plan.streams.get('y')
-
-
-def _plan_of(x, y, params) -> RowPlan:
-    """The plan of the streams of a call: ``x`` itself when it is a plan, or the plan of the pair."""
-    return x if isinstance(x, RowPlan) else pair_plan(x, y, params)
 
 
 def _series_of(data, name: str, where: str):
@@ -629,7 +614,7 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     logger.info(f"{kind.label}: {n_rows} valid samples.")
     # The rows that read a row of the grid without a sample of its own are dropped, and the call says so once.
     report_dropped(rows, setting(params, 'warn_retained_window_fraction_below'), unit='rows', over_time=True)
-    _warn_small_sample(n_rows, 'samples', params, call.mode, rows=dict(rows['windows']),
+    _warn_small_sample(n_rows, 'samples', params, rows=dict(rows['windows']),
                                   streams=call.streams, sweep_grid=call.grid,
                                   encoder_scales=_encoders_scale(params),
                                   dropped=drop_note(rows, unit='rows'))
@@ -741,8 +726,7 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
     logger.info(f"Data check: {n_samples} {unit} reach the estimator, {held}"
                 + (f"; their scale is {', '.join(scales)}" if scales else "") + ".")
 
-def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
-                       mode: str = 'estimate', rows: Optional[dict] = None,
+def _warn_small_sample(n_samples: int, unit: str, base_params: dict, rows: Optional[dict] = None,
                        streams: Optional[dict] = None, sweep_grid: Optional[dict] = None,
                        encoder_scales: Optional[Dict[str, bool]] = None, dropped: Optional[str] = None) -> None:
     """The warning for a small dataset, whether the caller passed arrays or the
@@ -784,8 +768,7 @@ def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
         UserWarning, stacklevel=user_stacklevel(),
     )
 
-def _warn_if_shift_windows_dead(base_params: dict, mode: str, shifts: bool,
-                                user_set_keys: Optional[set] = None, offsets: bool = False) -> None:
+def _warn_if_shift_windows_dead(base_params: dict, shifts: bool, user_set_keys: set, offsets: bool = False) -> None:
     """Warn when an explicit use_random_window_offset=True cannot take effect on this call.
 
     Rows a processor cuts from raw streams move in every mode but transfer
@@ -794,7 +777,7 @@ def _warn_if_shift_windows_dead(base_params: dict, mode: str, shifts: bool,
     warns (a key in `user_set_keys`, the keys present before defaults were
     applied); the schema default stays silent.
     """
-    if user_set_keys is not None and 'use_random_window_offset' not in user_set_keys:
+    if 'use_random_window_offset' not in user_set_keys:
         return
     if base_params.get('use_random_window_offset') is not True or shifts or base_params.get(PHASES_KEY):
         return
