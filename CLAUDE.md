@@ -180,6 +180,44 @@ Five decisions of Eslam apply to every change.
 three more principles of the plan: each concept is defined in one place, a setting that a call
 accepts is read by that call, and a warning is for what changes how a result should be read.
 
+## An audit or a review applies the written rules
+
+Eslam asked for this section on 11 Dec 2026. An audit of the branch `streamlined` had repaired a
+fault with a rule of its own. That rule replaced a sentence of the plan. Eslam had not been asked.
+The repair then gave wrong rows for two kinds of data that the library had read correctly
+before. Eslam's words were "i want to add something that makes us not do that kind of stupid
+mistakes again, that we introduce new rules while auditing what's supposed to make sure that we
+stick to the rules".
+
+The session of that day wrote the five rules below. Eslam confirmed their wording on 12 Dec 2026.
+
+1. An audit, a review and a fix compare the library with the written rules. The written rules are
+   the decisions of this file, the answers of Eslam and the text of `plan/`. A sentence that the
+   plan marks as a detail of its author counts as well. A paragraph "As executed" counts too.
+2. A fix restores what a written rule says. Its step quotes that rule. A ruling of an audit is no
+   written rule, so a step never names a ruling as its rule.
+3. A session does not change, replace, narrow or widen a written rule. It writes no new one.
+   This holds also when the written rule seems to be the cause of a fault. The session then stops
+   and asks Eslam. The question quotes the rule and says what would change. It shows a measured
+   example for each kind of data that the rule covers and for each value of a setting that it
+   reads.
+4. Where no written sentence covers a point, the grammar of the names or the way the rest of the
+   library does the same thing can settle it. Eslam said on 10 Dec 2026 that such a point
+   "shouldn't be a choice for me". The session lists each such point for Eslam with the place
+   that it follows. A point that changes which samples a call reads or which number it returns
+   is never settled in this way. It waits for Eslam.
+5. A fix changes only what its step names. The session runs the same calls on the code before the
+   fix and on the code after it, for every kind of input that the changed code reads and for
+   every value of a setting that it reads. A difference that the step does not name is a finding.
+
+Eslam added one rule on 13 Dec 2026. The session had asked him to choose in three cases in which
+the library had a rule and followed it elsewhere. His words were "we already have a rule for this
+and library is doing somehting in a consistent way, why do we do something different?".
+
+6. A rule that a reference page states counts as a written rule. Where the other paths of the
+   library follow a rule, the path that does not is a fault. The fix applies the rule. The owner
+   is not asked.
+
 ## The changelog and the ideas file
 
 Eslam decided both rules on 4 Dec 2026.

@@ -1,0 +1,478 @@
+"""Written rules of the library as checks over a generated set of calls, and a record of what each call returns.
+
+The owner said on 13 Dec 2026 that the audits keep finding new faults and that a fix can hurt what works. The
+owner's words were "i don't know how to check for that". The audit wrote this script on the same day. It is a first
+form of two checks. Neither needs an idea of where a fault lies. Neither needs a known answer.
+
+The first check turns sentences of the pages into comparisons of two calls. `reference/USING.md` says "Each
+configuration of a grid computes what a separate call with its settings computes". It also says "A configuration
+also gives the same number alone or in a grid, in any order, and whether a setting is passed in the call or as a
+grid value." The script builds its calls from the twelve functions of a quantity, from eleven keys that a call can
+vary and from six arguments that a call can add to a list. It has eight kinds of check.
+
+- a list against separate calls: each value of a list returns what the call with that value returns
+- the order of a list: the list written the other way returns the same values
+- the view of a result: the two orders draw and summarise themselves in the same way
+- the record of a result: `result.settings` holds no value of one configuration for a key that the call varies
+- a list of one value: it returns what the call with that value returns
+- equalize_rows: every value of a list has the rows of the value with the fewest
+- two keys against separate calls: a call that varies two keys returns what its four separate calls return
+- no value below zero: a quantity that cannot be negative is not reported below zero on independent series
+
+Every call uses the Gaussian estimator or KSG. Nothing is trained, so two calls can be compared digit by digit. A
+failure names the step of `6_audit_fixes.md` that has it, or it says that no step has it.
+
+The second check is a record. `record FILE` writes what each call of the first check returned: the rows that it
+read and its estimates, or the text of its refusal. It adds calls on four kinds of labels and on spikes on the
+edges of bins. `compare FILE FILE` lists the calls that return something else in the second record. The records of
+two commits show what the commits between them changed. One question then checks a fix: does its step name every
+changed line?
+
+Both checks see only the calls that they contain. They hold no trained network, no call of `dimensionality` or of
+`coding_precision`, no figure and few kinds of data.
+
+Run the checks with `python plan/part2/established/rules_as_checks.py 2>/dev/null`. They take about 20 seconds.
+`--all` lists every failure. Record a commit with `python plan/part2/established/rules_as_checks.py record FILE`.
+For another commit, set `PYTHONPATH` to a clone of that commit. Compare two records with
+`python plan/part2/established/rules_as_checks.py compare FILE FILE`.
+
+The lines below are the output of the checks of 13 Dec 2026 on commit ae32624.
+
+1237 checks of 8 kinds on 638 recorded calls | 196 fail | 4 belong to F-41, 63 belong to F-42, 2 belong to F-45, 107 belong to F-47, 20 belong to F-48
+a list against separate calls | 31 of 241 fail
+the order of a list | 18 of 241 fail
+the view of a result | 12 of 205 fail
+the record of a result | 107 of 205 fail
+a list of one value | 22 of 241 fail
+equalize_rows | 4 of 61 fail
+two keys against separate calls | 0 of 21 fail
+no value below zero | 2 of 22 fail
+
+Eight of the 196 failures belonged to no step when the checks first ran. All eight are one behaviour, the pairs at
+the lag 0 of a list. The audit had noted it on 10 Dec 2026 without a step. It is item 4 of F-48 now.
+
+The lines below compare the record of commit da39d55, before the batch `bugs`, with the record of commit ae32624.
+The first three and the last three lines are the two faults that the batch brought in (F-39 and F-40). The two
+lines between them are the repair of F-32 and F-37.
+
+638 calls in the first record, 638 in the second | 8 calls return something else | 0 only in the first, 0 only in the second
+CHANGED | create_dataset | labels at random times | full_trajectory | 64 of 79 windows, sum of the rows 107.0, weighted sum 490.0 | 69 of 79 windows, sum of the rows 131.0, weighted sum 671.0
+CHANGED | create_dataset | labels at random times | majority_vote | 64 of 79 windows, sum of the rows 64.0, weighted sum 107.0 | 69 of 79 windows, sum of the rows 69.0, weighted sum 118.0
+CHANGED | create_dataset | labels at random times | probability | 64 of 79 windows, sum of the rows 64.0, weighted sum 125.6 | 69 of 79 windows, sum of the rows 69.0, weighted sum 131.7
+CHANGED | create_dataset | labels on the samples of X | full_trajectory | 80 of 80 windows, sum of the rows 3920.0, weighted sum 295508.0 | 80 of 80 windows, sum of the rows 4000.0, weighted sum 302024.0
+CHANGED | create_dataset | labels on the samples of X | majority_vote | 80 of 80 windows, sum of the rows 80.0, weighted sum 149.0 | 80 of 80 windows, sum of the rows 80.0, weighted sum 147.0
+CHANGED | create_dataset | one label every 2 s | full_trajectory | 19 of 79 windows, sum of the rows 19.0, weighted sum 37.0 | 79 of 79 windows, sum of the rows 79.0, weighted sum 154.0
+CHANGED | create_dataset | one label every 2 s | majority_vote | 19 of 79 windows, sum of the rows 19.0, weighted sum 37.0 | 79 of 79 windows, sum of the rows 79.0, weighted sum 154.0
+CHANGED | create_dataset | one label every 2 s | probability | 19 of 79 windows, sum of the rows 19.0, weighted sum 37.0 | 79 of 79 windows, sum of the rows 79.0, weighted sum 154.0
+"""
+import json
+import math
+import sys
+import warnings
+
+import numpy as np
+
+import neural_mi as nmi
+
+N = 400
+QUIET = dict(show_progress=False, verbose=False, seed=0)
+WINDOW = ('mi', 'conditional_mi', 'interaction_information')
+TIME = ('transfer_entropy', 'conditional_transfer_entropy', 'active_information_storage', 'predictive_information',
+        'cross_predictive_information', 'mi_rate', 'instantaneous_exchange', 'directed_information_rate', 'custom_quantity')
+WITH_PAIRS = ('mi', 'conditional_mi', 'transfer_entropy', 'conditional_transfer_entropy')
+WITH_ZERO = ('mi_rate', 'instantaneous_exchange', 'directed_information_rate')
+SIGNED = ('interaction_information',)
+AXES = ('channel_x', 'channel_y', 'channel_source', 'channel_target')
+DEFAULT_WINDOW = {'array': 2, 'continuous': 0.04, 'spikes': 0.5}
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# The calls
+# ----------------------------------------------------------------------------------------------------------------------
+
+def series(seed, independent=False, channels=1):
+    """Three series with memory. Y follows X and W follows Y, unless ``independent``."""
+    rng = np.random.default_rng(seed)
+    e = rng.standard_normal((N + 50, 3, channels))
+    x, y, w = (np.zeros((N + 50, channels)) for _ in range(3))
+    for t in range(1, N + 50):
+        x[t] = 0.6 * x[t - 1] + e[t, 0]
+        y[t] = 0.4 * y[t - 1] + (0.0 if independent else 0.7 * x[t - 1]) + e[t, 1]
+        w[t] = 0.5 * w[t - 1] + (0.0 if independent else 0.3 * y[t - 1]) + e[t, 2]
+    return x[50:], y[50:], w[50:]
+
+
+def trains(seed, n_neurons=1):
+    rng = np.random.default_rng(seed)
+    return [np.sort(rng.uniform(0, 20.0, 400)) for _ in range(n_neurons)]
+
+
+def signals(kind, record, pairs):
+    """The signals X, Y and W of one kind. ``pairs`` gives X three channels for a call with ``pairwise``."""
+    x, y, w = series(1)
+    if pairs:
+        x = np.hstack([x, y, w])
+    if kind == 'array':
+        return {'x': x, 'y': y, 'w': w}
+    if kind == 'continuous':
+        return {name: nmi.Continuous(values, **record) for name, values in (('x', x), ('y', y), ('w', w))}
+    return {name: nmi.Spikes(trains(seed, 3 if pairs and name == 'x' else 1), drop_empty_windows=False, duration=20.0, **record)
+            for name, seed in (('x', 1), ('y', 2), ('w', 3))}
+
+
+def arguments(fn, s, pairs):
+    spec = {'A': [('x', -1)], 'B': [('y', 0)], 'C': [('y', -1)]}
+    if pairs:
+        return {'mi': ((s['x'],), {}), 'conditional_mi': ((s['x'],), {'given': s['w']}),
+                'transfer_entropy': ((s['x'],), {}), 'conditional_transfer_entropy': ((s['x'],), {'given': s['w']})}[fn]
+    return {'mi': ((s['x'], s['y']), {}),
+            'conditional_mi': ((s['x'], s['y']), {'given': s['w']}),
+            'interaction_information': ((s['x'], s['y'], s['w']), {}),
+            'transfer_entropy': ((), {'source': s['x'], 'target': s['y']}),
+            'conditional_transfer_entropy': ((), {'source': s['x'], 'target': s['y'], 'given': s['w']}),
+            'active_information_storage': ((s['x'],), {}),
+            'predictive_information': ((s['x'],), {}),
+            'cross_predictive_information': ((), {'source': s['x'], 'target': s['y']}),
+            'mi_rate': ((s['x'], s['y']), {'half_window_x': 1}),
+            'instantaneous_exchange': ((s['x'], s['y']), {}),
+            'directed_information_rate': ((), {'source': s['x'], 'target': s['y']}),
+            'custom_quantity': (({'x': s['x'], 'y': s['y']}, spec), {})}[fn]
+
+
+def run(fn, kind, record=None, **given):
+    """One call with the Gaussian estimator unless the call names another one: the result, or the text of its refusal."""
+    pairs = bool(given.get('pairwise'))
+    args, kwargs = arguments(fn, signals(kind, record or {}, pairs), pairs)
+    grid = given.get('sweep_grid') or {}
+    if fn in WINDOW and 'window_size' not in given and 'window_size' not in grid:
+        kwargs['window_size'] = DEFAULT_WINDOW[kind]
+    if fn in TIME and fn != 'custom_quantity' and 'history_window' not in given:
+        kwargs['history_window'] = 2
+    if 'estimator' not in given and 'estimator' not in grid:
+        kwargs['estimator'] = nmi.Estimator('gaussian')
+    kwargs.update(given)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        try:
+            return getattr(nmi, fn)(*args, **kwargs, **QUIET)
+        except Exception as e:                                                # a refusal is a value of a check
+            return f"{type(e).__name__}: {' '.join(str(e).split())[:110]}"
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# What a call returns, in a form that two calls can be compared in
+# ----------------------------------------------------------------------------------------------------------------------
+
+def rows_of(result, cid):
+    entry, repeats = result.details[cid], result.repeats[result.repeats['config_id'] == cid]
+    trainings = entry.get('trainings')
+    if 'train_eval_rows' in repeats.columns and repeats['train_eval_rows'].notna().any():
+        return int(repeats['train_eval_rows'].max())
+    if trainings is not None and 'train_eval_rows' in trainings.columns:
+        return int(trainings['train_eval_rows'].max())
+    return entry.get('n_samples')
+
+
+def returned(result, cid):
+    """The rows that a configuration read and every value of its rows of the dataframe."""
+    table = result.dataframe[result.dataframe['config_id'] == cid]
+    columns = [c for c in table.columns if c in AXES or c in ('estimate_mean', 'estimate_reverse_mean') or c.startswith('mi_')]
+    values = sorted(tuple(float(v) if isinstance(v, (int, float, np.integer, np.floating)) else str(v) for v in (row[c] for c in columns))
+                    for _, row in table.iterrows())
+    return rows_of(result, cid), tuple(columns), tuple(values)
+
+
+def by_values(result, keys):
+    """{the values of the keys: what the configuration returned}, or the text of a refusal."""
+    if isinstance(result, str):
+        return result
+    table = result.dataframe
+    if not all(key in table.columns for key in keys):
+        return {(): returned(result, int(table['config_id'].iloc[0]))}
+    out = {}
+    for cid in sorted(set(table['config_id'])):
+        row = table[table['config_id'] == cid].iloc[0]
+        out[tuple(row[key] for key in keys)] = returned(result, int(cid))
+    return out
+
+
+def alone(result):
+    got = by_values(result, ('\0',))
+    return got if isinstance(got, str) else got[()]
+
+
+def same(a, b):
+    """Whether two configurations returned the same rows and the same values. A column that one of the two tables
+    lacks counts as empty, because a result of several configurations has the columns of all of them."""
+    if isinstance(a, str) or isinstance(b, str):
+        return isinstance(a, str) and isinstance(b, str)
+    if a[0] != b[0] or len(a[2]) != len(b[2]):
+        return False
+    for p, q in zip(a[2], b[2]):
+        left, right = dict(zip(a[1], p)), dict(zip(b[1], q))
+        for column in set(left) | set(right):
+            u, v = left.get(column, math.nan), right.get(column, math.nan)
+            if isinstance(u, str) or isinstance(v, str):
+                if u != v:
+                    return False
+            elif not np.isclose(u, v, rtol=1e-6, atol=1e-8, equal_nan=True):
+                return False
+    return True
+
+
+def shown(value):
+    if isinstance(value, str):
+        return value
+    estimates = [row[value[1].index('estimate_mean')] for row in value[2]]
+    if len(estimates) == 1:
+        return f"{value[0]} rows, {estimates[0]:.6f}"
+    return f"{value[0]} rows, {len(estimates)} rows of the dataframe, their estimates sum to {np.nansum(estimates):.6f}"
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# The keys of a list, and the ways to write one value and a list of values
+# ----------------------------------------------------------------------------------------------------------------------
+
+def argument(name, **beside):
+    return (lambda v: ({}, {**beside, name: v})), (lambda vs: ({}, {**beside, name: list(vs)}))
+
+
+def grid_of(name, **beside):
+    return lambda vs: ({}, {**beside, 'sweep_grid': {name: list(vs)}})
+
+
+def keys():
+    """(key, functions, kind of signal, two values, one value in a call, {form: a list in a call})."""
+    one, many = argument('window_size')
+    yield 'window_size', WINDOW, 'array', (2, 4), one, {'a list': many, 'a grid': grid_of('window_size')}
+    one, many = argument('step_size', window_size=4)
+    yield 'step_size', WINDOW, 'array', (1, 2), one, {'a list': many, 'a grid': grid_of('step_size', window_size=4)}
+    one, many = argument('lag')
+    yield 'lag', WITH_PAIRS, 'array', (0, 2), one, {'a list': many, 'a grid': grid_of('lag')}
+    one, many = argument('history_window')
+    yield 'history_window', tuple(f for f in TIME if f != 'custom_quantity'), 'array', (1, 3), one, {'a list': many}
+    yield 'history_window', WITH_ZERO, 'array', (0, 2), one, {'a list': many}
+    one, many = argument('future_window')
+    yield 'future_window', ('active_information_storage', 'predictive_information', 'cross_predictive_information',
+                            'transfer_entropy', 'conditional_transfer_entropy'), 'array', (1, 2), one, {'a list': many}
+    one, many = argument('half_window_x')
+    yield 'half_window_x', ('mi_rate',), 'array', (1, 2), one, {'a list': many}
+    for name, kind, values in (('bin_size', 'spikes', (0.05, 0.1)), ('sample_rate', 'continuous', (100.0, 50.0))):
+        yield name, WINDOW + TIME, kind, values, (lambda v, name=name: ({name: v}, {})), {
+            'a grid': grid_of(name),
+            'a grid beside the value of the record': (lambda vs, name=name: ({name: vs[0]}, {'sweep_grid': {name: list(vs)}}))}
+    yield 'n_neighbors', WINDOW + TIME, 'array', (3, 5), (lambda v: ({}, {'estimator': nmi.Estimator('ksg', n_neighbors=v)})), {
+        'a grid': grid_of('n_neighbors', estimator=nmi.Estimator('ksg'))}
+    yield 'ridge_fraction', WINDOW + TIME, 'array', (1e-6, 1e-2), (lambda v: ({}, {'estimator': nmi.Estimator('gaussian', ridge_fraction=v)})), {
+        'a grid': grid_of('ridge_fraction')}
+    yield 'estimator', WINDOW + TIME, 'array', ('gaussian', 'ksg'), (lambda v: ({}, {'estimator': nmi.Estimator(v)})), {
+        'a grid': grid_of('estimator')}
+
+
+def modifiers(fn, key):
+    """The arguments that a call can add to a list, by name."""
+    yield 'no other argument', {}
+    if key not in ('window_size', 'step_size', 'lag', 'history_window', 'future_window'):
+        return
+    yield 'n_repeats=2', {'n_repeats': 2}
+    yield 'rigorous', {'rigorous': nmi.Rigorous(n_chunks=range(1, 3))}
+    if fn in WITH_PAIRS:
+        yield 'pairwise=True', {'pairwise': True}
+    if fn in ('transfer_entropy', 'conditional_transfer_entropy'):
+        yield 'both_directions=True', {'both_directions': True}
+    if fn in TIME:
+        yield 'stride=2', {'stride': 2}
+
+
+def pairs_of_keys():
+    """Two keys of one call: (functions, kind, the first key and its values, the second key and its values, how the call writes both)."""
+    yield (('mi', 'conditional_mi'), ('window_size', (2, 4)), ('lag', (0, 2)),
+           lambda a, b: {'window_size': a, 'lag': b}, lambda As, Bs: {'window_size': list(As), 'lag': list(Bs)})
+    yield (('active_information_storage', 'predictive_information', 'cross_predictive_information', 'transfer_entropy',
+            'conditional_transfer_entropy'), ('history_window', (1, 3)), ('future_window', (1, 2)),
+           lambda a, b: {'history_window': a, 'future_window': b}, lambda As, Bs: {'history_window': list(As), 'future_window': list(Bs)})
+    yield (('mi_rate',), ('history_window', (1, 3)), ('half_window_x', (1, 2)),
+           lambda a, b: {'history_window': a, 'half_window_x': b}, lambda As, Bs: {'history_window': list(As), 'half_window_x': list(Bs)})
+    yield (('transfer_entropy', 'conditional_transfer_entropy'), ('history_window', (1, 3)), ('lag', (0, 1)),
+           lambda a, b: {'history_window': a, 'lag': b}, lambda As, Bs: {'history_window': list(As), 'lag': list(Bs)})
+    yield (WINDOW, ('window_size', (2, 4)), ('estimator', ('gaussian', 'ksg')),
+           lambda a, b: {'window_size': a, 'estimator': nmi.Estimator(b)}, lambda As, Bs: {'window_size': list(As), 'sweep_grid': {'estimator': list(Bs)}})
+    yield (tuple(f for f in TIME if f != 'custom_quantity'), ('history_window', (1, 3)), ('n_neighbors', (3, 5)),
+           lambda a, b: {'history_window': a, 'estimator': nmi.Estimator('ksg', n_neighbors=b)},
+           lambda As, Bs: {'history_window': list(As), 'estimator': nmi.Estimator('ksg'), 'sweep_grid': {'n_neighbors': list(Bs)}})
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# The checks
+# ----------------------------------------------------------------------------------------------------------------------
+
+STEP_OF = (('F-42', lambda check, cell, text: (" bin_size " in cell or " sample_rate " in cell) and check != 'the record of a result'),
+           ('F-47', lambda check, cell, text: check == 'the record of a result'),
+           ('F-45', lambda check, cell, text: check == 'no value below zero'),
+           ('F-48', lambda check, cell, text: (check == 'the view of a result' and 'values 0 and 2' in cell)
+            or (' lag as ' in cell and 'pairwise=True' in cell and check in ('a list against separate calls', 'a list of one value'))),
+           ('F-41', lambda check, cell, text: check == 'equalize_rows' and 'pairwise' in cell))
+
+
+class Checks:
+    def __init__(self):
+        self.counts, self.fails, self.record = {}, [], {}
+
+    def __call__(self, check, cell, ok, text):
+        count = self.counts.setdefault(check, [0, 0])
+        count[0] += 1
+        if not ok:
+            count[1] += 1
+            step = next((name for name, test in STEP_OF if test(check, cell, text)), 'in no step')
+            self.fails.append((step, f"{check} | {cell} | {text}"))
+
+
+def lists(check):
+    for key, functions, kind, (a, b), one, forms in keys():
+        for fn in functions:
+            for modifier, extra in modifiers(fn, key):
+                if extra.get('pairwise') and key == 'window_size' and fn in ('transfer_entropy', 'conditional_transfer_entropy'):
+                    continue
+                single = {}
+                for value in (a, b):
+                    record, given = one(value)
+                    single[value] = alone(run(fn, kind, record, **given, **extra))
+                    check.record[f"{fn} | {key}={value} | {modifier}"] = shown(single[value])
+                for form, many in forms.items():
+                    cell = f"{fn}, {key} as {form}, values {a} and {b}, {modifier}"
+                    record, given = many((a, b))
+                    both = run(fn, kind, record, **given, **extra)
+                    got = by_values(both, (key,))
+                    check.record[f"{fn} | {key} as {form} | {modifier}"] = got if isinstance(got, str) else {str(k[0]): shown(v) for k, v in got.items()}
+                    # Each configuration of a list computes what a separate call with its value computes.
+                    if isinstance(got, str):
+                        check('a list against separate calls', cell, all(isinstance(single[v], str) for v in (a, b)),
+                              f"the list: {got} | alone: {shown(single[a])} and {shown(single[b])}")
+                    else:
+                        ok = set(got) == {(a,), (b,)} and all(same(got[(v,)], single[v]) for v in (a, b))
+                        check('a list against separate calls', cell, ok,
+                              f"the list: {' and '.join(shown(got.get((v,), 'no such configuration')) for v in (a, b))} | alone: {shown(single[a])} and {shown(single[b])}")
+                    # The order of a list changes nothing.
+                    record, given = many((b, a))
+                    turned = run(fn, kind, record, **given, **extra)
+                    back = by_values(turned, (key,))
+                    if isinstance(got, str) or isinstance(back, str):
+                        check('the order of a list', cell, isinstance(got, str) and isinstance(back, str),
+                              f"{a}, {b}: {got if isinstance(got, str) else 'it runs'} | {b}, {a}: {back if isinstance(back, str) else 'it runs'}")
+                    else:
+                        check('the order of a list', cell, set(got) == set(back) and all(same(got[v], back[v]) for v in got),
+                              f"{a}, {b}: {[shown(got[v]) for v in sorted(got, key=str)]} | {b}, {a}: {[shown(back[v]) for v in sorted(back, key=str)]}")
+                        check('the view of a result', cell, both.view == turned.view,
+                              f"{a}, {b}: figure {both.view.get('figure')!r}, summary {both.view.get('summary')!r}, quantity {both.view['quantity']['name']!r} | "
+                              f"{b}, {a}: figure {turned.view.get('figure')!r}, summary {turned.view.get('summary')!r}, quantity {turned.view['quantity']['name']!r}")
+                        # The record of a result holds no value of one configuration for a key that the call varies.
+                        first = both.settings.get(key, '<no key>')
+                        check('the record of a result', cell, first == '<no key>' or isinstance(first, (list, tuple)), f"settings[{key!r}] is {first!r}")
+                    # A list of one value is the call with that value.
+                    record, given = many((a,))
+                    got_one = by_values(run(fn, kind, record, **given, **extra), (key,))
+                    value = got_one if isinstance(got_one, str) else next(iter(got_one.values()))
+                    check('a list of one value', cell, same(value, single[a]), f"the list of one: {shown(value)} | alone: {shown(single[a])}")
+                    # equalize_rows gives every value of a list the rows of the value with the fewest.
+                    if modifier in ('no other argument', 'pairwise=True') and key in ('window_size', 'lag', 'history_window', 'future_window', 'bin_size'):
+                        record, given = many((a, b))
+                        cut = by_values(run(fn, kind, record, **given, **extra, equalize_rows=True), (key,))
+                        if not isinstance(cut, str) and not isinstance(got, str):
+                            rows = sorted(v[0] for v in cut.values())
+                            fewest = min(v[0] for v in got.values())
+                            check('equalize_rows', cell, rows[0] == rows[-1] == fewest and all(len(cut[k][2]) == len(got[k][2]) for k in got if k in cut),
+                                  f"the rows without it: {sorted(v[0] for v in got.values())} | with it: {rows} | rows of the dataframe: {[len(v[2]) for v in got.values()]} and {[len(v[2]) for v in cut.values()]}")
+
+
+def two_keys(check):
+    for functions, (first, As), (second, Bs), one, many in pairs_of_keys():
+        for fn in functions:
+            cell = f"{fn}, {first} {list(As)} with {second} {list(Bs)}"
+            got = by_values(run(fn, 'array', **many(As, Bs)), (first, second))
+            single = {(a, b): alone(run(fn, 'array', **one(a, b))) for a in As for b in Bs}
+            check.record[f"{fn} | {first} with {second}"] = got if isinstance(got, str) else {str(k): shown(v) for k, v in got.items()}
+            if isinstance(got, str):
+                check('two keys against separate calls', cell, all(isinstance(v, str) for v in single.values()), f"the call: {got} | alone: {[shown(v) for v in single.values()]}")
+            else:
+                wrong = [k for k in single if k not in got or not same(got[k], single[k])]
+                check('two keys against separate calls', cell, not wrong and len(got) == len(single),
+                      f"{len(got)} configurations for {len(single)} | differ at {wrong[:2]}: {[shown(got.get(k, 'no such configuration')) for k in wrong[:2]]} | alone: {[shown(single[k]) for k in wrong[:2]]}")
+
+
+def signs(check):
+    for fn in WINDOW + TIME:
+        for name in ('ksg', 'gaussian'):
+            args, kwargs = arguments(fn, dict(zip('xyw', series(70, independent=True))), False)
+            kwargs.update({'window_size': 1} if fn in WINDOW else {} if fn == 'custom_quantity' else {'history_window': 1})
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore')
+                out = getattr(nmi, fn)(*args, estimator=nmi.Estimator(name), **kwargs, **QUIET)
+            value = float(out.dataframe['estimate_mean'].iloc[0])
+            check.record[f"{fn} | independent series | '{name}'"] = f"{value:.6f}"
+            if fn not in SIGNED:
+                check('no value below zero', f"{fn} with '{name}' on independent series", value >= 0, f"estimate {value:.6f}")
+
+
+def labels(check):
+    """Calls on kinds of data that the checks above do not have. They go into the record only."""
+    rng = np.random.default_rng(3)
+    n, rate = 4000, 100.0
+    t = np.arange(n) / rate + rng.normal(0, 0.0002, n)
+    x = nmi.Continuous(rng.standard_normal((n, 1)), timestamps=t)
+    stamps = {'labels on the samples of X': t,
+              'labels on a clock 0.3 periods late': t + 0.003,
+              'one label every 2 s': np.arange(20) * 2.0 + 0.15,
+              'labels at random times': np.sort(rng.uniform(0, n / rate, 130))}
+    for name, at in stamps.items():
+        values = rng.integers(0, 3, len(at))
+        for encoding in ('majority_vote', 'probability', 'full_trajectory'):
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore')
+                try:
+                    built = nmi.data.create_dataset(x, nmi.Categorical(values, timestamps=at, encoding_method=encoding), window_size=0.5)
+                    data = np.asarray(built.stream('y').data)
+                    said = f"{built.n_windows_retained} of {built.n_windows_built} windows, sum of the rows {float(data.sum()):.1f}, weighted sum {float((data.reshape(len(data), -1) * np.arange(1, data[0].size + 1)).sum()):.1f}"
+                except Exception as e:                                        # a refusal is a line of the record
+                    said = f"{type(e).__name__}: {' '.join(str(e).split())[:90]}"
+            check.record[f"create_dataset | {name} | {encoding}"] = said
+    spikes = [np.arange(1, 400) * 0.05]                                     # every spike on the edge of a bin of 0.05 s
+    for bin_size in (0.05, 0.1):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            built = nmi.data.create_dataset(nmi.Spikes(spikes, bin_size=bin_size), nmi.Spikes(trains(2), bin_size=bin_size), window_size=0.5)
+        data = np.asarray(built.stream('x').data)
+        check.record[f"create_dataset | spikes on the edges of bins | bin_size={bin_size}"] = (
+            f"{built.n_windows_retained} windows, counts of the first window {data[0].ravel().astype(int).tolist()}")
+
+
+def main(arguments_of_the_run):
+    if arguments_of_the_run[:1] == ['compare']:
+        before, after = (json.load(open(path)) for path in arguments_of_the_run[1:3])
+        changed = sorted(k for k in before if k in after and before[k] != after[k])
+        print(f"{len(before)} calls in the first record, {len(after)} in the second | {len(changed)} calls return something else | "
+              f"{len(set(before) - set(after))} only in the first, {len(set(after) - set(before))} only in the second")
+        for key in changed:
+            print(f"CHANGED | {key} | {before[key]} | {after[key]}")
+        return
+    check = Checks()
+    lists(check)
+    two_keys(check)
+    signs(check)
+    labels(check)
+    if arguments_of_the_run[:1] == ['record']:
+        json.dump(check.record, open(arguments_of_the_run[1], 'w'), indent=0, sort_keys=True, default=str)
+    total = sum(count[0] for count in check.counts.values())
+    by_step = {}
+    for step, _ in check.fails:
+        by_step[step] = by_step.get(step, 0) + 1
+    print(f"{total} checks of {len(check.counts)} kinds on {len(check.record)} recorded calls | {len(check.fails)} fail | "
+          + ", ".join(f"{count} belong to {step}" if step != 'in no step' else f"{count} are in no step" for step, count in sorted(by_step.items())))
+    for name, (n, bad) in check.counts.items():
+        print(f"{name} | {bad} of {n} fail")
+    for step, line in check.fails:
+        if step == 'in no step' or '--all' in arguments_of_the_run:
+            print(f"FAIL, {step} | {line}")
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

@@ -1,11 +1,11 @@
 """The labels of a categorical window against the samples that a continuous window on the same time stamps holds.
 
-The audit reviewed the batch `bugs` of `6_audit_fixes.md` on 11 Dec 2026. F-32 gave the reader of a categorical
-window a rule of its own (`grid.slotted_samples`). A label goes into the slot whose start is nearest to its time
-on the line fitted to its stretch, and into the later slot at a tie. The reader of a continuous window
-(`grid.nearest_samples`) finds the two samples around a start in the stamps. It reads the nearer one on the fitted
-line, and the earlier one up to 0.55 periods after it. This script counts the rows in which the two readers
-disagree. Each sample holds its own number, and the label of a sample is its number modulo 50.
+A categorical window holds the labels of the samples that a continuous window with the same start holds (ruling
+G-31 of `6_audit_fixes.md`). This script counts the rows in which it does not. Each sample holds its own number.
+The label of a sample is its number modulo 50. The audit wrote the script on 11 Dec 2026, when it reviewed the
+batch `bugs`. F-32 had given the reader of a categorical window a rule of its own (`grid.slotted_samples`). The
+script counted the rows in which that rule and the rule of a continuous window (`grid.nearest_samples`) disagree.
+F-37 then gave both readers one rule, and F-38 gave a chunk the clock of the whole plan.
 
 Part 1 gives X and the labels the same time stamps, as two channels of one device have them. A line compares
 each slot of the labels with the sample of X in the same slot. The stamps come in seven kinds. "next" counts the
@@ -14,37 +14,38 @@ rows that hold the label of the sample after the sample of X.
 Part 2 puts the labels and a continuous signal W on a second clock that lies d periods after the clock of X.
 Both calls have X first, so both have the grid of X.
 
-Part 3 cuts chunks of 40 rows from the plan of two calls of part 2, as a rigorous call does (`RowPlan.cut`), and
-compares the rows of each chunk with the same rows of the whole plan. It does the same for the continuous W.
+Part 3 cuts chunks of 40 rows from the plan of X beside a second signal, as a rigorous call does
+(`RowPlan.cut`). It compares the rows of each chunk with the same rows of the whole plan. The second signal is a
+categorical or a continuous one, 0.3, 0.44 or 0.48 periods late.
 
 Part 4 estimates `nmi.mi(X, labels, window_size=0.01)` for white noise X and the sign of X as the label. The
 exact value is 1 bit.
 
 Run it with `python plan/part2/established/labels_beside_their_samples.py 2>/dev/null`. It takes about two
-minutes. The lines below are its output of 11 Dec 2026 on commit 2034380.
+minutes. The lines below are its output of 11 Dec 2026 on commit ae32624, after F-37 and F-38.
 
 Part 1 | X and the labels have the same time stamps
 a regular clock at 100 Hz, up to 0.00 periods off one line, window of 1 sample | route unfold | two continuous signals keep 20000 windows, X and the labels keep 20000 | right 20000, next 0, with an empty slot 0
 a regular clock at 100 Hz, up to 0.00 periods off one line, window of 5 samples | route unfold | two continuous signals keep 4000 windows, X and the labels keep 4000 | right 4000, next 0, with an empty slot 0
 100 Hz with a jitter of 5 % of a period, up to 0.20 periods off one line, window of 1 sample | route grid | two continuous signals keep 20000 windows, X and the labels keep 20000 | right 20000, next 0, with an empty slot 0
 100 Hz with a jitter of 5 % of a period, up to 0.20 periods off one line, window of 5 samples | route grid | two continuous signals keep 4000 windows, X and the labels keep 4000 | right 4000, next 0, with an empty slot 0
-100.02 Hz with a jitter of 1 % of a period, up to 0.04 periods off one line, window of 1 sample | route grid | two continuous signals keep 19996 windows, X and the labels keep 19996 | right 18996, next 1000, with an empty slot 0
-100.02 Hz with a jitter of 1 % of a period, up to 0.04 periods off one line, window of 5 samples | route grid | two continuous signals keep 3999 windows, X and the labels keep 3999 | right 3799, next 200, with an empty slot 0
+100.02 Hz with a jitter of 1 % of a period, up to 0.04 periods off one line, window of 1 sample | route grid | two continuous signals keep 19996 windows, X and the labels keep 19996 | right 19996, next 0, with an empty slot 0
+100.02 Hz with a jitter of 1 % of a period, up to 0.04 periods off one line, window of 5 samples | route grid | two continuous signals keep 3999 windows, X and the labels keep 3999 | right 3999, next 0, with an empty slot 0
 each interval is 10 ms with a noise of 1 %, up to 0.84 periods off one line, window of 1 sample | route grid | two continuous signals keep 20000 windows, X and the labels keep 20000 | right 20000, next 0, with an empty slot 0
 each interval is 10 ms with a noise of 1 %, up to 0.84 periods off one line, window of 5 samples | route grid | two continuous signals keep 4000 windows, X and the labels keep 4000 | right 4000, next 0, with an empty slot 0
-each interval is 10 ms with a noise of 2 %, up to 1.30 periods off one line, window of 1 sample | route grid | two continuous signals keep 19995 windows, X and the labels keep 18397 | right 17697, next 668, with an empty slot 0
-each interval is 10 ms with a noise of 2 %, up to 1.30 periods off one line, window of 5 samples | route grid | two continuous signals keep 3999 windows, X and the labels keep 3999 | right 3532, next 292, with an empty slot 324
-a rate that falls by 0.04 % over the recording, up to 0.67 periods off one line, window of 1 sample | route grid | two continuous signals keep 20003 windows, X and the labels keep 19311 | right 18421, next 890, with an empty slot 0
-a rate that falls by 0.04 % over the recording, up to 0.67 periods off one line, window of 5 samples | route grid | two continuous signals keep 4000 windows, X and the labels keep 4000 | right 3684, next 316, with an empty slot 104
-a rate that falls by 0.2 % over the recording, up to 3.33 periods off one line, window of 1 sample | route grid | two continuous signals keep 20019 windows, X and the labels keep 7347 | right 7194, next 152, with an empty slot 0
-a rate that falls by 0.2 % over the recording, up to 3.33 periods off one line, window of 5 samples | route grid | two continuous signals keep 4003 windows, X and the labels keep 4003 | right 1438, next 493, with an empty slot 2534
+each interval is 10 ms with a noise of 2 %, up to 1.30 periods off one line, window of 1 sample | route grid | two continuous signals keep 19995 windows, X and the labels keep 19995 | right 19995, next 0, with an empty slot 0
+each interval is 10 ms with a noise of 2 %, up to 1.30 periods off one line, window of 5 samples | route grid | two continuous signals keep 3999 windows, X and the labels keep 3999 | right 3999, next 0, with an empty slot 0
+a rate that falls by 0.04 % over the recording, up to 0.67 periods off one line, window of 1 sample | route grid | two continuous signals keep 20003 windows, X and the labels keep 20003 | right 20003, next 0, with an empty slot 0
+a rate that falls by 0.04 % over the recording, up to 0.67 periods off one line, window of 5 samples | route grid | two continuous signals keep 4000 windows, X and the labels keep 4000 | right 4000, next 0, with an empty slot 0
+a rate that falls by 0.2 % over the recording, up to 3.33 periods off one line, window of 1 sample | route grid | two continuous signals keep 20019 windows, X and the labels keep 20019 | right 20019, next 0, with an empty slot 0
+a rate that falls by 0.2 % over the recording, up to 3.33 periods off one line, window of 5 samples | route grid | two continuous signals keep 4003 windows, X and the labels keep 4003 | right 4003, next 0, with an empty slot 0
 Part 2 | the labels and a continuous W on a second clock d periods after the clock of X, with a jitter of 1 % of a period
 d = 0.3 | 799 rows | the labels of the samples of W in 799 rows | the first row holds the samples [1, 2] of W and the labels of the samples [1, 2]
 d = 0.4 | 799 rows | the labels of the samples of W in 799 rows | the first row holds the samples [1, 2] of W and the labels of the samples [1, 2]
 d = 0.44 | 799 rows | the labels of the samples of W in 799 rows | the first row holds the samples [1, 2] of W and the labels of the samples [1, 2]
-d = 0.46 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
-d = 0.48 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
-d = 0.499 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
+d = 0.46 | 799 rows | the labels of the samples of W in 799 rows | the first row holds the samples [0, 1] of W and the labels of the samples [0, 1]
+d = 0.48 | 799 rows | the labels of the samples of W in 799 rows | the first row holds the samples [0, 1] of W and the labels of the samples [0, 1]
+d = 0.499 | 799 rows | the labels of the samples of W in 799 rows | the first row holds the samples [0, 1] of W and the labels of the samples [0, 1]
 d = 0.52 | 799 rows | the labels of the samples of W in 799 rows | the first row holds the samples [0, 1] of W and the labels of the samples [0, 1]
 d = 0.56 | 799 rows | the labels of the samples of W in 799 rows | the first row holds the samples [0, 1] of W and the labels of the samples [0, 1]
 d = 0.7 | 799 rows | the labels of the samples of W in 799 rows | the first row holds the samples [0, 1] of W and the labels of the samples [0, 1]
@@ -53,21 +54,46 @@ labels 0.3 periods late, window of 1 sample | 0 of 113 chunks hold other rows th
 labels 0.3 periods late, window of 5 samples | 0 of 22 chunks hold other rows than the whole plan (0 rows)
 a continuous signal 0.3 periods late, window of 1 sample | 0 of 113 chunks hold other rows than the whole plan (0 rows)
 a continuous signal 0.3 periods late, window of 5 samples | 0 of 22 chunks hold other rows than the whole plan (0 rows)
-labels 0.44 periods late, window of 1 sample | 3 of 113 chunks hold other rows than the whole plan (9 rows)
+labels 0.44 periods late, window of 1 sample | 0 of 113 chunks hold other rows than the whole plan (0 rows)
 labels 0.44 periods late, window of 5 samples | 0 of 22 chunks hold other rows than the whole plan (0 rows)
-a continuous signal 0.44 periods late, window of 1 sample | 35 of 113 chunks hold other rows than the whole plan (340 rows)
+a continuous signal 0.44 periods late, window of 1 sample | 0 of 113 chunks hold other rows than the whole plan (0 rows)
 a continuous signal 0.44 periods late, window of 5 samples | 0 of 22 chunks hold other rows than the whole plan (0 rows)
-labels 0.48 periods late, window of 1 sample | 76 of 113 chunks hold other rows than the whole plan (1385 rows)
-labels 0.48 periods late, window of 5 samples | 8 of 22 chunks hold other rows than the whole plan (80 rows)
+labels 0.48 periods late, window of 1 sample | 0 of 113 chunks hold other rows than the whole plan (0 rows)
+labels 0.48 periods late, window of 5 samples | 0 of 22 chunks hold other rows than the whole plan (0 rows)
 a continuous signal 0.48 periods late, window of 1 sample | 0 of 113 chunks hold other rows than the whole plan (0 rows)
 a continuous signal 0.48 periods late, window of 5 samples | 0 of 22 chunks hold other rows than the whole plan (0 rows)
 Part 4 | nmi.mi(X, labels, window_size=0.01) for white noise X and its sign as the label, exact value 1 bit
 a regular clock at 100 Hz | estimate 0.99 bits | 20000 of 20000 windows kept | warnings about dropped windows: 0
+100.02 Hz with a jitter of 1 % of a period | estimate 0.99 bits | 19995 of 19995 windows kept | warnings about dropped windows: 0
+each interval is 10 ms with a noise of 1 % | estimate 0.99 bits | 19998 of 19998 windows kept | warnings about dropped windows: 0
+each interval is 10 ms with a noise of 2 % | estimate 0.99 bits | 19995 of 19995 windows kept | warnings about dropped windows: 0
+
+On commit 2034380, after F-32 and before F-37, the lines below differed. Every other line was the same.
+
+Part 1 | X and the labels have the same time stamps
+100.02 Hz with a jitter of 1 % of a period, up to 0.04 periods off one line, window of 1 sample | route grid | two continuous signals keep 19996 windows, X and the labels keep 19996 | right 18996, next 1000, with an empty slot 0
+100.02 Hz with a jitter of 1 % of a period, up to 0.04 periods off one line, window of 5 samples | route grid | two continuous signals keep 3999 windows, X and the labels keep 3999 | right 3799, next 200, with an empty slot 0
+each interval is 10 ms with a noise of 2 %, up to 1.30 periods off one line, window of 1 sample | route grid | two continuous signals keep 19995 windows, X and the labels keep 18397 | right 17697, next 668, with an empty slot 0
+each interval is 10 ms with a noise of 2 %, up to 1.30 periods off one line, window of 5 samples | route grid | two continuous signals keep 3999 windows, X and the labels keep 3999 | right 3532, next 292, with an empty slot 324
+a rate that falls by 0.04 % over the recording, up to 0.67 periods off one line, window of 1 sample | route grid | two continuous signals keep 20003 windows, X and the labels keep 19311 | right 18421, next 890, with an empty slot 0
+a rate that falls by 0.04 % over the recording, up to 0.67 periods off one line, window of 5 samples | route grid | two continuous signals keep 4000 windows, X and the labels keep 4000 | right 3684, next 316, with an empty slot 104
+a rate that falls by 0.2 % over the recording, up to 3.33 periods off one line, window of 1 sample | route grid | two continuous signals keep 20019 windows, X and the labels keep 7347 | right 7194, next 152, with an empty slot 0
+a rate that falls by 0.2 % over the recording, up to 3.33 periods off one line, window of 5 samples | route grid | two continuous signals keep 4003 windows, X and the labels keep 4003 | right 1438, next 493, with an empty slot 2534
+Part 2 | the labels and a continuous W on a second clock d periods after the clock of X, with a jitter of 1 % of a period
+d = 0.46 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
+d = 0.48 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
+d = 0.499 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
+Part 3 | chunks of 40 rows against the same rows of the whole plan, jitter of 5 % of a period in both clocks
+labels 0.44 periods late, window of 1 sample | 3 of 113 chunks hold other rows than the whole plan (9 rows)
+a continuous signal 0.44 periods late, window of 1 sample | 35 of 113 chunks hold other rows than the whole plan (340 rows)
+labels 0.48 periods late, window of 1 sample | 76 of 113 chunks hold other rows than the whole plan (1385 rows)
+labels 0.48 periods late, window of 5 samples | 8 of 22 chunks hold other rows than the whole plan (80 rows)
+Part 4 | nmi.mi(X, labels, window_size=0.01) for white noise X and its sign as the label, exact value 1 bit
 100.02 Hz with a jitter of 1 % of a period | estimate 0.84 bits | 19995 of 19995 windows kept | warnings about dropped windows: 0
 each interval is 10 ms with a noise of 1 % | estimate 0.97 bits | 19834 of 19998 windows kept | warnings about dropped windows: 0
 each interval is 10 ms with a noise of 2 % | estimate 0.83 bits | 13245 of 19995 windows kept | warnings about dropped windows: 0
 
-On the code before the batch (commit da39d55) the lines below differ. Every other line is the same.
+On commit da39d55, before the batch `bugs`, the lines below differed from the output of commit ae32624.
 
 Part 1 | X and the labels have the same time stamps
 100 Hz with a jitter of 5 % of a period, up to 0.20 periods off one line, window of 1 sample | route grid | two continuous signals keep 20000 windows, X and the labels keep 16727 | right 12543, next 4184, with an empty slot 0
@@ -83,13 +109,14 @@ a rate that falls by 0.04 % over the recording, up to 0.67 periods off one line,
 a rate that falls by 0.2 % over the recording, up to 3.33 periods off one line, window of 1 sample | route grid | two continuous signals keep 20019 windows, X and the labels keep 20001 | right 8263, next 11737, with an empty slot 0
 a rate that falls by 0.2 % over the recording, up to 3.33 periods off one line, window of 5 samples | route grid | two continuous signals keep 4003 windows, X and the labels keep 4003 | right 1590, next 2375, with an empty slot 78
 Part 2 | the labels and a continuous W on a second clock d periods after the clock of X, with a jitter of 1 % of a period
+d = 0.46 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
+d = 0.48 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
+d = 0.499 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
 d = 0.52 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
 d = 0.56 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
 d = 0.7 | 799 rows | the labels of the samples of W in 0 rows | the first row holds the samples [0, 1] of W and the labels of the samples [1, 2]
 Part 3 | chunks of 40 rows against the same rows of the whole plan, jitter of 5 % of a period in both clocks
-labels 0.44 periods late, window of 1 sample | 0 of 113 chunks hold other rows than the whole plan (0 rows)
-labels 0.48 periods late, window of 1 sample | 0 of 113 chunks hold other rows than the whole plan (0 rows)
-labels 0.48 periods late, window of 5 samples | 0 of 22 chunks hold other rows than the whole plan (0 rows)
+a continuous signal 0.44 periods late, window of 1 sample | 35 of 113 chunks hold other rows than the whole plan (340 rows)
 Part 4 | nmi.mi(X, labels, window_size=0.01) for white noise X and its sign as the label, exact value 1 bit
 100.02 Hz with a jitter of 1 % of a period | estimate 0.16 bits | 19892 of 19995 windows kept | warnings about dropped windows: 0
 each interval is 10 ms with a noise of 1 % | estimate 0.03 bits | 19874 of 19998 windows kept | warnings about dropped windows: 0
