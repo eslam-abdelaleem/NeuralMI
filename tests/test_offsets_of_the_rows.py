@@ -4,7 +4,8 @@
 At each epoch the windows of the training rows start one offset later (``Training(use_random_window_offset=True)``).
 The offset is a whole number of the periods of every signal that a window reads by its samples, so every moved row
 keeps the pairing of its unmoved form. Spike times and a signal read with an interpolation follow any time. Where no
-time inside one step but 0 is such an offset, the rows do not move, and the call says so.
+time inside one step but 0 is such an offset, the plan draws the offsets of its route as before. Rows one sample apart
+that are cut by sample number do not move, and the call says so.
 """
 import warnings
 from collections import OrderedDict
@@ -55,14 +56,13 @@ def _first_time(kind, window):
     return values[:, 0, 0] if kind == 'continuous' else None
 
 
+# Pairs of clocks with an offset of whole periods other than 0 inside one step.
 CASES = {
     'one rate': (OrderedDict(x=_sampled(100), y=_sampled(100)), 0.1),
     'a clock 3.3 periods late': (OrderedDict(x=_sampled(100), y=_sampled(100, start=0.033)), 0.1),
     '100 Hz and 50 Hz': (OrderedDict(x=_sampled(100), y=_sampled(50)), 0.1),
-    '100 Hz and 20 Hz, a window of one sample of Y': (OrderedDict(x=_sampled(100), y=_sampled(20)), 0.05),
     '100 Hz and 20 Hz': (OrderedDict(x=_sampled(100), y=_sampled(20)), 0.5),
     '1 kHz and 100 Hz': (OrderedDict(x=_sampled(1000), y=_sampled(100)), 0.1),
-    '100 Hz and 30 Hz': (OrderedDict(x=_sampled(100), y=_sampled(30)), 0.1),
     '100 Hz and 25 Hz with a linear Y': (OrderedDict(x=_sampled(100), y=_sampled(25, interpolation='linear')), 0.1),
 }
 
@@ -77,9 +77,6 @@ class TestTheOffsetsKeepTheSignalsPaired:
             streams = OrderedDict(reversed(list(streams.items())))
         plan, rows = _plan(streams, window)
         offsets = plan.offsets()
-        if not plan.shift:
-            assert offsets == [0.0] and rows['shifter'] is None
-            return
         shifter = rows['shifter']
         base = shifter.windows_at(0)
         names = list(streams)
@@ -105,21 +102,34 @@ class TestTheOffsetsKeepTheSignalsPaired:
         assert np.allclose(plan.offsets(), np.arange(10) * 0.05)
 
 
-class TestAPlanWhoseOnlyOffsetIsZero:
-    """A plan in which a signal has one sample for each step draws the offset 0 only, keeps no step at its end and
-    does not move, on both routes."""
+class TestWithoutAnOffsetOfWholePeriods:
+    """Where no time inside one step but 0 is a whole number of every period, the plan keeps the offsets of the rule
+    of its route: whole samples of the first stream when it cuts the streams by their sample numbers, and any time
+    inside one step on the grid in time."""
 
-    @pytest.mark.parametrize('streams, route', [
-        (OrderedDict(x=_sampled(100), y=_sampled(20)), 'unfold'),
-        (OrderedDict(x=_sampled(100), y=_sampled(20, start=0.03)), 'grid'),
+    @pytest.mark.parametrize('streams, window', [
+        (OrderedDict(x=_sampled(100), y=_sampled(20)), 0.05),
+        (OrderedDict(x=_sampled(100), y=_sampled(30)), 0.1),
     ])
-    def test_the_rows_do_not_move(self, streams, route):
-        plan, rows = _plan(streams, 0.05)
-        assert plan.route == route
+    def test_the_streams_cut_by_sample_number_move_by_whole_samples_of_the_first(self, streams, window):
+        plan, _ = _plan(streams, window)
+        assert plan.route == 'unfold' and plan.shift
+        assert np.allclose(plan.offsets(), np.arange(int(round(window * 100))) * 0.01)
+
+    def test_the_grid_in_time_draws_any_time(self):
+        plan, _ = _plan(OrderedDict(x=_sampled(100), y=_sampled(20, start=0.03)), 0.05)
+        assert plan.route == 'grid' and plan.shift and plan.offsets() is None
+
+
+class TestRowsOneSampleApart:
+    """Rows cut by sample number that start one sample apart draw the offset 0 alone. The plan keeps no step at its
+    end and does not move."""
+
+    def test_the_rows_do_not_move(self):
+        streams = OrderedDict(x=_sampled(100), y=_sampled(100))
+        plan, rows = _plan(streams, 0.01)
+        assert plan.route == 'unfold'
         assert plan.offsets() == [0.0] and not plan.shift and rows['shifter'] is None
-        still, _ = _plan(streams, 0.05)
-        still.shift = False
-        assert len(plan) == len(still)
 
 
 class TestWhatTheCallSays:
@@ -151,24 +161,20 @@ class TestWhatTheCallSays:
                                    "whole multiples of 1 inside one step of 10.") for line in lines)
 
     def test_a_call_that_asks_for_an_offset_that_cannot_move_its_rows_warns(self):
-        rng = np.random.default_rng(0)
-        x = nmi.Continuous(rng.normal(size=(400, 1)), sample_rate=100.0)
-        y = nmi.Continuous(rng.normal(size=(80, 1)), sample_rate=20.0)
+        x, y = np.random.default_rng(0).normal(size=(2, 400, 1))
         training = nmi.Training(max_epochs=1, use_random_window_offset=True)
-        _, said = self._logged(lambda: nmi.mi(x, y, window_size=0.05, training=training,
+        _, said = self._logged(lambda: nmi.mi(x, y, window_size=1, training=training,
                                               model=nmi.Model(hidden_dim=8, embedding_dim=2), show_progress=False,
                                               seed=0))
         assert any(text.startswith("Training(use_random_window_offset=True) has no effect here. No time inside one "
-                                   "step of 0.05 but 0 is a whole number of the periods of every signal")
+                                   "step of 1 but 0 is a whole number of the periods of every signal")
                    for text in said)
 
     def test_a_default_call_that_cannot_move_its_rows_says_so_in_the_log(self):
-        rng = np.random.default_rng(0)
-        x = nmi.Continuous(rng.normal(size=(400, 1)), sample_rate=100.0)
-        y = nmi.Continuous(rng.normal(size=(80, 1)), sample_rate=20.0)
-        lines, said = self._logged(lambda: nmi.mi(x, y, window_size=0.05, **self.FAST))
-        assert any(line.startswith("No time inside one step of 0.05 but 0 is a whole number") for line in lines)
-        assert not any('use_random_window_offset' in text for text in said)
+        x, y = np.random.default_rng(0).normal(size=(2, 400, 1))
+        lines, said = self._logged(lambda: nmi.mi(x, y, window_size=1, **self.FAST))
+        assert any(line.startswith("No time inside one step of 1 but 0 is a whole number") for line in lines)
+        assert not any('use_random_window_offset=True) has no effect' in text for text in said)
 
     def test_the_warning_about_a_curve_names_the_offset_when_the_rows_move(self):
         from neural_mi.training.epochs import warn_about_curve

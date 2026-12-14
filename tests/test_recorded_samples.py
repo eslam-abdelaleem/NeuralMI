@@ -697,10 +697,6 @@ class TestASlowLabelFollowsItsRuleOnEveryRoute:
         plan = create_dataset(self._x(), nmi.Categorical(np.arange(98), timestamps=stamps), window_size=0.5,
                               step_size=2.0).plan
         moving = RowPlan(plan.streams, shift=True)
-        # No time inside one step of 2 s but 0 is a whole number of the periods of both signals, so the call does
-        # not move these rows. The test reads the moved windows of the reader at other times all the same.
-        assert moving.offsets() == [0.0] and not moving.shift
-        moving.shift = True
         shifter = moving.rows()['shifter']
         for seconds in (0.05, 0.2, 0.5, 1.5, 1.99):
             moved = shifter.windows_at(int(round(seconds * 100)) if moving.route == 'unfold' else seconds)
