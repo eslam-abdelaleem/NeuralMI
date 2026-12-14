@@ -29,8 +29,7 @@ def streams():
     x = rng.standard_normal((n, 2)).astype(np.float32)
     w = rng.standard_normal((n, 1)).astype(np.float32)
     y = (np.roll(x, 2, axis=0) + 0.5 * w + 0.5 * rng.standard_normal((n, 2))).astype(np.float32)
-    params = dict(nmi.conditional_mi(x, y, given=w, **_FAST)
-                  .settings['base_params'])
+    params = dict(nmi.conditional_mi(x, y, given=w, **_FAST).settings)
     return x, w, y, params
 
 

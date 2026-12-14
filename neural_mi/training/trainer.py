@@ -18,7 +18,7 @@ import contextlib
 import time
 from dataclasses import dataclass
 
-from neural_mi.data import RowsDataset
+from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.rows import row_geometry
 from neural_mi.defaults import default_of, setting
 from neural_mi.devices import synchronize

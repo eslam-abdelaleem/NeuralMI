@@ -27,7 +27,7 @@ def _past(name, k=K):
 
 @pytest.fixture(scope='module')
 def oracle():
-    return LatentGaussian.shared(dims={'x': 4, 'y': 4, 'w': 4}, d=2, phi=0.9, seed=0)
+    return LatentGaussian.shared(dims={'x': 4, 'y': 4, 'w': 4}, latent_dim=2, phi=0.9, seed=0)
 
 
 class TestOracleIdentities:
@@ -136,7 +136,7 @@ class TestOracleSampling:
 
     def test_convenience_appends_latents_when_asked(self):
         data, o, latent = generate_shared_latent_gaussian(
-            T=300, dims={'x': 3, 'y': 3}, d=2, seed=2, return_latents=True)
+            T=300, dims={'x': 3, 'y': 3}, latent_dim=2, seed=2, return_latents=True)
         assert data['x'].shape == (300, 3)
         assert latent.shape == (300, 2)
         assert isinstance(o, LatentGaussian)
@@ -355,7 +355,7 @@ class TestBuilderEndToEnd:
 
     def test_spec_built_arrays_estimate_a_positive_quantity(self):
         import neural_mi as nmi
-        o = LatentGaussian.shared(dims={'x': 3, 'y': 3}, d=2, phi=0.9, seed=0)
+        o = LatentGaussian.shared(dims={'x': 3, 'y': 3}, latent_dim=2, phi=0.9, seed=0)
         data = o.sample(T=4000, seed=0)
         k = 8
         spec = {'A': [('x', s) for s in range(-k, 0)], 'B': [('x', 0)]}

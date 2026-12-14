@@ -107,10 +107,10 @@ def _summary_precision(result: 'Results', units: str, n_cfg: int) -> List[str]:
 
 def _top_se(result: 'Results', row: Optional[pd.Series] = None) -> float:
     """``Evaluation(band_within_se=...)`` of the call that made ``result``: the value of the configuration ``row`` when the
-    grid varies it, else the value that the call recorded in ``settings['base_params']``, or else its default."""
+    grid varies it, else the value that the call recorded in ``settings``, or else its default."""
     if row is not None and 'band_within_se' in row.index:
         return float(row['band_within_se'])
-    return setting(result.settings.get('base_params') or {}, 'band_within_se')
+    return setting(result.settings, 'band_within_se')
 
 
 def _summary_training(result: 'Results', units: str, n_cfg: int) -> List[str]:

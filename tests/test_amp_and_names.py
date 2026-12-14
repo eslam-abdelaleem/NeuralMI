@@ -75,22 +75,22 @@ class TestNamedVariables:
         assert 'channel_names_x' not in r.settings
 
     def test_channel_names_of_x_in_pairwise_details_self(self):
-        """The channel names of the record of X appear as variable_names_x and variable_names_y in the details of
+        """The channel names of the record of X appear as channel_names_x and channel_names_y in the details of
         the pairs of its channels."""
         x_3ch = np.random.randn(N, 3)
         names = ['alpha', 'mi_weight', 'gamma']
         r = nmi.mi(nmi.Continuous(x_3ch, channel_names=names), pairwise=True, window_size=1, model=_MODEL,
                    training=_training(), n_workers=1)
-        assert r.get('variable_names_x') == names
-        assert r.get('variable_names_y') == names
+        assert r.get('channel_names_x') == names
+        assert r.get('channel_names_y') == names
 
     def test_channel_names_fallback_integer_when_omitted(self):
-        """Without channel_names, pairwise details contain no variable_names keys."""
+        """Without channel_names, pairwise details contain no channel_names keys."""
         x_3ch = np.random.randn(N, 3)
         r = nmi.mi(x_3ch, pairwise=True, model=_MODEL, training=_training(), n_workers=1)
-        # The details should not have variable_names_x injected
-        assert 'variable_names_x' not in r.details[0]
-        assert 'variable_names_y' not in r.details[0]
+        # The details have no channel_names_x
+        assert 'channel_names_x' not in r.details[0]
+        assert 'channel_names_y' not in r.details[0]
 
     def test_channel_names_are_settings_of_the_records(self):
         """channel_names is a setting of each record of a signal. Output has no channel names."""

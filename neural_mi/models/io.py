@@ -26,6 +26,7 @@ import numpy as np
 import torch
 from typing import Dict, Any, Optional, Tuple
 
+from neural_mi.config import Model, check_form
 from neural_mi.defaults import setting
 from neural_mi.messages import logger
 from neural_mi.data.arrays import float_tensor
@@ -146,12 +147,12 @@ EMBEDDING_BATCH = 512  # internal batch size; no effect on results
 
 def extract_embeddings(
     model_path: str,
-    x_data,
-    y_data,
-    base_params: Optional[Dict[str, Any]] = None,
+    x,
+    y,
+    model: Optional[Model] = None,
     device: Optional[str] = None,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Load a saved critic and extract embeddings for (x_data, y_data).
+    """Load a saved critic and extract the embeddings of the rows ``x`` and ``y``.
 
     All samples are embedded in original order, with no subsampling and no
     shuffling, so the returned arrays are index-aligned with the input arrays.
@@ -166,18 +167,18 @@ def extract_embeddings(
     ----------
     model_path : str
         Path to the saved model file (``.pt`` or ``.pth``).
-    x_data : np.ndarray or torch.Tensor, or a tuple of two
-        Input data for variable X.  Shape must match what the model was trained
+    x : np.ndarray or torch.Tensor, or a tuple of two
+        The rows of X. Their shape must match what the network was trained
         on (e.g., ``(n_samples, input_dim_x)`` for MLP, or
         ``(n_samples, n_channels, window_size)`` for CNN/GRU). The joint term
         of a difference quantity reads X as the pair ``(rest of X,
         conditioning set)``, and its saved network takes that tuple.
-    y_data : np.ndarray or torch.Tensor
-        Input data for variable Y.
-    base_params : dict, optional
-        Supplies what could not be saved with the network, such as a
-        ``custom_encoder`` defined inside a function, and overrides the
-        saved ``build_params`` for the keys that it holds.
+    y : np.ndarray or torch.Tensor
+        The rows of Y.
+    model : nmi.Model, optional
+        The settings of the network that could not be saved with it, such as a
+        ``custom_encoder`` defined inside a function. Each setting that it sets
+        overrides the saved ``build_params``.
     device : str, optional
         Compute device (e.g., ``'cpu'``, ``'cuda'``). The CPU when None.
 
@@ -190,25 +191,22 @@ def extract_embeddings(
 
     Examples
     --------
-    >>> zx, zy = nmi.extract_embeddings(
-    ...     model_path='best_model.pt',
-    ...     x_data=x_test,
-    ...     y_data=y_test,
-    ... )
+    >>> zx, zy = nmi.extract_embeddings('best_model.pt', x_test, y_test)
     >>> print(zx.shape)   # (n_samples, embedding_dim)
     """
+    check_form('extract_embeddings', 'model', model)
     # --- Load checkpoint ---
     loaded = torch.load(model_path, map_location='cpu', weights_only=False)
 
     if isinstance(loaded, dict) and 'state_dict' in loaded and 'build_params' in loaded:
         state_dict = loaded['state_dict']
-        bp = {**loaded['build_params'], **(base_params or {})}
+        bp = {**loaded['build_params'], **(model.settings() if model is not None else {})}
         unsaved = {k: v for k, v in bp.items() if isinstance(v, _Unsaved)}
         if unsaved:
             raise ValueError(
-                f"'{model_path}' was trained with {', '.join(f'{k}={v}' for k, v in unsaved.items())}, "
-                f"which could not be saved with it (a class defined inside a function cannot be). "
-                f"Pass it as base_params={{{', '.join(repr(k) + ': ...' for k in unsaved)}}}."
+                f"'{model_path}' was trained with {', '.join(f'{k}={v}' for k, v in unsaved.items())}. A class "
+                f"defined inside a function cannot be saved with the network. Pass it as "
+                f"model=nmi.Model({', '.join(f'{k}=...' for k in unsaved)})."
             )
     else:
         raise ValueError(
@@ -224,16 +222,14 @@ def extract_embeddings(
     critic.eval()
 
     # --- Prepare tensors ---
-    pair = isinstance(x_data, tuple)
-    x_t = tuple(float_tensor(part) for part in x_data) if pair else float_tensor(x_data)
-    y_t = float_tensor(y_data)
+    pair = isinstance(x, tuple)
+    x_t = tuple(float_tensor(part) for part in x) if pair else float_tensor(x)
+    y_t = float_tensor(y)
 
     for part in (x_t if pair else (x_t,)):
         if part.shape[0] != y_t.shape[0]:
-            raise ValueError(
-                f"x_data and y_data must have the same number of samples, "
-                f"got {part.shape[0]} and {y_t.shape[0]}."
-            )
+            raise ValueError(f"`x` and `y` must have the same number of rows. They have {part.shape[0]} and "
+                             f"{y_t.shape[0]}.")
 
     # --- Extract embeddings in mini-batches, preserving sample order ---
     n = y_t.shape[0]

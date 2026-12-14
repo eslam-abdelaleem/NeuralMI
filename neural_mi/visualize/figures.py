@@ -15,6 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from neural_mi.places import channel_names_key
 from neural_mi.visualize import plot as _plot
 
 
@@ -154,7 +155,7 @@ def _draw_extrapolation(result: 'Results', ax, panel):
         rid = rep.get('repeat_id', 0)
         ladder, fit = _ladder_and_fit(trainings, rep)
         label = None if len(runs) == 1 else f"run {rid}"
-        _plot.plot_bias_correction_fit(ladder, fit, units=units, ax=ax, show=False,
+        _plot.plot_rigorous_fit(ladder, fit, units=units, ax=ax, show=False,
                                  label=label,
                                  color=None if len(runs) == 1 else colours[i % len(colours)],
                                  **panel.kwargs)
@@ -269,11 +270,11 @@ def _draw_matrix(result: 'Results', ax, panel):
     mask = np.zeros_like(matrix, dtype=bool)
     if symmetric:
         np.fill_diagonal(mask, True)
-    names_x = entry.get('variable_names_x') or [str(i) for i in range(n_cols)]
-    names_y = entry.get('variable_names_y') or [str(i) for i in range(n_rows)]
     # The first channel of a pair is a row of the matrix and the second a column, under the names that the view of
     # the result gives (pair_keys).
     first, second = result.view['axis']
+    names_of_rows = entry.get(channel_names_key(first)) or [str(i) for i in range(n_rows)]
+    names_of_columns = entry.get(channel_names_key(second)) or [str(i) for i in range(n_cols)]
     # With the rigorous correction each cell also gives the half-width of the fit of its pair.
     errors = None
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid] if result.dataframe is not None else None
@@ -283,7 +284,8 @@ def _draw_matrix(result: 'Results', ax, panel):
             errors[int(row[first]), int(row[second])] = row['estimate_error']
             if symmetric:
                 errors[int(row[second]), int(row[first])] = row['estimate_error']
-    _plot._heatmap(ax, matrix, mask=mask, fmt=fmt, cmap=cmap, xticklabels=names_x, yticklabels=names_y,
+    _plot._heatmap(ax, matrix, mask=mask, fmt=fmt, cmap=cmap, xticklabels=names_of_columns,
+                   yticklabels=names_of_rows,
              cbar_label=f'MI ({units})', errors=errors, **kwargs)
     ax.set_title(title, fontsize=13)
     ax.set_xlabel(_label_of_channel(second), fontsize=11)
@@ -347,7 +349,7 @@ def _overlay_extrapolations(results_list, labels, ax, colours, units, kwargs) ->
         if trainings is None or runs.empty:
             raise ValueError(f"Rigorous result '{label}' (index {i}) holds no extrapolation.")
         ladder, fit = _ladder_and_fit(trainings, runs.iloc[0])
-        _plot.plot_bias_correction_fit(ladder, fit, units=units, ax=ax, label=label,
+        _plot.plot_rigorous_fit(ladder, fit, units=units, ax=ax, label=label,
                                  color=colours[i % len(colours)], show=False, **kwargs)
         if fit.get('is_reliable') is False:
             lines.append(f"⚠ {label}: unreliable{_rigorous_unreliable_reason(fit)}")

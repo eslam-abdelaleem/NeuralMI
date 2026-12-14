@@ -124,7 +124,24 @@ class TestTheWindowOfACall:
         x = np.hstack([x, x[:, :1]])
         result = _quietly(lambda: nmi.mi(nmi.Continuous(x, channel_names=['a', 'b', 'c']), pairwise=True,
                                          window_size=1, **FAST))
-        assert result.details[0]['variable_names_x'] == ['a', 'b', 'c']
+        assert result.details[0]['channel_names_x'] == ['a', 'b', 'c']
+
+    def test_the_names_of_the_rows_and_of_the_columns_follow_the_axes_of_the_matrix(self):
+        """The rows of the matrix are the channels of X and its columns those of Y. A function with a direction
+        names them after its source and its target."""
+        x, y = _pair(600)
+        x2, y3 = np.hstack([x, x[:, :1]])[:, :2], np.hstack([y, y[:, :1], y[:, :1]])[:, :3]
+        result = _quietly(lambda: nmi.mi(nmi.Continuous(x2, channel_names=['xa0', 'xa1']),
+                                         nmi.Continuous(y3, channel_names=['yb0', 'yb1', 'yb2']), pairwise=True,
+                                         window_size=1, **FAST))
+        entry = result.details[0]
+        assert entry['estimate_matrix'].shape == (2, 3)
+        assert entry['channel_names_x'] == ['xa0', 'xa1'] and entry['channel_names_y'] == ['yb0', 'yb1', 'yb2']
+        directed = _quietly(lambda: nmi.transfer_entropy(source=nmi.Continuous(x2, channel_names=['xa0', 'xa1']),
+                                                         target=nmi.Continuous(y3, channel_names=['yb0', 'yb1', 'yb2']),
+                                                         history_window=2, pairwise=True, **FAST))
+        names = directed.details[0]
+        assert names['channel_names_source'] == ['xa0', 'xa1'] and names['channel_names_target'] == ['yb0', 'yb1', 'yb2']
 
 
 class TestAFunctionOverTime:
@@ -288,7 +305,7 @@ def test_a_result_records_each_signal_under_the_argument_that_took_it():
     assert y['record'] == 'Continuous' and y['gap_factor'] == 1.5 and 'window_size' not in y
     assert r.settings['window_size'] == 0.5
     assert not [k for k in r.settings if k.startswith(('processor_', 'channel_names_'))]
-    assert not [k for k in r.settings['base_params'] if k.startswith('processor_') or k.endswith('_time')]
+    assert not [k for k in r.settings if k.startswith('processor_') or k.endswith('_time')]
     assert plain.settings['signals'] == {'source': {'record': None}, 'target': {'record': None}}
 
 

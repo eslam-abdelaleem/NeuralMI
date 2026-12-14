@@ -110,7 +110,7 @@ class TestAWThatStartsLate:
         """The same grid route on continuous streams, where KSG reads exactly: X and W are the same rows, so
         the joint term's conditional estimate given W has nothing to add. (KSG cannot read this case on
         spike windows, whose empty slots tie, and warns there.)"""
-        g = LatentGaussian.shared(dims={'x': 2, 'y': 2}, d=1, phi=0.9, coupling=1.0, seed=0)
+        g = LatentGaussian.shared(dims={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
         data = g.sample(12000, seed=0)
         t = np.arange(12000) / 100.0
         late = t >= 40.0
@@ -125,7 +125,7 @@ class TestAWThatStartsLate:
 
 class TestAWWindowUnlikeX:
     """I(X[-4..0]; Y[0] | W[-9..-1]) on a Gaussian with an exact answer: W's window is not X's."""
-    _model = LatentGaussian.shared(dims={'x': 2, 'y': 2, 'w': 1}, d=2, phi=0.7, coupling=2.0, seed=0)
+    _model = LatentGaussian.shared(dims={'x': 2, 'y': 2, 'w': 1}, latent_dim=2, phi=0.7, coupling=2.0, seed=0)
     _spec = {'A': [('x', s) for s in range(-4, 1)], 'B': [('y', 0)], 'C': [('w', s) for s in range(-9, 0)]}
 
     @pytest.mark.slow
@@ -139,7 +139,7 @@ def test_a_step_longer_than_the_window_reads_the_exact_block_mi():
     """Windows of 5 samples every 8, shifted each epoch. X and Y used to move by different amounts on some
     epochs when the step was longer than the window, so the networks trained on pairs that did not belong
     together. The process is stationary, so the exact block MI holds at every placement."""
-    g = LatentGaussian.shared(dims={'x': 2, 'y': 2}, d=1, phi=0.9, coupling=1.0, seed=0)
+    g = LatentGaussian.shared(dims={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
     data = g.sample(3000 * 8, seed=0)
     r = _quiet(nmi.mi, data['x'], data['y'], window_size=5, step_size=8, seed=0)
     exact = g.block_mi(5)

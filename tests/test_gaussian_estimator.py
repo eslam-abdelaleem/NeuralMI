@@ -12,7 +12,7 @@ from neural_mi.estimators.gaussian import gaussian_cmi, gaussian_mi
 from neural_mi.generators.oracle import LatentGaussian
 
 GAUSSIAN = dict(estimator=nmi.Estimator('gaussian'), seed=0, show_progress=False, verbose=False)
-ORACLE = LatentGaussian.shared(dims={'x': 2, 'y': 2, 'w': 1}, d=1, phi=0.9, coupling=1.0, seed=0)
+ORACLE = LatentGaussian.shared(dims={'x': 2, 'y': 2, 'w': 1}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
 # At 100000 samples the estimate of the oracle spreads by about 0.001 bits over seeds (its spread was
 # 0.0007 bits at 200000 samples and 0.0046 bits at 20000), so 0.005 bits is several times that spread.
 TOLERANCE = 0.005

@@ -153,14 +153,14 @@ def test_run_defaults_logging_suppressed_if_not_verbose(small_data, caplog):
 
 
 def test_run_preserves_optimizer_params(small_data):
-    """Dict params carried on a config survive into the resolved base_params."""
+    """Dict params carried on a config survive into the resolved settings of the result."""
     x, y = small_data
     result = nmi.mi(
         x, y,
         training=Training(max_epochs=1, batch_size=16,
                                 optimizer_params={'weight_decay': 1e-2}),
         n_workers=1)
-    assert result.settings['base_params']['optimizer_params'] == {'weight_decay': 1e-2}
+    assert result.settings['optimizer_params'] == {'weight_decay': 1e-2}
 
 
 def test_run_preserves_the_options_of_the_estimator(small_data):
@@ -168,7 +168,7 @@ def test_run_preserves_the_options_of_the_estimator(small_data):
     result = nmi.mi(
         x, y, estimator=Estimator('smile', clip=5.0),
         training=Training(max_epochs=1, batch_size=16), n_workers=1)
-    assert result.settings['base_params']['clip'] == 5.0
+    assert result.settings['clip'] == 5.0
 
 
 def test_run_preserves_scheduler_params(small_data):
@@ -178,7 +178,7 @@ def test_run_preserves_scheduler_params(small_data):
         training=Training(max_epochs=1, batch_size=16,
                                 scheduler='step', scheduler_params={'gamma': 0.5}),
         n_workers=1)
-    assert result.settings['base_params']['scheduler_params'] == {'gamma': 0.5}
+    assert result.settings['scheduler_params'] == {'gamma': 0.5}
 
 
 def test_run_rejects_bool_for_int_param(small_data):

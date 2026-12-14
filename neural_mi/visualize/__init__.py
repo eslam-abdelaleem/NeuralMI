@@ -5,7 +5,7 @@ from .plot import (
     plot_sweep_heatmap,
     plot_sweep_bar,
     plot_dimensionality_curve,
-    plot_bias_correction_fit,
+    plot_rigorous_fit,
     set_publication_style,
     plot_embeddings,
 )
@@ -16,7 +16,7 @@ __all__ = [
     'plot_sweep_heatmap',
     'plot_sweep_bar',
     'plot_dimensionality_curve',
-    'plot_bias_correction_fit',
+    'plot_rigorous_fit',
     'set_publication_style',
     'plot_embeddings',
     'animate_training',

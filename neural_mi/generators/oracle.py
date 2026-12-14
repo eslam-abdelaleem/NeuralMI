@@ -118,7 +118,7 @@ class LatentGaussian:
     Examples
     --------
     >>> from neural_mi.generators import LatentGaussian
-    >>> oracle = LatentGaussian.shared(dims={'x': 8, 'y': 8}, d=2, phi=0.9)
+    >>> oracle = LatentGaussian.shared(dims={'x': 8, 'y': 8}, latent_dim=2, phi=0.9)
     >>> ais = oracle.exact(A=[('x', s) for s in range(-10, 0)], B=[('x', 0)])
     >>> samples = oracle.sample(T=20000, seed=0)
     >>> samples['x'].shape
@@ -155,9 +155,9 @@ class LatentGaussian:
         self._index = {v: np.arange(lo, hi) for v, lo, hi in zip(self.names, bounds[:-1], bounds[1:])}
 
     @classmethod
-    def shared(cls, dims: Optional[Dict[str, int]] = None, d: int = 2, phi: float = 0.9,
+    def shared(cls, dims: Optional[Dict[str, int]] = None, latent_dim: int = 2, phi: float = 0.9,
                noise=1.0, coupling: float = 1.0, seed: int = 0) -> 'LatentGaussian':
-        """Processes sharing one latent of ``d`` independent AR(1) components with memory ``phi``.
+        """Processes sharing one latent of ``latent_dim`` independent AR(1) components with memory ``phi``.
 
         Parameters
         ----------
@@ -166,7 +166,7 @@ class LatentGaussian:
             ``{'x': 8, 'y': 8}``. Add a third entry (conventionally ``'w'``) for
             interaction information or conditional transfer entropy. Both need a
             third process to be defined at all.
-        d : int, optional
+        latent_dim : int, optional
             Dimensionality of the shared latent, so the true number of shared
             factors. Defaults to 2.
         phi : float, optional
@@ -189,8 +189,8 @@ class LatentGaussian:
         if not 0.0 <= phi < 1.0:
             raise ValueError(f"phi must lie in [0, 1) for a stationary latent, got {phi}.")
         rng = np.random.default_rng(seed)
-        proj = {v: coupling * rng.normal(size=(n, d)) / np.sqrt(d) for v, n in dims.items()}
-        return cls(phi * np.eye(d), proj, noise)
+        proj = {v: coupling * rng.normal(size=(n, latent_dim)) / np.sqrt(latent_dim) for v, n in dims.items()}
+        return cls(phi * np.eye(latent_dim), proj, noise)
 
     # ------------------------------------------------------------------
     # covariance machinery
@@ -445,7 +445,7 @@ class LatentGaussian:
 
 
 def generate_shared_latent_gaussian(T: int = 20000, dims: Optional[Dict[str, int]] = None,
-                                    d: int = 2, phi: float = 0.9, noise=1.0,
+                                    latent_dim: int = 2, phi: float = 0.9, noise=1.0,
                                     coupling: float = 1.0, seed: int = 0,
                                     return_latents: bool = False):
     """Sample from :meth:`LatentGaussian.shared` and return the oracle with it.
@@ -467,9 +467,9 @@ def generate_shared_latent_gaussian(T: int = 20000, dims: Optional[Dict[str, int
         The sampled processes keyed by name, and the oracle that generated
         them, so any exact value can be queried afterwards. With
         ``return_latents=True`` the shared latent follows as a third element,
-        of shape ``(T, d)``.
+        of shape ``(T, latent_dim)``.
     """
-    oracle = LatentGaussian.shared(dims=dims, d=d, phi=phi, noise=noise,
+    oracle = LatentGaussian.shared(dims=dims, latent_dim=latent_dim, phi=phi, noise=noise,
                                    coupling=coupling, seed=seed)
     if return_latents:
         data, latent = oracle.sample(T, seed=seed, return_latents=True)
@@ -801,7 +801,7 @@ def pmf_mi_bits(p: np.ndarray) -> float:
 
 
 def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
-                        n_neurons: int = 4, coding: str = 'count',
+                        n_channels: int = 4, coding: str = 'count',
                         n_levels: int = 4, rho: float = 0.85,
                         lag_windows: int = 0,
                         counts: Optional[Sequence[int]] = None,
@@ -852,8 +852,8 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
     window_size : float, optional
         Window duration, in the same units as the returned spike times.
         Defaults to 1.0.
-    n_neurons : int, optional
-        Neurons per population. Every neuron in a population sees the same
+    n_channels : int, optional
+        The neurons of each population, one channel for each. Every neuron in a population sees the same
         latent, so more neurons make it easier to read without adding information.
         Defaults to 4.
     coding : str, optional
@@ -923,7 +923,7 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
 
     def build(levels, window_offset):
         population = []
-        for _ in range(n_neurons):
+        for _ in range(n_channels):
             times = []
             for w, lvl in enumerate(levels):
                 if coding == 'count':
@@ -944,7 +944,7 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
     # otherwise lands mid-window and makes every analysis window straddle two of
     # the windows built here, spanning two independent latent draws. One spike
     # at t=0 in the first train of each population fixes the origin; against
-    # n_windows * n_neurons windows of content its own contribution is
+    # n_windows * n_channels windows of content its own contribution is
     # negligible, and without it the returned MI is not the quantity being
     # estimated.
     x_pop[0] = np.concatenate([[0.0], x_pop[0]])
@@ -1127,7 +1127,7 @@ def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, dim: int = 1,
     """
     if lag < 0:
         raise ValueError(f"lag must be non-negative, got {lag}.")
-    oracle = LatentGaussian.shared(dims={'x': dim, 'y': dim}, d=1, phi=phi,
+    oracle = LatentGaussian.shared(dims={'x': dim, 'y': dim}, latent_dim=1, phi=phi,
                                    noise=noise, coupling=coupling, seed=seed)
     sample = oracle.sample(n_samples + lag, seed=seed)
     # Taking X from later in the series makes Y trail it, so the cross-lag peak

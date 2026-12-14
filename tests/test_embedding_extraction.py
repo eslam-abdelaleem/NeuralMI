@@ -167,6 +167,13 @@ def test_extract_embeddings_refuses_a_bare_state_dict(tmp_path):
         nmi.extract_embeddings(model_path, np.zeros((10, 4)), np.zeros((10, 4)))
 
 
+def test_extract_embeddings_takes_its_settings_as_a_model():
+    """The settings that a saved network could not store come as a group of settings, as in every call."""
+    with pytest.raises(TypeError, match=r"extract_embeddings\(\) takes `model` as nmi.Model\(...\). "
+                                        r"Write model=nmi.Model\(custom_encoder="):
+        nmi.extract_embeddings('net.pt', np.zeros((5, 2)), np.zeros((5, 2)), model={'custom_encoder': object})
+
+
 def test_extract_embeddings_no_max_samples_param(simple_data, tmp_path):
     """extract_embeddings does not accept a max_samples argument — passing one must raise TypeError."""
     x, y = simple_data

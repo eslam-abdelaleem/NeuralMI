@@ -132,7 +132,7 @@ def test_nan_streak_raises_training_error(streak):
     *evaluation* path always reports NaN MI — triggering the streak counter.
     """
     from unittest.mock import patch
-    from neural_mi.data import RowsDataset
+    from neural_mi.data.dataset import RowsDataset
     from neural_mi.estimators import infonce_lower_bound
     from neural_mi.models.factory import build_critic
 

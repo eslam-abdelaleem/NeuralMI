@@ -138,9 +138,9 @@ functions
     target=None
     given
     history_window
-    stride=1
-    both_directions=False
     future_window=1
+    both_directions=False
+    stride=1
     lag=0
     pairwise=False
     rigorous=False
@@ -274,9 +274,9 @@ functions
   )
   extract_embeddings(
     model_path
-    x_data
-    y_data
-    base_params=None
+    x
+    y
+    model=None
     device=None
   )
   grouped_warnings(
@@ -421,9 +421,9 @@ functions
     source=None
     target=None
     history_window
-    stride=1
-    both_directions=False
     future_window=1
+    both_directions=False
+    stride=1
     lag=0
     pairwise=False
     rigorous=False

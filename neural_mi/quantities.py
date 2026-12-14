@@ -42,17 +42,28 @@ are configurations of one :class:`~neural_mi.results.Results`.
 """
 import functools
 import inspect
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
+import torch
 
 from neural_mi.analysis.modes import MODES
 from neural_mi.analysis.quantity import Quantity
-from neural_mi.config import (GROUPS, STEPS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing,
-                              Rigorous, Split, Training, check_form)
+from neural_mi.config import (GROUPS, STEPS, Categorical, Continuous, Estimator, Evaluation, Model, Output,
+                              Permutation, Preprocessing, Rigorous, Spikes, Split, Training, check_form)
 from neural_mi.engine import run
 from neural_mi.places import function_place, grid_keys, grid_place, listed_as, name_error, register_function
 from neural_mi.results import Results
+
+# A signal as a function takes it: an array or a tensor of samples or of rows built already, a list with one array
+# of spike times for each neuron, or a record of the signal.
+Signal = Union[np.ndarray, torch.Tensor, List[np.ndarray], Continuous, Spikes, Categorical]
+# A value of the window of a call, or a list of values that each run as a configuration of the result.
+Window = Optional[Union[float, List[float]]]
+# A lag, or a list of lags that each run as a configuration of the result.
+Lag = Union[float, List[float]]
+# True for every pair of channels, or a list of the pairs (i, j).
+Pairs = Union[bool, List[Tuple[int, int]]]
 
 # The functions whose value depends on the order of their two signals. They take the two signals by the required
 # keywords `source` and `target`.
@@ -267,7 +278,8 @@ def _named(function):
 # ---------------------------------------------------------------------------
 
 @_named
-def mi(x, y=None, *, window_size=None, step_size=None, step_fraction=None, lag=0, pairwise=False,
+def mi(x: Signal, y: Optional[Signal] = None, *, window_size: Window = None, step_size: Window = None,
+       step_fraction: Window = None, lag: Lag = 0, pairwise: Pairs = False,
        **call) -> Results:
     r"""Mutual information :math:`I(X;Y)` between two signals.
 
@@ -314,8 +326,9 @@ def mi(x, y=None, *, window_size=None, step_size=None, step_fraction=None, lag=0
 
 
 @_named
-def conditional_mi(x, y=None, *, given, window_size=None, step_size=None, step_fraction=None, lag=0,
-                   pairwise=False, **call) -> Results:
+def conditional_mi(x: Signal, y: Optional[Signal] = None, *, given: Signal, window_size: Window = None,
+                   step_size: Window = None, step_fraction: Window = None, lag: Lag = 0, pairwise: Pairs = False,
+                   **call) -> Results:
     r"""Conditional mutual information :math:`I(X;Y \mid W)`: the information that X and Y share beyond what a
     third signal W explains.
 
@@ -354,7 +367,7 @@ def conditional_mi(x, y=None, *, given, window_size=None, step_size=None, step_f
 # ---------------------------------------------------------------------------
 
 @_named
-def active_information_storage(x, *, history_window: Union[int, list], future_window: Union[int, list] = 1,
+def active_information_storage(x: Signal, *, history_window: Union[int, list], future_window: Union[int, list] = 1,
                                stride: int = 1, **call) -> Results:
     r"""Active information storage :math:`I(X_{past}; X_0)`.
 
@@ -389,7 +402,7 @@ def active_information_storage(x, *, history_window: Union[int, list], future_wi
 
 
 @_named
-def predictive_information(x, *, history_window: Union[int, list],
+def predictive_information(x: Signal, *, history_window: Union[int, list],
                            future_window: Optional[Union[int, list]] = None, stride: int = 1, **call) -> Results:
     r"""Predictive information :math:`I(X_{past}; X_{fut})`.
 
@@ -420,7 +433,7 @@ def predictive_information(x, *, history_window: Union[int, list],
 
 
 @_named
-def cross_predictive_information(*, source, target, history_window: Union[int, list],
+def cross_predictive_information(*, source: Signal, target: Signal, history_window: Union[int, list],
                                  future_window: Optional[Union[int, list]] = None, stride: int = 1,
                                  **call) -> Results:
     r"""Cross-predictive information :math:`I(X_{past}; Y_{fut})` from the source X to the target Y.
@@ -458,8 +471,9 @@ def cross_predictive_information(*, source, target, history_window: Union[int, l
 # ---------------------------------------------------------------------------
 
 @_named
-def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[int, list], stride: int = 1,
-                     both_directions: bool = False, future_window: Union[int, list] = 1, lag=0, pairwise=False,
+def transfer_entropy(x: Optional[Signal] = None, *, source: Optional[Signal] = None, target: Optional[Signal] = None,
+                     history_window: Union[int, list], future_window: Union[int, list] = 1,
+                     both_directions: bool = False, stride: int = 1, lag: Lag = 0, pairwise: Pairs = False,
                      **call) -> Results:
     r"""Transfer entropy :math:`\text{TE}_{X\to Y} = I(Y_0; X_{past} \mid Y_{past})` from the source X to the
     target Y.
@@ -491,14 +505,14 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
     history_window : int or list of int
         The length of the history of the source and of the target. See :func:`active_information_storage` for a
         list.
-    stride : int, default=1
-        See :func:`active_information_storage`.
-    both_directions : bool, default=False
-        Also estimate the transfer entropy from the target to the source, and the directionality index. With
-        ``rigorous=True`` the correction extrapolates each direction.
     future_window : int or list of int, default=1
         The number of the next rows of the target that form its future. A list runs every value, as for
         ``history_window``.
+    both_directions : bool, default=False
+        Also estimate the transfer entropy from the target to the source, and the directionality index. With
+        ``rigorous=True`` the correction extrapolates each direction.
+    stride : int, default=1
+        See :func:`active_information_storage`.
     lag : number or list, default=0
         Moves the source in time against the target. A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares the source with the
@@ -519,10 +533,10 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
 
 
 @_named
-def conditional_transfer_entropy(x=None, *, source=None, target=None, given, history_window: Union[int, list],
-                                 stride: int = 1, both_directions: bool = False, future_window: Union[int, list] = 1,
-                                 lag=0,
-                                 pairwise=False, **call) -> Results:
+def conditional_transfer_entropy(x: Optional[Signal] = None, *, source: Optional[Signal] = None,
+                                 target: Optional[Signal] = None, given: Signal, history_window: Union[int, list],
+                                 future_window: Union[int, list] = 1, both_directions: bool = False, stride: int = 1,
+                                 lag: Lag = 0, pairwise: Pairs = False, **call) -> Results:
     r"""Conditional transfer entropy :math:`\text{TE}_{X\to Y}(W) = I(Y_0; X_{past} \mid Y_{past}, W_{past})` from
     the source X to the target Y, given a third signal W.
 
@@ -547,14 +561,14 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
     history_window : int or list of int
         The length of the history of the source, the target and W. See :func:`active_information_storage` for a
         list.
-    stride : int, default=1
-        See :func:`active_information_storage`.
-    both_directions : bool, default=False
-        Also estimate the reverse direction, conditioned on W as well. With ``rigorous=True`` the correction
-        extrapolates each direction.
     future_window : int or list of int, default=1
         The number of the next rows of the target that form its future. A list runs every value, as for
         ``history_window``.
+    both_directions : bool, default=False
+        Also estimate the reverse direction, conditioned on W as well. With ``rigorous=True`` the correction
+        extrapolates each direction.
+    stride : int, default=1
+        See :func:`active_information_storage`.
     lag : number or list, default=0
         Moves the source in time against the target and W. A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares the source with the
@@ -576,8 +590,8 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
 
 
 @_named
-def interaction_information(x, y, w, *, window_size=None, step_size=None, step_fraction=None,
-                            **call) -> Results:
+def interaction_information(x: Signal, y: Signal, w: Signal, *, window_size: Window = None,
+                            step_size: Window = None, step_fraction: Window = None, **call) -> Results:
     r"""Interaction information :math:`II = I(X,W;Y) - I(X;Y) - I(W;Y)`.
 
     How much the information that X and Y share changes once a third population W is also observed. It is built
@@ -607,7 +621,7 @@ def interaction_information(x, y, w, *, window_size=None, step_size=None, step_f
 # own length, as for every difference.
 
 @_named
-def mi_rate(x, y, *, history_window: Union[int, list], half_window_x: Union[int, list], stride: int = 1,
+def mi_rate(x: Signal, y: Signal, *, history_window: Union[int, list], half_window_x: Union[int, list], stride: int = 1,
             **call) -> Results:
     r"""MI rate :math:`I(X_{all}; Y_0 \mid Y_{past})`, the two-sided, per-sample information rate as the history
     of Y grows.
@@ -646,7 +660,8 @@ def mi_rate(x, y, *, history_window: Union[int, list], half_window_x: Union[int,
 
 
 @_named
-def instantaneous_exchange(x, y, *, history_window: Union[int, list], stride: int = 1, **call) -> Results:
+def instantaneous_exchange(x: Signal, y: Signal, *, history_window: Union[int, list], stride: int = 1,
+                           **call) -> Results:
     r"""Instantaneous exchange :math:`I(X_0; Y_0 \mid X_{past}, Y_{past})`.
 
     How much X and Y share at the same instant, beyond what their shared past already predicts.
@@ -674,7 +689,7 @@ def instantaneous_exchange(x, y, *, history_window: Union[int, list], stride: in
 
 
 @_named
-def directed_information_rate(*, source, target, history_window: Union[int, list], stride: int = 1,
+def directed_information_rate(*, source: Signal, target: Signal, history_window: Union[int, list], stride: int = 1,
                               **call) -> Results:
     r"""Directed information rate :math:`I(X_{past}, X_0; Y_0 \mid Y_{past})` from the source X to the
     target Y.
@@ -747,7 +762,8 @@ def custom_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int =
 # ---------------------------------------------------------------------------
 
 @_named
-def dimensionality(x, y=None, *, window_size=None, step_size=None, step_fraction=None,
+def dimensionality(x: Signal, y: Optional[Signal] = None, *, window_size: Window = None, step_size: Window = None,
+                   step_fraction: Window = None,
                    embedding_dims: Union[list, range, str], n_restarts: int,
                    plateau_fraction: float, reference_dim: Union[int, str],
                    channel_split_method: str, n_channel_splits: Optional[int],
@@ -819,7 +835,8 @@ def dimensionality(x, y=None, *, window_size=None, step_size=None, step_fraction
 
 
 @_named
-def coding_precision(x, y, *, window_size=None, step_size=None, step_fraction=None, corruption_levels: list,
+def coding_precision(x: Signal, y: Signal, *, window_size: Window = None, step_size: Window = None,
+                     step_fraction: Window = None, corruption_levels: list,
                      corrupted_signal: str, corruption_method: str, n_noise_draws: int,
                      threshold_fraction: Union[float, list], **call) -> Results:
     r"""The corruption level at which the information between two signals falls: the precision of the code.

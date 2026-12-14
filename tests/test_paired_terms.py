@@ -15,7 +15,7 @@ import neural_mi as nmi
 from tests.train_settings import train_settings
 from neural_mi.training.trainer import Trainer
 import neural_mi.training.split as split_module
-from neural_mi.data import RowsDataset
+from neural_mi.data.dataset import RowsDataset
 from neural_mi.models.critics import SeparableCritic
 from neural_mi.models.embeddings import MLP
 

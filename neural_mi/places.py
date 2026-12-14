@@ -124,6 +124,13 @@ def setting_place(name: str) -> str:
     return f"{name}=..."
 
 
+def channel_names_key(axis_key: str) -> str:
+    """The key of the details of a result of pairs that holds the names of the channels on the axis ``axis_key`` of
+    its matrix: ``channel_names_x`` for the rows of ``channel_x``, ``channel_names_target`` for the columns of
+    ``channel_target``."""
+    return f"channel_names_{axis_key.split('_', 1)[1]}"
+
+
 def setting_with(name: str, value: Any) -> str:
     """The setting ``name`` at ``value`` in a message, in the call of its group, as ``nmi.Model(use_decoder=True)``
     (:func:`setting_place`)."""

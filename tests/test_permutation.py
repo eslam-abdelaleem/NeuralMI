@@ -272,9 +272,9 @@ class TestConditionalInteractionRawDeferredPermutation:
 
     def test_conditional_spike_conditioning_not_all_nan(self):
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_neurons=5, n_windows=800, window_size=0.05, seed=0)
+            n_channels=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
-            n_neurons=4, n_windows=800, window_size=0.05, seed=0)
+            n_channels=4, n_windows=800, window_size=0.05, seed=0)
         res = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=self._MODEL_P, training=self._TRAINING_P, permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         null = res.get('null_distribution')
         assert len(null) == 2
@@ -349,7 +349,7 @@ class TestSpikePermutationShuffle:
         """For correlated spike populations, the circular-shift null sits below
         the real estimate, as a null for a broken dependency should."""
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_neurons=5, n_windows=800, window_size=0.05, seed=0)
+            n_channels=5, n_windows=800, window_size=0.05, seed=0)
         # padding_value is pinned: the test needs a real estimate for the null
         # to sit below, and the signal that survives the spike representation
         # depends on the padding sentinel.
@@ -359,7 +359,7 @@ class TestSpikePermutationShuffle:
 
     def test_block_shuffle_end_to_end(self):
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_neurons=5, n_windows=800, window_size=0.05, seed=0)
+            n_channels=5, n_windows=800, window_size=0.05, seed=0)
         r = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=2, patience=1), permutation=nmi.Permutation(n_permutations=2, shuffle_method='block'), n_workers=1, show_progress=False, seed=0)
         null = r.get('null_distribution')
         assert len(null) == 2

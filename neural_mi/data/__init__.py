@@ -5,7 +5,6 @@ It provides `create_dataset`, the rows of any number of signals on the row plan 
 `build_offset_arrays`, the arrays that a spec of time offsets defines.
 """
 from .create import create_dataset
-from .dataset import RowsDataset
 from .offsets import build_offset_arrays
 
-__all__ = ['create_dataset', 'build_offset_arrays', 'RowsDataset']
+__all__ = ['create_dataset', 'build_offset_arrays']

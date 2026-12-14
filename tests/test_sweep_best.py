@@ -21,7 +21,7 @@ def _sweep(held, band_within_se=1.0, units='bits', test_eval_rows=100):
                               'estimate_mean': [h + 0.1 for h in held], 'test_mi_mean': held})
     runs = pd.DataFrame({'config_id': range(n), 'test_eval_rows': [test_eval_rows] * n})
     # A call records Training(band_within_se=...) among its settings.
-    params = {'config_keys': ['hidden_dim'], 'units': units, 'base_params': {'band_within_se': band_within_se}}
+    params = {'config_keys': ['hidden_dim'], 'units': units, 'band_within_se': band_within_se}
     return Results(settings=params, dataframe=dataframe, repeats=runs, view=view_of('estimate'))
 
 

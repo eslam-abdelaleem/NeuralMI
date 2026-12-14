@@ -46,7 +46,7 @@ class TestEstimator:
         assert ksg_mi(x, y) == ksg_mi(np.exp(x), np.arcsinh(3 * y))
 
     def test_conditional_recovers_gaussian_cmi(self):
-        g = LatentGaussian.shared(dims={'x': 2, 'y': 2, 'z': 2}, d=2, phi=0.0, noise=0.6, seed=0)
+        g = LatentGaussian.shared(dims={'x': 2, 'y': 2, 'z': 2}, latent_dim=2, phi=0.0, noise=0.6, seed=0)
         s = g.sample(5000, seed=0)
         exact = g.exact([('x', 0)], [('y', 0)], [('z', 0)])
         assert ksg_cmi(s['x'], s['y'], s['z']) / LN2 == pytest.approx(exact, abs=0.03)
@@ -149,7 +149,7 @@ class TestThroughRun:
         assert r.estimate == pytest.approx(exact, abs=0.03)
 
     def test_conditional_and_interaction(self):
-        s = LatentGaussian.shared(dims={'x': 1, 'y': 1, 'w': 1}, d=1, phi=0.0, noise=0.6, seed=2).sample(3000, seed=0)
+        s = LatentGaussian.shared(dims={'x': 1, 'y': 1, 'w': 1}, latent_dim=1, phi=0.0, noise=0.6, seed=2).sample(3000, seed=0)
         x, y, w = s['x'], s['y'], s['w']
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')

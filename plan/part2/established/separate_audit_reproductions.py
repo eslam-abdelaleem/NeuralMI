@@ -288,26 +288,33 @@ def f46():
               f"a message of the call names min_shift_fraction: {'yes' if named else 'no'}")
 
 
+def inner(out, key):
+    """The value of ``key`` in the inner record ``base_params`` of a result, or that the result has no such record."""
+    if 'base_params' not in out.settings:
+        return "no key 'base_params'"
+    return f"['base_params'][{key!r}]: {out.settings['base_params'][key]!r}"
+
+
 def f47():
     rng = np.random.default_rng(9)
     x = rng.standard_normal((600, 2))
     y = 0.6 * x + 0.8 * rng.standard_normal((600, 2))
     out, _, _, _ = run(lambda: nmi.mi(x, y, sweep_grid={'estimator': ['gaussian', 'ksg']}, **QUIET))
     print(f"F-47 | mi(x, y, sweep_grid={{'estimator': ['gaussian', 'ksg']}}).settings | 'estimator': {out.settings['estimator']!r} | "
-          f"['base_params']['estimator']: {out.settings['base_params']['estimator']!r}")
+          + inner(out, 'estimator'))
     for label, call, key in (("transfer_entropy(source=x, target=y, history_window=[2, 4])", lambda: nmi.transfer_entropy(source=x, target=y, history_window=[2, 4], estimator=GAUSSIAN, **QUIET), 'history_window'),
                              ("transfer_entropy(source=x, target=y, history_window=[4, 2])", lambda: nmi.transfer_entropy(source=x, target=y, history_window=[4, 2], estimator=GAUSSIAN, **QUIET), 'history_window'),
                              ("mi(x, y, window_size=[2, 4])", lambda: nmi.mi(x, y, window_size=[2, 4], estimator=GAUSSIAN, **QUIET), 'window_size')):
         out, _, _, _ = run(call)
-        print(f"F-47 | {label}.settings | {key!r}: {out.settings[key]!r} | ['base_params'][{key!r}]: {out.settings['base_params'][key]!r}")
+        print(f"F-47 | {label}.settings | {key!r}: {out.settings[key]!r} | " + inner(out, key))
     trains = [np.sort(rng.uniform(0, 60, 600))]
     out, _, _, _ = run(lambda: nmi.mi(nmi.Spikes(trains), nmi.Spikes([np.sort(rng.uniform(0, 60, 600))]), window_size=0.5, sweep_grid={'bin_size': [0.05, 0.1]},
                                       estimator=GAUSSIAN, **QUIET))
     print(f"F-47 | mi(Spikes, Spikes, window_size=0.5, sweep_grid={{'bin_size': [0.05, 0.1]}}).settings | ['signals']['x']['bin_size']: {out.settings['signals']['x']['bin_size']!r} | "
-          f"['base_params']['bin_size']: {out.settings['base_params']['bin_size']!r}")
+          + inner(out, 'bin_size'))
     out, _, _, _ = run(lambda: nmi.mi(x, y, window_size=[2, 4], equalize_rows=True, n_repeats=2,
                                       permutation=nmi.Permutation(n_permutations=5, shuffle_method='block', min_shift_fraction=0.2), estimator=GAUSSIAN, seed=0, **QUIET))
-    held = {**out.settings, **out.settings['base_params']}
+    held = {**out.settings, **(out.settings.get('base_params') or {})}
     asked = ('n_permutations', 'shuffle_method', 'min_shift_fraction', 'equalize_rows', 'n_repeats')
     print("F-47 | mi(x, y, window_size=[2, 4], equalize_rows=True, n_repeats=2, permutation=Permutation(n_permutations=5, shuffle_method='block', min_shift_fraction=0.2)).settings | "
           + " | ".join(f"{name}: {held[name]!r}" if name in held else f"{name}: no key" for name in asked))

@@ -520,7 +520,7 @@ class TestRigorousShiftingSpikesEndToEnd:
         torch.manual_seed(0)
         np.random.seed(0)
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_neurons=5, n_windows=600, window_size=0.05, seed=0)
+            n_channels=5, n_windows=600, window_size=0.05, seed=0)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=0.05,

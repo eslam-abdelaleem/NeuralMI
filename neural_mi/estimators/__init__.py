@@ -16,6 +16,10 @@ from .bounds import infonce_lower_bound, nwj_lower_bound, smile_lower_bound, tub
 from .gaussian import gaussian_cmi, gaussian_mi
 from .ksg import ksg_cmi, ksg_mi
 
+# The estimators that a user can call on rows or on scores, and the table of the estimators that `estimator=` names.
+__all__ = ['infonce_lower_bound', 'smile_lower_bound', 'tuba_lower_bound', 'nwj_lower_bound', 'ksg_mi', 'ksg_cmi',
+           'gaussian_mi', 'gaussian_cmi', 'ESTIMATORS']
+
 
 @dataclass(frozen=True)
 class EstimatorSpec:

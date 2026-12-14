@@ -7,7 +7,7 @@ import warnings
 import neural_mi as nmi
 
 from neural_mi.data import create_dataset
-from neural_mi.data import RowsDataset
+from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.plan import resolve_stream
 from neural_mi.data.processors import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
 from tests.plan_factory import windowed
@@ -314,7 +314,7 @@ def test_continuous_and_spike_alignment():
     time_cont = np.arange(1000) / 100.0
     x_cont = np.random.randn(1000, 2)
     y_spike, _, _ = nmi.generators.generate_spike_pair(
-            n_neurons=10, n_windows=100, window_size=0.1, seed=0)
+            n_channels=10, n_windows=100, window_size=0.1, seed=0)
 
     dataset = create_dataset(nmi.Continuous(x_cont, timestamps=time_cont), nmi.Spikes(y_spike), window_size=0.1)
     assert dataset.x_data.shape[0] == dataset.y_data.shape[0]

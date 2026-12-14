@@ -69,6 +69,8 @@ Every call returns a `Results` object with the same fields in every analysis.
 
 `settings['signals']` records each signal of the call under the argument that took it, such as `x`, `y`, `given`, `source` or `target`. Its entry `'record'` names the class of the record of the signal, as in `'Spikes'`, and is `None` for a plain array. Every other key of the entry is an argument of that class with the value that the call read, defaults included, as in `settings['signals']['x']['bin_size']`. The window of the call is recorded once, as the argument of the call: `settings['window_size']`, `settings['step_size']` or `settings['step_fraction']`.
 
+Every other setting stands in `settings` under its own name, as in `settings['max_epochs']`. So do `n_repeats` and `equalize_rows`. With `rigorous` the record holds the settings of the fit, and with `permutation` the four settings of `nmi.Permutation`. A setting that a grid or a list varies holds the values of the grid in the order of the call, as in `settings['window_size'] == [2, 4]` for `window_size=[2, 4]`. A setting of the record of a signal holds them in the entry of its signal as well. `settings['sweep_grid']` holds the grid itself.
+
 A key that ends in `_raw` holds a value before its floor at zero. A quantity that cannot be negative, such as MI, is reported as 0 when its estimate comes out below zero. The key with `_raw` then keeps the measured value, as `estimate_raw` beside `estimate`. In an aggregate over the repeats `_raw` comes before `_mean`, as in `estimate_raw_mean`.
 
 A *configuration* is one combination of the values in `sweep_grid`. A call without a grid has the single configuration `config_id=0`. Some analyses add an *axis* inside each configuration: `corruption_level` for `coding_precision()`, the two channels of a pair for `pairwise` (`channel_x` and `channel_y`, or `channel_source` and `channel_target` for transfer entropy), and `channel_split_id` and `embedding_dim` for `dimensionality()`. A *repeat* is one independent run of the whole procedure on the same data. `n_repeats` sets how many repeats each configuration runs. Each repeat has its own `repeat_id`. `result.settings['config_keys']` and `result.settings['axis_keys']` name the columns that index `dataframe`.
@@ -157,8 +159,8 @@ The table lists the signals and the own arguments of each function. A function w
 | `active_information_storage` | `x` | `history_window`, `future_window`, `stride` |
 | `predictive_information` | `x` | `history_window`, `future_window`, `stride` |
 | `cross_predictive_information` | `source`, `target` | `history_window`, `future_window`, `stride` |
-| `transfer_entropy` | `x`, `source`, `target` | `history_window`, `stride`, `both_directions`, `future_window`, `lag`, `pairwise` |
-| `conditional_transfer_entropy` | `x`, `source`, `target`, `given` | `history_window`, `stride`, `both_directions`, `future_window`, `lag`, `pairwise` |
+| `transfer_entropy` | `x`, `source`, `target` | `history_window`, `future_window`, `both_directions`, `stride`, `lag`, `pairwise` |
+| `conditional_transfer_entropy` | `x`, `source`, `target`, `given` | `history_window`, `future_window`, `both_directions`, `stride`, `lag`, `pairwise` |
 | `interaction_information` | `x`, `y`, `w` | `window_size`, `step_size`, `step_fraction` |
 | `mi_rate` | `x`, `y` | `history_window`, `half_window_x`, `stride` |
 | `instantaneous_exchange` | `x`, `y` | `history_window`, `stride` |
@@ -996,8 +998,8 @@ The flips, the rotation, the crop, the erase, the masks and the blur need input 
 
 | function | draws |
 |---|---|
-| `plot_sweep_curve(df, param_col)` | MI against one swept parameter |
-| `plot_bias_correction_fit(trainings, fit)` | a rigorous ladder, its fit and the extrapolated point |
+| `plot_sweep_curve(dataframe, param_col)` | MI against one swept parameter |
+| `plot_rigorous_fit(trainings, fit)` | a rigorous ladder, its fit and the extrapolated point |
 | `plot_dimensionality_curve(repeats, details)` | MI against `embedding_dim` with the threshold and the reading |
 | `plot_embeddings(z, color=...)` | embeddings in 2-D or 3-D, by PCA, t-SNE or UMAP |
 | `animate_training(result, ...)` | the animation behind `result.animate()` |

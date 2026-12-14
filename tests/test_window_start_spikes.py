@@ -47,7 +47,7 @@ def test_spikes_on_a_clock_warn_with_their_count_and_share():
 
 def test_the_spikes_of_the_generator_give_no_warning():
     """One spike of each side is at the start of a window: the spike at time 0 that fixes the grid."""
-    x, y, _ = generate_spike_pair(n_windows=400, window_size=1.0, n_neurons=3, seed=0)
+    x, y, _ = generate_spike_pair(n_windows=400, window_size=1.0, n_channels=3, seed=0)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         create_dataset(nmi.Spikes(x), nmi.Spikes(y), window_size=1.0)

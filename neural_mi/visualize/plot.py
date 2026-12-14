@@ -84,7 +84,7 @@ def set_publication_style():
         'xtick.labelsize': 15, 'ytick.labelsize': 15, 'legend.fontsize': 14
     })
 
-def plot_sweep_curve(summary_df: pd.DataFrame, param_col: str, mean_col: str = 'estimate_mean',
+def plot_sweep_curve(dataframe: pd.DataFrame, param_col: str, mean_col: str = 'estimate_mean',
                      std_col: str = 'estimate_std', ax: Optional[plt.Axes] = None,
                      units: str = default_of('units'), show: bool = True, **kwargs):
     """Plots the results of a hyperparameter sweep.
@@ -95,11 +95,11 @@ def plot_sweep_curve(summary_df: pd.DataFrame, param_col: str, mean_col: str = '
 
     Parameters
     ----------
-    summary_df : pd.DataFrame
+    dataframe : pd.DataFrame
         A DataFrame containing the summarised results of the sweep. Must
         contain columns for the parameter, mean MI, and std dev of MI.
     param_col : str
-        The name of the column in `summary_df` that contains the swept
+        The name of the column in `dataframe` that contains the swept
         hyperparameter values.
     mean_col : str, optional
         The name of the column for the mean MI estimate. Defaults to 'estimate_mean'.
@@ -129,16 +129,16 @@ def plot_sweep_curve(summary_df: pd.DataFrame, param_col: str, mean_col: str = '
 
     # A curve of its own (Results.compare overlays several) carries its label, and its band takes its colour.
     label = kwargs.pop('label', 'Mean MI')
-    line, = ax.plot(summary_df[param_col], summary_df[mean_col], 'o-', label=label, **kwargs)
-    ax.fill_between(summary_df[param_col], summary_df[mean_col] - summary_df[std_col],
-                    summary_df[mean_col] + summary_df[std_col], alpha=0.2, color=line.get_color(),
+    line, = ax.plot(dataframe[param_col], dataframe[mean_col], 'o-', label=label, **kwargs)
+    ax.fill_between(dataframe[param_col], dataframe[mean_col] - dataframe[std_col],
+                    dataframe[mean_col] + dataframe[std_col], alpha=0.2, color=line.get_color(),
                     label='±1 Std Dev' if label == 'Mean MI' else None)
 
     ax.set_xlabel(param_col.replace('_', ' ').title()); ax.set_ylabel(f"MI ({units})")
     ax.set_title(f"MI vs. {param_col.replace('_', ' ').title()}"); ax.legend()
     ax.grid(True, linestyle=':'); _despine(ax)
 
-    if pd.api.types.is_numeric_dtype(summary_df[param_col]) and all(summary_df[param_col] == np.floor(summary_df[param_col])):
+    if pd.api.types.is_numeric_dtype(dataframe[param_col]) and all(dataframe[param_col] == np.floor(dataframe[param_col])):
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
 
     if created_fig: plt.tight_layout()
@@ -146,7 +146,7 @@ def plot_sweep_curve(summary_df: pd.DataFrame, param_col: str, mean_col: str = '
     return ax
 
 
-def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
+def plot_sweep_heatmap(dataframe: pd.DataFrame, param_x: str, param_y: str,
                        mean_col: str = 'estimate_mean', ax: Optional[plt.Axes] = None,
                        units: str = default_of('units'), show: bool = True, **kwargs) -> plt.Axes:
     """Plots a 2-parameter sweep as a heatmap (``param_x`` × ``param_y`` → MI).
@@ -157,7 +157,7 @@ def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
 
     Parameters
     ----------
-    summary_df : pd.DataFrame
+    dataframe : pd.DataFrame
         Must contain ``param_x``, ``param_y``, and ``mean_col`` columns, with
         one row per ``(param_x, param_y)`` combination (as produced by
         an estimate with two swept parameters).
@@ -182,7 +182,7 @@ def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
     -------
     plt.Axes
     """
-    pivot = summary_df.pivot(index=param_y, columns=param_x, values=mean_col)
+    pivot = dataframe.pivot(index=param_y, columns=param_x, values=mean_col)
     # Row/column order follows the swept values' natural sort order rather
     # than groupby's first-seen order, so the grid reads left-to-right /
     # bottom-to-top as ascending parameter values.
@@ -211,7 +211,7 @@ def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
     return ax
 
 
-def plot_sweep_bar(summary_df: pd.DataFrame, param_cols: list, mean_col: str = 'estimate_mean',
+def plot_sweep_bar(dataframe: pd.DataFrame, param_cols: list, mean_col: str = 'estimate_mean',
                    std_col: str = 'estimate_std', ax: Optional[plt.Axes] = None,
                    units: str = default_of('units'), show: bool = True, **kwargs) -> plt.Axes:
     """Plots a 3-or-more-parameter sweep as a bar chart over parameter combinations.
@@ -224,7 +224,7 @@ def plot_sweep_bar(summary_df: pd.DataFrame, param_cols: list, mean_col: str = '
 
     Parameters
     ----------
-    summary_df : pd.DataFrame
+    dataframe : pd.DataFrame
         Must contain every column in ``param_cols`` plus ``mean_col`` (and
         ``std_col`` if present), one row per parameter combination.
     param_cols : list of str
@@ -247,7 +247,7 @@ def plot_sweep_bar(summary_df: pd.DataFrame, param_cols: list, mean_col: str = '
     -------
     plt.Axes
     """
-    df = summary_df.sort_values(param_cols).reset_index(drop=True)
+    df = dataframe.sort_values(param_cols).reset_index(drop=True)
     # Build labels from each column's own native values (via .tolist()) rather
     # than a row-wise .apply(axis=1), which would construct a per-row Series
     # spanning all param_cols and upcast integer columns to float wherever
@@ -359,25 +359,24 @@ def plot_dimensionality_curve(
     return ax
 
 
-def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dict[str, Any],
-                             ax: Optional[plt.Axes] = None, units: str = default_of('units'),
-                             show: bool = True, label: Optional[str] = None,
-                             color: Optional[str] = None, **kwargs):
-    """Plots the results of a rigorous, bias-corrected analysis.
+def plot_rigorous_fit(trainings: pd.DataFrame, fit: Dict[str, Any],
+                      ax: Optional[plt.Axes] = None, units: str = default_of('units'),
+                      show: bool = True, label: Optional[str] = None,
+                      color: Optional[str] = None, **kwargs):
+    """Draws the fit of the rigorous correction of one repeat.
 
-    This function visualises the extrapolation fit used for bias correction.
-    It shows the raw MI estimates for each data subset size (gamma), the mean
+    The figure shows the raw MI estimates for each data subset size (gamma), the mean
     MI at each gamma, and the final linear fit extrapolated to an infinite
     dataset size (gamma=0).
 
     Parameters
     ----------
-    raw_results_df : pd.DataFrame
+    trainings : pd.DataFrame
         A DataFrame containing the raw results from all training runs in the
         rigorous analysis. Must contain 'n_chunks' and 'train_mi' columns. A
         column 'left_out', as in ``details[config_id]['trainings']``, marks
         the rungs that the fit left out. The mean per gamma leaves them out.
-    corrected_result : Dict[str, Any]
+    fit : Dict[str, Any]
         The fit of one repeat, as a row of ``result.repeats`` holds it: ``slope``, ``estimate``,
         ``estimate_error`` and ``n_chunks_used``. The line starts at ``estimate_raw`` where the row has a finite
         one, the value of the fit before the floor at zero, and at ``estimate`` otherwise.
@@ -417,16 +416,16 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
     # Every rung is a point at gamma - 1, the place of its value of gamma on this axis. A small horizontal jitter
     # keeps the rungs of one gamma apart. It is drawn from a generator of its own, so the figure is the same on
     # every call and the global random state stays as it was.
-    jitter = np.random.default_rng(0).uniform(-0.1, 0.1, len(raw_results_df))
-    ax.scatter(raw_results_df['n_chunks'] - 1 + jitter, raw_results_df['train_mi'], s=25, color=raw_color,
+    jitter = np.random.default_rng(0).uniform(-0.1, 0.1, len(trainings))
+    ax.scatter(trainings['n_chunks'] - 1 + jitter, trainings['train_mi'], s=25, color=raw_color,
                alpha=0.5, linewidths=0, label='_nolegend_')
     # The mean per gamma uses the rungs the fit used: not those that produced nothing or did not resolve (the
     # column left_out of the ladder), and only at the values of gamma the fit kept. Every rung still shows as a
     # point.
-    used = raw_results_df['n_chunks'].isin(corrected_result['n_chunks_used'])
-    if 'left_out' in raw_results_df.columns:
-        used &= ~raw_results_df['left_out'].eq(True)
-    agg = raw_results_df[used].groupby('n_chunks')['train_mi'].mean().reset_index()
+    used = trainings['n_chunks'].isin(fit['n_chunks_used'])
+    if 'left_out' in trainings.columns:
+        used &= ~trainings['left_out'].eq(True)
+    agg = trainings[used].groupby('n_chunks')['train_mi'].mean().reset_index()
 
     # A single label collapses the three elements below to one legend entry
     # (via the proxy artist added after them) instead of three near-duplicate
@@ -434,10 +433,10 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
     element_label = '_nolegend_' if label is not None else 'Mean MI per Gamma'
     ax.plot(agg['n_chunks'] - 1, agg['train_mi'], 'o-', color=mean_color, label=element_label)
 
-    raw = corrected_result.get('estimate_raw')
-    slope = corrected_result['slope']
-    intercept = raw if raw is not None and np.isfinite(raw) else corrected_result['estimate']
-    estimate_error, n_chunks_used = corrected_result.get('estimate_error', 0), corrected_result['n_chunks_used']
+    raw = fit.get('estimate_raw')
+    slope = fit['slope']
+    intercept = raw if raw is not None and np.isfinite(raw) else fit['estimate']
+    estimate_error, n_chunks_used = fit.get('estimate_error', 0), fit['n_chunks_used']
 
     fit_x = np.array([0] + n_chunks_used)
     fit_label = '_nolegend_' if label is not None else 'WLS Extrapolation'
@@ -453,8 +452,8 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
         # Zero-length proxy artist purely to give this result one legend entry.
         ax.plot([], [], marker='*', linestyle='--', color=fit_color, markersize=10, label=label)
 
-    ax.set_xticks(np.unique(raw_results_df['n_chunks']) - 1)
-    ax.set_xticklabels(np.unique(raw_results_df['n_chunks']))
+    ax.set_xticks(np.unique(trainings['n_chunks']) - 1)
+    ax.set_xticklabels(np.unique(trainings['n_chunks']))
     ax.set_xlabel(r"Number of Subsets ($\gamma$)"); ax.set_ylabel(f"MI Estimate ({units})")
     ax.set_title("Bias Correction via Extrapolation"); ax.legend()
     ax.grid(True, linestyle=':'); _despine(ax)

@@ -227,7 +227,7 @@ def test_rigorous_mode_with_spike_data():
     rungs whose held-out curves do not resolve, so the networks train long enough
     for every rung to resolve."""
     x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_neurons=5, n_windows=1000, window_size=1.0, seed=0)
+            n_channels=5, n_windows=1000, window_size=1.0, seed=0)
     results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=1.0, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=30, learning_rate=3e-3, batch_size=32, patience=10,
                           use_random_window_offset=False), rigorous=Rigorous(n_chunks=range(1, 3)), n_workers=1, seed=42)
     assert isinstance(results, nmi.results.Results)
@@ -590,7 +590,7 @@ class TestEachStreamIsDescribedOnce:
             warnings.simplefilter('ignore')
             result = nmi.mi(x, y, window_size=[2, 4], estimator=nmi.Estimator('gaussian'), show_progress=False,
                             verbose=False)
-        assert not set(self.EARLIER) & set(result.settings) and not set(self.EARLIER) & set(result.settings['base_params'])
+        assert not set(self.EARLIER) & set(result.settings)
 
     def test_the_scale_of_each_stream_is_read_from_its_own_record(self):
         # Counts divided by the bin width are far from unit scale, so the data check describes the rows of each.
@@ -616,3 +616,60 @@ class TestEachStreamIsDescribedOnce:
                                  verbose=False)
         said = [str(w.message) for w in caught if 'burst_factor' in str(w.message)]
         assert len(said) == 1 and 'raised' not in said[0]
+
+
+class TestTheRecordHoldsWhatTheCallRan:
+    """`result.settings` is the record of what a call ran. A setting that a grid or a list varies holds the values of
+    the grid, at its own name and in the entry of its signal. The record has `n_repeats`, `equalize_rows` and the
+    settings of a permutation test."""
+
+    @staticmethod
+    def _xy(n=300):
+        rng = np.random.default_rng(3)
+        x = rng.standard_normal((n, 2))
+        return x, x + rng.standard_normal((n, 2))
+
+    @staticmethod
+    def _quietly(call):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            return call()
+
+    def test_a_grid_of_estimators_is_recorded_as_the_grid(self):
+        x, y = self._xy()
+        result = self._quietly(lambda: nmi.mi(x, y, sweep_grid={'estimator': ['gaussian', 'ksg']}, show_progress=False))
+        assert result.settings['estimator'] == ['gaussian', 'ksg']
+        assert 'base_params' not in result.settings and not [k for k in result.settings if k.startswith('_')]
+
+    @pytest.mark.parametrize('windows', [[2, 4], [4, 2]])
+    def test_a_list_of_history_windows_is_recorded_in_its_order(self, windows):
+        x, y = self._xy()
+        result = self._quietly(lambda: nmi.transfer_entropy(source=x, target=y, history_window=windows,
+                                                            estimator=nmi.Estimator('gaussian'), show_progress=False))
+        assert result.settings['history_window'] == windows
+
+    def test_a_list_of_windows_is_recorded_as_the_list(self):
+        x, y = self._xy()
+        result = self._quietly(lambda: nmi.mi(x, y, window_size=[2, 4], estimator=nmi.Estimator('gaussian'),
+                                              show_progress=False))
+        assert result.settings['window_size'] == [2, 4]
+
+    def test_a_grid_over_a_setting_of_a_record_is_recorded_in_the_entry_of_its_signal(self):
+        rng = np.random.default_rng(4)
+        trains = [[np.sort(rng.uniform(0, 30, 200)) for _ in range(2)] for _ in range(2)]
+        result = self._quietly(lambda: nmi.mi(nmi.Spikes(trains[0]), nmi.Spikes(trains[1]), window_size=0.5,
+                                              sweep_grid={'bin_size': [0.05, 0.1]},
+                                              estimator=nmi.Estimator('gaussian'), show_progress=False))
+        assert result.settings['signals']['x']['bin_size'] == [0.05, 0.1]
+        assert result.settings['signals']['y']['bin_size'] == [0.05, 0.1]
+
+    def test_the_repeats_the_rows_and_the_permutation_test_are_recorded(self):
+        x, y = self._xy()
+        result = self._quietly(lambda: nmi.mi(
+            x, y, window_size=[2, 4], equalize_rows=True, n_repeats=2, estimator=nmi.Estimator('gaussian'),
+            permutation=nmi.Permutation(n_permutations=5, shuffle_method='block', min_shift_fraction=0.2),
+            show_progress=False))
+        recorded = result.settings
+        assert (recorded['equalize_rows'], recorded['n_repeats']) == (True, 2)
+        assert (recorded['n_permutations'], recorded['shuffle_method'], recorded['min_shift_fraction']) == (5, 'block', 0.2)
+        assert recorded['permutation'] is True and 'warn_permutations_below' in recorded

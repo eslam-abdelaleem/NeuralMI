@@ -33,7 +33,7 @@ def test_run_lag_mode(processor_type):
         processor_params = {'window_size': 10}
     else: # spike
         x_data, y_data, _ = nmi.generators.generate_spike_pair(
-            n_neurons=10, n_windows=100, window_size=0.1, seed=0)
+            n_channels=10, n_windows=100, window_size=0.1, seed=0)
         lag_range = np.arange(-0.05, 0.06, 0.01)
         processor_params = {'window_size': 0.1, 'max_spikes_per_window': 10} # Added max_spikes for robustness
 

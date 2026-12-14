@@ -183,7 +183,7 @@ class TestASavedNetworkRebuildsAsTrained:
         x, y = torch.randn(5, 2, 3), torch.randn(5, 2, 2)
         with pytest.raises(ValueError, match='custom_encoder'):
             extract_embeddings(path, x, y)
-        zx, _ = extract_embeddings(path, x, y, base_params={'custom_encoder': Local})
+        zx, _ = extract_embeddings(path, x, y, model=neural_mi.Model(custom_encoder=Local))
         assert zx.shape == (5, 4)
 
 
@@ -194,5 +194,5 @@ def test_editing_a_result_does_not_change_a_later_default(name):
     result = neural_mi.mi(x, x + 0.1 * rng.normal(size=(200, 1)).astype(np.float32),
                           model=neural_mi.Model(embedding_dim=4, hidden_dim=8),
                           training=neural_mi.Training(max_epochs=1, batch_size=64), n_workers=1, show_progress=False)
-    result.settings['base_params'][name]['edited'] = 1
+    result.settings[name]['edited'] = 1
     assert BASE_PARAMS_SCHEMA[name]['default'] == {}

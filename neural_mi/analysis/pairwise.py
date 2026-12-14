@@ -35,6 +35,7 @@ from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.data.plan import RowPlan, Stream, select_channels
 from neural_mi.messages import logger, signal_name
+from neural_mi.places import channel_names_key
 
 
 def pair_keys(kind) -> Tuple[str, str]:
@@ -229,14 +230,15 @@ def produce_pairwise(plan, settings, grid, *, ctx, to_bits, n_workers):
                 matrix[j, i] = (float(pair['estimate_reverse_mean'].iloc[0])
                                 if len(pair) and 'estimate_reverse_mean' in pair.columns else float('nan'))
         entry.update(estimate_matrix=matrix, n_channels=shape if cross else shape[0])
+        # The names of the channels of the rows and of the columns of the matrix, under the keys of its axes.
         if cross:
             if names_x is not None:
-                entry['variable_names_y'] = list(names_x)[:shape[0]]
+                entry[channel_names_key(first)] = list(names_x)[:shape[0]]
             if names_y is not None:
-                entry['variable_names_x'] = list(names_y)[:shape[1]]
+                entry[channel_names_key(second)] = list(names_y)[:shape[1]]
         elif names_x is not None:
-            entry['variable_names_x'] = list(names_x)[:shape[0]]
-            entry['variable_names_y'] = list(names_x)[:shape[0]]
+            entry[channel_names_key(first)] = list(names_x)[:shape[0]]
+            entry[channel_names_key(second)] = list(names_x)[:shape[0]]
     if ctx.get('rigorous') is None and len(kind.terms) == 1:
         produced['first_cols'] = ['test_eval_rows']
     produced['axis_keys'] = [first, second]

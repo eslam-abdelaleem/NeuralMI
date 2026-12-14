@@ -22,7 +22,7 @@ from tests import results_factory as rf
 from neural_mi.visualize.plot import (
     set_publication_style,
     plot_sweep_curve,
-    plot_bias_correction_fit,
+    plot_rigorous_fit,
     plot_dimensionality_curve,
     plot_sweep_heatmap,
     plot_sweep_bar,
@@ -68,8 +68,8 @@ def test_plot_sweep_curve_runs_without_error(mock_show, sweep_results_df):
         pytest.fail(f"plot_sweep_curve raised an exception: {e}")
 
 @patch('matplotlib.pyplot.show')
-def test_plot_bias_correction_fit_runs_without_error(mock_show, rigorous_results_df):
-    """Tests that plot_bias_correction_fit can be called without raising an error."""
+def test_plot_rigorous_fit_runs_without_error(mock_show, rigorous_results_df):
+    """Tests that plot_rigorous_fit can be called without raising an error."""
     fig, ax = plt.subplots(1, 1)
     corrected_result = {
         'slope': -0.5,
@@ -78,9 +78,9 @@ def test_plot_bias_correction_fit_runs_without_error(mock_show, rigorous_results
         'n_chunks_used': list(range(1, 6))
     }
     try:
-        plot_bias_correction_fit(rigorous_results_df, corrected_result, ax=ax)
+        plot_rigorous_fit(rigorous_results_df, corrected_result, ax=ax)
     except Exception as e:
-        pytest.fail(f"plot_bias_correction_fit raised an exception: {e}")
+        pytest.fail(f"plot_rigorous_fit raised an exception: {e}")
 
 @patch('neural_mi.results.plot_sweep_curve')
 def test_results_plot_dispatcher_for_sweep(mock_plot_sweep):
@@ -90,7 +90,7 @@ def test_results_plot_dispatcher_for_sweep(mock_plot_sweep):
     mock_plot_sweep.assert_called_once()
     assert mock_plot_sweep.call_args.kwargs['param_col'] == 'embedding_dim'
 
-@patch('neural_mi.visualize.plot.plot_bias_correction_fit')
+@patch('neural_mi.visualize.plot.plot_rigorous_fit')
 def test_results_plot_dispatcher_for_rigorous(mock_plot_bias):
     """Results.plot() draws a rigorous result's extrapolation, once per repeat."""
     rf.rigorous().plot(show=False)
@@ -232,7 +232,7 @@ class TestDimensionalityPlot:
 
 
 # ---------------------------------------------------------------------------
-# plot_bias_correction_fit return value
+# plot_rigorous_fit return value
 # ---------------------------------------------------------------------------
 
 @patch('matplotlib.pyplot.show')
@@ -243,7 +243,7 @@ def test_the_mean_per_gamma_uses_the_rungs_the_fit_used(mock_show, rigorous_df, 
     df.loc[df.index[0], ['train_mi', 'left_out']] = [9.0, True]   # at gamma 1
     fit = {**rigorous_details, 'n_chunks_used': [1, 2, 3]}
     fig, ax = plt.subplots()
-    plot_bias_correction_fit(df, fit, ax=ax)
+    plot_rigorous_fit(df, fit, ax=ax)
     mean_line = next(line for line in ax.lines if line.get_label() == 'Mean MI per Gamma')
     kept = df[~df['left_out'].astype(bool) & df['n_chunks'].isin([1, 2, 3])]
     assert np.allclose(mean_line.get_ydata(), kept.groupby('n_chunks')['train_mi'].mean().to_numpy())
@@ -254,16 +254,16 @@ class TestBiasCorrectionFitReturn:
 
     @patch('matplotlib.pyplot.show')
     def test_returns_axes(self, mock_show, rigorous_df, rigorous_details):
-        """plot_bias_correction_fit must return the axes it drew on."""
+        """plot_rigorous_fit must return the axes it drew on."""
         fig, ax = plt.subplots()
-        returned = plot_bias_correction_fit(rigorous_df, rigorous_details, ax=ax)
+        returned = plot_rigorous_fit(rigorous_df, rigorous_details, ax=ax)
         assert returned is ax
         plt.close('all')
 
     @patch('matplotlib.pyplot.show')
     def test_creates_axes_when_none(self, mock_show, rigorous_df, rigorous_details):
         """When ax=None, the function creates and returns a new axes."""
-        returned = plot_bias_correction_fit(rigorous_df, rigorous_details)
+        returned = plot_rigorous_fit(rigorous_df, rigorous_details)
         assert isinstance(returned, plt.Axes)
         plt.close('all')
 
@@ -274,7 +274,7 @@ class TestBiasCorrectionFitReturn:
         """label=None, color=None give the single-result look: black mean line,
                 red fit and marker, three descriptive legend entries.
         """
-        ax = plot_bias_correction_fit(rigorous_df, rigorous_details)
+        ax = plot_rigorous_fit(rigorous_df, rigorous_details)
         colors = {l.get_color() for l in ax.lines}
         assert colors == {'black', 'red'}
         legend_labels = {l.get_label() for l in ax.lines if not l.get_label().startswith('_')}
@@ -284,7 +284,7 @@ class TestBiasCorrectionFitReturn:
     @patch('matplotlib.pyplot.show')
     def test_color_kwarg_applied_to_all_elements(self, mock_show, rigorous_df, rigorous_details):
         """color= reaches every drawn element: the points, the mean line and the fit."""
-        ax = plot_bias_correction_fit(rigorous_df, rigorous_details, color='blue')
+        ax = plot_rigorous_fit(rigorous_df, rigorous_details, color='blue')
         colors = {l.get_color() for l in ax.lines}
         assert colors == {'blue'}, f"Expected all elements in 'blue', got {colors}"
         plt.close('all')
@@ -293,7 +293,7 @@ class TestBiasCorrectionFitReturn:
     def test_label_kwarg_collapses_to_one_legend_entry(self, mock_show, rigorous_df, rigorous_details):
         """label= gives one legend entry per result, so the overlays in
         Results.compare() carry the caller's labels."""
-        ax = plot_bias_correction_fit(rigorous_df, rigorous_details, label='Condition A')
+        ax = plot_rigorous_fit(rigorous_df, rigorous_details, label='Condition A')
         legend_labels = [l.get_label() for l in ax.lines if not l.get_label().startswith('_')]
         assert legend_labels == ['Condition A'], f"Expected one clean entry, got {legend_labels}"
         plt.close('all')
@@ -303,9 +303,9 @@ class TestBiasCorrectionFitReturn:
         """The actual compare() scenario: two calls on one shared ax must not
         collide into identical-looking, identically-labeled series."""
         fig, ax = plt.subplots()
-        plot_bias_correction_fit(rigorous_df, rigorous_details, ax=ax,
+        plot_rigorous_fit(rigorous_df, rigorous_details, ax=ax,
                                   label='A', color='blue', show=False)
-        plot_bias_correction_fit(rigorous_df, rigorous_details, ax=ax,
+        plot_rigorous_fit(rigorous_df, rigorous_details, ax=ax,
                                   label='B', color='green', show=False)
         legend_labels = [l.get_label() for l in ax.lines if not l.get_label().startswith('_')]
         assert legend_labels == ['A', 'B']
@@ -495,7 +495,7 @@ class TestRigorousReliabilityAnnotation:
         """Every per-repeat call draws with show=False, so the figure is shown at
         most once, at the end, and only when the caller asked for it."""
         r = _rigorous_result()
-        with patch('neural_mi.visualize.plot.plot_bias_correction_fit') as mock_fn:
+        with patch('neural_mi.visualize.plot.plot_rigorous_fit') as mock_fn:
             mock_fn.return_value = plt.subplots()[1]
             r.plot(show=False)
             assert mock_fn.call_args.kwargs.get('show') is False
@@ -503,7 +503,7 @@ class TestRigorousReliabilityAnnotation:
 
     def test_show_true_shows_once_at_the_end(self):
         r = _rigorous_result()
-        with patch('neural_mi.visualize.plot.plot_bias_correction_fit') as mock_fn:
+        with patch('neural_mi.visualize.plot.plot_rigorous_fit') as mock_fn:
             mock_fn.return_value = plt.subplots()[1]
             with patch('matplotlib.pyplot.show') as mock_show:
                 r.plot(show=True)
@@ -541,7 +541,7 @@ class TestRigorousCompareReliability:
         """Each per-result call inside the loop is show=False, so showing mid-loop
         cannot truncate the overlay."""
         r1, r2 = _rigorous_result(), _rigorous_result()
-        with patch('neural_mi.visualize.plot.plot_bias_correction_fit') as mock_fn:
+        with patch('neural_mi.visualize.plot.plot_rigorous_fit') as mock_fn:
             mock_fn.return_value = plt.subplots()[1]
             with patch('matplotlib.pyplot.show'):
                 Results.compare([r1, r2], show=True)

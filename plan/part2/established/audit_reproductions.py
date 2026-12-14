@@ -239,8 +239,10 @@ _, r = outcome_of(lambda: nmi.mi(x, y, **NET, **FAST))
 plain = set(r.settings)
 _, r = outcome_of(lambda: nmi.mi(x, y, window_size=[2, 4], **NET, **FAST))
 show('F-05', "mi(x, y, window_size=[2, 4]).settings", f"keys that a plain call does not record: {sorted(set(r.settings) - plain)}")
+_record = nmi.mi(x, y, **NET, **FAST).settings
+_record = _record.get('base_params', _record)
 show('F-05', "mi(x, y).settings['base_params']",
-     f"{len(_ := nmi.mi(x, y, **NET, **FAST).settings['base_params'])} keys, with an underscore: {sorted(k for k in _ if k.startswith('_'))}")
+     f"{len(_record)} keys, with an underscore: {sorted(k for k in _record if k.startswith('_'))}")
 record = lambda seed, **more: nmi.Spikes(spike_trains(seed), bin_size=0.1, **more)
 for label, call in (("transfer_entropy(source=Spikes(a, bin_size=0.1, burst_factor=3.0), target=Spikes(b, bin_size=0.1), history_window=2)",
                      lambda: nmi.transfer_entropy(source=record(1, burst_factor=3.0), target=record(2), history_window=2, **NET, **FAST)),
@@ -407,7 +409,8 @@ xa, yb = np.random.default_rng(0).normal(size=(400, 2)), np.random.default_rng(1
 _, r = outcome_of(lambda: nmi.mi(nmi.Continuous(xa, channel_names=['xa0', 'xa1']), nmi.Continuous(yb, channel_names=['yb0', 'yb1', 'yb2']),
                                  window_size=1, pairwise=True, **KSG, **FAST))
 show('F-16', "mi(Continuous(x, channel_names=['xa0', 'xa1']), Continuous(y, channel_names=['yb0', 'yb1', 'yb2']), window_size=1, pairwise=True).details[0]",
-     f"variable_names_x = {r.details[0].get('variable_names_x')}, variable_names_y = {r.details[0].get('variable_names_y')}")
+     ", ".join(f"{key} = {r.details[0].get(key)}" for key in ('variable_names_x', 'variable_names_y', 'channel_names_x',
+                                                              'channel_names_y') if key in r.details[0]))
 spec = {'A': [('x', -1)], 'B': [('y', 0)]}
 show('F-16', "len(nmi.data.build_offset_arrays({'x': x, 'y': y}, {'A': [('x', -1)], 'B': [('y', 0)]}))", len(nmi.data.build_offset_arrays({'x': x, 'y': y}, spec)))
 

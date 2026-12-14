@@ -208,8 +208,10 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     if call.equalize_rows and len(records) > 1:
         records = _equalized(records)
     parts = [(fixed, _run(part)) for fixed, part in records]
-    params = dict(parts[0][1].settings)
-    params['base_params'] = {**params.get('base_params', {}), **prep_grid}
+    # The record of the merged result holds the values of the whole grid, as the record of a call without
+    # preparation does.
+    params = _with_grid({**parts[0][1].settings, 'sweep_grid': full_grid or None,
+                         'n_repeats': len(full_grid.get('repeat_id') or [0])}, full_grid)
     return merge_results(parts, full_grid, params)
 
 
@@ -1146,28 +1148,44 @@ def _as_list(value):
 
 
 def _params_of(call: Call) -> Dict[str, Any]:
-    """The settings recorded on the result: the signals of the call under the arguments that took them
-    (``signals``), the window of the call and the resolved settings, with every grid key holding its grid in
-    ``base_params``. A call with the correction records ``rigorous`` and the settings of the fit. A call that
-    names its quantity, or a quantity defined by time offsets, records the values of the parameters of its quantity
-    that the grid does not vary. ``function`` names the function of the call, and with it the quantity."""
-    settings = call.settings
+    """The settings recorded on the result, the record of what the call ran. ``function`` names the function of the
+    call, and with it the quantity. ``signals`` holds the signals under the arguments that took them. Every resolved
+    setting stands under its own name, beside the window of the call, ``n_repeats`` and ``equalize_rows``. A call
+    with the correction records ``rigorous`` and the settings of the fit, and a call with a permutation test records
+    ``permutation`` and the settings of the test. A call that names its quantity, or a quantity defined by time
+    offsets, records the values of the parameters of its quantity. A setting that a grid varies holds the values of
+    the grid in the order of the call (:func:`_with_grid`). The keys of a task that start with an underscore stay
+    with the task."""
+    settings = {name: value for name, value in call.settings.items() if not name.startswith('_')}
     params = {'function': call.function,
               'signals': call.signals,
+              **settings,
               **call.window,
-              'base_params': {**settings, **call.grid},
               'sweep_grid': call.grid or None,
-              'units': settings['units'],
-              'estimator': settings['estimator'],
               'random_seed': call.seed,
               'n_workers': call.n_workers,
+              'n_repeats': len(call.grid.get('repeat_id') or [0]),
+              'equalize_rows': call.equalize_rows,
               **{name: _as_list(value) for name, value in call.analysis_settings.items()}}
     if call.rigorous is not None:
         params.update({name: _as_list(value) for name, value in call.rigorous.items()}, rigorous=True)
+    if call.permutation is not None:
+        params.update(call.permutation, permutation=True)
     if call.preprocessing is not None:
         params['preprocessing'] = _describe_preprocessing(call.preprocessing)
     if call.quantity_named or call.quantity.offsets is not None:
-        params.update({k: v for k, v in call.quantity_parameters.items() if k not in call.grid})
-    return params
+        params.update(call.quantity_parameters)
+    return _with_grid(params, call.grid)
+
+
+def _with_grid(params: Dict[str, Any], grid: Dict[str, Any]) -> Dict[str, Any]:
+    """``params`` with every key of ``grid`` holding the values of the grid, in the order of the call, at the first
+    level and in the entry of each signal whose record has that setting. No key holds the value of one
+    configuration of the grid. The key ``repeat_id`` is ``n_repeats`` already."""
+    varied = {key: list(values) for key, values in grid.items() if key != 'repeat_id'}
+    signals = {word: {**entry, **{key: values for key, values in varied.items()
+                                  if entry.get('record') is not None and key in entry}}
+               for word, entry in (params.get('signals') or {}).items()}
+    return {**params, **varied, 'signals': signals}
 
 

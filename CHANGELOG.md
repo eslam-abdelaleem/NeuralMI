@@ -65,6 +65,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the record of a result holds what the call ran (F-47, F-16 item 2)
+
+`result.settings` holds every resolved setting under its own name, as in `result.settings['max_epochs']`. The key `base_params` is gone. No key starts with an underscore. A setting that a grid or a list varies holds the values of the grid in the order of the call, also in the entry of a signal whose record has the setting. The record has `n_repeats`, `equalize_rows` and, with a permutation test, the four settings of `nmi.Permutation`. No number changes. The record of the 638 calls of `rules_as_checks.py` does not change. Its checks give 20 failures where they gave 127.
+
+### Changed: public names of the finished library (F-16)
+
+`nmi.extract_embeddings(model_path, x, y, model=nmi.Model(...), device=None)` takes its signals as every function does and the settings that a saved network could not store as `nmi.Model`. `neural_mi.estimators` and `neural_mi.data.processors` have an `__all__`. `neural_mi.models` lists the tables of its encoders, critics and decoders. `neural_mi.data` no longer exports `RowsDataset`. The details of a result of pairs name the channels of its rows and of its columns `channel_names_x` and `channel_names_y`, or `channel_names_source` and `channel_names_target`. `plot_bias_correction_fit` is `plot_rigorous_fit(trainings, fit)`. The functions `plot_sweep_*` take `dataframe`. The generators take `latent_dim` and `n_channels` in place of `d` and `n_neurons`. The two transfer entropies list `history_window, future_window, both_directions, stride`. The signals and the window of the fourteen functions have type annotations. No number changes.
+
 ### Changed: the messages use the names of the call (F-14)
 
 The messages named an earlier form of the library, classes of the package, the signals as X, Y and W, settings without their group and a lag in two units. They now use the names of the call. A wrong value of a setting has one form that names its group, as in "nmi.Training(max_epochs=...) must be at least 1. It is 0." A missing or a surplus argument names the function and its signals. A message about a signal names it with the argument of the call, such as `source` or `given`. A message about a network names its two sides X and Y, as the pages do. A setting is written with its group, its record or its function, as in `Model(critic='hybrid')` or `dimensionality(embedding_dims=...)`. The two lines about a lag of spike times both give seconds. The two stops of the trainer for a held-out MI of NaN name the reason. The warnings about a split of overlapping rows say in which unit the step and the span of a row are. The line of the data check gives the count of held-out rows and leaves the reading to the warnings about the curve. No number changes. The record of the 638 calls of `rules_as_checks.py` does not change.

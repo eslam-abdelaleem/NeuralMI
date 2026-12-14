@@ -47,7 +47,7 @@ class TestPmfHelpers:
 class TestSpikePair:
     @pytest.mark.parametrize('coding', ['count', 'timing'])
     def test_shapes_and_reported_mi(self, coding):
-        x, y, mi = generate_spike_pair(n_windows=200, n_neurons=5, coding=coding, seed=0)
+        x, y, mi = generate_spike_pair(n_windows=200, n_channels=5, coding=coding, seed=0)
         assert len(x) == len(y) == 5
         for spikes in x + y:
             assert isinstance(spikes, np.ndarray)
@@ -68,14 +68,14 @@ class TestSpikePair:
 
     def test_count_coding_puts_the_information_in_the_rate(self):
         """Under 'count' the per-window spike count is the latent, so counts vary."""
-        x, _, _ = generate_spike_pair(n_windows=300, n_neurons=1, coding='count',
+        x, _, _ = generate_spike_pair(n_windows=300, n_channels=1, coding='count',
                                       window_size=1.0, seed=0)
         counts = np.bincount(x[0].astype(int), minlength=300)[:300]
         assert len(set(counts.tolist())) > 1
 
     def test_timing_coding_leaves_the_count_uninformative(self):
         """Under 'timing' the count is drawn independently for each population."""
-        x, y, _ = generate_spike_pair(n_windows=400, n_neurons=1, coding='timing',
+        x, y, _ = generate_spike_pair(n_windows=400, n_channels=1, coding='timing',
                                       window_size=1.0, seed=0)
         cx = np.bincount(x[0].astype(int), minlength=400)[:400]
         cy = np.bincount(y[0].astype(int), minlength=400)[:400]
@@ -89,7 +89,7 @@ class TestSpikePair:
         carries an extra spike at t=0 that pins the window grid, so its minimum
         is 0 regardless of the lag.
         """
-        x, y, _ = generate_spike_pair(n_windows=100, n_neurons=3, lag_windows=5,
+        x, y, _ = generate_spike_pair(n_windows=100, n_channels=3, lag_windows=5,
                                       window_size=1.0, seed=0)
         assert y[1].min() >= 5.0, "Y's content should begin after the lag"
         assert x[1].min() < 1.0, "X's content should begin in its first window"
@@ -101,7 +101,7 @@ class TestSpikePair:
         from neural_mi.data import create_dataset
         n_windows, w = 50, 1.0
         x, y, _ = generate_spike_pair(n_windows=n_windows, window_size=w,
-                                      n_neurons=2, coding='timing', seed=0)
+                                      n_channels=2, coding='timing', seed=0)
         assert min(s.min() for s in x) == 0.0
         d = create_dataset(nmi.Spikes(x), nmi.Spikes(y), window_size=w)
         starts = np.asarray(d.window_times)
@@ -201,7 +201,7 @@ class TestLaggedPair:
 
     def test_reported_mi_is_the_value_at_the_peak(self):
         x, y, mi = generate_lagged_pair(n_samples=2000, lag=15, seed=0)
-        ref = LatentGaussian.shared(dims={'x': 1, 'y': 1}, d=1, phi=0.95,
+        ref = LatentGaussian.shared(dims={'x': 1, 'y': 1}, latent_dim=1, phi=0.95,
                                    noise=0.5, coupling=3.0, seed=0)
         assert mi == pytest.approx(ref.exact(A=[('x', 0)], B=[('y', 0)]))
 

@@ -26,6 +26,11 @@ from neural_mi.data.processors.spikes import SpikeWindowDataset
 from neural_mi.defaults import PROCESSOR_DEFAULTS, processor_setting, setting
 from neural_mi.messages import user_stacklevel
 
+# The names that the rest of the library takes from the processors. No page documents the package for a user.
+__all__ = ['PROCESSORS', 'create_single_dataset', 'builds_its_rows', 'stream_kind_of', 'stream_scaling',
+           'scaled_streams', 'side_scaling', 'regular_clock', 'BinnedSpikeDataset', 'CategoricalWindowDataset',
+           'ContinuousWindowDataset', 'SpikeWindowDataset']
+
 
 @dataclass(frozen=True)
 class Form:

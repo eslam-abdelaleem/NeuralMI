@@ -461,9 +461,9 @@ class TestInteractionShiftingSpikes:
         import warnings
         np.random.seed(0)
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_neurons=5, n_windows=600, window_size=0.05, seed=0)
+            n_channels=5, n_windows=600, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
-            n_neurons=4, n_windows=600, window_size=0.05, seed=0)
+            n_channels=4, n_windows=600, window_size=0.05, seed=0)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
@@ -478,7 +478,7 @@ class TestInteractionShiftingSpikes:
         np.random.seed(0)
         torch.manual_seed(0)
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_neurons=5, n_windows=800, window_size=0.05, seed=0)
+            n_channels=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes = [s.copy() for s in x_spikes]  # exact copy of X
         results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=60, patience=10, batch_size=32, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
         details = _components(results)
@@ -498,9 +498,9 @@ class TestInteractionShiftingSpikes:
         np.random.seed(0)
         torch.manual_seed(0)
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_neurons=5, n_windows=600, window_size=0.05, seed=0)
+            n_channels=5, n_windows=600, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
-            n_neurons=4, n_windows=600, window_size=0.05, seed=0)
+            n_channels=4, n_windows=600, window_size=0.05, seed=0)
         results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), rigorous=Rigorous(n_chunks=range(1, 4)), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
@@ -509,9 +509,9 @@ class TestInteractionShiftingSpikes:
         """The plan of X, W and Y cuts their rows whether or not they move."""
         np.random.seed(0)
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_neurons=5, n_windows=800, window_size=0.05, seed=0)
+            n_channels=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
-            n_neurons=4, n_windows=800, window_size=0.05, seed=0)
+            n_channels=4, n_windows=800, window_size=0.05, seed=0)
         results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False), n_workers=1, show_progress=False, seed=0)
         assert np.isfinite(results.estimate)
 
@@ -521,9 +521,9 @@ class TestInteractionShiftingSpikes:
         so the fit itself leaves every rung out."""
         np.random.seed(0)
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_neurons=5, n_windows=400, window_size=0.05, seed=0)
+            n_channels=5, n_windows=400, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
-            n_neurons=4, n_windows=400, window_size=0.05, seed=0)
+            n_channels=4, n_windows=400, window_size=0.05, seed=0)
         results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2), window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False, batch_size=16), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()

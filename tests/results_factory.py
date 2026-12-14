@@ -95,7 +95,7 @@ def pairwise(matrix, units='bits', names=None):
             for i in range(n) for j in range(i + 1, n)]
     entry = {'estimate_matrix': matrix, 'n_channels': n}
     if names is not None:
-        entry['variable_names_x'] = list(names)
-        entry['variable_names_y'] = list(names)
+        entry['channel_names_x'] = list(names)
+        entry['channel_names_y'] = list(names)
     return make_results('pairwise', rows, axis_keys=('channel_x', 'channel_y'), details={0: entry},
                         units=units)

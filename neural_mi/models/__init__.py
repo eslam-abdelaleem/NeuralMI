@@ -13,8 +13,10 @@ from .embeddings import (
     TorchvisionEncoder, BranchedEncoder,
 )
 from .critics import (
-    SeparableCritic, ConcatCritic, BaseCritic, HybridCritic
+    CRITICS, SeparableCritic, ConcatCritic, BaseCritic, HybridCritic
 )
+from .decoders import DECODERS
+from .embeddings import ENCODERS
 
 __all__ = [
     'MLP', 'VariationalWrapper', 'BaseEncoder', 'CNN1D', 'CNN2D',
@@ -22,4 +24,5 @@ __all__ = [
     'DeepSets',
     'BranchedEncoder',
     'SeparableCritic', 'ConcatCritic', 'BaseCritic', 'HybridCritic',
+    'ENCODERS', 'CRITICS', 'DECODERS',
 ]
