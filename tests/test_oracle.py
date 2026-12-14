@@ -337,7 +337,7 @@ class TestBuilderBehaviour:
             build_offset_arrays(data, {'A': [('z', 0)], 'B': [('y', 0)]})
 
     def test_mismatched_lengths_rejected(self):
-        with pytest.raises(ValueError, match="share a timepoint count"):
+        with pytest.raises(ValueError, match="Every signal must have the same number of samples"):
             build_offset_arrays({'x': np.zeros((50, 1)), 'y': np.zeros((40, 1))},
                                 {'A': [('x', 0)], 'B': [('y', 0)]})
 

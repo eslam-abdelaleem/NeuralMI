@@ -38,6 +38,7 @@ from typing import Optional, Tuple
 
 from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
+from neural_mi.places import wrong_value
 from neural_mi.models.embeddings import resolve_activation, xavier, check_heads
 from neural_mi.models.embeddings import LRUBlock
 
@@ -51,10 +52,9 @@ def _get_output_activation(name: str, dim: int = 1):
     elif name == 'softmax':
         return lambda x: F.softmax(x, dim=dim)   # softmax over channels (dim=1)
     else:
-        raise ValueError(
-            f"Unknown output_activation='{name}'. "
-            f"Supported: 'linear', 'sigmoid', 'softmax'."
-        )
+        raise ValueError(wrong_value("nmi.Model(decoder_output_activation_x=...) or "
+                                     "nmi.Model(decoder_output_activation_y=...)", name,
+                                     "one of 'linear', 'sigmoid' or 'softmax'"))
 
 
 class BaseDecoder(nn.Module):
@@ -526,9 +526,10 @@ def build_decoder(
         # dedicated decoder -- fall back to MLP and make that visible, so a
         # user asking for a decoder doesn't silently get one for a different
         # architecture than they configured.
+        custom = str(encoder).startswith('custom class ')
         warnings.warn(
-            f"No dedicated decoder exists for encoder='{encoder}'. "
-            f"MLPDecoder is used for the reconstruction loss.",
+            (f"The custom encoder {str(encoder)[len('custom class '):]}" if custom else f"The encoder {encoder!r}")
+            + " has no decoder of its own. The decoder of Model(encoder='mlp') serves the reconstruction loss.",
             UserWarning, stacklevel=user_stacklevel()
         )
         decoder = MLPDecoder

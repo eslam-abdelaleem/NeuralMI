@@ -94,7 +94,7 @@ def announce_saving_several(save_path: str) -> None:
     """Say that a call will save every network it trains, where, and at what cost."""
     root, ext = os.path.splitext(save_path)
     logger.info(
-        f"save_best_model_path: this call trains several networks and saves every one of "
+        f"This call trains several networks. Output(save_best_model_path=...) saves every one of "
         f"them as {root}_<labels>{ext}. The labels name each network by its grid values and "
         f"repeat_id, plus its n_chunks and chunk_id, term, lag, channel pair or channel_split_id where the "
         f"call has them. Each network's path is recorded as 'model_path' in result.repeats. "

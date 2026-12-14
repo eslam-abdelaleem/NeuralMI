@@ -10,6 +10,7 @@ from torch.nn.utils import spectral_norm as _spectral_norm
 
 from neural_mi.defaults import default_of
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.places import listed_as, setting_place, wrong_value
 from neural_mi.transforms import constant_channels
 
 # The nonlinearities a network's hidden layers can use, by name
@@ -43,7 +44,8 @@ def _make_norm(kind: Optional[str], dim: int, bias: bool) -> Optional[nn.Module]
     if kind is None:
         return None
     if kind not in NORM_LAYERS:
-        raise ValueError(f"norm_layer must be one of {', '.join(map(repr, NORM_LAYERS))} or None, got {kind!r}.")
+        raise ValueError(wrong_value(setting_place('norm_layer'), kind,
+                                     f"None, {listed_as([repr(k) for k in NORM_LAYERS], 'or')}"))
     if not bias:
         return nn.RMSNorm(dim, elementwise_affine=False)
     return nn.BatchNorm1d(dim) if kind == 'batch' else nn.LayerNorm(dim)
@@ -91,9 +93,8 @@ def resolve_activation(name: str) -> type:
     """
     act_cls = ACTIVATIONS.get(name)
     if act_cls is None:
-        raise ValueError(
-            f"Unknown activation '{name}'. Supported: {sorted(ACTIVATIONS)}."
-        )
+        raise ValueError(wrong_value(setting_place('activation'), name,
+                                     f"one of {listed_as([repr(a) for a in sorted(ACTIVATIONS)], 'or')}"))
     return act_cls
 
 
@@ -106,13 +107,15 @@ def hidden_widths(hidden_dim, n_layers: int) -> List[int]:
 def check_heads(hidden_dim: int, n_heads: int) -> None:
     """Refuse a width of a transformer that its number of heads does not divide."""
     if hidden_dim % n_heads != 0:
-        raise ValueError(f"hidden_dim ({hidden_dim}) must be divisible by n_heads ({n_heads}).")
+        raise ValueError(wrong_value(setting_place('hidden_dim'), hidden_dim,
+                                     f"a multiple of nmi.Model(n_heads={n_heads})"))
 
 
 def _check_odd_kernel(kernel_size: int) -> None:
     """Refuse an even kernel, which 'same' padding cannot centre on its sample."""
     if kernel_size % 2 == 0:
-        raise ValueError("kernel_size must be an odd number for 'same' padding.")
+        raise ValueError(wrong_value(setting_place('kernel_size'), kernel_size,
+                                     "an odd number, so that the kernel centres on its sample"))
 
 
 class BaseEncoder(nn.Module):
@@ -421,11 +424,11 @@ class CNN1D(_Convolutional):
         """
         super().__init__()
         if pooling_method not in ('flatten', 'mean'):
-            raise ValueError(f"pooling_method={pooling_method!r} is not a recognised value. Use 'flatten' or 'mean'.")
+            raise ValueError(wrong_value(setting_place('pooling_method'), pooling_method, "'flatten' or 'mean'"))
         if pooling_method == 'flatten' and window_size is None:
             raise ValueError(
-                "pooling_method='flatten' reads every position of the window and needs window_size, the window "
-                "length. Pass it, or pooling_method='mean' to average over the window."
+                "Model(pooling_method='flatten') reads every position of the window and needs the length of the "
+                "window. Pass window_size=..., or Model(pooling_method='mean') to average over the window."
             )
         _check_odd_kernel(kernel_size)
 
@@ -767,9 +770,8 @@ class Transformer(BaseEncoder):
             seq_len = x.size(0)
             if seq_len > self.pe.size(0):
                 raise ValueError(
-                    f"Input sequence length ({seq_len}) exceeds the Transformer's "
-                    f"max_len ({self.pe.size(0)}). Either reduce window_size or "
-                    f"increase max_len in PositionalEncoding."
+                    f"A window of {seq_len} samples is longer than the {self.pe.size(0)} positions that "
+                    f"Model(encoder='transformer') encodes. Use a shorter window_size."
                 )
             return x + self.pe[:seq_len]
 
@@ -892,7 +894,8 @@ class DeepSets(BaseEncoder):
         self.padding_value = float(padding_value)
         if isinstance(hidden_dim, (list, tuple)):
             raise ValueError(
-                f"DeepSets takes one hidden width, and hidden_dim is the list {list(hidden_dim)}. Pass an int."
+                f"Model(encoder='deepsets') takes one hidden width. Model(hidden_dim=...) is the list "
+                f"{list(hidden_dim)}. Pass an int."
             )
         width = hidden_dim
         act = resolve_activation(activation)
@@ -1192,7 +1195,7 @@ def _torchvision_models(network: str):
         import torchvision.models as models
     except ImportError as exc:
         raise ImportError(
-            f"encoder={network!r} is a network of torchvision. Install torchvision with "
+            f"Model(encoder={network!r}) names a network of torchvision. Install torchvision with "
             f"pip install \"neural_mi[vision]\"."
         ) from exc
     return models
@@ -1239,8 +1242,9 @@ def unknown_encoder(name: str, key: str = 'encoder') -> ValueError:
     vision = (f"Every classification network of torchvision is accepted as well. {names}" if torchvision_names()
               else f"Every classification network of torchvision is accepted once torchvision is installed with "
                    f"pip install \"neural_mi[vision]\". {names}")
-    return ValueError(f"{key}={name!r} is no encoder. The encoders of the library are "
-                      f"{', '.join(repr(n) for n in ENCODERS)}. {vision} A class of your own goes in custom_encoder.")
+    return ValueError(wrong_value(f"nmi.Model({key}=...)", name, f"an encoder of the library "
+                                  f"({listed_as([repr(n) for n in ENCODERS], 'or')}) or a network of torchvision")
+                      + f" {vision} A class of your own goes in nmi.Model(custom_encoder=...).")
 
 
 class ChannelScaling(nn.Module):

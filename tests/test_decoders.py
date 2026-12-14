@@ -52,7 +52,7 @@ class TestBuildDecoderDispatch:
         assert out.shape == (3, 1, 4, 4)
 
     def test_unknown_embedding_model_falls_back_to_mlp_and_says_so(self):
-        with pytest.warns(UserWarning, match="No dedicated decoder") as rec:
+        with pytest.warns(UserWarning, match="has no decoder of its own") as rec:
             d = _build('some_unregistered_model', embedding_dim=4, hidden_dim=8,
                               n_channels=2, window_size=10, n_layers=2)
         assert isinstance(d, MLPDecoder)
@@ -60,7 +60,7 @@ class TestBuildDecoderDispatch:
 
     def test_a_network_of_torchvision_falls_back_to_mlp_and_says_so(self):
         """A network of torchvision has no dedicated decoder. The swap is a warning and is not silent."""
-        with pytest.warns(UserWarning, match="No dedicated decoder"):
+        with pytest.warns(UserWarning, match="has no decoder of its own"):
             d = _build('resnet18', embedding_dim=4, hidden_dim=8,
                               n_channels=3, window_size=49, n_layers=2)
         assert isinstance(d, MLPDecoder)
@@ -75,7 +75,7 @@ class TestBuildDecoderDispatch:
 
     def test_dedicated_decoders_do_not_fall_back(self, recwarn):
         _build('gru', embedding_dim=4, hidden_dim=8, n_channels=2, window_size=10, n_layers=1)
-        assert not [w for w in recwarn if "No dedicated decoder" in str(w.message)]
+        assert not [w for w in recwarn if "has no decoder of its own" in str(w.message)]
 
 
 def test_a_critic_without_an_embedding_of_each_side_refuses_a_decoder():
@@ -83,7 +83,7 @@ def test_a_critic_without_an_embedding_of_each_side_refuses_a_decoder():
     rebuild a side from. It used to fail on mismatched shapes."""
     rng = np.random.default_rng(0)
     x = rng.standard_normal((200, 3)).astype(np.float32)
-    with pytest.raises(ValueError, match="needs the critic's embedding of each side"):
+    with pytest.raises(ValueError, match="needs the embedding of each side from the critic"):
         nmi.mi(x, x + rng.standard_normal((200, 3)).astype(np.float32),
                model=Model(critic='concat', use_decoder=True, embedding_dim=4, hidden_dim=8),
                training=Training(max_epochs=1, batch_size=32), show_progress=False, seed=0)
@@ -172,7 +172,7 @@ class TestBottleneckWeighting:
         # With no KL term there is nothing for mi_weight to trade against, so the
         # lambdas carry their own weight and mi_weight drops out entirely. The call
         # says so before it trains.
-        inert = r"no effect in this call.*mi_weight \(use_variational=True only\)"
+        inert = r"no effect in this call.*Model\(mi_weight=...\) \(Model\(use_variational=True\) only\)"
         with pytest.warns(UserWarning, match=inert):
             base = self._recon(mi_weight=1.0, variational=False)
         with pytest.warns(UserWarning, match=inert):
@@ -232,7 +232,7 @@ class TestDecoderOfEachSide:
 
         rng = np.random.default_rng(0)
         x = rng.standard_normal((80, 1, 10)).astype('float32')
-        with pytest.warns(UserWarning, match="No dedicated decoder exists for encoder='custom class MyEncoder'"):
+        with pytest.warns(UserWarning, match="The custom encoder MyEncoder has no decoder of its own"):
             nmi.mi(x, x + 0.1,
                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_encoder=MyEncoder,
                                 use_decoder=True),
@@ -246,7 +246,7 @@ class TestDecoderOfEachSide:
 
         rng = np.random.default_rng(0)
         x = rng.standard_normal((80, 1, 10)).astype('float32')
-        with pytest.warns(UserWarning, match="No dedicated decoder exists for encoder='custom class GRU'"):
+        with pytest.warns(UserWarning, match="The custom encoder GRU has no decoder of its own"):
             nmi.mi(x, x + 0.1,
                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_encoder=GRU,
                                 use_decoder=True),
@@ -257,7 +257,7 @@ class TestTransformerDecoderHeads:
     """The decoder refuses a width that its heads do not divide, as the transformer encoder does."""
 
     def test_a_width_that_the_heads_do_not_divide_raises(self):
-        with pytest.raises(ValueError, match=r"hidden_dim \(30\) must be divisible by n_heads \(4\)\."):
+        with pytest.raises(ValueError, match=r"nmi.Model\(hidden_dim=...\) must be a multiple of nmi.Model\(n_heads=4\). It is 30."):
             TransformerDecoder(embedding_dim=8, hidden_dim=30, n_channels=2, window_size=5, n_heads=4)
 
     def test_a_width_that_the_heads_divide_is_kept(self):

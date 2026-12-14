@@ -22,8 +22,8 @@ from neural_mi.defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYE
                                 RIGOROUS_SETTINGS, base_settings, default_of, rigorous_settings, setting)
 from neural_mi.estimators import ESTIMATORS, options_of, trains_network
 from neural_mi.exceptions import DataShapeError
-from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import estimator_place, grid_place, name_error
+from neural_mi.messages import logger, signal_name, user_stacklevel
+from neural_mi.places import estimator_place, grid_place, listed_as, name_error, setting_place, wrong_value
 from neural_mi.models.critics import CRITICS, embeds_each_side
 from neural_mi.models.embeddings import (ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS, TorchvisionEncoder, encoder_class,
                                          hidden_widths, loads_pretrained_weights, unknown_encoder)
@@ -37,7 +37,7 @@ from neural_mi.training.split import SPLIT_MODES
 from neural_mi.units import UNITS
 from neural_mi.data.grid import rows_line_up
 
-def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
+def _check_type(value: Any, expected_type: Any, key: str, place: str) -> None:
     """Raise TypeError unless `value` matches `expected_type`.
 
     Two deliberate departures from a plain `isinstance` check.
@@ -55,11 +55,22 @@ def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
     """
     allowed = expected_type if isinstance(expected_type, tuple) else (expected_type,)
     if isinstance(value, bool) and bool not in allowed:
-        raise TypeError(f"{context} '{key}' must be of type {expected_type}, got bool ({value!r}).")
+        raise TypeError(wrong_value(place, value, _kind(allowed)))
     if float in allowed and isinstance(value, int):
         return
     if not isinstance(value, expected_type):
-        raise TypeError(f"{context} '{key}' must be of type {expected_type}, got {type(value)}.")
+        raise TypeError(wrong_value(place, value, _kind(allowed)))
+
+
+# How a message names each type that a setting takes.
+_KINDS = {int: 'a whole number', float: 'a number', str: 'a string', bool: 'True or False', list: 'a list',
+          dict: 'a dictionary', tuple: 'a tuple', range: 'a range', type(None): 'None'}
+
+
+def _kind(allowed: Tuple[type, ...]) -> str:
+    """What a setting of the types ``allowed`` must be, as a message says it. A number covers a whole number."""
+    shown = [t for t in allowed if not (t is int and float in allowed)]
+    return listed_as(list(dict.fromkeys(_KINDS.get(t, f"a {t.__name__}") for t in shown)), 'or')
 
 
 # The words that a setting of numbers also takes.
@@ -157,8 +168,8 @@ class DataValidator:
             if not isinstance(data, (np.ndarray, torch.Tensor)): return
             if data.ndim not in [2, 3]:
                 raise DataShapeError(
-                    f"{name} must be a 2D array of shape (n_timepoints, n_channels) "
-                    f"or a pre-processed 3D tensor. It is a {data.ndim}D array."
+                    f"{name} must be a 2D array of shape (n_samples, n_channels) "
+                    f"or rows built already of three dimensions. It is a {data.ndim}D array."
                 )
             if data.size == 0: raise ValueError(f"{name} is empty.")
         elif proc_type is None and isinstance(data, (np.ndarray, torch.Tensor)) and data.ndim < 2:
@@ -235,7 +246,7 @@ class ParameterValidator:
 
         # Validate types and values
         for key, value in bp.items():
-            _check_value(key, value, "Parameter")
+            _check_value(key, value, setting_place(key))
 
     def _validate_analysis_settings(self):
         """The settings of the analysis against its declaration (``Mode.settings``), the checks of the analysis,
@@ -252,8 +263,9 @@ class ParameterValidator:
         for key, value, declared in checked:
             expected_type = declared.get(key, {}).get('type')
             if value is not None and expected_type:
-                _check_type(value, expected_type, key, f"Argument of {named(self.analysis)}")
-        _check_type(self.call.n_workers, int, 'n_workers', "Parameter")
+                _check_type(value, expected_type, key,
+                            setting_place(key) if declared is RIGOROUS_SETTINGS else self._place(key))
+        _check_type(self.call.n_workers, int, 'n_workers', "n_workers=...")
 
         # The checks of the analysis of its settings, which its declaration names.
         if spec.check is not None:
@@ -266,7 +278,14 @@ class ParameterValidator:
             minimum = declared.get(key, {}).get('min')
             if (minimum is not None and isinstance(value, (int, float)) and not isinstance(value, bool)
                     and value < minimum):
-                raise ValueError(f"{key}={value!r} ({named(self.analysis)}) must be at least {minimum}.")
+                raise ValueError(wrong_value(setting_place(key) if declared is RIGOROUS_SETTINGS else self._place(key),
+                                             value, f"at least {minimum}"))
+
+    def _place(self, key: str) -> str:
+        """How a message writes the setting ``key`` of the analysis: as an argument of its function, as in
+        ``dimensionality(n_restarts=...)``."""
+        function = MODES[self.analysis].function
+        return f"{function}({key}=...)" if function is not None else f"{key}=..."
 
     def apply_defaults(self):
         """Fills every setting that the caller left unset: the base settings from the schema, the settings of
@@ -276,7 +295,8 @@ class ParameterValidator:
         if bp.get('verbose', BASE_PARAMS_SCHEMA['verbose']['default']):
             for key in filled:
                 if key not in bp:
-                    logger.info(f"Parameter '{key}' not specified. Defaulting to {filled[key]}.")
+                    logger.info(f"{setting_place(key).removeprefix('nmi.')} is not set, so the call uses its "
+                                f"default {filled[key]!r}.")
         bp.update(filled)
         self.call.analysis_settings = analysis_settings(self.analysis, self.call.analysis_settings)
         if self.call.rigorous is not None:
@@ -401,7 +421,7 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
     for key in judged:
         if key not in read:
             raise ValueError(
-                f"sweep_grid varies '{key}', which nothing in this call reads: {why[key]}. Every "
+                f"sweep_grid varies '{key}', but nothing in this call reads {why[key]}. Every "
                 f"configuration would train the same networks. Remove '{key}' from the grid."
             )
 
@@ -489,7 +509,7 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
         linear.append('hidden_dim_y=[]' if model.hidden_dim_y == [] else
                       of_x if model.hidden_dim_y is None and model.hidden_dim == [] else
                       'n_layers_y=0' if model.n_layers_y == 0 else 'n_layers=0')
-    linear = ' and '.join(dict.fromkeys(linear))
+    linear = ' and '.join(f"Model({item})" for item in dict.fromkeys(linear))
 
     ignored = []
     for name in MODEL_SETTINGS:
@@ -503,27 +523,34 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
         where = [f"'{key}'" for key, cls in ENCODERS.items() if name in cls.settings]
         if name in TorchvisionEncoder.settings:
             where.append("'resnet18' and the other networks of torchvision")
-        text = f"encoder {', '.join(where)}" if where else ""
+        text = (f"the encoder {where[0]}" if len(where) == 1 else f"the encoders {listed_as(where)}") if where else ""
         if name in MLP.head_settings:
-            text += (" and to the MLP heads of critic='hybrid' or 'concat', of a difference quantity and of a "
-                     "frozen encoder")
+            text += (" and to the MLP heads of Model(critic='hybrid') or Model(critic='concat'), of a difference "
+                     "quantity and of a frozen encoder")
         if linear and name in (MLP.head_settings if head_depth == 0 else MLP.settings):
-            text += f"; an MLP without a hidden layer ({linear}) is one linear layer and reads only use_bias"
+            text += (f", but an MLP without a hidden layer ({linear}) is one linear layer and reads only "
+                     f"Model(use_bias=...)")
         if name == 'dropout' and any(cls in ENCODERS.values() and cls is not MLP
                                      and 'dropout' in cls.settings for cls, _ in sides):
-            text += "; a recurrent encoder applies it between stacked layers, which n_layers=1 lacks"
-        ignored.append(([name], f"{name} (applies to {text.strip()})"))
+            text += (", but a recurrent encoder applies it between stacked layers, and Model(n_layers=1) stacks "
+                     "none")
+        ignored.append(([name], f"{named_settings([name])} (applies to {text.strip()})"))
     # The switches of Y apply to a Y side with an encoder of its own. Any other Y side is built like X.
     own_y = [name for name in ('use_pretrained_weights_y', 'freeze_encoder_y') if name in chosen]
     if own_y and sides and model.encoder_y is None and model.custom_encoder_y is None:
-        ignored.append((own_y, f"{', '.join(own_y)} (applies to a Y side with an encoder of its own, set by "
-                               f"encoder_y or custom_encoder_y)"))
+        ignored.append((own_y, f"{named_settings(own_y)} (applies to a Y side with an encoder of its own, set by "
+                               f"Model(encoder_y=...) or Model(custom_encoder_y=...))"))
     if not embeds_each_side(critic):
         unbuilt = [name for name in _ENCODER_ONLY if name in chosen]
         if unbuilt:
-            ignored.append((unbuilt, f"{', '.join(unbuilt)} (critic='{critic}' scores the raw pair with "
-                                     f"one MLP and builds no encoder)"))
+            ignored.append((unbuilt, f"{named_settings(unbuilt)} (Model(critic='{critic}') scores the raw pair "
+                                     f"with one MLP and builds no encoder)"))
     return ignored
+
+
+def named_settings(names) -> str:
+    """The settings ``names`` in a message, each in the call of its group, as ``Model(hidden_dim=...)``."""
+    return listed_as([setting_place(name).removeprefix('nmi.') for name in names])
 
 
 _DECODER_SETTINGS = ('reconstruction_weight', 'reconstruction_weight_x', 'reconstruction_weight_y',
@@ -544,12 +571,14 @@ def _rotation_settings_ignored(output: Optional[Output], chosen: Optional[set] =
     ignored = []
     if asked('return_rotated_embeddings') and not (returned or tracked):
         ignored.append((['return_rotated_embeddings'],
-                        "return_rotated_embeddings (needs return_embeddings or track_embeddings)"))
+                        "Output(return_rotated_embeddings=...) (needs Output(return_embeddings=True) or "
+                        "Output(track_embeddings=...))"))
     if asked('rotate_each_epoch') and not (rotated and tracked):
-        ignored.append((['rotate_each_epoch'], "rotate_each_epoch (needs track_embeddings "
-                                                          "and return_rotated_embeddings)"))
+        ignored.append((['rotate_each_epoch'], "Output(rotate_each_epoch=...) (needs Output(track_embeddings=...) "
+                                               "and Output(return_rotated_embeddings=True))"))
     if asked('return_rotation_matrices') and not rotated:
-        ignored.append((['return_rotation_matrices'], "return_rotation_matrices (needs return_rotated_embeddings)"))
+        ignored.append((['return_rotation_matrices'], "Output(return_rotation_matrices=...) (needs "
+                                                      "Output(return_rotated_embeddings=True))"))
     return ignored
 
 
@@ -590,16 +619,16 @@ def check_encoders(params: Dict[str, Any], analysis: str) -> None:
             own = " A class of your own loads its own weights when it is built." if custom is not None else ""
             raise ValueError(
                 f"Model(use_pretrained_weights{suffix}=True) loads the trained weights of a network of torchvision, "
-                f"such as encoder{suffix}='resnet18'. {shown} has no weights to load.{own}"
+                f"such as Model(encoder{suffix}='resnet18'). Model({shown}) has no weights to load.{own}"
             )
         if freeze and not load and custom is None:
             how = (f"Model(use_pretrained_weights{suffix}=True) loads its trained weights." if has_weights else
                    f"Model(use_pretrained_weights{suffix}=True) loads the trained weights of a network of "
-                   f"torchvision, such as encoder{suffix}='resnet18'.")
+                   f"torchvision, such as Model(encoder{suffix}='resnet18').")
             rest = ("Only its MLP head trains, with a channel adapter where the images need one."
                     if encoder_class(name) is TorchvisionEncoder else "Only the head on top of it trains.")
             warnings.warn(
-                f"{shown} is frozen with random weights. {rest} {how}",
+                f"Model({shown}) is frozen with random weights. {rest} {how}",
                 UserWarning, stacklevel=user_stacklevel(),
             )
 
@@ -688,33 +717,33 @@ def announce_loss(params: dict) -> None:
         if variational:
             logger.info(
                 f"With decoders and a variational encoder the loss is "
-                f"KL - mi_weight * (MI - lambda_x * rec_x - lambda_y * rec_y). Each lambda "
-                f"is measured against the MI term. The effective weight on "
-                f"reconstruction is mi_weight * lambda ({mi_weight * float(lam_x):.4g} for X and "
-                f"{mi_weight * float(lam_y):.4g} for Y at mi_weight={mi_weight:g}). Lower the lambdas "
-                f"to hold reconstruction further back."
+                f"KL - mi_weight * (MI - reconstruction_weight_x * rec_x - reconstruction_weight_y * rec_y). "
+                f"Each reconstruction weight is measured against the MI term. The effective weight of each "
+                f"reconstruction is mi_weight times its weight. At Model(mi_weight={mi_weight:g}) it is "
+                f"{mi_weight * float(lam_x):.4g} for reconstruction_weight_x and {mi_weight * float(lam_y):.4g} for "
+                f"reconstruction_weight_y. Lower the reconstruction weights to hold the reconstruction further back."
             )
         else:
             logger.info(
                 f"With decoders the loss is "
-                f"-(MI - lambda_x * rec_x - lambda_y * rec_y). Each lambda is measured "
-                f"against the MI term and carries its full weight here "
-                f"({float(lam_x):.4g} for X and {float(lam_y):.4g} for Y). mi_weight "
-                f"applies only once a variational encoder supplies a KL term."
+                f"-(MI - reconstruction_weight_x * rec_x - reconstruction_weight_y * rec_y). Each reconstruction "
+                f"weight is measured against the MI term and carries its full weight here. The weights are "
+                f"reconstruction_weight_x={float(lam_x):.4g} and reconstruction_weight_y={float(lam_y):.4g}. "
+                f"Model(mi_weight=...) applies only once a variational encoder supplies a KL term."
             )
         for name, value in (('reconstruction_weight_x', lam_x), ('reconstruction_weight_y', lam_y)):
             if float(value) >= 1.0:
                 warnings.warn(
-                    f"{name}={float(value):g} weighs reconstruction at least as "
-                    f"heavily as the mutual information it is there to regularise. "
-                    f"The lambdas are relative to the MI term. Values well below 1 are "
+                    f"Model({name}={float(value):g}) weighs the reconstruction at least as "
+                    f"heavily as the mutual information that it is there to regularise. "
+                    f"The reconstruction weights are relative to the MI term. Values well below 1 are "
                     f"the usual choice.",
                     UserWarning, stacklevel=user_stacklevel(),
                 )
     elif variational:
         logger.info(
             f"With a variational encoder the loss is KL - mi_weight * MI. "
-            f"mi_weight={float(setting(params, 'mi_weight')):g} sets how far the MI term "
+            f"Model(mi_weight={float(setting(params, 'mi_weight')):g}) sets how far the MI term "
             f"outweighs the KL penalty on the embedding."
         )
 
@@ -757,7 +786,7 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         unread = sorted(f.name for cfg in (model, training, evaluation, split) if cfg is not None
                         for f in fields(cfg) if set_away(cfg, f.name) and f.name not in _CALL_LEVEL_CHECKS)
         if unread:
-            groups.append((unread, f"{', '.join(unread)} (estimator='{estimator.name}' trains no network "
+            groups.append((unread, f"{named_settings(unread)} (Estimator('{estimator.name}') trains no network "
                                    f"and estimates on every row)"))
         return groups
 
@@ -769,10 +798,10 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         # the loss is the KL term the critic returns minus mi_weight times the MI term.
         others = sorted(model_set - {'custom_critic', 'use_variational', 'mi_weight'} - taken)
         if others:
-            groups.append((others, f"{', '.join(others)} (custom_critic builds the critic and takes only the "
-                                   f"settings it names)"))
+            groups.append((others, f"{named_settings(others)} (Model(custom_critic=...) builds the critic and takes "
+                                   f"only the settings that it names)"))
         if 'mi_weight' in model_set and not (model.use_variational or False):
-            groups.append((['mi_weight'], "mi_weight (use_variational=True only)"))
+            groups.append((['mi_weight'], "Model(mi_weight=...) (Model(use_variational=True) only)"))
     else:
         if model is not None:
             groups += _unread_model_settings(analysis, model, model_set, several_terms)
@@ -784,21 +813,22 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         # embeds_each_side).
         spec = CRITICS.get(critic)
         if head and not (spec is not None and spec.has_mlp_head and spec.embeds_each_side):
-            groups.append((head, f"{', '.join(head)} (critic='hybrid' only)"))
+            groups.append((head, f"{named_settings(head)} (Model(critic='hybrid') only)"))
         if 'mi_weight' in model_set and not (model.use_variational or False):
-            groups.append((['mi_weight'], "mi_weight (use_variational=True only)"))
+            groups.append((['mi_weight'], "Model(mi_weight=...) (Model(use_variational=True) only)"))
         decoder = [n for n in _DECODER_SETTINGS if n in model_set]
         if decoder and not (model.use_decoder or False):
-            groups.append((decoder, f"{', '.join(decoder)} (use_decoder=True only)"))
+            groups.append((decoder, f"{named_settings(decoder)} (Model(use_decoder=True) only)"))
     for key, through in MODES[analysis].sets_itself.items():
         if key in model_set:
-            groups.append(([key], f"{key} ({named(analysis)} sets it from {through})"))
+            groups.append(([key], f"{named_settings([key])} ({named(analysis)} sets it from {through})"))
     groups += _rotation_settings_ignored(output, chosen)
     if split is not None and (split.train_indices is not None or split.test_indices is not None):
         keys = ('split_method', 'train_fraction', 'n_test_blocks', 'split_gap_fraction')
         replaced = [key for key in keys if getattr(split, key) not in (None, BASE_PARAMS_SCHEMA[key]['default'])]
         if replaced:
-            groups.append((replaced, f"{', '.join(replaced)} (train_indices and test_indices replace the split)"))
+            groups.append((replaced, f"{named_settings(replaced)} (Split(train_indices=...) and "
+                                     f"Split(test_indices=...) replace the split)"))
     return groups
 
 
@@ -816,7 +846,7 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
     if groups:
         warnings.warn(
             f"These settings have no effect in this call and are ignored: "
-            f"{'; '.join(text for _, text in groups)}.",
+            f"{listed_as([text for _, text in groups])}.",
             UserWarning, stacklevel=user_stacklevel(),
         )
 
@@ -839,8 +869,8 @@ def check_requests(analysis: str, model: Optional[Model], output: Optional[Outpu
                       f"{' and '.join(named(m) for m in MODES if refusal(m, 'permutation') is None)}.")
         if not has_y:
             raise ValueError(
-                "permutation=True needs a second signal Y, because the null moves X against Y. The pairs of "
-                "the channels of one recording move together and leave no null to compute."
+                f"permutation=True needs a second signal, because the null moves {signal_name('x')} against it. "
+                f"The pairs of the channels of one recording move together and leave no null to compute."
             )
     flags = [k for k in ('return_embeddings', 'track_embeddings', 'return_rotated_embeddings',
                          'return_rotation_matrices') if output is not None and getattr(output, k)]
@@ -854,28 +884,28 @@ def check_requests(analysis: str, model: Optional[Model], output: Optional[Outpu
         cannot = sorted(c for c in critics if not embeds_each_side(c))
         if cannot:
             raise ValueError(
-                f"{named(analysis, function)} reads the critic's embedding of each side, and critic='{cannot[0]}' "
-                f"gives none: it scores X and Y jointly. Use the default '{_default_critic(analysis)}' or "
-                f"'separable'."
+                f"{named(analysis, function)} reads the embedding of each side from the critic. "
+                f"Model(critic='{cannot[0]}') gives none, because it scores the two sides together. The default "
+                f"Model(critic='{_default_critic(analysis)}') and Model(critic='separable') give one."
             )
 
 
-def _check_value(key: str, value: Any, context: str) -> None:
+def _check_value(key: str, value: Any, place: str) -> None:
     """A value of the setting ``key`` against its entry of the schema: its type, its minimum and its maximum, for a
     setting of numbers that also takes a word the word (``WORDS``), and its allowed values (``ALLOWED_VALUES``). A
     setting that accepts a class, such as a custom optimiser, skips the lookup of its allowed values."""
     entry = BASE_PARAMS_SCHEMA[key]
-    _check_type(value, entry['type'], key, context)
+    _check_type(value, entry['type'], key, place)
     if isinstance(value, str):
         if key in WORDS and value not in WORDS[key]:
-            raise ValueError(f"{context} '{key}' takes a number or one of {list(WORDS[key])}, got {value!r}.")
+            raise ValueError(wrong_value(place, value, f"a number or {listed_as([repr(w) for w in WORDS[key]], 'or')}"))
     elif value is not None and not isinstance(value, (list, dict)):
         if 'min' in entry and value < entry['min']:
-            raise ValueError(f"{context} '{key}' must be >= {entry['min']}.")
+            raise ValueError(wrong_value(place, value, f"at least {entry['min']}"))
         if 'max' in entry and value > entry['max']:
-            raise ValueError(f"{context} '{key}' must be <= {entry['max']}.")
+            raise ValueError(wrong_value(place, value, f"at most {entry['max']}"))
     if key in ALLOWED_VALUES and not isinstance(value, type) and value not in ALLOWED_VALUES[key]:
-        raise ValueError(f"{context} '{key}' has invalid value '{value}'. Allowed: {ALLOWED_VALUES[key]}")
+        raise ValueError(wrong_value(place, value, f"one of {listed_as([repr(v) for v in ALLOWED_VALUES[key]], 'or')}"))
 
 
 def check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict[str, Any]]) -> None:
@@ -892,7 +922,7 @@ def check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict[
                 raise name_error(estimator_place(name), option)
     for key in in_grid:
         for value in grid[key]:
-            _check_value(key, value, "Parameter")
+            _check_value(key, value, setting_place(key))
 
 
 def check_custom_split(analysis: str, train_indices, test_indices, processed: bool, rigorous: bool, lag,

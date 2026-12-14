@@ -24,6 +24,7 @@ from neural_mi.defaults import default_of, setting
 from neural_mi.devices import synchronize
 from neural_mi.models.critics import batch_size_of
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.places import listed_as, setting_place, wrong_value
 from neural_mi.exceptions import TrainingError
 from neural_mi.units import mi_report_units
 from neural_mi.training.epochs import (EPOCH_RULES, EvalRows, Reading, band_floor, choose_epoch, diagnose,
@@ -53,32 +54,41 @@ def _capped_batch_size(batch_size: int, n_train: int) -> int:
         # constraint here is what stops a user tuning a knob that cannot
         # move.
         warnings.warn(
-            f"batch_size={batch_size} exceeds the {n_train} training samples "
-            f"available and is capped to {n_train}. Batch size sets how many "
-            f"negatives each training step sees. A batch cannot hold more samples "
-            f"than the training set. A longer recording, a smaller window_size or "
-            f"a smaller step_size gives more training samples and allows larger "
-            f"batches.",
+            f"Training(batch_size={batch_size}) exceeds the {n_train} training rows, so a batch holds "
+            f"{n_train}. The batch size sets how many negatives each training step sees. A batch cannot hold "
+            f"more rows than the training set. A longer recording, a smaller window_size or a smaller step_size "
+            f"gives more training rows and allows larger batches.",
             UserWarning, stacklevel=user_stacklevel(),
         )
         batch_size = n_train
     return batch_size
 
 
-def _count_nan(mi_nats: float, nan_count: int, epoch: int, max_nan_epochs: int) -> int:
+def _why_nan(n_held_out: int, *rows) -> str:
+    """Why every held-out MI of a run is NaN, for the message that stops the run: too few held-out rows, ``rows``
+    that hold values that are not finite, or a training that diverged."""
+    if n_held_out < 2:
+        return (f"The split holds out {n_held_out} {'row' if n_held_out == 1 else 'rows'}, fewer than the 2 that a "
+                f"held-out MI needs.")
+    tensors = [part for side in rows for part in (side if isinstance(side, (tuple, list)) else (side,))]
+    if any(torch.is_tensor(t) and t.is_floating_point() and not torch.isfinite(t).all() for t in tensors):
+        return "The rows hold values that are not finite numbers."
+    return ("Check Training(learning_rate=...), Training(batch_size=...) and the data for numerical instability, for "
+            "example exploding gradients or channels without variance.")
+
+
+def _count_nan(mi_nats: float, nan_count: int, epoch: int, max_nan_epochs: int, why) -> int:
     """The number of consecutive epochs up to ``epoch`` whose held-out value is NaN. An epoch with a NaN value warns,
-    and the run stops with a ``TrainingError`` when the count reaches ``max_nan_epochs``."""
+    and the run stops with a ``TrainingError`` when the count reaches ``max_nan_epochs``. ``why`` gives the reason
+    that the message of the stop names (:func:`_why_nan`)."""
     if not np.isnan(mi_nats):
         return 0
     nan_count += 1
     if nan_count >= max_nan_epochs:
         raise TrainingError(
-            f"Training aborted: {nan_count} consecutive NaN MI values "
-            f"(epochs {epoch + 2 - nan_count} to {epoch + 1}) reached the limit of Training("
-            f"max_nan_epochs={max_nan_epochs}). "
-            f"Check your learning_rate, batch_size and input data for "
-            f"numerical instability (for example exploding gradients or "
-            f"zero-variance channels)."
+            f"Training stopped after {nan_count} consecutive NaN values of the held-out MI (epochs "
+            f"{epoch + 2 - nan_count} to {epoch + 1}), the limit of Training(max_nan_epochs={max_nan_epochs}). "
+            f"{why()}"
         )
     warnings.warn(
         f"NaN MI detected at epoch {epoch + 1} (consecutive NaN streak: "
@@ -202,11 +212,9 @@ class _EmbeddingTracker:
                                 f"the first {_TRACKED_ROWS} samples", "every sample")
         if track_embeddings == 'full' or (isinstance(track_embeddings, float) and track_embeddings == 1.0):
             warnings.warn(
-                f"track_embeddings={track_embeddings!r}: storing embeddings for all "
-                f"{n_rows} samples at every epoch can be very memory-intensive "
-                f"({n_rows} × embedding_dim × max_epochs × 4 bytes). "
-                f"Pass an integer (e.g. track_embeddings=512) to limit tracking to the "
-                f"first N samples.",
+                f"Output(track_embeddings={track_embeddings!r}) stores the embeddings of all {n_rows} rows at "
+                f"every epoch. That takes {n_rows} × embedding_dim × max_epochs × 4 bytes. A whole number, as in "
+                f"Output(track_embeddings=512), tracks the first rows only.",
                 UserWarning,
                 stacklevel=user_stacklevel(),
             )
@@ -459,7 +467,8 @@ class Trainer:
         epoch_selection_method = setting(settings, 'epoch_selection_method')
         band_within_se = setting(settings, 'band_within_se')
         if epoch_selection_method not in EPOCH_RULES:
-            raise ValueError(f"epoch_selection_method={epoch_selection_method!r} is not a recognised value. Use one of {EPOCH_RULES}.")
+            raise ValueError(wrong_value(setting_place('epoch_selection_method'), epoch_selection_method,
+                                         f"one of {listed_as([repr(r) for r in EPOCH_RULES], 'or')}"))
         nats_to_bits, _ = mi_report_units(output_units=output_units)
         rows = row_geometry(settings)
         # A seed of the library lies below 2**31 already (neural_mi.seeds).
@@ -538,7 +547,8 @@ class Trainer:
                 if tracker is not None:
                     tracker.record(self.model, x_source, y_source, self.device)
 
-            nan_count = _count_nan(mi_nats, nan_count, epoch, max_nan_epochs)
+            nan_count = _count_nan(mi_nats, nan_count, epoch, max_nan_epochs,
+                                   lambda: _why_nan(len(test_rows), x_source, y_source))
             history.append(mi_nats)
             states.keep(epoch, self.model.state_dict(), history)
 
@@ -583,11 +593,11 @@ class Trainer:
         if n_train_rows > max_eval_rows:
             n_blocks, per_block = blocks_of(n_train_rows, max_eval_rows)
             logger.info(
-                f"Train-side MI evaluated on all {n_train_rows} rows in {n_blocks} blocks of at most {per_block} "
-                f"rows, averaged. A single evaluation is limited to max_eval_rows={max_eval_rows}. "
-                f"Each block uses its own rows as negatives, so the ceiling is log({per_block}) "
-                f"and the precision is that of all {n_train_rows} rows. Raise max_eval_rows to evaluate "
-                f"in fewer, larger blocks if memory allows."
+                f"The training MI is evaluated on all {n_train_rows} rows in {n_blocks} blocks of at most "
+                f"{per_block} rows, averaged. A single evaluation is limited to "
+                f"Evaluation(max_eval_rows={max_eval_rows}). Each block uses its own rows as negatives, so the "
+                f"ceiling is log({per_block}) and the precision is that of all {n_train_rows} rows. Raise "
+                f"Evaluation(max_eval_rows=...) to evaluate in fewer, larger blocks if memory allows."
             )
 
         # 4. The values that the run reports, their ceilings and the warnings about them (epochs.diagnose).
@@ -637,7 +647,8 @@ class Trainer:
         smoothed = np.asarray(self.custom_smoothing_fn(history) if self.custom_smoothing_fn
                               else self._smooth(history, *smoothing))
         if np.isnan(smoothed).all():
-            raise TrainingError("Training failed to produce a valid model checkpoint.")
+            raise TrainingError(f"Every epoch gave a held-out MI of NaN, so no epoch can be read. "
+                                f"{_why_nan(n_rows, *train, *test)}")
         # Whether training ran to max_epochs (ran_to_limit). A run that stopped earlier had stopped improving, so the
         # messages suggest more epochs only when it did not.
         best_ep, peak_ep, diagnosis = choose_epoch(
@@ -846,8 +857,8 @@ class Trainer:
         if np.isnan(result):
             warnings.warn(
                 "MI evaluation returned NaN. This may indicate numerical instability, "
-                "a degenerate batch or exploding gradients. Check your learning_rate, "
-                "batch_size and input data for anomalies.",
+                "a degenerate batch or exploding gradients. Check Training(learning_rate=...), "
+                "Training(batch_size=...) and the data for anomalies.",
                 UserWarning, stacklevel=user_stacklevel()
             )
         return result

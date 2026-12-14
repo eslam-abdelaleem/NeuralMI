@@ -158,7 +158,7 @@ def _pair(n=300, seed=0):
 
 def test_a_setting_of_an_analysis_below_its_minimum_is_refused():
     x, y = _pair()
-    with pytest.raises(ValueError, match=r"confirm_steps=0 \(dimensionality\(\)\) must be at least 1"):
+    with pytest.raises(ValueError, match=r"dimensionality\(confirm_steps=...\) must be at least 1. It is 0."):
         neural_mi.dimensionality(x, y, confirm_steps=0, show_progress=False)
 
 

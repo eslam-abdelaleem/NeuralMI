@@ -133,7 +133,7 @@ MODES: Dict[str, Mode] = {
                                'warn_reference_held_out_shortfall_above': {'type': float, 'min': 0.0,
                                                                            'default': 0.1},
                            },
-                           sets_itself={'embedding_dim': "embedding_dims=..."},
+                           sets_itself={'embedding_dim': "dimensionality(embedding_dims=...)"},
                            reads_critic=True, reads_embeddings=True, critic=DIMENSIONALITY_CRITIC,
                            overrides=analysis_defaults, prepare=prepare_dimensionality,
                            check=check_dimensionality_settings, figure='dimensionality',

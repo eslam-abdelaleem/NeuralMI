@@ -60,7 +60,7 @@ class TestTheDataCheckSaysSo:
 
     def test_fewer_held_out_rows_than_a_batch_are_named_and_do_not_warn(self, caplog):
         line, messages = _data_check(caplog, 300)
-        assert '30 of them held out, fewer than one training batch (batch_size=64)' in line
+        assert '30 of them held out, fewer than one training batch (Training(batch_size=64))' in line
         assert not any('are held out' in m for m in messages)
 
     def test_enough_held_out_rows_say_nothing_of_a_batch(self, caplog):

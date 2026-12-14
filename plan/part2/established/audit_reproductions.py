@@ -308,13 +308,14 @@ _, _, _, logged = observe(lambda: nmi.coding_precision(x, y, corruption_levels=[
                                                        model=nmi.Model(embedding_dim=2, hidden_dim=8), seed=0, show_progress=False,
                                                        verbose=True, device='cpu'), log=True)
 show('F-14', "coding_precision(x, y, corruption_levels=[0.0, 0.5, 3.0], verbose=True), log lines of the procedure",
-     [line for line in logged if ('Precision' in line or 'aseline' in line or 'precision sweep' in line)
+     [line for line in logged if ('Precision' in line or 'aseline' in line or 'precision sweep' in line
+                                  or 'coding_precision():' in line)
       and 'not specified' not in line and 'Data check' not in line][:5])
 _, _, warned, logged = observe(lambda: nmi.mi(nmi.Spikes(spike_trains(6)), nmi.Continuous(np.random.default_rng(7).normal(size=(120, 2))), window_size=2.0, lag=1,
                                               training=nmi.Training(max_epochs=2), model=nmi.Model(embedding_dim=2, hidden_dim=8),
                                               seed=0, show_progress=False, verbose=True, device='cpu'), log=True)
 show('F-14', "mi(Spikes(a), Continuous(b), window_size=2.0, lag=1, verbose=True), log lines about the lag",
-     [line for line in logged if 'ag units' in line or 'ixed-modality' in line])
+     [line for line in logged if 'ag units' in line or 'ixed-modality' in line or 'The lag moves' in line])
 show('F-14', "the same call", f"warns that the unit of the lag is ambiguous: {any('ambiguous' in m for m in warned)}")
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -367,7 +368,9 @@ show('F-21', "create_blocked_split of 60 rows that start 5 apart and cover 5 eac
 # F-22  The log of a call with verbose=True
 # ---------------------------------------------------------------------------------------------------------------
 _, _, _, logged = observe(lambda: nmi.mi(x, y, training=nmi.Training(max_epochs=2), seed=0, show_progress=False, verbose=True, device='cpu'), log=True)
-show('F-22', "mi(x, y, verbose=True)", f"{len(logged)} log lines, of which {sum('not specified' in line for line in logged)} say \"Parameter ... not specified\"")
+show('F-22', "mi(x, y, verbose=True)", f"{len(logged)} log lines, of which "
+     f"{sum('not specified' in line or 'is not set, so the call uses its default' in line for line in logged)} give a "
+     f"default")
 
 # ---------------------------------------------------------------------------------------------------------------
 # F-23  Smaller points of the older behaviour

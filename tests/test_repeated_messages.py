@@ -12,7 +12,7 @@ import neural_mi as nmi
 from neural_mi.messages import logger
 from neural_mi.repeats import collect_repeats
 
-CAPPED = 'training samples available'
+CAPPED = 'training rows, so a batch holds'
 COUNTED = 'shown once'
 
 
@@ -42,7 +42,7 @@ def _run_recording(n_workers, caplog):
 def test_a_repeated_warning_is_shown_once_and_counted(n_workers, caplog):
     caught, _ = _run_recording(n_workers, caplog)
     assert len(_messages(caught, CAPPED)) == 1
-    [count] = _messages(caught, 'batch_size=256', counts=True)
+    [count] = _messages(caught, 'Training(batch_size=256)', counts=True)
     assert 'times in this call' in str(count.message) and count.category is UserWarning
 
 

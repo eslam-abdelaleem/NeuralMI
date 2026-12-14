@@ -37,7 +37,8 @@ from neural_mi.analysis.grid import hashable
 from neural_mi.data.processors.spikes import spike_population_extent
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
 from neural_mi.data.grid import samples_in
-from neural_mi.messages import logger, user_stacklevel
+from neural_mi.messages import logger, signal_name, user_stacklevel
+from neural_mi.places import listed_as, setting_place, wrong_value
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import network_seed
 from neural_mi.data.arrays import is_spike_input
@@ -68,9 +69,10 @@ def check_circular_room(plan: RowPlan, min_shift: float) -> None:
     lo, hi = circular_room(n, min_shift)
     if hi < lo:
         raise ValueError(
-            f"Permutation(min_shift_fraction={min_shift:g}) leaves no circular shift of the {n} samples of X. A shift "
-            f"is drawn from {min_shift:g} to {1.0 - min_shift:g} of the samples, here from {lo} to {hi} samples. No "
-            f"whole number of samples lies in that range. A smaller min_shift_fraction leaves room for a shift.")
+            f"Permutation(min_shift_fraction={min_shift:g}) leaves no circular shift of the {n} samples of "
+            f"{signal_name('x')}. A shift is drawn from {min_shift:g} to {1.0 - min_shift:g} of the samples, here "
+            f"from {lo} to {hi} samples. No whole number of samples lies in that range. A smaller "
+            f"Permutation(min_shift_fraction=...) leaves room for a shift.")
 
 
 def _circular_offset(length: float, integer: bool, min_shift: float) -> float:
@@ -267,16 +269,17 @@ def check_permutation_settings(settings: Mapping[str, Any]) -> None:
     for name in ('n_permutations', 'warn_permutations_below'):
         value = settings[name]
         if isinstance(value, bool) or not isinstance(value, int) or value < PERMUTATION_SETTINGS[name]['min']:
-            raise ValueError(f"Permutation({name}=...) must be a positive integer, got {value!r}.")
+            raise ValueError(wrong_value(setting_place(name), value,
+                                         f"a whole number of at least {PERMUTATION_SETTINGS[name]['min']}"))
     if settings['shuffle_method'] not in SHUFFLE_METHODS:
-        raise ValueError(f"Permutation(shuffle_method=...) must be {' or '.join(repr(m) for m in SHUFFLE_METHODS)}, got "
-                         f"{settings['shuffle_method']!r}.")
+        raise ValueError(wrong_value(setting_place('shuffle_method'), settings['shuffle_method'],
+                                     f"one of {listed_as([repr(m) for m in SHUFFLE_METHODS], 'or')}"))
     share, least = settings['min_shift_fraction'], PERMUTATION_SETTINGS['min_shift_fraction']['min']
     # The share lies below 0.5, because a shift is drawn between the share and one minus it.
     if isinstance(share, bool) or not isinstance(share, (int, float)) or not least <= share < 0.5:
         raise ValueError(
-            f"Permutation(min_shift_fraction=...) must be at least {least:g} and below 0.5, got {share!r}. A "
-            f"circular shift is drawn between that share of the recording and one minus it."
+            wrong_value(setting_place('min_shift_fraction'), share, f"at least {least:g} and below 0.5")
+            + " A circular shift is drawn between that share of the recording and one minus it."
         )
 
 

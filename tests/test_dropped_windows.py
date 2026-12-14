@@ -223,7 +223,7 @@ def test_a_rigorous_result_reports_the_share_of_the_kept_windows():
 def test_streams_that_hold_no_window_say_so():
     t = np.arange(12) / RATE
     t[3:] += 0.05
-    with pytest.raises(ValueError, match=r"The streams hold no window of 0.1 with a step of 0.1"):
+    with pytest.raises(ValueError, match=r"The signals hold no window of 0.1 with a step of 0.1"):
         nmi.mi(*_signals(np.zeros((12, 1)), t, np.zeros((12, 1)), t), window_size=0.1,
                estimator=nmi.Estimator('ksg'), show_progress=False)
 
@@ -238,6 +238,6 @@ def test_create_dataset_writes_the_remedy_with_its_own_arguments():
 
 def test_a_threshold_above_one_is_refused():
     x, t_x, y, t_y = _pair()
-    with pytest.raises(ValueError, match=r"'warn_retained_window_fraction_below' must be <= 1.0"):
+    with pytest.raises(ValueError, match=r"nmi.Evaluation\(warn_retained_window_fraction_below=...\) must be at most 1.0"):
         nmi.mi(*_signals(x, t_x, y, t_y), window_size=0.1, estimator=nmi.Estimator('ksg'),
                show_progress=False, evaluation=nmi.Evaluation(warn_retained_window_fraction_below=1.5))

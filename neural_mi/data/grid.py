@@ -17,6 +17,8 @@ import numpy as np
 
 from neural_mi.defaults import PROCESSOR_DEFAULTS
 from neural_mi.exceptions import DataShapeError
+from neural_mi.messages import signal_name
+from neural_mi.places import listed_as
 
 # A duration within this share of a period of a whole number of periods counts as that number of periods.
 WHOLE_TOLERANCE = 1e-2
@@ -340,7 +342,7 @@ def stamped_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
     return window, np.clip(slot, 0, n_slots - 1).astype(np.int64), sample.astype(np.int64)
 
 
-def stream_period(proc_params, time_vector):
+def stream_period(proc_params, timestamps):
     """Seconds per sample for one stream, or ``None`` if the route that windows by sample number (``unfold``)
     cannot serve it.
 
@@ -354,7 +356,7 @@ def stream_period(proc_params, time_vector):
     dropped. A stream with neither is already in raw sample units, period 1.
     """
     rate = (proc_params or {}).get('sample_rate')
-    stamps = None if time_vector is None else np.asarray(time_vector, dtype=float).ravel()
+    stamps = None if timestamps is None else np.asarray(timestamps, dtype=float).ravel()
     stamps, period = sample_clock(0 if stamps is None else len(stamps), stamps, rate)
     if len(stamps) < 2:
         return period
@@ -374,20 +376,27 @@ def refuse_mixed_streams(built, windowed) -> None:
     if built and windowed:
         built, windowed = sorted(built), sorted(windowed)
         raise ValueError(
-            f"A stream given as rows built already cannot share a call with a signal that a window cuts. "
-            f"{built} {'is' if len(built) == 1 else 'are'} built already and {windowed} "
-            f"{'is' if len(windowed) == 1 else 'are'} cut by a window. Rows built already have no time axis to "
-            f"align windows against. Pass every signal so that the window of the call cuts it, or build the "
-            f"rows of every signal (create_dataset builds them on one grid) and pass them all as rows."
+            f"A signal given as rows built already cannot share a call with a signal that a window cuts. "
+            f"{_the_signals(built)} built already. {_the_signals(windowed)} cut by a window. Rows built already "
+            f"have no time axis to align windows against. Pass every signal so that the window of the call cuts "
+            f"it, or build the rows of every signal (create_dataset builds them on one grid) and pass them all as "
+            f"rows."
         )
+
+
+def _the_signals(names) -> str:
+    """The start of a sentence about the signals ``names``, in the words of the call."""
+    named = listed_as([signal_name(name) for name in names])
+    return f"The signal {named} is" if len(names) == 1 else f"The signals {named} are"
 
 
 def rows_line_up(counts: Dict[str, int]) -> int:
     """The one count of the rows of streams built already, or a refusal when their counts differ."""
     if len(set(counts.values())) > 1:
         raise DataShapeError(
-            f"The streams' rows do not line up: {dict(counts)}. Rows built before the call must come one per row "
-            f"of every other stream. Pass the signals raw, as records or with a window of the call, to put "
-            f"them on one grid."
+            f"The signals given as rows built already differ in their number of rows. "
+            f"{listed_as([f'{signal_name(name)} has {count}' for name, count in counts.items()])}. Rows built "
+            f"before the call must come one per row of every other signal. Pass the signals raw, as records or "
+            f"with a window of the call, to put them on one grid."
         )
     return next(iter(counts.values()))

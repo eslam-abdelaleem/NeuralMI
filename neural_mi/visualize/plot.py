@@ -318,7 +318,7 @@ def plot_dimensionality_curve(
     plt.Axes
     """
     if repeats is None or repeats.empty or 'mi_running_max' not in repeats.columns:
-        raise ValueError("Cannot plot: runs holds no fits of a curve of dimensionality().")
+        raise ValueError("Cannot plot: repeats holds no fits of a curve of dimensionality().")
     created_fig = ax is None
     if ax is None:
         _, ax = plt.subplots(figsize=kwargs.pop('figsize', (8, 5)))
@@ -521,11 +521,12 @@ def plot_embeddings(
 
     z = np.asarray(z)
     if z.ndim != 2:
-        raise ValueError(f"z must be 2-D (n_samples, embedding_dim), got shape {z.shape}.")
+        raise ValueError(f"plot_embeddings(z=...) must be an array of shape (n_samples, embedding_dim). It has the "
+                         f"shape {z.shape}.")
     n_samples, embedding_dim = z.shape
 
     if dim not in (2, 3):
-        raise ValueError(f"dim must be 2 or 3, got {dim}.")
+        raise ValueError(f"plot_embeddings(dim=...) must be 2 or 3. It is {dim!r}.")
 
     # --- Resolve method ---
     if method == 'auto':
@@ -541,7 +542,8 @@ def plot_embeddings(
     if method == 'none':
         if embedding_dim < dim:
             raise ValueError(
-                f"method='none' requires embedding_dim >= dim and has embedding_dim={embedding_dim} < dim={dim}."
+                f"plot_embeddings(method='none') draws the first {dim} embedding dimensions, but z has only "
+                f"{embedding_dim}."
             )
         z_plot = z[:, :dim]
     elif method == 'pca':

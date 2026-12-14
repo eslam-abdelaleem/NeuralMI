@@ -208,17 +208,20 @@ def warn_about_curve(diagnosis: str, epoch: int, peak: int, reach: Optional[int]
             UserWarning, stacklevel=user_stacklevel())
     elif diagnosis == 'still_rising':
         warnings.warn(
-            f"The held-out MI was still rising when training reached max_epochs={max_epochs}. It rose by more than "
+            f"The held-out MI was still rising when training reached Training(max_epochs={max_epochs}). It rose by "
+            f"more than "
             f"Evaluation(still_rising_noise={still_rising_noise:g}) noise units over its last Evaluation(still_rising_epochs="
-            f"{still_rising_epochs}) epochs. The estimate may then be an under-trained lower bound. Raise max_epochs, or "
-            f"learning_rate so that each epoch goes further.{note}", UserWarning, stacklevel=user_stacklevel())
+            f"{still_rising_epochs}) epochs. The estimate may then be an under-trained lower bound. Raise "
+            f"Training(max_epochs=...), or Training(learning_rate=...) so that each epoch goes further.{note}",
+            UserWarning, stacklevel=user_stacklevel())
     elif diagnosis == 'too_fast':
         warnings.warn(
             f"The held-out MI reached its top at epoch {peak} and fell clearly soon after, by more than "
             f"Evaluation(too_fast_fall_noise={too_fast_fall_noise:g}) noise units within Evaluation(too_fast_fall_epochs={too_fast_fall_epochs}) epochs. "
             f"A top this early lies "
             f"within the {reach} epochs over which the curve is smoothed, so the start of the curve determined it. Lower "
-            f"learning_rate to spread the rise over more epochs.{note}", UserWarning, stacklevel=user_stacklevel())
+            f"Training(learning_rate=...) to spread the rise over more epochs.{note}", UserWarning,
+            stacklevel=user_stacklevel())
     elif diagnosis == 'flat_top':
         first, last, at_first, at_last = band
         warnings.warn(
@@ -408,7 +411,8 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
                     f"ceiling ({test_ceiling:.3f} {units}). That share is above "
                     f"Evaluation(warn_saturated_epoch_fraction_above={warn_saturated_epoch_fraction_above:g}). With so much of "
                     f"the curve near its ceiling, the epoch that Evaluation(epoch_selection_method=...) chooses is "
-                    f"close to arbitrary. Raise max_eval_rows, or set peak_fraction below 1 to take "
+                    f"close to arbitrary. Raise Evaluation(max_eval_rows=...), or set Evaluation(peak_fraction=...) "
+                    f"below 1 to take "
                     f"the value at an earlier epoch, before the curve reaches its ceiling.",
                     UserWarning, stacklevel=user_stacklevel()
                 )
@@ -439,13 +443,14 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
     # All-negative warning and zeroing (now that train_mi_raw is set)
     if all_negative:
         warnings.warn(
-            f"All test MI values in the training history are non-positive "
-            f"(max test MI = {max(valid_history) * scale:.4f} {units} at epoch {best_ep}). "
-            f"The model learned no representation that generalises. This usually "
+            f"Every held-out MI of the training history is at most 0 "
+            f"(the largest is {max(valid_history) * scale:.4f} {units} at epoch {best_ep}). "
+            f"The network learned no representation that generalises. This usually "
             f"means {'too few epochs, ' if ran_to_limit else ''}too high a learning rate or degenerate data. "
-            f"Train MI is reported as 0 {units}. The raw train MI was "
+            f"The training MI is reported as 0 {units}. The raw training MI was "
             f"{train_mi_raw * scale:.4f} {units} and most likely reflects overfitting. "
-            f"{'Raise max_epochs, lower' if ran_to_limit else 'Lower'} learning_rate or inspect the data.",
+            f"{'Raise Training(max_epochs=...), lower' if ran_to_limit else 'Lower'} Training(learning_rate=...) "
+            f"or inspect the data.",
             UserWarning,
             stacklevel=user_stacklevel(),
         )
@@ -458,11 +463,11 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
         # (stands_above_zero, the rule that combining terms follows too).
         if stands_above_zero(held_at_read, test_eval_rows, above_zero_se):
             warnings.warn(
-                f"The train MI at the reported epoch is negative "
-                f"({final_train_mi * scale:.4f} {units}) while the test MI "
+                f"The training MI at the reported epoch is negative "
+                f"({final_train_mi * scale:.4f} {units}) while the held-out MI "
                 f"({held_at_read * scale:.4f} {units}) stands more than Evaluation(above_zero_se={above_zero_se:g}) standard "
                 f"errors above zero on its {test_eval_rows} rows. The two values of the network "
-                f"contradict each other, and MI cannot be negative. Train MI is reported as 0 "
+                f"contradict each other, and MI cannot be negative. The training MI is reported as 0 "
                 f"{units} and the measured value is kept as train_mi_raw. This usually means "
                 f"{'too few epochs or ' if ran_to_limit else ''}too few samples for the network to learn the "
                 f"dependence. Data far from unit scale can also cause it when the encoders do not scale "
@@ -472,11 +477,11 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
             )
         else:
             warnings.warn(
-                f"The train MI at the reported epoch is negative "
-                f"({final_train_mi * scale:.4f} {units}) while the test MI "
+                f"The training MI at the reported epoch is negative "
+                f"({final_train_mi * scale:.4f} {units}) while the held-out MI "
                 f"({held_at_read * scale:.4f} {units}) is within Evaluation(above_zero_se={above_zero_se:g}) standard errors "
                 f"of zero on its {test_eval_rows} rows. The network learned nothing distinguishable "
-                f"from zero. A dependence of zero gives the same result. Train MI is reported as "
+                f"from zero. A dependence of zero gives the same result. The training MI is reported as "
                 f"0 {units} and the measured value is kept as train_mi_raw. When the data should "
                 f"hold a dependence, {'more epochs or samples' if ran_to_limit else 'more samples'} may "
                 f"resolve it.",

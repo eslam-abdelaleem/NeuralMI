@@ -103,19 +103,19 @@ def test_run_rejects_unknown_config_field(small_data):
 
 def test_run_validates_types(small_data):
     x, y = small_data
-    with pytest.raises(TypeError, match="Parameter 'max_epochs' must be of type"):
+    with pytest.raises(TypeError, match=r"nmi.Training\(max_epochs=...\) must be a whole number"):
         nmi.mi(x, y, training=nmi.Training(max_epochs='50'), n_workers=1)
 
 
 def test_run_validates_min_values(small_data):
     x, y = small_data
-    with pytest.raises(ValueError, match="Parameter 'batch_size' must be >= 2"):
+    with pytest.raises(ValueError, match=r"nmi.Training\(batch_size=...\) must be at least 2"):
         nmi.mi(x, y, training=nmi.Training(max_epochs=1, batch_size=1), n_workers=1)
 
 
 def test_run_detects_invalid_choice_values(small_data):
     x, y = small_data
-    with pytest.raises(ValueError, match="Parameter 'critic' has invalid value 'bla'"):
+    with pytest.raises(ValueError, match=r"nmi.Model\(critic=...\) must be one of 'separable', 'hybrid' or 'concat'. It is 'bla'."):
         nmi.mi(x, y, model=nmi.Model(critic='bla'), n_workers=1)
 
 
@@ -139,8 +139,8 @@ def test_run_applies_defaults(small_data, caplog):
     x, y = small_data
     with caplog.at_level('INFO', logger='neural_mi'):
         result = nmi.mi(x, y, training=nmi.Training(max_epochs=2, batch_size=16), verbose=True, n_workers=1)
-    assert "Parameter 'n_layers' not specified. Defaulting to 2" in caplog.text
-    assert "Parameter 'embedding_dim' not specified. Defaulting to 64" in caplog.text
+    assert "Model(n_layers=...) is not set, so the call uses its default 2" in caplog.text
+    assert "Model(embedding_dim=...) is not set, so the call uses its default 64" in caplog.text
     assert result.estimate is not None
 
 
@@ -184,7 +184,7 @@ def test_run_preserves_scheduler_params(small_data):
 def test_run_rejects_bool_for_int_param(small_data):
     """bool is an int subclass in Python; max_epochs=True must not silently validate."""
     x, y = small_data
-    with pytest.raises(TypeError, match="Parameter 'max_epochs' must be of type"):
+    with pytest.raises(TypeError, match=r"nmi.Training\(max_epochs=...\) must be a whole number"):
         nmi.mi(x, y, training=Training(max_epochs=True), n_workers=1)
 
 

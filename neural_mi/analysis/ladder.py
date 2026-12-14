@@ -24,6 +24,7 @@ from neural_mi.defaults import default_of, setting
 from neural_mi.estimators import trains_network
 from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.places import listed_as, setting_place, wrong_value
 from neural_mi.models.io import with_model_labels
 from neural_mi.analysis.task import make_task
 from neural_mi.seeds import generator as seed_generator
@@ -273,8 +274,7 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
             f"nothing and are left out of the fit ({_left_out_per_gamma(group, zero)}). A rung produces "
             f"nothing when the networks behind it learned nothing that generalises (it is reported "
             f"as 0), or when a network behind it failed to train or a term of a difference failed on its "
-            f"chunk (NaN). runs counts them in "
-            f"n_zero_chunks.",
+            f"chunk (NaN). result.repeats counts them in n_zero_chunks.",
             UserWarning, stacklevel=user_stacklevel()
         )
     if unresolved.any():
@@ -283,7 +283,7 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
             f"resolve and are left out of the fit ({_left_out_per_gamma(group, unresolved)}). A rung does "
             f"not resolve when the held-out curve of its network, or of the joint term of a "
             f"difference, does not rise clearly above its own noise, so its value says nothing "
-            f"about the dependence. runs counts them in n_unresolved_chunks.",
+            f"about the dependence. result.repeats counts them in n_unresolved_chunks.",
             UserWarning, stacklevel=user_stacklevel()
         )
     left_out = zero | unresolved
@@ -292,11 +292,11 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
                if r['sum'] > 0 and r['sum'] >= max_failed_fraction * r['count']]
     if dropped:
         warnings.warn(
-            f"{where}at gamma={dropped} the rungs left out make up max_failed_fraction={max_failed_fraction:g} or "
-            f"more of the rungs, so the fit leaves out those values of gamma as well. Their chunks are likely "
-            f"too small to estimate this quantity, and the rungs left there would be the networks that "
-            f"happened to learn. The fit is unreliable with fewer than min_fit_points="
-            f"{min_fit_points} values of gamma.",
+            f"{where}at gamma={dropped} the rungs left out make up Rigorous(max_failed_fraction="
+            f"{max_failed_fraction:g}) or more of the rungs, so the fit leaves out those values of gamma as well. "
+            f"Their chunks are likely too small to estimate this quantity, and the rungs left there would be the "
+            f"networks that happened to learn. The fit is unreliable with fewer than Rigorous(min_fit_points="
+            f"{min_fit_points}) values of gamma.",
             UserWarning, stacklevel=user_stacklevel()
         )
     return group[~left_out & ~group['gamma'].isin(dropped)], int(zero.sum()), int(unresolved.sum())
@@ -455,8 +455,8 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int]
             f"(mean train_ceiling_fraction above Evaluation(warn_ceiling_fraction_above={fraction:g}) "
             f"of their own ceiling). An extrapolation anchored on saturated "
             f"rungs cannot be trusted. The fitted slope reflects the ceiling "
-            f"as much as the true bias. Raise max_eval_rows or narrow "
-            f"n_chunks to leave these out.",
+            f"as much as the true bias. Raise Evaluation(max_eval_rows=...) or narrow "
+            f"Rigorous(n_chunks=...) to leave these out.",
             UserWarning, stacklevel=user_stacklevel()
         )
         out['saturated_gammas'] = sorted(saturated_gammas)
@@ -513,12 +513,12 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
     is_reliable = has_enough_fit_points and is_linear
     if not has_enough_fit_points:
         warnings.warn(f"{where}the fit is unreliable, because it uses fewer values of gamma than "
-                      f"min_fit_points={min_fit_points} ({n_chunks_used}).",
+                      f"Rigorous(min_fit_points={min_fit_points}). It uses {n_chunks_used}.",
                       UserWarning, stacklevel=user_stacklevel())
     elif not is_linear:
         warnings.warn(
             f"{where}the fit is unreliable. No linear region was found down to "
-            f"min_fit_points={min_fit_points}. The fit uses gamma={n_chunks_used} without having "
+            f"Rigorous(min_fit_points={min_fit_points}). The fit uses gamma={n_chunks_used} without having "
             f"satisfied the curvature criterion.",
             UserWarning, stacklevel=user_stacklevel())
     if diagnostics['has_high_leverage']:
@@ -577,9 +577,9 @@ class _Chunker:
         raw = plan.route != 'rows'
         if raw and chunk_method == 'random':
             raise ValueError(
-                "Rigorous(chunk_method='random') cannot apply here: each chunk's task windows a raw "
-                "recording for itself, and a chunk of a recording is a stretch of it. Leave "
-                "chunk_method unset."
+                "Rigorous(chunk_method='random') cannot apply here, because each chunk cuts the windows of a "
+                "recording for itself. A chunk of a recording is a stretch of it. Leave "
+                "Rigorous(chunk_method=...) unset."
             )
         in_time = raw or plan.geometry() is not None or rows_in_time(params)
         self.contiguous = in_time if chunk_method is None else chunk_method == 'blocked'
@@ -695,13 +695,13 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
             f"gamma={gamma}: the smallest data subset has {smallest} "
             f"samples. Below about {line} the held-out partition "
             f"of a chunk cannot fill one evaluation batch "
-            f"(batch_size={setting(params, 'batch_size')}, "
-            f"train_fraction={setting(params, 'train_fraction')}). "
+            f"(Training(batch_size={setting(params, 'batch_size')}), "
+            f"Split(train_fraction={setting(params, 'train_fraction')})). "
             f"MI values from chunks this small are dominated by noise. The "
             f"fit leaves out the rungs whose held-out curves do not resolve. "
             f"The others can still be noisy, and a straight line through "
             f"noisy rungs still looks straight, so the linearity check cannot "
-            f"catch it. Use a smaller n_chunks or more data. Set "
+            f"catch it. Use a smaller Rigorous(n_chunks=...) or more data. Set "
             f"Rigorous(warn_chunk_rows_below=...) to move this line.",
             UserWarning, stacklevel=user_stacklevel()
         )
@@ -712,14 +712,11 @@ def check_rigorous_settings(settings: Mapping[str, Any]) -> None:
     ``CHUNK_METHODS``, among the settings of the rigorous correction that a call gave."""
     dt = settings.get('max_fit_curvature_t')
     if dt is not None and (not isinstance(dt, (int, float)) or dt <= 0):
-        raise ValueError(
-            f"max_fit_curvature_t must be a positive float, got {dt!r}."
-        )
+        raise ValueError(wrong_value(setting_place('max_fit_curvature_t'), dt, "a number above 0"))
     cl = settings.get('confidence_level')
     if cl is not None and (not isinstance(cl, (int, float)) or not (0 < cl < 1)):
-        raise ValueError(
-            f"confidence_level must be a float in (0, 1), got {cl!r}."
-        )
+        raise ValueError(wrong_value(setting_place('confidence_level'), cl, "a number above 0 and below 1"))
     method = settings.get('chunk_method')
     if method is not None and method not in CHUNK_METHODS:
-        raise ValueError(f"chunk_method must be {' or '.join(repr(m) for m in CHUNK_METHODS)}, got {method!r}.")
+        raise ValueError(wrong_value(setting_place('chunk_method'), method,
+                                     f"one of {listed_as([repr(m) for m in CHUNK_METHODS], 'or')}"))

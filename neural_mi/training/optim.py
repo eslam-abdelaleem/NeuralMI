@@ -7,6 +7,7 @@ import torch.optim as optim
 import torch.optim.lr_scheduler as _lr_sched
 
 from neural_mi.defaults import setting
+from neural_mi.places import listed_as, setting_place, wrong_value
 
 
 OPTIMIZERS = {
@@ -36,8 +37,9 @@ def _cosine_warmup(optimizer, max_epochs: int, params: Dict[str, Any]):
     unknown = set(params) - warmup_keys - cosine_keys
     if unknown:
         raise ValueError(
-            f"Unknown scheduler_params {sorted(unknown)} for scheduler 'cosine_warmup'. "
-            f"It takes {sorted(warmup_keys | cosine_keys)}."
+            f"Training(scheduler_params=...) names {listed_as([repr(key) for key in sorted(unknown)])}, but "
+            f"Training(scheduler='cosine_warmup') takes only "
+            f"{listed_as([repr(key) for key in sorted(warmup_keys | cosine_keys)])}."
         )
     warmup = max(1, int(max_epochs * 0.1))
     warmup_args = {'start_factor': 0.1, 'end_factor': 1.0, 'total_iters': warmup}
@@ -95,9 +97,9 @@ def build_optimizer_and_scheduler(
         OptCls = OPTIMIZERS.get(str(_opt_val).lower())
         if OptCls is None:
             raise ValueError(
-                f"Unknown optimizer '{_opt_val}'. "
-                f"Supported names: {list(OPTIMIZERS.keys())}. "
-                f"You can also pass a torch.optim.Optimizer subclass directly."
+                wrong_value(setting_place('optimizer'), _opt_val,
+                            f"one of {listed_as([repr(name) for name in OPTIMIZERS], 'or')} or a subclass of "
+                            f"torch.optim.Optimizer")
             )
 
     # Collect all trainable parameters (critic + optional decoders).
@@ -135,8 +137,8 @@ def build_optimizer_and_scheduler(
             scheduler = _SCHEDULERS[_sched_val](optimizer, max_epochs, _sched_params)
         else:
             raise ValueError(
-                f"Unknown scheduler '{_sched_val}'. "
-                f"Supported names: {sorted(_SCHEDULERS)}. "
-                f"You can also pass a torch.optim.lr_scheduler class directly."
+                wrong_value(setting_place('scheduler'), _sched_val,
+                            f"None, one of {listed_as([repr(name) for name in sorted(_SCHEDULERS)], 'or')} or a "
+                            f"class of torch.optim.lr_scheduler")
             )
     return optimizer, scheduler

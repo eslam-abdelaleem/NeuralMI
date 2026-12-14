@@ -80,14 +80,14 @@ def test_sinc_gives_the_values_of_the_reference_and_drops_windows_near_an_end_or
 
 
 def test_sinc_with_a_missing_sample_allowed_stops_and_names_linear():
-    with pytest.raises(ValueError, match=r"interpolation_method='sinc' cannot read around a missing sample.*"
+    with pytest.raises(ValueError, match=r"nmi.Continuous\(interpolation_method='sinc'\) cannot read around a missing sample.*"
                                          r"interpolation_method='linear'"):
         _read(np.arange(50.0), np.zeros(50), [5.5], 3.0, interpolation_method='sinc', gap_factor=2)
 
 
 def test_sinc_on_stamps_off_a_regular_clock_warns():
     stamps = np.arange(100.0) + np.random.default_rng(2).uniform(-0.2, 0.2, 100)
-    with pytest.warns(UserWarning, match=r"interpolation_method='sinc' reads a stream whose time stamps lie up to"):
+    with pytest.warns(UserWarning, match=r"nmi.Continuous\(interpolation_method='sinc'\) reads a signal whose time stamps lie up to"):
         _read(stamps, np.zeros(100), [40.5], 3.0, interpolation_method='sinc')
 
 
@@ -170,7 +170,7 @@ def test_a_slower_stream_with_linear_gives_a_quantity_over_time_its_rows(caplog)
 
 
 def test_an_unknown_kind_is_refused():
-    with pytest.raises(ValueError, match=r"interpolation_method must be None, one of 'linear', 'previous', 'sinc'"):
+    with pytest.raises(ValueError, match=r"nmi.Continuous\(interpolation_method=...\) must be None, one of 'linear', 'previous', 'sinc'"):
         _read(np.arange(20.0), np.zeros(20), [2.5], 3.0, interpolation_method='cubic')
 
 

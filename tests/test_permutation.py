@@ -164,14 +164,14 @@ class TestNPermutationsDefault:
     @pytest.mark.parametrize('value', [0, 2.5, True])
     def test_warn_permutations_below_must_be_a_positive_integer(self, value):
         x, y = _pair()
-        with pytest.raises(ValueError, match=r'Permutation\(warn_permutations_below=...\) must be a positive integer'):
+        with pytest.raises(ValueError, match=r'Permutation\(warn_permutations_below=...\) must be a whole number of at least 1'):
             nmi.mi(x, y, model=_MODEL, training=_TRAINING,
                    permutation=nmi.Permutation(warn_permutations_below=value), show_progress=False)
 
     @pytest.mark.parametrize('value', [0, -1, 2.5])
     def test_n_permutations_must_be_a_positive_integer(self, value):
         x, y = _pair()
-        with pytest.raises(ValueError, match=r'Permutation\(n_permutations=...\) must be a positive integer'):
+        with pytest.raises(ValueError, match=r'Permutation\(n_permutations=...\) must be a whole number of at least 1'):
             nmi.mi(x, y, model=_MODEL, training=_TRAINING, permutation=nmi.Permutation(n_permutations=value),
                    show_progress=False)
 
@@ -238,7 +238,7 @@ class TestPairwisePermutation:
         so the request is refused before any work, as every request a mode cannot serve."""
         rng = np.random.default_rng(0)
         x = rng.standard_normal((N, 3)).astype('float32')
-        with pytest.raises(ValueError, match="permutation=True needs a second signal Y"):
+        with pytest.raises(ValueError, match="permutation=True needs a second signal, because the null moves `x` against it"):
             nmi.mi(x, pairwise=True, model=self._MODEL_P, training=self._TRAINING_P,
                    permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
 
@@ -379,7 +379,7 @@ class TestModesWithoutANullDistribution:
         argument, and the rule on a misplaced name says where it belongs."""
         y = (self._x(),) if with_y else ()
         with pytest.raises(TypeError, match=r"dimensionality\(\) takes no `permutation`\. It is an argument of every "
-                                            r"other function but coding_precision\(\)\."):
+                                            r"function but dimensionality\(\) and coding_precision\(\)\."):
             nmi.dimensionality(self._x(), *y, n_restarts=1, reference_dim=2, embedding_dims=[1],
                                permutation=nmi.Permutation(n_permutations=3), show_progress=False)
 
@@ -387,8 +387,8 @@ class TestModesWithoutANullDistribution:
         with pytest.raises(TypeError) as exc:
             nmi.coding_precision(self._x(), self._x(), corruption_levels=[0.1],
                                  permutation=nmi.Permutation(n_permutations=3), show_progress=False)
-        assert str(exc.value) == ("coding_precision() takes no `permutation`. It is an argument of every other "
-                                  "function but dimensionality().")
+        assert str(exc.value) == ("coding_precision() takes no `permutation`. It is an argument of every "
+                                  "function but dimensionality() and coding_precision().")
 
 
 class TestTheNullMovesX:
@@ -537,7 +537,7 @@ class TestACircularShiftWithoutRoomStopsTheCall:
     def test_a_share_that_leaves_no_whole_shift_stops_the_call_with_the_reason(self):
         x, y = self._data()
         with pytest.raises(ValueError, match=r"Permutation\(min_shift_fraction=0\.499\) leaves no circular shift of "
-                                             r"the 101 samples of X.*from 51 to 50 samples"):
+                                             r"the 101 samples of `x`.*from 51 to 50 samples"):
             nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=21, min_shift_fraction=0.499),
                    estimator=nmi.Estimator('gaussian'), seed=0, show_progress=False, verbose=False)
 

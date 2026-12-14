@@ -122,7 +122,7 @@ def test_ineffective_setting_warns(capture_engine, model, training, named):
 
 def test_split_settings_that_custom_indices_replace_warn(capture_engine):
     split = Split(split_method='random', train_fraction=0.8, train_indices=np.arange(8), test_indices=np.arange(8, 10))
-    with pytest.warns(UserWarning, match="no effect in this call.*split_method, train_fraction"):
+    with pytest.warns(UserWarning, match=r"no effect in this call.*Split\(split_method=...\) and Split\(train_fraction=...\)"):
         nmi.mi([[1]], [[1]], split=split)
 
 

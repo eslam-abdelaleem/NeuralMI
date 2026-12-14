@@ -164,7 +164,7 @@ class TestEvalTrain:
     @pytest.mark.parametrize('value', ['fulll', 'all', 'true', -1, [1]])
     def test_unrecognised_values_raise(self, value):
         """An unrecognised track_train_mi raises rather than silently disabling tracking."""
-        with pytest.raises(ValueError, match='not a recognised value'):
+        with pytest.raises(ValueError, match=r"nmi.Output\(track_train_mi=...\) must be False for none"):
             self._trainer().train(self._dataset(), train_settings(max_epochs=2, batch_size=20, track_train_mi=value, verbose=False)).results
 
     def test_full_is_uncapped_by_max_eval_samples(self):
@@ -231,7 +231,7 @@ class TestTrackEmbeddings:
 
     @pytest.mark.parametrize('value', ['fulll', 'all', -1])
     def test_unrecognised_values_raise(self, value):
-        with pytest.raises(ValueError, match='not a recognised value'):
+        with pytest.raises(ValueError, match=r"nmi.Output\(track_embeddings=...\) must be False for none"):
             self._trainer().train(self._dataset(), train_settings(max_epochs=2, batch_size=20, track_embeddings=value, verbose=False)).results
 
 

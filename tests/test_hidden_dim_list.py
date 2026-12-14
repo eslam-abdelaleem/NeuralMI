@@ -21,7 +21,7 @@ def test_encoders_that_take_a_list_still_build(name):
 
 @pytest.mark.parametrize('name', _LIST_REFUSED)
 def test_encoders_of_one_width_refuse_a_list(name):
-    with pytest.raises(ValueError, match=f"{name}.*one hidden width|DeepSets takes one hidden width"):
+    with pytest.raises(ValueError, match=f"{name}.*one hidden width"):
         build_critic('separable', {**_BASE, 'encoder': name, 'hidden_dim': [16, 16]})
 
 

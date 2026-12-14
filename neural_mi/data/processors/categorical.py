@@ -10,6 +10,7 @@ import torch.nn.functional as F
 from neural_mi.data.grid import LABEL_GAP, sample_clock, samples_in, slotted_samples, stamped_samples
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.places import listed_as, setting_place, wrong_value
 
 def relabel_categorical_data(data) -> np.ndarray:
     """Coerce ``data`` to non-negative, consecutive integer category codes.
@@ -41,25 +42,21 @@ def relabel_categorical_data(data) -> np.ndarray:
         unique_labels, indices = np.unique(arr, return_inverse=True)
         arr = indices.reshape(arr.shape)
         logger.info(
-            f"CategoricalWindowDataset: input data has dtype {original_dtype}, not an "
-            f"integer type. Automatically relabeled to consecutive integer category "
-            f"codes 0..{len(unique_labels) - 1}, assigned in ascending sorted order of "
-            f"the {len(unique_labels)} distinct values found ({unique_labels[:10].tolist()}"
-            f"{', ...' if len(unique_labels) > 10 else ''}). Pass already-integer-coded "
-            f"data (e.g. `data.astype(int)`) if you need to control the code assignment "
-            f"yourself."
+            f"The labels of a categorical signal have the dtype {original_dtype}, not an "
+            f"integer type. The library relabels them to the codes 0..{len(unique_labels) - 1}, "
+            f"in the ascending order of the {len(unique_labels)} distinct values ({unique_labels[:10].tolist()}"
+            f"{', ...' if len(unique_labels) > 10 else ''}). Pass integer codes, as in "
+            f"`data.astype(int)`, to choose the codes yourself."
         )
     elif arr.size > 0 and arr.min() < 0:
         # Integer-typed input skips the relabeling above, so a negative
         # label would otherwise reach np.bincount downstream (via
         # n_categories = data.max() + 1) and raise an opaque error there.
         raise ValueError(
-            f"CategoricalWindowDataset: integer-typed labels must be "
-            f"non-negative because they index np.bincount directly. The "
-            f"smallest label is {arr.min()}. Non-integer labels (strings or "
-            f"floats, for example) are relabelled to consecutive non-negative "
-            f"integers automatically. If these values are category codes, "
-            f"remap them to [0, n_categories) first."
+            f"The integer labels of a categorical signal must not be negative, because each label "
+            f"counts as the code of its category. The smallest label is {arr.min()}. Labels that are "
+            f"no integers, such as strings or floats, are relabelled to consecutive codes "
+            f"automatically. Remap category codes to the range from 0 to the number of categories first."
         )
     return np.asarray(arr, dtype=np.int32)
 
@@ -70,11 +67,10 @@ def warn_if_encoding_is_wide(n_categories: int, samples: int, warn_encoding_widt
     width = n_categories * samples
     if width > warn_encoding_width_above:
         warnings.warn(
-            f"encoding_method='full_trajectory' will produce "
-            f"a {width}-dimensional input per window "
-            f"({n_categories} categories × ~{samples} timesteps), which is wider than "
+            f"nmi.Categorical(encoding_method='full_trajectory') gives each window {width} columns "
+            f"({n_categories} categories × about {samples} samples). That is more than "
             f"nmi.Categorical(warn_encoding_width_above={warn_encoding_width_above}). "
-            f"Consider encoding_method='majority_vote' for large windows.",
+            f"nmi.Categorical(encoding_method='majority_vote') gives a long window fewer columns.",
             UserWarning, stacklevel=user_stacklevel()
         )
 
@@ -89,7 +85,8 @@ READINGS = ('clock', 'timestamps')
 def check_reading(reading_method) -> None:
     """Refuse a ``reading_method`` that is not one of :data:`READINGS`."""
     if reading_method not in READINGS:
-        raise ValueError(f"Unknown reading_method '{reading_method}'. Expected 'clock' or 'timestamps'.")
+        raise ValueError(wrong_value(setting_place('reading_method'), reading_method,
+                                     f"{listed_as([repr(r) for r in READINGS], 'or')}"))
 
 
 def encode_categories(labels: torch.Tensor, n_categories: int, encoding: str) -> torch.Tensor:
@@ -104,8 +101,8 @@ def encode_categories(labels: torch.Tensor, n_categories: int, encoding: str) ->
     gives the one-hot vector of that label. A window or a slot without a label gives zeros.
     """
     if encoding not in ENCODINGS:
-        raise ValueError(f"Unknown encoding_method '{encoding}'. Expected 'majority_vote', 'probability' or "
-                         f"'full_trajectory'.")
+        raise ValueError(wrong_value(setting_place('encoding_method'), encoding,
+                                     f"one of {listed_as([repr(e) for e in ENCODINGS], 'or')}"))
     if labels.dim() == 3:
         labels = labels.unsqueeze(-1)
     present = labels >= 0
@@ -142,12 +139,12 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         data, settings = stream.data, stream.params
         self.data_orig = relabel_categorical_data(data)
 
-        self.time_vector, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
+        self.timestamps, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
 
-        if len(self.time_vector) != self.data_orig.shape[0]:
+        if len(self.timestamps) != self.data_orig.shape[0]:
             raise ValueError(
-                f"time_vector must be same length as data. "
-                f"Received {len(self.time_vector)} time points and {self.data_orig.shape[0]} data points"
+                f"The signal has {self.data_orig.shape[0]} samples and {len(self.timestamps)} timestamps. "
+                f"Give one time stamp for each sample."
             )
         self.reading_method = settings['reading_method']
         if self.reading_method == 'clock':
@@ -170,9 +167,8 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         """The windows of the stream, encoded by ``encoding`` (:func:`encode_categories`): one-hot vectors
         or shares of shape ``(n_windows, n_channels, n_categories)``, or the number of the labels of each
         category in each slot of a window under ``'full_trajectory'``. Requires an attached window manager."""
-        if self.window_manager is None:
-            raise RuntimeError("Cannot move data to windows: Window manager not initialized")
-        logger.debug(f"CategoricalWindowDataset: using encoding_method='{self.encoding_method}'")
+        self._require_grid()
+        logger.debug(f"A categorical signal is encoded with encoding_method='{self.encoding_method}'.")
         by_slot = self.encoding_method == 'full_trajectory'
         if by_slot:
             warn_if_encoding_is_wide(self.n_categories, samples_in(self.window_manager.window_size, self.period),
@@ -205,16 +201,16 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         n_slots, starts = self.max_samples_per_window, np.asarray(self.window_manager.window_times, dtype=float)
         window_size = self.window_manager.window_size
         if self.reading_method == 'clock':
-            window, slot, sample = slotted_samples(self.time_vector, starts, n_slots, self.period, self._stretch,
+            window, slot, sample = slotted_samples(self.timestamps, starts, n_slots, self.period, self._stretch,
                                                    self.clock, window_size=window_size)
         else:
-            window, slot, sample = stamped_samples(self.time_vector, starts, n_slots, self.period,
+            window, slot, sample = stamped_samples(self.timestamps, starts, n_slots, self.period,
                                                    window_size=window_size)
         # The entries come window by window and slot by slot, so each run of one slot of one window fills a slot.
         key = window * n_slots + slot
         self.far_labels, self._held = None, None
         if self.reading_method == 'clock':
-            away = (self.time_vector[sample] - (starts[window] + slot * self.period)) / min(self.period, window_size)
+            away = (self.timestamps[sample] - (starts[window] + slot * self.period)) / min(self.period, window_size)
             far = (away < -0.8) | (away > 0.7)
             self.far_labels, self._held = (window[far], slot[far], sample[far]), (key, sample)
         run = np.flatnonzero(np.r_[True, key[1:] != key[:-1]]) if len(key) else np.zeros(0, dtype=np.int64)
@@ -243,7 +239,7 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         if not len(key):
             return np.full(len(asked), np.nan)
         at = np.clip(np.searchsorted(key, asked), 0, len(key) - 1)
-        return np.where(key[at] == asked, self.time_vector[sample[at]], np.nan)
+        return np.where(key[at] == asked, self.timestamps[sample[at]], np.nan)
 
     def validate_window_coverage(self):
         """Check which windows have sufficient data coverage."""

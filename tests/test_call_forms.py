@@ -139,12 +139,12 @@ REFUSED = [
     (lambda: nmi.mi(x),
      "mi() needs a second signal `y`. With one signal, pairwise=True estimates every pair of its channels."),
     (lambda: nmi.dimensionality(x, y, rigorous=True),
-     "dimensionality() takes no `rigorous`. It is an argument of every other function but coding_precision()."),
+     "dimensionality() takes no `rigorous`. It is an argument of every function but dimensionality() and coding_precision()."),
     (lambda: nmi.coding_precision(x, y, corruption_levels=[0.1], permutation=True),
-     "coding_precision() takes no `permutation`. It is an argument of every other function but dimensionality()."),
+     "coding_precision() takes no `permutation`. It is an argument of every function but dimensionality() and coding_precision()."),
     (lambda: nmi.mi(x, y, plateau_fraction=0.9),
      "mi() takes no `plateau_fraction`. It is an argument of dimensionality()."),
-    (lambda: nmi.transfer_entropy(source=x, target=y), "missing a required argument: 'history_window'"),
+    (lambda: nmi.transfer_entropy(source=x, target=y), "transfer_entropy() needs `history_window`."),
     # a group or a step that is not written in its one form
     (lambda: nmi.mi(x, y, estimator='smile'),
      "mi() takes `estimator` as nmi.Estimator(...). Write estimator=nmi.Estimator('smile')."),
@@ -206,7 +206,8 @@ def test_one_rule():
                 assert f"nmi.conditional_{place.function}() is the same quantity" in message, message
             elif every:
                 left_out = set(re.findall(r"(\w+)\(\)", every.group(1) or ''))
-                assert left_out == {f for f in places.FUNCTIONS if f != place.function and f not in takers}, message
+                # The list names every function without the name, the function of the refusal among them.
+                assert left_out == {f for f in places.FUNCTIONS if f not in found['functions']}, message
             else:
                 assert all(f"{f}()" in message for f in takers), message
             assert all(f"nmi.{c}()" in message for c in found['classes']), message

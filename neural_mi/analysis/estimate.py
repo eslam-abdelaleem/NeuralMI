@@ -270,7 +270,7 @@ def _floor_plain_estimates(rows, part: Part, configs, kind, to_bits: bool) -> No
             warnings.warn(
                 f"{kind.label} estimate is negative ({row['estimate_raw']:.4f} {units}). The quantity cannot be "
                 f"negative. It is reported as 0 {units} and the measured value is kept as estimate_raw in "
-                f"result.repeats. With estimator='{name}' no network is trained. A negative estimate is a value "
+                f"result.repeats. With Estimator('{name}') no network is trained. A negative estimate is a value "
                 f"near zero that the estimator's bias and spread have moved below zero.",
                 UserWarning, stacklevel=user_stacklevel())
 
@@ -335,8 +335,8 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
     rows, details = [], {cid: {} for cid in range(len(configs))}
     trainings = {cid: [] for cid in range(len(configs))}
     for part, read, found in zip(parts, by_part, tables):
-        fits = [fit_ladders(ladders, direction_tables, settings, part.params, direction=' (Y to X)' if at else '',
-                            axis=part.axis)
+        fits = [fit_ladders(ladders, direction_tables, settings, part.params,
+                            direction=' (the reverse direction)' if at else '', axis=part.axis)
                 for at, ((_, _, ladders), direction_tables) in enumerate(zip(read, found))]
         for i, fit in enumerate(fits[0]):
             cid, rid = find(fit), fit.get('repeat_id', 0)

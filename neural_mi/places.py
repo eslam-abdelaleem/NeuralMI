@@ -17,7 +17,7 @@ knows.
 """
 import difflib
 from dataclasses import dataclass
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, PROCESSOR_PARAMS_SCHEMA
 
@@ -108,6 +108,35 @@ def listed_as(items: Sequence[str], word: str = 'and') -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {word} {items[-1]}"
 
 
+def setting_place(name: str) -> str:
+    """How a message writes the setting ``name``: in the call of its group or step, as
+    ``nmi.Training(max_epochs=...)``, in the call of the record or of the estimator that has it, or as the argument
+    of the function where none of them has it."""
+    holders = [(cls, keyword) for cls, (settings, keyword) in CLASSES.items() if name in settings]
+    for cls, keyword in holders:
+        if keyword is not None:
+            return f"nmi.{cls}({name}=...)"
+    if holders:
+        return f"nmi.{holders[0][0]}({name}=...)"
+    for estimator, options in ESTIMATOR_OPTIONS.items():
+        if name in options:
+            return f"nmi.Estimator({estimator!r}, {name}=...)"
+    return f"{name}=..."
+
+
+def setting_with(name: str, value: Any) -> str:
+    """The setting ``name`` at ``value`` in a message, in the call of its group, as ``nmi.Model(use_decoder=True)``
+    (:func:`setting_place`)."""
+    place = setting_place(name)
+    return place[:-len('...)')] + f"{value!r})" if place.endswith(')') else place[:-len('...')] + repr(value)
+
+
+def wrong_value(place: str, value: Any, what: str) -> str:
+    """The one form of a message for a value that a setting does not take: where the setting is written
+    (:func:`setting_place`), what it must be and what it is."""
+    return f"{place} must be {what}. It is {value!r}."
+
+
 def where(name: str, function: Optional[str] = None) -> str:
     """The sentences that say where ``name`` belongs, with the form to write. ``function`` is the function of the
     place that refused the name. The sentences leave it out of the functions that take the name."""
@@ -117,12 +146,12 @@ def where(name: str, function: Optional[str] = None) -> str:
         parts.append(f"nmi.conditional_{function}() is the same quantity with `{name}`.")
     elif takers:
         others = [f for f in FUNCTIONS if f != function]
-        without = [f"{f}()" for f in others if f not in takers]
-        every = 'every other function' if function else 'every function'
-        if not without:
-            parts.append(f"It is an argument of {every}.")
+        # The functions without the name, the function of the refusal among them, so the list is complete.
+        without = [f"{f}()" for f in FUNCTIONS if f not in takers]
+        if not [f for f in others if f not in takers]:
+            parts.append(f"It is an argument of {'every other function' if function else 'every function'}.")
         elif len(takers) > len(others) / 2:
-            parts.append(f"It is an argument of {every} but {listed_as(without)}.")
+            parts.append(f"It is an argument of every function but {listed_as(without)}.")
         else:
             parts.append(f"It is an argument of {listed_as([f'{f}()' for f in takers])}.")
     if found['classes']:

@@ -36,6 +36,7 @@ from scipy.stats import norm
 from neural_mi.config import SIGNALS
 from neural_mi.data.processors import builds_its_rows
 from neural_mi.messages import user_stacklevel
+from neural_mi.places import listed_as, wrong_value
 
 # The public names of the module: the transforms. The helpers that other modules import are no public names.
 __all__ = ['Transform', 'Standardize', 'ZCA', 'PCA', 'Copula', 'ARWhitening']
@@ -282,14 +283,14 @@ def _resolve(value, table: Dict[str, type], domain: str) -> Optional[Transform]:
         return None
     if isinstance(value, str):
         if value not in table:
-            raise ValueError(f"Preprocessing({domain}_transform={value!r}) is not a {domain} transform. Use one of "
-                             f"{sorted(table)}, or a Transform of your own.")
+            raise ValueError(wrong_value(f"nmi.Preprocessing({domain}_transform=...)", value,
+                                         f"{listed_as([repr(n) for n in sorted(table)], 'or')} or a Transform of "
+                                         f"your own"))
         return table[value]()
     if isinstance(value, type) and issubclass(value, Transform):
         value = value()
     if not isinstance(value, Transform):
-        raise TypeError(f"Preprocessing({domain}_transform=...) takes a name or a Transform, got "
-                        f"{type(value).__name__}.")
+        raise TypeError(wrong_value(f"nmi.Preprocessing({domain}_transform=...)", value, "a name or a Transform"))
     if value.domain != domain:
         raise ValueError(f"Preprocessing({domain}_transform=...) got {value.label}, whose domain is "
                          f"{value.domain!r}. Pass it as Preprocessing({value.domain}_transform=...).")
@@ -377,8 +378,8 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
         if t is not None and type(t) not in (*CHANNEL_TRANSFORMS.values(), *TIME_TRANSFORMS.values()):
             warnings.warn(
                 f"Preprocessing applies {t.label}, a transform of your own. The library cannot check that "
-                f"it keeps the information the streams carry: an invertible transform does, and one that "
-                f"drops, merges or clips values does not.",
+                f"it keeps the information that the signals carry. An invertible transform keeps it. A transform "
+                f"that drops, merges or clips values does not.",
                 UserWarning, stacklevel=user_stacklevel())
     if transforms['time'] is not None and not rate:
         warnings.warn(

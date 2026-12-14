@@ -292,7 +292,8 @@ class TestTheLadder:
         one, one_said = _quiet_ladder(_rows_plan(600), 'mi', {}, None, settings)
         several, several_said = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional_mi', {}, None, settings)
         [one], [several] = one['rows'], several['rows']
-        text = "Fit for this call: the fit is unreliable, because it uses fewer values of gamma than min_fit_points=5 ([1, 2, 3])."
+        text = ("Fit for this call: the fit is unreliable, because it uses fewer values of gamma than "
+                "Rigorous(min_fit_points=5). It uses [1, 2, 3].")
         assert text in one_said and text in several_said
         for key in ('estimate', 'has_enough_fit_points', 'is_reliable', 'n_chunks_used'):
             assert one[key] == pytest.approx(several[key])
@@ -380,7 +381,7 @@ class TestDecoderModels:
 
     def test_unknown_activation_raises(self):
         from neural_mi.models.decoders import build_decoder
-        with pytest.raises(ValueError, match="Unknown output_activation"):
+        with pytest.raises(ValueError, match=r"nmi.Model\(decoder_output_activation_x=...\) or"):
             build_decoder('mlp', 16, 32, 3, 10, **self._settings(output_activation='relu'))
 
 
@@ -589,8 +590,8 @@ def test_zero_rungs_are_left_out_of_the_fit_and_counted_per_gamma():
     messages = [str(w.message) for w in caught]
     assert any(m.startswith("Rigorous fit: 2 of 7 rungs") and "gamma 2: 1 of 2, gamma 3: 1 of 4" in m
                for m in messages)
-    assert any("at gamma=[2] the rungs left out make up max_failed_fraction=0.5 or more of the rungs, so the fit "
-               "leaves out those values of gamma as well" in m and "min_fit_points=5 values" in m
+    assert any("at gamma=[2] the rungs left out make up Rigorous(max_failed_fraction=0.5) or more of the rungs, so "
+               "the fit leaves out those values of gamma as well" in m and "Rigorous(min_fit_points=5) values" in m
                for m in messages)
     # A larger share keeps gamma 2, whose one rung of two left out no longer reaches it.
     with warnings.catch_warnings(record=True) as caught:
@@ -626,7 +627,7 @@ def test_rungs_that_did_not_resolve_are_left_out_and_counted_apart_from_zero_run
     messages = [str(w.message) for w in caught]
     assert any(m.startswith("Rigorous fit: 2 of 8 rungs of the gamma ladder did not resolve")
                and "gamma 2: 1 of 2, gamma 3: 1 of 5" in m for m in messages)
-    assert any("at gamma=[2] the rungs left out make up max_failed_fraction=0.5" in m for m in messages)
+    assert any("at gamma=[2] the rungs left out make up Rigorous(max_failed_fraction=0.5)" in m for m in messages)
 
 
 def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypatch):

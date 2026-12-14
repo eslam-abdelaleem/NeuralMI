@@ -34,7 +34,7 @@ from neural_mi.analysis.estimate import Part, estimates, offsets_plan, pair_plan
 from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.data.plan import RowPlan, Stream, select_channels
-from neural_mi.messages import logger
+from neural_mi.messages import logger, signal_name
 
 
 def pair_keys(kind) -> Tuple[str, str]:
@@ -56,7 +56,8 @@ def n_channels(data) -> int:
 def refuse_one_channel(n_x: int) -> None:
     """Refuse the pairs of the channels of one signal with fewer than two channels."""
     if n_x < 2:
-        raise ValueError(f"pairwise=True on one signal needs at least 2 channels. X has {n_x}.")
+        raise ValueError(f"pairwise=True on one signal needs at least 2 channels. The signal {signal_name('x')} "
+                         f"has {n_x}.")
 
 
 def channel_pairs(n_x: int, n_y: Optional[int] = None, *, both_orders: bool = False) -> List[Tuple[int, int]]:
@@ -89,10 +90,10 @@ def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Op
     x_data, y_data = x.data, (y.data if y is not None else None)
     if not (isinstance(x_data, list) or (hasattr(x_data, 'ndim') and x_data.ndim in (2, 3))):
         raise ValueError(
-            "pairwise expects X of shape (n_samples, n_channels, window_size), "
-            "raw (n_samples, n_channels) or a list of per-neuron spike-time arrays. "
-            f"Got {type(x_data).__name__}"
-            + (f" with shape {tuple(x_data.shape)}." if hasattr(x_data, 'shape') else ".")
+            f"pairwise=True needs the signal {signal_name('x')} as an array of shape (samples, channels), as rows "
+            "of shape (samples, channels, window) or as a list with one array of spike times for each neuron. "
+            f"It is a {type(x_data).__name__}"
+            + (f" of shape {tuple(x_data.shape)}." if hasattr(x_data, 'shape') else ".")
         )
     cross = y_data is not None and not one_signal
     if cross:

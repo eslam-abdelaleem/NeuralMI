@@ -85,7 +85,7 @@ class TestTrainSubsetSize:
         assert 'evaluated on all 360 rows' in caplog.text
 
     def test_unrecognised_string_raises(self):
-        with pytest.raises(ValueError, match='not a recognised value'):
+        with pytest.raises(ValueError, match="must be a whole number of at least 1, 'full'"):
             self._train(train_eval_rows='all')
 
 
@@ -155,10 +155,10 @@ class TestHeldOutRows:
         assert len(seen) == 4 and len(seen[0]) == n_test
         assert results['test_eval_rows'] == n_test and results['n_test_eval_blocks'] == 2
         assert results['test_mi_ceiling'] == pytest.approx(math.log(100))
-        assert f'Held-out MI evaluated on all {n_test} rows in 2 blocks' in caplog.text
+        assert f'The held-out MI is evaluated on all {n_test} rows in 2 blocks' in caplog.text
 
     def test_unrecognised_string_raises(self, monkeypatch):
-        with pytest.raises(ValueError, match='not a recognised value'):
+        with pytest.raises(ValueError, match="must be a whole number of at least 1, 'full'"):
             self._held_out_rows(monkeypatch, 100, test_eval_rows='all')
 
 

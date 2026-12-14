@@ -156,7 +156,7 @@ class TestASettingNoNetworkReadsWarns:
 
     def test_spectral_norm_on_a_recurrent_separable_critic(self):
         messages = self._messages(encoder='gru', use_spectral_norm=False)
-        assert messages and 'use_spectral_norm (applies to' in messages[0]
+        assert messages and 'Model(use_spectral_norm=...) (applies to' in messages[0]
 
     def test_a_hybrid_head_reads_it(self):
         assert self._messages(encoder='gru', use_spectral_norm=False, critic='hybrid') == []
@@ -171,7 +171,7 @@ class TestASettingNoNetworkReadsWarns:
 
     def test_the_activation_on_a_recurrent_encoder(self):
         messages = self._messages(encoder='lstm', activation='relu')
-        assert messages and 'activation (applies to' in messages[0]
+        assert messages and 'Model(activation=...) (applies to' in messages[0]
 
     def test_the_concat_critic_builds_no_encoder(self):
         messages = self._messages(critic='concat', encoder='cnn', kernel_size=5)
@@ -210,8 +210,9 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
                                  activation='tanh', use_linear_path=False)
         assert len(messages) == 1
         for name in ('dropout', 'norm_layer', 'use_spectral_norm', 'activation', 'use_linear_path'):
-            assert f"{name} (applies to" in messages[0]
-        assert 'an MLP without a hidden layer (n_layers=0) is one linear layer and reads only use_bias' in messages[0]
+            assert f"Model({name}=...) (applies to" in messages[0]
+        assert ('an MLP without a hidden layer (Model(n_layers=0)) is one linear layer and reads only '
+                'Model(use_bias=...)') in messages[0]
 
     @pytest.mark.parametrize('model', [dict(n_layers=0), dict(n_layers=0, use_bias=False),
                                        dict(n_layers=1, dropout=0.2),
@@ -224,7 +225,7 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
     def test_the_hybrid_head_reads_the_settings_of_a_head(self):
         messages = self.messages(critic='hybrid', n_layers=0, dropout=0.2, use_linear_path=False)
         assert len(messages) == 1
-        assert 'use_linear_path (applies to' in messages[0] and 'dropout (applies to' not in messages[0]
+        assert 'Model(use_linear_path=...) (applies to' in messages[0] and 'Model(dropout=...) (applies to' not in messages[0]
 
     def test_the_concat_network_is_built_at_the_depth_of_the_call(self):
         built = build_critic('concat', _params(n_layers=0, dropout=0.3, norm_layer='layer'))
@@ -233,7 +234,7 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         assert layers == [nn.Linear]
         # The helper sets embedding_dim, which the concat critic does not read, so every call here warns.
         messages = self.messages(critic='concat', n_layers=0, dropout=0.2)
-        assert 'dropout (applies to' in messages[0] and 'n_layers=0' in messages[0]
+        assert 'Model(dropout=...) (applies to' in messages[0] and 'Model(n_layers=0)' in messages[0]
         assert 'dropout' not in self.messages(critic='concat', n_layers=1, dropout=0.2)[0]
 
     def test_the_head_of_a_difference_term_reads_the_settings_of_a_head(self):
@@ -250,7 +251,7 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         x = rng.standard_normal((200, 2)).astype(np.float32)
         y = (x + rng.standard_normal(x.shape)).astype(np.float32)
         quick = dict(training=nmi.Training(max_epochs=1, batch_size=64), show_progress=False, seed=0)
-        with pytest.raises(ValueError, match="sweep_grid varies 'dropout', which nothing in this call reads"):
+        with pytest.raises(ValueError, match="sweep_grid varies 'dropout', but nothing in this call reads"):
             nmi.mi(x, y, model=nmi.Model(n_layers=0), sweep_grid={'dropout': [0.1, 0.3]}, **quick)
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
@@ -275,13 +276,13 @@ class TestADepthOfZeroForYIsAValue:
 
     def test_a_negative_depth_is_refused(self):
         x = np.zeros((50, 2), dtype=np.float32)
-        with pytest.raises(ValueError, match="'n_layers_y' must be >= 0"):
+        with pytest.raises(ValueError, match=r"nmi.Model\(n_layers_y=...\) must be at least 0"):
             nmi.mi(x, x, model=nmi.Model(n_layers_y=-1), training=nmi.Training(max_epochs=1), show_progress=False)
 
     def test_an_encoder_that_cannot_be_linear_names_the_settings_of_its_side(self):
-        with pytest.raises(ValueError, match="n_layers_y=0 builds a linear encoder.*encoder_y='gru'"):
+        with pytest.raises(ValueError, match=r"Model\(n_layers_y=0\) builds a linear encoder.*encoder_y='gru'"):
             build_critic('separable', _params(encoder_y='gru', n_layers_y=0))
-        with pytest.raises(ValueError, match="n_layers=0 builds a linear encoder.*encoder='gru'"):
+        with pytest.raises(ValueError, match=r"Model\(n_layers=0\) builds a linear encoder.*encoder='gru'"):
             build_critic('separable', _params(encoder='gru', n_layers=0))
 
     def test_the_settings_warning_names_the_depth_of_y(self):
@@ -289,7 +290,7 @@ class TestADepthOfZeroForYIsAValue:
         # The CNN reads no dropout, and the linear encoder of Y has no hidden layer for it.
         model = nmi.Model(encoder='cnn', encoder_y='mlp', n_layers_y=0, dropout=0.2)
         (names, text), = _unread_settings('estimate', model, None)
-        assert names == ['dropout'] and 'an MLP without a hidden layer (n_layers_y=0)' in text
+        assert names == ['dropout'] and 'an MLP without a hidden layer (Model(n_layers_y=0))' in text
 
 
 class TestAnEmptyListOfWidthsIsNoHiddenLayer:
@@ -334,14 +335,14 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
     @pytest.mark.parametrize('model', ['cnn', 'tcn'])
     def test_an_encoder_that_cannot_be_linear_is_refused(self, model):
         window = dict(window_size_x=3, window_size_y=3)
-        with pytest.raises(ValueError, match=rf"hidden_dim=\[\] builds a linear encoder.*encoder='{model}'"):
+        with pytest.raises(ValueError, match=rf"Model\(hidden_dim=\[\]\) builds a linear encoder.*encoder='{model}'"):
             build_critic('separable', _params(encoder=model, hidden_dim=[], **window))
         with pytest.raises(ValueError,
-                           match=rf"hidden_dim_y=\[\] builds a linear encoder.*encoder_y='{model}'"):
+                           match=rf"Model\(hidden_dim_y=\[\]\) builds a linear encoder.*encoder_y='{model}'"):
             build_critic('separable', _params(encoder_y=model, hidden_dim_y=[], **window))
 
     def test_an_encoder_of_one_width_refuses_every_list(self):
-        with pytest.raises(ValueError, match=r"takes one hidden width, and hidden_dim is the list \[\]"):
+        with pytest.raises(ValueError, match=r"takes one hidden width. Model\(hidden_dim=...\) is the list \[\]"):
             build_critic('separable', _params(encoder='gru', hidden_dim=[]))
 
     def test_the_hybrid_head_keeps_its_hidden_layer(self):
@@ -351,16 +352,16 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
         assert widths == [min(64, BASE_PARAMS_SCHEMA['hidden_dim']['default']), 1]
 
     def test_an_empty_list_for_the_hybrid_head_is_refused(self):
-        with pytest.raises(ValueError, match=r"hidden_dim_head=\[\] asks for a head without a hidden layer"):
+        with pytest.raises(ValueError, match=r"Model\(hidden_dim_head=\[\]\) asks for a head without a hidden layer"):
             build_critic('hybrid', _params(hidden_dim_head=[]))
 
     def test_the_settings_warning_names_the_list(self):
         from neural_mi.validation import _unread_settings
         (names, text), = _unread_settings('estimate', nmi.Model(hidden_dim=[], dropout=0.2), None)
-        assert names == ['dropout'] and 'an MLP without a hidden layer (hidden_dim=[])' in text
+        assert names == ['dropout'] and 'an MLP without a hidden layer (Model(hidden_dim=[]))' in text
         model = nmi.Model(encoder='cnn', encoder_y='mlp', hidden_dim_y=[], dropout=0.2)
         (names, text), = _unread_settings('estimate', model, None)
-        assert names == ['dropout'] and 'an MLP without a hidden layer (hidden_dim_y=[])' in text
+        assert names == ['dropout'] and 'an MLP without a hidden layer (Model(hidden_dim_y=[]))' in text
 
     def test_a_call_runs_and_gives_the_estimate_of_a_depth_of_zero(self):
         rng = np.random.default_rng(0)
@@ -375,8 +376,8 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
 
     def test_the_note_on_a_large_first_layer_counts_the_only_layer(self, caplog):
         _, text = self._logged(caplog, input_dim_x=1000, n_channels_x=1, hidden_dim=[], embedding_dim=600)
-        assert 'Large first embedding layer detected: input_dim_x=1000 x embedding_dim=600' in text
-        assert 'A smaller window_size or embedding_dim' in text
+        assert 'The first layer of the encoder of X has 1000 inputs x embedding_dim=600' in text
+        assert 'A shorter window_size, a smaller Model(embedding_dim=...)' in text
 
 
 class TestADepthBesideAListOfWidthsWarns:
@@ -497,7 +498,7 @@ class TestADepthBesideAListOfWidthsWarns:
         assert named(custom_critic=nn.Module) == []
         # An encoder that takes one width refuses the list when it is built.
         assert named(encoder='gru') == []
-        with pytest.raises(ValueError, match=r"takes one hidden width, and hidden_dim is the list \[32\]"):
+        with pytest.raises(ValueError, match=r"takes one hidden width. Model\(hidden_dim=...\) is the list \[32\]"):
             build_critic('separable', _params(encoder='gru', hidden_dim=[32], n_layers=3))
 
 
@@ -509,9 +510,9 @@ class TestTheNoteOnALargeFirstLayer:
         params = _params(input_dim_x=1000, input_dim_y=6, n_channels_x=1, hidden_dim=600)
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             build_critic('separable', params)
-        assert 'Large first embedding layer detected' in caplog.text
+        assert 'The first layer of the encoder of X has' in caplog.text
         assert 'more than Model(warn_first_layer_parameters_above=500000)' in caplog.text
         caplog.clear()
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             build_critic('separable', {**params, 'warn_first_layer_parameters_above': 10 ** 6})
-        assert 'Large first embedding layer' not in caplog.text
+        assert 'The first layer of the encoder of X has' not in caplog.text

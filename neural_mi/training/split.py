@@ -12,6 +12,7 @@ import numpy as np
 
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.places import setting_place, wrong_value
 
 # How the trainer holds out rows (Split(split_method=...)). 'blocked' holds out contiguous blocks of rows.
 # 'random' holds out rows drawn at random.
@@ -96,9 +97,8 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
     block, rem = divmod(n_test, k) if k > 0 else (0, 0)
     if n - block < k:
         warnings.warn(
-            "Blocked split parameters produced an invalid configuration. "
-            "Falling back to random split. Consider reducing n_test_blocks or "
-            "increasing your dataset size.",
+            "Split(split_method='blocked') cannot place its held-out blocks in these rows, so the call splits "
+            "the rows at random. A smaller Split(n_test_blocks=...) or more data gives room for the blocks.",
             UserWarning, stacklevel=user_stacklevel()
         )
         indices = rng.permutation(n)
@@ -207,9 +207,9 @@ def subset_rows(value, pool: int, true_rows: int, name: str, true_text: str, poo
         return max(2, min(int(pool * value), pool))
     if isinstance(value, int) and value >= 1:
         return min(value, pool)
-    raise ValueError(
-        f"{name}={value!r} is not a recognised value. Use False to disable, True for {true_text}, 'full' or 1.0 "
-        f"for {pool_text}, a float in (0, 1) for a fraction of them, or an int >= 1 for that many.")
+    raise ValueError(wrong_value(
+        setting_place(name), value, f"False for none, True for {true_text}, 'full' or 1.0 for {pool_text}, a number "
+        f"between 0 and 1 for a share of them or a whole number of at least 1 for that many"))
 
 
 def blocks_of(n_rows: int, max_rows: int) -> Tuple[int, Optional[int]]:
@@ -273,15 +273,14 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
 
     if isinstance(test_eval_rows, str):
         if test_eval_rows != 'full':
-            raise ValueError(
-                f"test_eval_rows={test_eval_rows!r} is not a recognised value. Use an int >= 1, "
-                f"'full' for the whole held-out set, or None for min(n_test, max_eval_rows)."
-            )
+            raise ValueError(wrong_value(
+                setting_place('test_eval_rows'), test_eval_rows, "a whole number of at least 1, 'full' for every "
+                "held-out row or None for the held-out rows up to Evaluation(max_eval_rows=...)"))
         test_eval_rows = len(test_idx)
     if test_eval_rows is not None and test_eval_rows > len(test_idx):
         warnings.warn(
-            f"test_eval_rows={test_eval_rows} exceeds the number of held-out samples "
-            f"({len(test_idx)}). Clamping to {len(test_idx)}.",
+            f"Evaluation(test_eval_rows={test_eval_rows}) exceeds the {len(test_idx)} held-out rows, so the "
+            f"evaluation reads {len(test_idx)}.",
             UserWarning,
             stacklevel=user_stacklevel(),
         )
@@ -290,11 +289,11 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
     if n_test > max_eval_rows:
         n_blocks, per_block = blocks_of(n_test, max_eval_rows)
         logger.info(
-            f"Held-out MI evaluated on all {n_test} rows in {n_blocks} blocks of at most "
+            f"The held-out MI is evaluated on all {n_test} rows in {n_blocks} blocks of at most "
             f"{per_block} rows at every epoch, averaged. A single evaluation is limited to "
-            f"max_eval_rows={max_eval_rows}. Each block uses its own rows as negatives, so the "
+            f"Evaluation(max_eval_rows={max_eval_rows}). Each block uses its own rows as negatives, so the "
             f"ceiling is log({per_block}) and the precision is that of all {n_test} rows. "
-            f"Every epoch costs {n_blocks} evaluations. Raise max_eval_rows to evaluate in fewer, "
+            f"Every epoch costs {n_blocks} evaluations. Raise Evaluation(max_eval_rows=...) to evaluate in fewer, "
             f"larger blocks if memory allows."
         )
 
@@ -305,17 +304,15 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
     # ceiling. Only max_eval_rows and the available training pool bound it.
     if isinstance(train_eval_rows, str):
         if train_eval_rows != 'full':
-            raise ValueError(
-                f"train_eval_rows={train_eval_rows!r} is not a recognised value. Use an int >= 1, "
-                f"'full' for the whole training set, or None for min(n_train, max_eval_rows)."
-            )
+            raise ValueError(wrong_value(
+                setting_place('train_eval_rows'), train_eval_rows, "a whole number of at least 1, 'full' for every "
+                "training row or None for the training rows up to Evaluation(max_eval_rows=...)"))
         train_eval_rows = len(train_idx)
     n_train = train_eval_rows or min(len(train_idx), max_eval_rows)
     if train_eval_rows is not None and train_eval_rows > len(train_idx):
         warnings.warn(
-            f"train_eval_rows={train_eval_rows} exceeds the number of available "
-            f"training samples ({len(train_idx)}). Clamping to {len(train_idx)}. "
-            f"Evaluation metrics may be less stable than expected.",
+            f"Evaluation(train_eval_rows={train_eval_rows}) exceeds the {len(train_idx)} training rows, so the "
+            f"evaluation reads {len(train_idx)}. The training MI may then be less stable than expected.",
             UserWarning,
             stacklevel=user_stacklevel(),
         )
@@ -332,6 +329,11 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
     curve_rows = (select_eval_indices(train_idx, n_curve, contiguous, rng)
                   if n_curve > 0 and len(train_idx) > 0 else None)
     return test_rows, train_rows, curve_rows
+
+
+# The unit of the step and the span of a row (neural_mi/data/rows.py): the unit of the window of a call, or a step of
+# the grid of a quantity over time, which builds its rows by offset.
+ROW_UNITS = "in the units of window_size or, for a quantity over time, in steps of its grid"
 
 
 def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
@@ -356,11 +358,11 @@ def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
     min_gap_fraction = (span / (block * step)) if (block > 0 and step > 0) else float('inf')
     _where = f" ({path_label})" if path_label else ""
     warnings.warn(
-        f"Blocked split may leak raw samples between train and test{_where}. A gap of "
-        f"{gap_size} rows, whose starts are {step:.3g} apart, buys {buffer:.3g} of separation "
-        f"against the {span:.3g} one row covers, so a training row and a held-out row can share "
-        f"up to {span - buffer:.3g} of it. Increase Split(split_gap_fraction=...) to at least "
-        f"{min_gap_fraction:.4f} (currently {gap_fraction}) to eliminate this.",
+        f"Split(split_method='blocked') may let a training row and a held-out row share samples{_where}. "
+        f"Consecutive rows start {step:.3g} apart and cover {span:.3g} each, {ROW_UNITS}. The gap of {gap_size} "
+        f"rows around a held-out block spans {buffer:.3g}, so a training row and a held-out row can share up to "
+        f"{span - buffer:.3g}. Increase Split(split_gap_fraction=...) to at least {min_gap_fraction:.4f} "
+        f"(currently {gap_fraction}) to eliminate this.",
         UserWarning, stacklevel=user_stacklevel()
     )
     return True
@@ -374,9 +376,10 @@ def warn_if_random_split_leaks(rows) -> None:
     a recurrent encoder and a CNN that averages over positions gave estimates far above the exact value
     under a random split. The default MLP gave about the same estimate as under a blocked split."""
     warnings.warn(
-        f"Random split of rows that share samples: consecutive rows start {rows.step:.3g} apart and "
-        f"each covers {rows.span:.3g}, so a held-out row shares samples with up to "
-        f"{2 * (rows.rows_per_span - 1)} rows around it, most of them in training. An encoder that "
+        f"Split(split_method='random') draws the held-out rows from rows that share samples. Consecutive rows "
+        f"start {rows.step:.3g} apart and cover {rows.span:.3g} each, {ROW_UNITS}. A held-out row therefore "
+        f"shares samples with up to {2 * (rows.rows_per_span - 1)} rows around it, most of them in training. "
+        f"An encoder that "
         f"responds to a pattern wherever it occurs in a row, such as a recurrent one or a CNN that "
         f"averages over positions, treats those rows as copies of the held-out one. Its held-out curve "
         f"then follows the training rows and keeps rising as the network overfits, so the library "

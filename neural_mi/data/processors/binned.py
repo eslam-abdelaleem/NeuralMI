@@ -38,8 +38,7 @@ class BinnedSpikeDataset(SpikeTrains, TemporalWindowDataset):
             self.window_manager.window_size, self.bin_size)
 
     def move_data_to_windows(self):
-        if self.window_manager is None:
-            raise RuntimeError("Cannot move data to windows: Window manager not initialized")
+        self._require_grid()
 
         n_neurons = len(self.data_orig)
         n_windows = self.window_manager.n_windows

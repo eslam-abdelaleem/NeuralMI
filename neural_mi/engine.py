@@ -21,7 +21,7 @@ from neural_mi.analysis import estimate, report
 from neural_mi.analysis.assemble import build_results, merge_results
 from neural_mi.analysis.estimate import offsets_of, prepare_offsets, stream_plan
 from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation
-from neural_mi.analysis.lag import shift_streams
+from neural_mi.analysis.lag import cuts_arrays, shift_streams
 from neural_mi.analysis.modes import MODES, named, networks_of, produce, view_of
 from neural_mi.analysis.pairwise import channel_pairs, n_channels, pair_rows
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room, check_permutation_settings,
@@ -42,7 +42,7 @@ from neural_mi.data.streams import prepare as _prepare_streams
 from neural_mi.defaults import (BASE_PARAMS_SCHEMA, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, RIGOROUS_SETTINGS,
                                 processor_setting, resolved as resolved_settings, setting)
 from neural_mi.estimators import ESTIMATORS, trains_network
-from neural_mi.messages import call_verbosity, logger, signal_words, user_stacklevel
+from neural_mi.messages import call_verbosity, logger, signal_name, signal_words, user_stacklevel
 from neural_mi.models.embeddings import ENCODERS
 from neural_mi.models.factory import check_custom_critic
 from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
@@ -129,7 +129,7 @@ def _announce_call(call: 'Call', networks: Tuple[int, bool]) -> None:
                 f"{n_permutations} times the call itself.")
         if n_permutations < below:
             warnings.warn(
-                f"With n_permutations={n_permutations} the smallest p-value the permutation "
+                f"With Permutation(n_permutations={n_permutations}) the smallest p-value the permutation "
                 f"test can report is 1/{n_permutations + 1} = {1 / (n_permutations + 1):.2g}. The call "
                 f"warns when n_permutations is below Permutation(warn_permutations_below={below}). {cost}",
                 UserWarning, stacklevel=user_stacklevel(),
@@ -474,8 +474,8 @@ def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, A
     if sample_rate is not None:
         logger.info(f"Lag units: seconds (sample_rate={sample_rate} Hz). Lag range [{min(lags)}, {max(lags)}]s = "
                     f"[{int(round(min(lags) * sample_rate))}, {int(round(max(lags) * sample_rate))}] samples.")
-    elif all(kind == 'spike' for kind in kinds.values()):
-        logger.info("Lag units: seconds (the lags of a spike stream are in seconds).")
+    elif not cuts_arrays(kinds):
+        logger.info("Lag units: seconds (the lag moves only spike times).")
     else:
         logger.info("Lag units: samples (no sample_rate provided).")
     shifted = {lag: shift_streams(named, kinds, lag, sample_rate=sample_rate) for lag in lags}
@@ -491,6 +491,15 @@ def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, A
 def _accepted(values: dict, processor: Optional[str]) -> dict:
     accepted = PROCESSOR_PARAMS_SCHEMA.get(processor, ())
     return {k: v for k, v in values.items() if k in accepted}
+
+
+
+def _words_of(quantity) -> Dict[str, str]:
+    """The arguments that take the signals of a call of ``quantity``: the signals of its kind, as in ``source``
+    and ``target`` for transfer entropy. A measurement and a name that no kind has keep ``x``, ``y`` and ``w``."""
+    name = quantity.name if isinstance(quantity, Quantity) else quantity
+    signals = QUANTITIES[name].signals if name in QUANTITIES else ('x', 'y', 'w')
+    return dict(zip(('x', 'y', 'w'), signals))
 
 
 def run(
@@ -642,7 +651,8 @@ def run(
     started = time.time()
     correction = Rigorous() if rigorous is True else (rigorous or None)
     test = Permutation() if permutation is True else (permutation or None)
-    with call_verbosity(verbose), collect_repeats(), one_call():
+    # Every message of the call names a signal by the argument that took it, from its first check on.
+    with call_verbosity(verbose), collect_repeats(), one_call(), signal_words(_words_of(_quantity)):
         call = resolve_call(
             x_data, y_data, quantity=_quantity, function=_function, preprocessing=preprocessing,
             model=model, training=training, evaluation=evaluation, split=split, estimator=estimator, output=output,
@@ -654,8 +664,7 @@ def run(
             n_workers=n_workers, warn_networks_above=warn_networks_above, seed=seed, verbose=verbose,
             show_progress=show_progress, device=device, permutation=test, lag=lag, equalize_rows=equalize_rows,
             pairwise=pairwise)
-        with signal_words(dict(zip(('x', 'y', 'w'), call.quantity.signals))):
-            result = _run(call)
+        result = _run(call)
     save_path = call.settings.get('save_best_model_path')
     if save_path:
         _report_saved_networks(save_path, started)
@@ -789,8 +798,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     untrained = next((name for name in estimators if not trains_network(name)), None)
     if untrained is not None and MODES[analysis].reads_critic:
         raise ValueError(
-            f"{named(analysis, function)} reads the embeddings of a trained critic, and estimator='{untrained}' "
-            f"trains none. Use a critic estimator "
+            f"{named(analysis, function)} reads the embeddings of a trained critic. nmi.Estimator('{untrained}') "
+            f"trains none. Use an estimator that trains a critic "
             f"({listed_as([repr(name) for name in ESTIMATORS if trains_network(name)], 'or')})."
         )
     spec = MODES[analysis]
@@ -993,9 +1002,9 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         if (processor_of[stream] is None and getattr(ENCODERS.get(str(encoder)), 'needs_time_axis', False)
                 and not side_time_dim and not offsets):
             raise ValueError(
-                f"{name}='{encoder}' needs rows with a time axis. The call takes the rows of {stream.upper()} as "
-                f"given, so they have none. Pass window_size=..., so that the window of the call cuts "
-                f"{stream.upper()}, or switch {name} to 'mlp' or 'linear'."
+                f"Model({name}='{encoder}') needs rows with a time axis. The call takes the rows of "
+                f"{signal_name(stream)} as given, so they have none. Pass window_size=... so that the window of the "
+                f"call cuts {signal_name(stream)}, or set Model({name}='mlp') or Model({name}='linear')."
             )
 
     # How the encoders scale each stream (Model(use_input_scaling=...)), decided once here from the kind of rows each
@@ -1019,9 +1028,10 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     times = [name for name, kind in scaling_kinds.items() if kind == 'spike_times' and call.data(name) is not None]
     if estimator_spec is not None and estimator_spec.reads_covariance and times:
         warnings.warn(
-            f"The estimator '{estimator_spec.name}' reads the covariance of the rows, and the rows of "
-            f"{', '.join(times)} hold spike times padded to a common length. Their covariance has no meaning. "
-            f"Give the spikes a bin_size, as in nmi.Spikes(data, bin_size=...), so that the rows hold counts.",
+            f"nmi.Estimator('{estimator_spec.name}') reads the covariance of the rows. The rows of "
+            f"{listed_as([signal_name(name) for name in times])} hold spike times padded to a common length, so "
+            f"their covariance has no meaning. Give the spikes a bin_size, as in nmi.Spikes(data, bin_size=...), so "
+            f"that the rows hold counts.",
             UserWarning, stacklevel=user_stacklevel())
     # The streams as Preprocessing(...) asks, before any rows are built from them, and the data check, which
     # changes nothing (neural_mi/transforms.py). A quantity defined by time offsets takes both on its series,

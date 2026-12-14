@@ -131,10 +131,10 @@ def test_a_copy_of_a_channel_leaves_the_value_unchanged_at_any_scale():
 
 
 @pytest.mark.parametrize('options, error, match', [
-    ({'ridge_fraction': -1.0}, ValueError, r"Parameter 'ridge_fraction' must be >= 0.0"),
-    ({'ridge_fraction': 'a'}, TypeError, r"Parameter 'ridge_fraction' must be of type"),
+    ({'ridge_fraction': -1.0}, ValueError, r"nmi.Estimator\('gaussian', ridge_fraction=...\) must be at least 0.0. It is -1.0."),
+    ({'ridge_fraction': 'a'}, TypeError, r"nmi.Estimator\('gaussian', ridge_fraction=...\) must be a number. It is 'a'."),
     ({'ridge_fraction': float('nan')}, ValueError, "ridge_fraction of the Gaussian estimator must be a finite number"),
-    ({'warn_rows_per_dimension_below': 'a'}, TypeError, r"Parameter 'warn_rows_per_dimension_below' must be of type"),
+    ({'warn_rows_per_dimension_below': 'a'}, TypeError, r"nmi.Estimator\('gaussian', warn_rows_per_dimension_below=...\) must be a number"),
 ])
 def test_a_value_of_an_option_that_the_estimator_cannot_use_is_refused(options, error, match):
     """The schema refuses a value of the wrong type or below its minimum before any work. The estimator refuses a

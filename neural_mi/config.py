@@ -350,11 +350,12 @@ class _Signal:
     def _size(self) -> str:
         shape = getattr(self.data, 'shape', None)
         if shape is not None and len(shape) == 2:
-            return f"{shape[0]} samples × {shape[1]} channels"
+            return (f"{shape[0]} {'sample' if shape[0] == 1 else 'samples'} × {shape[1]} "
+                    f"{'channel' if shape[1] == 1 else 'channels'}")
         if shape is not None and len(shape) == 1:
-            return f"{shape[0]} samples"
+            return f"{shape[0]} {'sample' if shape[0] == 1 else 'samples'}"
         if isinstance(self.data, (list, tuple)):
-            return f"{len(self.data)} channels"
+            return f"{len(self.data)} {'channel' if len(self.data) == 1 else 'channels'}"
         return f"data of type {type(self.data).__name__}"
 
     def __repr__(self) -> str:

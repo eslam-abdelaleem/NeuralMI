@@ -142,7 +142,7 @@ class TestTheNetworks:
 
     def test_a_frozen_network_of_torchvision_says_which_parts_train(self):
         from neural_mi.validation import check_encoders
-        with pytest.warns(UserWarning, match="encoder='resnet18' is frozen with random weights. Only its MLP head "
+        with pytest.warns(UserWarning, match=r"Model\(encoder='resnet18'\) is frozen with random weights. Only its MLP head "
                                              "trains, with a channel adapter where the images need one. "
                                              r"Model\(use_pretrained_weights=True\) loads its trained weights."):
             check_encoders({'encoder': 'resnet18', 'freeze_encoder': True, 'critic': 'separable'}, 'estimate')
@@ -248,22 +248,22 @@ class TestMessages:
 
     def test_pretrained_weights_for_an_encoder_without_weights_stop_before_any_training(self):
         with pytest.raises(ValueError, match=r"Model\(use_pretrained_weights=True\) loads the trained weights of a "
-                                             r"network of torchvision, such as encoder='resnet18'. encoder='mlp' has "
+                                             r"network of torchvision, such as Model\(encoder='resnet18'\). Model\(encoder='mlp'\) has "
                                              r"no weights to load."):
             self._call(use_pretrained_weights=True)
 
     def test_pretrained_weights_for_a_class_of_the_user_stop(self):
-        with pytest.raises(ValueError, match="custom_encoder=_UserEncoder has no weights to load. A class of your "
+        with pytest.raises(ValueError, match=r"Model\(custom_encoder=_UserEncoder\) has no weights to load. A class of your "
                                              "own loads its own weights when it is built."):
             self._call(custom_encoder=_UserEncoder, use_pretrained_weights=True)
 
     def test_pretrained_weights_of_y_are_checked_on_the_encoder_of_y(self):
-        with pytest.raises(ValueError, match=r"Model\(use_pretrained_weights_y=True\).*encoder_y='gru' has no "
+        with pytest.raises(ValueError, match=r"Model\(use_pretrained_weights_y=True\).*Model\(encoder_y='gru'\) has no "
                                              r"weights to load"):
             self._call(encoder_y='gru', use_pretrained_weights_y=True)
 
     def test_a_frozen_encoder_with_random_weights_warns(self):
-        with pytest.warns(UserWarning, match=r"encoder='mlp' is frozen with random weights. Only the head on top "
+        with pytest.warns(UserWarning, match=r"Model\(encoder='mlp'\) is frozen with random weights. Only the head on top "
                                              r"of it trains. Model\(use_pretrained_weights=True\) loads"):
             self._call(freeze_encoder=True)
 
@@ -284,7 +284,7 @@ class TestMessages:
                        show_progress=False)
             texts = [str(w.message) for w in caught]
             assert not [t for t in texts if 'random weights' in t]
-            assert [t for t in texts if "estimator='ksg' trains no network" in t]
+            assert [t for t in texts if "Estimator('ksg') trains no network" in t]
 
     def test_a_grid_of_estimators_without_a_network_skips_the_checks_of_the_switches(self):
         """Each configuration of a grid is checked with its own estimator."""
@@ -311,18 +311,19 @@ class TestMessages:
     def test_a_class_that_declares_weights_and_takes_no_switch_leaves_it_unread(self):
         class Declared(_UserEncoder):
             has_pretrained_weights = True
-        with pytest.warns(UserWarning, match=r"use_pretrained_weights \(applies to"):
+        with pytest.warns(UserWarning, match=r"Model\(use_pretrained_weights=...\) \(applies to"):
             self._call(custom_encoder=Declared, use_pretrained_weights=True)
 
     def test_the_switches_of_y_without_an_encoder_of_y_are_unread(self):
-        with pytest.warns(UserWarning, match=r"freeze_encoder_y \(applies to a Y side with an encoder of its own, "
-                                             r"set by encoder_y or custom_encoder_y\)"):
+        with pytest.warns(UserWarning, match=r"Model\(freeze_encoder_y=...\) \(applies to a Y side with an encoder of its own, "
+                                             r"set by Model\(encoder_y=...\) or Model\(custom_encoder_y=...\)\)"):
             self._call(freeze_encoder_y=True)
 
     def test_an_unknown_encoder_names_the_encoders_of_the_library_and_torchvision(self):
-        with pytest.raises(ValueError, match=r"encoder='no_such_encoder' is no encoder. The encoders of the library "
-                                             r"are 'mlp', .*Every classification network of torchvision is accepted "
-                                             r"as well. torchvision.models.list_models\(module=torchvision.models\)"):
+        with pytest.raises(ValueError, match=r"nmi.Model\(encoder=...\) must be an encoder of the library \('mlp', "
+                                             r".* or a network of torchvision. It is 'no_such_encoder'. Every "
+                                             r"classification network of torchvision is accepted as well. "
+                                             r"torchvision.models.list_models\(module=torchvision.models\)"):
             self._call(encoder='no_such_encoder')
 
     def test_a_name_of_torchvision_without_torchvision_names_the_extra(self, monkeypatch):

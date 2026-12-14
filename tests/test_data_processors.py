@@ -165,7 +165,7 @@ def test_categorical_window_dataset_rejects_negative_integer_labels():
     (they would otherwise reach np.bincount unvalidated via n_categories)."""
     data = np.array([[-1, 0], [1, 2], [0, -1]], dtype=np.int64)
     time = np.arange(3)
-    with pytest.raises(ValueError, match="non-negative"):
+    with pytest.raises(ValueError, match="must not be negative"):
         CategoricalWindowDataset(_stream(data, time, 'categorical'))
 
 def test_categorical_window_dataset_float_labels_still_relabeled():
@@ -188,7 +188,7 @@ def test_categorical_window_dataset_non_integer_relabel_says_so_and_is_consisten
     time = np.arange(5)
     with caplog.at_level(logging.INFO, logger='neural_mi'):
         dataset = CategoricalWindowDataset(_stream(data, time, 'categorical'))
-    assert any('relabeled to consecutive integer category codes' in r.message
+    assert any('The library relabels them to the codes 0..' in r.message
               for r in caplog.records)
     np.testing.assert_array_equal(dataset.data_orig.flatten(), [0, 1, 2, 1, 0])
 
@@ -431,7 +431,7 @@ class TestPipelineInvariants:
         lengths are refused rather than cut to the shorter."""
         x_data = np.random.randn(100, 3).astype(np.float32)
         y_data = np.random.randn(80, 3).astype(np.float32)
-        with pytest.raises(ValueError, match="rows do not line up"):
+        with pytest.raises(ValueError, match="differ in their number of rows"):
             RowsDataset(x_data, y_data)
 
     def test_rows_that_line_up_are_kept(self):

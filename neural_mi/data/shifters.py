@@ -191,7 +191,7 @@ class BundleShifter:
         """
         streams = OrderedDict(streams)
         if not streams:
-            raise ValueError("BundleShifter needs at least one stream.")
+            raise ValueError("A plan that moves its windows needs at least one signal.")
         periods = OrderedDict((name, spec.get('period', 1.0)) for name, spec in streams.items())
         duration = min(spec['raw'].shape[0] * periods[name] for name, spec in streams.items())
         self.shifters = OrderedDict()

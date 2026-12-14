@@ -19,7 +19,7 @@ from neural_mi.analysis.assemble import convert_record
 from neural_mi.analysis.estimate import floor_at_zero, produced
 from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.models.io import with_model_labels
-from neural_mi.units import units_of
+from neural_mi.units import mi_report_units, units_of
 from neural_mi.analysis.runner import with_device
 from neural_mi.data.plan import RowPlan, TermRows
 from neural_mi.data.rows import PAIR
@@ -27,6 +27,7 @@ from neural_mi.data.corruption import corrupt, METHODS
 from neural_mi.seeds import network_seed
 import warnings
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.places import listed_as, wrong_value
 
 
 def _empty_value(stream) -> float:
@@ -123,12 +124,10 @@ def run_precision_analysis(
             ``{'coding_precision', 'threshold_mi'}`` result (``coding_precision``
             is ``None`` per-ratio under the same not-found condition).
     """
-    logger.info("Initializing Precision Analysis...")
-
     # 1. Train the baseline at full precision. It goes through the same task as
     # every other analysis, so every Model, Training and Split setting applies to it,
     # and the task hands back the trainer and the dataset for the sweep below.
-    logger.info("Training baseline model at maximum precision...")
+    logger.info("coding_precision(): training the network on the clean data.")
     # The settings arrive resolved, as for every analysis.
     params = dict(settings)
     # The rows of the plan are built here when they do not shift. Rows that shift stay unbuilt, and the
@@ -146,12 +145,15 @@ def run_precision_analysis(
     device = trainer.device
     baseline_mi = baseline_results['train_mi']
     model_path = baseline_results.get('model_path')
-    logger.info(f"Baseline MI established: {baseline_mi:.3f} nats")
+    scale, unit = mi_report_units(settings)
+    logger.info(f"coding_precision(): the network gives {baseline_mi * scale:.3f} {unit} on the clean data.")
 
     # 3. The Precision Sweep (Inference Only)
     # Every tau scores the training rows behind the reported estimate (train_eval_rows), as the baseline
     # does, so the value at tau = 0 is the reported estimate.
-    logger.info(f"Starting precision sweep using '{corruption_method}' on target '{corrupted_signal}'...")
+    corrupted = "`x` and `y`" if corrupted_signal == 'both' else f"`{corrupted_signal}`"
+    logger.info(f"coding_precision(): evaluating the network on {corrupted} corrupted by "
+                f"corruption_method='{corruption_method}' at {len(corruption_levels)} levels.")
     trainer.model.eval()
     # The rows that the network was scored on (TrainingRun): after a shift the
     # rows of the dataset hold the windows of the last shift drawn, not the
@@ -169,7 +171,8 @@ def run_precision_analysis(
     sorted_tau = sorted(list(set([0.0] + corruption_levels)))
 
     if corruption_method not in METHODS:
-        raise ValueError(f"corruption_method must be one of {list(METHODS)}, got {corruption_method!r}.")
+        raise ValueError(wrong_value("coding_precision(corruption_method=...)", corruption_method,
+                                     f"one of {listed_as([repr(m) for m in METHODS], 'or')}"))
     # Entries that hold no measurement (unused spike-time slots, empty bins,
     # zero-padded gaps) are never corrupted, so neither method invents activity.
     (empty_x, empty_y), (pad_x, pad_y) = empty_values, pads
@@ -244,8 +247,8 @@ def run_precision_analysis(
                 break
         if tau_i is None:
             warnings.warn(
-                f"MI never dropped below {ratio*100:.0f}% of baseline. "
-                f"Extend corruption_levels upward.",
+                f"coding_precision(): the MI never dropped below {ratio*100:.0f}% of its value on the clean data. "
+                f"Larger values in coding_precision(corruption_levels=...) may reach that level.",
                 UserWarning, stacklevel=user_stacklevel()
             )
         coding_precision_by_threshold[ratio] = {
@@ -257,7 +260,12 @@ def run_precision_analysis(
     primary_ratio = ratio_list[0]
     coding_precision = coding_precision_by_threshold[primary_ratio]['coding_precision']
     threshold_mi = coding_precision_by_threshold[primary_ratio]['threshold_mi']
-    logger.info(f"Precision Threshold ({primary_ratio*100:.0f}%) estimated at tau = {coding_precision}")
+    if coding_precision is None:
+        logger.info(f"coding_precision(): the MI stays above {primary_ratio*100:.0f}% of its value on the clean data "
+                    f"at every corruption level.")
+    else:
+        logger.info(f"coding_precision(): the MI falls below {primary_ratio*100:.0f}% of its value on the clean data "
+                    f"at the corruption level {coding_precision:g}.")
 
     return {
         'samples': samples,
@@ -306,10 +314,8 @@ def check_precision_settings(call) -> None:
         ratios = tr if isinstance(tr, (list, tuple)) else [tr]
         for r in ratios:
             if not isinstance(r, (int, float)) or not (0 < r <= 1):
-                raise ValueError(
-                    f"threshold_fraction must be a float in (0, 1] "
-                    f"(or a list of such floats), got {r!r}."
-                )
+                raise ValueError(wrong_value("coding_precision(threshold_fraction=...)", r,
+                                             "a number above 0 and at most 1, or a list of such numbers"))
 
 
 # ---------------------------------------------------------------------------

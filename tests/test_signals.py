@@ -250,7 +250,7 @@ def test_a_spike_bin_longer_than_the_window_warns():
 def test_a_plan_names_the_signals_that_its_dataset_needs():
     built = create_dataset({'spikes': nmi.Spikes(_SPIKES, bin_size=0.1), 'position': nmi.Continuous(_C, timestamps=_T)},
                            window_size=0.5)
-    with pytest.raises(ValueError, match="from its signals 'x' and 'y'. This plan has the signals 'spikes', 'position'"):
+    with pytest.raises(ValueError, match="read the signals 'x' and 'y'. This plan has the signals 'spikes', 'position'"):
         built.plan.build()
 
 

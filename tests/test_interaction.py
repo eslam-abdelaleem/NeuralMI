@@ -123,7 +123,7 @@ class TestInteractionInformationPlumbing:
 
     def test_missing_w_raises(self):
         x, y = np.random.randn(N, 1), np.random.randn(N, 1)
-        with pytest.raises(TypeError, match="missing a required argument: 'w'"):
+        with pytest.raises(TypeError, match=r"interaction_information\(\) needs the signal `w`."):
             nmi.interaction_information(x, y, model=_MODEL, training=_TRAINING, n_workers=1)
 
     def test_a_w_window_unlike_x_runs_as_a_pair(self):
@@ -148,7 +148,7 @@ class TestInteractionInformationPlumbing:
         """
         from tests.plan_factory import estimates_of
         plan = self._plan(torch.randn(50, 1, 4), torch.randn(50, 1, 4), torch.randn(49, 1, 4))
-        with pytest.raises(ValueError, match="rows do not line up"):
+        with pytest.raises(ValueError, match="differ in their number of rows"):
             estimates_of(plan, 'interaction_information', _PARAMS)
 
     def test_a_w_of_one_value_per_row_runs(self):

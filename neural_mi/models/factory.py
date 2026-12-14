@@ -12,6 +12,7 @@ import torch.nn as nn
 
 from neural_mi.defaults import default_of, norm_layer_of, processor_setting, setting, setting_of_y
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.places import listed_as
 from neural_mi.models.critics import CRITICS, BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
 from neural_mi.models.embeddings import (ENCODERS, MLP, BranchedEncoder, FrozenEncoder, InputScaling,
                                          TorchvisionEncoder, VariationalWrapper, encoder_class, unknown_encoder)
@@ -160,21 +161,24 @@ def _custom_critic(recipe, params: Dict[str, Any]) -> nn.Module:
                 and name not in kwargs]
     if required:
         raise TypeError(
-            f"custom_critic {getattr(recipe, '__name__', recipe)!r} requires {required}, which the library "
-            f"does not pass. It can name any of {', '.join(CRITIC_SIZES + CRITIC_SETTINGS)}."
+            f"Model(custom_critic={getattr(recipe, '__name__', recipe)}) requires "
+            f"{listed_as([repr(name) for name in required])}, but the library does not pass "
+            f"{'it' if len(required) == 1 else 'them'}. The recipe can name any of "
+            f"{', '.join(CRITIC_SIZES + CRITIC_SETTINGS)}."
         )
     try:
         critic = recipe(**kwargs)
     except Exception as error:
         if isinstance(params.get('n_channels_x'), tuple):
             error.add_note(
-                "This is the joint term of a difference, whose X is the pair (rest of X, conditioning set): "
-                "the critic receives X as a tuple of two tensors, and input_dim_x, n_channels_x and "
-                "window_size_x are pairs of the two parts' sizes."
+                "In the joint term of a difference, X is the pair (rest of X, conditioning set). The critic "
+                "receives X as a tuple of two tensors. input_dim_x, n_channels_x and window_size_x are pairs of "
+                "the sizes of the two parts."
             )
         raise
     if not isinstance(critic, nn.Module):
-        raise TypeError(f"custom_critic must build a torch.nn.Module and built a {type(critic).__name__!r}.")
+        raise TypeError(f"Model(custom_critic=...) must build a torch.nn.Module. It built a "
+                        f"{type(critic).__name__!r}.")
     return critic
 
 
@@ -304,18 +308,18 @@ def _library_critic(critic: str, settings: Dict[str, Any],
     if _given_y:
         if use_shared_encoder:
             raise ValueError(
-                f"{_given_y[0]} was set with use_shared_encoder=True. One encoder "
-                f"instance cannot also be a second, different one. Set "
-                f"use_shared_encoder=False to give the two sides their own encoders."
+                f"Model({_given_y[0]}=...) was set with Model(use_shared_encoder=True). One encoder "
+                f"cannot also be a second, different one. Set "
+                f"Model(use_shared_encoder=False) to give the two sides their own encoders."
             )
     if (settings.get('embedding_dim_y') is not None
             and spec_y['embedding_dim'] != spec_x['embedding_dim']
             and CRITICS[critic] is SeparableCritic):
         raise ValueError(
-            f"embedding_dim_y={spec_y['embedding_dim']} differs from "
-            f"embedding_dim={spec_x['embedding_dim']}. critic='separable' "
+            f"Model(embedding_dim_y={spec_y['embedding_dim']}) differs from "
+            f"Model(embedding_dim={spec_x['embedding_dim']}). Model(critic='separable') "
             f"scores a pair by the dot product of the two embeddings and needs "
-            f"one width. critic='hybrid' concatenates them and accepts "
+            f"one width. Model(critic='hybrid') concatenates them and accepts "
             f"different widths."
         )
 
@@ -330,18 +334,18 @@ def _library_critic(critic: str, settings: Dict[str, Any],
         empty = isinstance(spec['hidden_dim'], list) and not spec['hidden_dim']
         if empty:
             own = side == 'y' and settings.get('hidden_dim_y') is not None
-            asked = f"{'hidden_dim_y' if own else 'hidden_dim'}=[]"
+            asked = f"Model({'hidden_dim_y' if own else 'hidden_dim'}=[])"
         else:
             own = side == 'y' and settings.get('n_layers_y') is not None
-            asked = f"{'n_layers_y' if own else 'n_layers'}=0"
+            asked = f"Model({'n_layers_y' if own else 'n_layers'}=0)"
         linear = empty or (spec['n_layers'] == 0 and not isinstance(spec['hidden_dim'], list))
         # An encoder that takes one width refuses every list below or in its constructor.
         if (linear and not spec['custom_cls'] and spec['encoder'] != 'mlp'
                 and not (empty and not takes_width_list(spec['encoder']))):
             raise ValueError(
-                f"{asked} builds a linear encoder, which only the MLP can be. "
-                f"{'encoder_y' if side == 'y' and _y_model else 'encoder'}="
-                f"{spec['encoder']!r} needs at least one layer."
+                f"{asked} builds a linear encoder. Only the MLP can be linear, so "
+                f"Model({'encoder_y' if side == 'y' and _y_model else 'encoder'}="
+                f"{spec['encoder']!r}) needs at least one layer."
             )
         if spec['custom_cls']:
             Encoder = spec['custom_cls']
@@ -351,9 +355,11 @@ def _library_critic(critic: str, settings: Dict[str, Any],
                 raise unknown_encoder(spec['encoder'], 'encoder_y' if side == 'y' and _y_model else 'encoder')
         if (not spec['custom_cls'] and Encoder.hidden_dim_list is False
                 and isinstance(spec['hidden_dim'], list)):
+            widths = 'hidden_dim_y' if side == 'y' and settings.get('hidden_dim_y') is not None else 'hidden_dim'
             raise ValueError(
-                f"encoder={spec['encoder']!r} takes one hidden width, and hidden_dim is the list "
-                f"{spec['hidden_dim']}. Pass an int. Only {_width_list_names()} take a list."
+                f"Model({'encoder_y' if side == 'y' and _y_model else 'encoder'}={spec['encoder']!r}) takes one "
+                f"hidden width. Model({widths}=...) is the list {spec['hidden_dim']}. Pass an int. Only "
+                f"{_width_list_names()} take a list."
             )
         model_kwargs = {
             'hidden_dim': spec['hidden_dim'],
@@ -407,20 +413,21 @@ def _library_critic(critic: str, settings: Dict[str, Any],
     difference_term = settings.get('difference_term', False)
     if use_shared_encoder and difference_term:
         raise ValueError(
-            "use_shared_encoder=True cannot serve a term of a difference quantity. Its X encoder reads the "
-            "conditioning set and the rest of X on branches of their own under one head (BranchedEncoder), "
-            "and cannot also be Y's encoder. Set use_shared_encoder=False."
+            "Model(use_shared_encoder=True) cannot serve a term of a difference quantity. The encoder of X in such "
+            "a term reads the conditioning set and the rest of X on branches of their own under one head. That "
+            "encoder cannot also be the encoder of Y. Set Model(use_shared_encoder=False)."
         )
 
     bias = values['use_bias']
 
-    for Model_ in (Model_x, Model_y):
+    for Model_, spec in ((Model_x, spec_x), (Model_y, spec_y)):
         if not bias and not getattr(Model_, 'zero_preserving', True):
+            what = (f"the custom encoder {Model_.__name__}" if spec['custom_cls']
+                    else f"Model(encoder={spec['encoder']!r})")
             warnings.warn(
-                f"use_bias=False was requested and {Model_.__name__} carries an "
-                f"input-independent additive term (a positional encoding or biases "
-                f"baked into pretrained weights). An all-zero input will not embed "
-                f"to zero. The bias terms it does own are still removed.",
+                f"Model(use_bias=False) was set, but {what} adds a term that does not depend on the input (a "
+                f"positional encoding or biases in pretrained weights). An all-zero input therefore does not "
+                f"embed to zero. The bias terms that the encoder owns are still removed.",
                 UserWarning, stacklevel=user_stacklevel(),
             )
             break
@@ -435,10 +442,9 @@ def _library_critic(critic: str, settings: Dict[str, Any],
             # receive it. Gating this on any other capability would report a bias
             # problem the class does not have.
             warnings.warn(
-                f"use_bias=False applies to the embedding layers. "
-                f"{Model_.__name__}.__init__ does not accept a `use_bias` "
-                f"argument and its layers keep their bias terms. Add `use_bias=True` to "
-                f"the signature and pass it to the layers to support this.",
+                f"Model(use_bias=False) applies to the embedding layers. "
+                f"{Model_.__name__}.__init__ takes no `use_bias` argument, so its layers keep their bias "
+                f"terms. Add `use_bias=True` to the signature and pass it to the layers to support this.",
                 UserWarning, stacklevel=user_stacklevel(),
             )
 
@@ -511,11 +517,13 @@ def _library_critic(critic: str, settings: Dict[str, Any],
     warn_first_layer_parameters_above = setting(settings, 'warn_first_layer_parameters_above')
     if first_layer_params > warn_first_layer_parameters_above:
         logger.info(
-            f"Large first embedding layer detected: input_dim_x={input_dim_x} x "
+            f"The first layer of the encoder of X has {_input_dim_x_total} inputs x "
             + (f"hidden_dim={hidden_dim}" if _widths else f"embedding_dim={spec_x['embedding_dim']}")
             + f" = {first_layer_params:,} parameters, more than "
-            f"Model(warn_first_layer_parameters_above={warn_first_layer_parameters_above}). It may overfit small datasets. A smaller "
-            f"window_size or {'hidden_dim' if _widths else 'embedding_dim'} or another embedding model avoids that."
+            f"Model(warn_first_layer_parameters_above={warn_first_layer_parameters_above}). It may overfit a small "
+            f"dataset. "
+            f"A shorter window_size, a smaller Model({'hidden_dim' if _widths else 'embedding_dim'}=...) or another "
+            f"encoder avoids that."
         )
 
     # --- Critic Assembly ---
@@ -527,8 +535,9 @@ def _library_critic(critic: str, settings: Dict[str, Any],
         decision_head_input_dim = spec_x['embedding_dim'] + spec_y['embedding_dim']
         if settings.get('hidden_dim_head') == []:
             raise ValueError(
-                "hidden_dim_head=[] asks for a head without a hidden layer. The head of critic='hybrid' "
-                "needs at least one, as n_layers_head >= 1 says. Pass at least one width."
+                "Model(hidden_dim_head=[]) asks for a head without a hidden layer. The head of "
+                "Model(critic='hybrid') needs at least one hidden layer, as the minimum of 1 for "
+                "Model(n_layers_head=...) says. Pass at least one width."
             )
         _head_hidden_dim = settings.get('hidden_dim_head') or min(64, _last_hidden)
         _head_n_layers = settings.get('n_layers_head') or max(1, n_layers - 1)

@@ -1,4 +1,6 @@
 # tests/test_utils.py
+import warnings
+
 import pytest
 import neural_mi as nmi
 import torch
@@ -164,7 +166,7 @@ class TestBuildOptimizerAndScheduler:
 
     def test_unknown_optimizer_raises_with_helpful_message(self):
         critic = self._critic()
-        with pytest.raises(ValueError, match="torch.optim.Optimizer subclass"):
+        with pytest.raises(ValueError, match="or a subclass of torch.optim.Optimizer"):
             build_optimizer_and_scheduler({'learning_rate': 1e-3, 'optimizer': 'nonexistent'}, critic)
 
     def test_missing_learning_rate_raises_keyerror(self):
@@ -207,7 +209,7 @@ class TestBuildOptimizerAndScheduler:
 
     def test_unknown_scheduler_raises_with_helpful_message(self):
         critic = self._critic()
-        with pytest.raises(ValueError, match="torch.optim.lr_scheduler class"):
+        with pytest.raises(ValueError, match="or a class of torch.optim.lr_scheduler"):
             build_optimizer_and_scheduler(
                 {'learning_rate': 1e-3, 'max_epochs': 20, 'scheduler': 'nonexistent'}, critic)
 
@@ -374,8 +376,26 @@ class TestShiftDataMixedModality:
         y = np.arange(10.0).reshape(10, 1)
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             _shifted(x_spikes, y, 2.0, 'spike', 'continuous')
-        assert any('Mixed-modality lag' in r.message for r in caplog.records)
+        assert any('The lag moves the spike times of' in r.message for r in caplog.records)
         assert len(recwarn) == 0
+
+    @pytest.mark.parametrize('spikes_first', [True, False])
+    def test_the_lines_about_a_lag_of_spike_times_give_one_unit(self, caplog, spikes_first):
+        """A lag of spike times beside a signal without a sample_rate moves only the spike times, in seconds. Both
+        lines of the log say seconds and name the signals with the arguments of the call."""
+        import logging
+        rng = np.random.default_rng(0)
+        spikes = nmi.Spikes([np.sort(rng.uniform(0, 100, 300)) for _ in range(2)])
+        series = nmi.Continuous(rng.normal(size=(100, 2)))
+        x, y = (spikes, series) if spikes_first else (series, spikes)
+        with caplog.at_level(logging.INFO, logger='neural_mi'), warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            nmi.mi(x, y, window_size=2.0, lag=1, estimator=nmi.Estimator('ksg'), show_progress=False)
+        lines = [r.getMessage() for r in caplog.records]
+        assert 'Lag units: seconds (the lag moves only spike times).' in lines
+        moved = '`x` by +1 s and leaves `y`' if spikes_first else '`y` by -1 s and leaves `x`'
+        assert any(f'The lag moves the spike times of {moved} at its times.' in line for line in lines)
+        assert not any('samples' in line for line in lines if line.startswith('Lag units'))
 
 # --- bias / zero-preservation -------------------------------------------
 
@@ -441,14 +461,14 @@ class TestBias:
                 return self.net(x.view(x.shape[0], -1))
 
         params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False)
-        with pytest.warns(UserWarning, match='does not accept a `use_bias` argument'):
+        with pytest.warns(UserWarning, match='takes no `use_bias` argument'):
             critic = build_critic('separable', params, custom_encoder=Minimal)
         assert isinstance(critic, SeparableCritic)
 
     def test_architecture_that_cannot_preserve_zero_warns(self):
         """Transformer adds a positional encoding, so it cannot honour use_bias=False."""
         params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False, encoder='transformer')
-        with pytest.warns(UserWarning, match='input-independent additive term'):
+        with pytest.warns(UserWarning, match='adds a term that does not depend on the input'):
             build_critic('separable', params)
 
 

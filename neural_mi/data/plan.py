@@ -212,9 +212,9 @@ def _check_order(record, clock: np.ndarray, where: str) -> None:
     if record.kind == 'categorical' and np.all(steps >= 0):
         raise ValueError(
             f"{int(np.sum(steps == 0))} of the {len(clock)} labels of {where} have the time stamp of the label before "
-            f"them. The reading on a clock (reading_method='clock') holds one sample at each time. "
-            f"nmi.Categorical(..., reading_method='timestamps') reads each label at its time stamp, so several "
-            f"labels can share one.")
+            f"them. nmi.Categorical(..., reading_method='clock') reads the labels on a clock and holds one sample "
+            f"at each time. nmi.Categorical(..., reading_method='timestamps') reads each label at its time stamp, "
+            f"so several labels can share one.")
     raise ValueError(f"The timestamps of {where} must increase from each sample to the next.")
 
 
@@ -376,7 +376,7 @@ class RowPlan:
                  row_geometry=None, phases: int = 1, kinds=None, keep_every_window: bool = False):
         self.streams = OrderedDict(streams)
         if not self.streams:
-            raise ValueError("A row plan needs at least one stream.")
+            raise ValueError("A call needs at least one signal.")
         self.shift = bool(shift)
         self.keep_every_window = bool(keep_every_window)
         self._times = None if times is None else np.asarray(times, dtype=float)
@@ -541,7 +541,7 @@ class RowPlan:
             specs[name] = stream_spec(raw, window, step, encoder, period)
         shifter = BundleShifter(specs, shift=self.shift)
         if shifter.n_windows <= 0:
-            raise ValueError(f"The streams hold no window of {self.window} with a step of {self.step}.")
+            raise ValueError(f"The signals hold no window of {self.window} with a step of {self.step}.")
         first = next(iter(self.streams.values()))
         origin = (float(np.asarray(first.time, dtype=float).ravel()[0])
                   if first.time is not None and len(np.asarray(first.time)) else 0.0)
@@ -566,14 +566,14 @@ class RowPlan:
             # latest start. A categorical stream that is read at its time stamps is read on no clock.
             sampled = next((ds for ds in datasets.values() if getattr(ds, 'clock', None) is not None), None)
             if sampled is not None:
-                stamps = np.asarray(sampled.time_vector, dtype=float)
+                stamps = np.asarray(sampled.timestamps, dtype=float)
                 at = int(np.searchsorted(stamps, origin - 1e-9 * abs(sampled.period)))
                 origin = float(stamps[min(at, len(stamps) - 1)])
             end = float(min(e[1] for e in extents))
             if origin >= end:
                 raise ValueError(
-                    f"The streams share no stretch of time: the latest starts at {origin:.6g} and "
-                    f"the earliest ends at {end:.6g}."
+                    f"The signals share no stretch of time. The latest of their starts is {origin:.6g}. The "
+                    f"earliest of their ends is {end:.6g}."
                 )
             # As WindowManager.create_windows: every window within each stream's
             # bound (processors.base.SampledStream), with one step left at the end
@@ -582,9 +582,9 @@ class RowPlan:
             times = np.arange(origin, starts_end - (self.step if self.shift else 0.0), self.step)
             if not len(times):
                 raise ValueError(
-                    f"The streams hold no window of {self.window:g} with a step of {self.step:g}. The stretch of "
-                    f"time that every stream covers, from {origin:.6g}, is shorter than one window"
-                    + (" and the step that the shift of the rows leaves at its end." if self.shift else "."))
+                    f"The signals hold no window of {self.window:g} with a step of {self.step:g}. The stretch of "
+                    f"time that every signal covers starts at {origin:.6g} and is shorter than one window"
+                    + (" plus the step that the shift of the rows leaves at its end." if self.shift else "."))
         attach(datasets, manager, times)
         periods = [ds.period for ds in datasets.values() if getattr(ds, 'period', None)]
         for name, ds in datasets.items():
@@ -638,7 +638,7 @@ class RowPlan:
         # The period of each stream of samples and the clock that it is read on. A chunk of this plan reads its
         # samples with them (cut). A categorical stream that is read at its time stamps has no clock.
         clocks = OrderedDict((name, (ds.period, ds.clock)) for name, ds in datasets.items()
-                             if hasattr(ds, 'time_vector'))
+                             if hasattr(ds, 'timestamps'))
         return {'windows': windows, 'times': times, 'origin': origin, 'clocks': clocks,
                 'spans': {name: float(self.window) for name in datasets},
                 'retention': retention, 'drop': drop, 'at_start': at_start, 'shifter': shifter,
@@ -665,7 +665,7 @@ class RowPlan:
         :func:`neural_mi.devices.storage_device` gives for ``data_device`` and the compute device ``device``."""
         needed = [*roles.x, roles.y]
         if any(name not in self.streams for name in needed):
-            raise ValueError(f"A plan builds the dataset of a Trainer from its signals "
+            raise ValueError(f"The rows of a training read the signals "
                              f"{' and '.join(map(repr, needed))}. This plan has the signals "
                              f"{', '.join(map(repr, self.streams))}. create_dataset(x, y, ...) names its two signals "
                              f"'x' and 'y'.")
@@ -707,7 +707,7 @@ class RowPlan:
                            row_geometry=self.row_geometry, phases=self.phases, kinds=self.kinds)
         lo, hi = int(rows[0]), int(rows[-1]) + 1
         if hi - lo != len(rows) or np.any(np.diff(rows) != 1):
-            raise ValueError("A chunk of a plan of raw streams is one contiguous stretch of its rows.")
+            raise ValueError("A chunk of a plan of raw signals is one contiguous stretch of its rows.")
         times = self.rows()['times'][lo:hi]
         start, end = float(times[0]), float(times[-1]) + self.window + (self.step if self.shift else 0.0)
         if self.route == 'unfold':
@@ -859,9 +859,9 @@ def _warn_filled(datasets, kept: Optional[np.ndarray] = None) -> None:
                 f"{bridged} of the {n_rows} kept windows of the signal {signal_name(name)} have more than "
                 f"nmi.Continuous(warn_bridged_fraction_above={ds.warn_bridged_fraction_above:g}) of their values filled across a pause longer than {ONE_MISSING:g} periods. "
                 f"{int(np.sum(created[rows] == n))} kept windows hold no recorded value. "
-                f"interpolation_method={ds.interpolation_method!r} fills every pause of up to "
-                f"gap_factor={ds.gap_factor:g} periods. A gap_factor that is shorter than a window keeps "
-                f"windows that consist of filled values out.",
+                f"nmi.Continuous(interpolation_method={ds.interpolation_method!r}) fills every pause of up to "
+                f"nmi.Continuous(gap_factor={ds.gap_factor:g}) periods. A gap_factor that is shorter than a window "
+                f"keeps windows that consist of filled values out.",
                 UserWarning, stacklevel=user_stacklevel())
 
 
@@ -887,7 +887,7 @@ def _warn_labels_off_clock(datasets, kept: Optional[np.ndarray] = None) -> None:
         rows = np.ones(len(ds.filled_slots), dtype=bool) if kept is None else np.asarray(kept, dtype=bool)
         on_kept = rows[far[0]]
         window, slot, sample = far[0][on_kept], far[1][on_kept], far[2][on_kept]
-        stamp, beside = ds.time_vector[sample], np.zeros(len(window), dtype=bool)
+        stamp, beside = ds.timestamps[sample], np.zeros(len(window), dtype=bool)
         others = [other for key, other in datasets.items() if key != name and hasattr(other, 'stamps_held')]
         held = [other.stamps_held(window, np.clip(np.rint(slot * ds.period / other.period).astype(np.int64), 0,
                                                   other.max_samples_per_window - 1)) for other in others]

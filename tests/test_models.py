@@ -95,18 +95,18 @@ class TestUnifiedActivationHandling:
         assert out.shape == (4, 4)
 
     def test_mlp_unknown_activation_raises_clean_value_error(self):
-        with pytest.raises(ValueError, match="Unknown activation.*Supported"):
+        with pytest.raises(ValueError, match=r"nmi.Model\(activation=...\) must be one of"):
             MLP(input_dim=32, hidden_dim=8, embedding_dim=4, n_layers=1, activation='not_a_real_activation')
 
     def test_cnn1d_unknown_activation_raises_clean_value_error(self):
         """An unknown activation raises a ValueError that lists the supported ones."""
-        with pytest.raises(ValueError, match="Unknown activation.*Supported"):
+        with pytest.raises(ValueError, match=r"nmi.Model\(activation=...\) must be one of"):
             CNN1D(input_dim=1, hidden_dim=8, embedding_dim=4, n_layers=1, activation='not_a_real_activation',
                   window_size=128)
 
     def test_cnn2d_unknown_activation_raises_clean_value_error(self):
         from neural_mi.models.embeddings import CNN2D
-        with pytest.raises(ValueError, match="Unknown activation.*Supported"):
+        with pytest.raises(ValueError, match=r"nmi.Model\(activation=...\) must be one of"):
             CNN2D(input_dim=1, hidden_dim=8, embedding_dim=4, n_layers=1, activation='not_a_real_activation')
 
     def test_cnn1d_gelu_now_reachable(self, x_data_cnn):
@@ -708,9 +708,9 @@ class TestWindowPositions:
         assert torch.allclose(mean(a), mean(b), atol=1e-6)
 
     def test_flatten_needs_the_window_length(self):
-        with pytest.raises(ValueError, match='needs window_size'):
+        with pytest.raises(ValueError, match='needs the length of the window'):
             CNN1D(1, 8, 4, 1)
-        with pytest.raises(ValueError, match='not a recognised value'):
+        with pytest.raises(ValueError, match=r"nmi.Model\(pooling_method=...\) must be 'flatten' or 'mean'. It is 'max'."):
             CNN1D(1, 8, 4, 1, window_size=10, pooling_method='max')
 
     def _seen(self, monkeypatch, cls):

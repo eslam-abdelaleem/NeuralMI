@@ -55,7 +55,8 @@ def _logdet(matrix: np.ndarray, *blocks: np.ndarray) -> float:
     sign, value = np.linalg.slogdet(matrix[np.ix_(index, index)])
     if sign <= 0:
         raise ValueError("The covariance of the rows is singular, because some channels are linear combinations of "
-                         "the others. ridge_fraction=0 adds no ridge. A ridge_fraction above 0, as in "
+                         "the others. nmi.Estimator('gaussian', ridge_fraction=0) adds no ridge. A ridge_fraction "
+                         "above 0, as in "
                          "nmi.Estimator('gaussian', ridge_fraction=1e-6), keeps every log-determinant "
                          "finite.")
     return float(value)

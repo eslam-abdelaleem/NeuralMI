@@ -191,7 +191,7 @@ class TestFourDInputHandling:
             'estimator': 'infonce', 'units': 'nats',
             'verbose': False, 'show_progress': False,
         }
-        with pytest.raises(ValueError, match="CNN1D"):
+        with pytest.raises(ValueError, match=r"Model\(encoder='cnn'\) reads no images"):
             run_training_task(Task(_rows(), params))
 
     @patch('neural_mi.analysis.task.build_critic')
@@ -309,13 +309,13 @@ class TestSpatialSplits:
     @pytest.mark.parametrize('method', ['horizontal', 'vertical', 'row_interleaved',
                                         'column_interleaved', 'diagonal', 'antidiagonal'])
     def test_3d_input_raises_for_spatial_splits(self, method):
-        with pytest.raises(ValueError, match='requires 4-D input'):
+        with pytest.raises(ValueError, match='splits images and needs rows of shape'):
             self._split(torch.randn(20, 4, 8), method)
 
     @pytest.mark.parametrize('method, h, w', [('horizontal', 1, 8), ('row_interleaved', 1, 8),
                                               ('vertical', 8, 1), ('column_interleaved', 8, 1)])
     def test_a_single_row_or_column_raises(self, method, h, w):
-        with pytest.raises(ValueError, match='requires'):
+        with pytest.raises(ValueError, match='needs [HW] of 2 or more'):
             self._split(self._4d(h=h, w=w), method)
 
     def test_first_side_channels_split_4d(self):
@@ -343,7 +343,7 @@ class TestSpatialSplits:
         with caplog.at_level('INFO', logger='neural_mi'):
             [(_, _, params)] = self._split(self._4d(h=4, w=5), 'diagonal', {'use_shared_encoder': True})
         assert params['use_shared_encoder'] is False
-        assert 'produced unequal halves' in caplog.text
+        assert 'gives a first half with' in caplog.text
 
     def test_even_split_keeps_shared_encoder(self):
         [(_, _, params)] = self._split(self._4d(), 'horizontal', {'use_shared_encoder': True})
@@ -351,5 +351,5 @@ class TestSpatialSplits:
 
     @pytest.mark.parametrize('model', ['cnn2d', 'cnn'])
     def test_triangular_splits_refuse_convolutional_encoders(self, model):
-        with pytest.raises(ValueError, match='triangular'):
+        with pytest.raises(ValueError, match='triangles of pixels'):
             self._split(self._4d(), 'diagonal', {'encoder': model})

@@ -144,7 +144,7 @@ class TestApplying:
         assert np.allclose(out['x'], x ** 2) and any('a transform of your own' in m for m in messages)
         with pytest.raises(ValueError, match="whose domain is 'channel'"):
             apply_preprocessing({'x': x}, {}, nmi.Preprocessing(time_transform=Square()), quantity='q', rate=False)
-        with pytest.raises(ValueError, match='not a channel transform'):
+        with pytest.raises(ValueError, match=r"nmi.Preprocessing\(channel_transform=...\) must be .* or a Transform of your own. It is 'whiten'."):
             apply_preprocessing({'x': x}, {}, nmi.Preprocessing(channel_transform='whiten'), quantity='q', rate=False)
 
 
@@ -249,8 +249,7 @@ class TestTheRowsPartOfTheCheck:
                    training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
         # 30 held-out rows are fewer than one default batch of 128, which the line says.
         assert ('Data check: 300 samples reach the estimator, 30 of them held out, fewer than one training '
-                'batch (batch_size=128)') in caplog.text
-        assert "ceiling of log(30) low; their scale is x 1" in caplog.text
+                'batch (Training(batch_size=128)). Their scale is x 1') in caplog.text
 
     def test_spike_times_far_from_unit_scale_warn(self):
         messages = self._spike_call({'window_size': 0.01})
@@ -260,7 +259,7 @@ class TestTheRowsPartOfTheCheck:
 
     def test_rates_from_fine_bins_warn_and_name_the_counts(self):
         messages = self._spike_call({'window_size': 0.1, 'bin_size': 0.001, 'convert_counts_to_rates': True})
-        assert messages and 'convert_counts_to_rates=False keeps the counts' in messages[0]
+        assert messages and 'nmi.Spikes(convert_counts_to_rates=False) keeps the counts' in messages[0]
 
     def test_rows_the_tasks_cut_are_checked_too(self, caplog):
         """With use_random_window_offset on, the default, each task cuts and moves its own rows. The check reads the
@@ -271,7 +270,7 @@ class TestTheRowsPartOfTheCheck:
             warnings.simplefilter('always')
             nmi.mi(nmi.Spikes(spikes), nmi.Spikes(spikes), window_size=0.01, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_input_scaling=False), training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
         assert any('spike times within each window' in str(w.message) for w in caught)
-        assert 'their scale is x ' in caplog.text
+        assert 'Their scale is x ' in caplog.text
 
 
 class TestTheCheckOnLargeStreams:
@@ -401,6 +400,12 @@ class TestTheChecksOfInputScaling:
         assert not any('heavy tails' in m for m in self._messages(rng.standard_normal((2000, 2))))
         assert not any('heavy tails' in m for m in self._messages(np.exp(1.5 * rng.standard_normal((2000, 2))),
                                                                   warn_heavy_tail_above=10.0))
+
+    def test_one_heavy_tailed_channel_is_named_in_the_singular(self):
+        rng = np.random.default_rng(35)
+        x = np.column_stack([np.exp(1.5 * rng.standard_normal(2000)), rng.standard_normal(2000)])
+        heavy = [m for m in self._messages(x) if 'heavy tails' in m]
+        assert heavy and heavy[0].startswith('Channel 0 of the signal `x` has heavy tails. In it, the standard')
 
     def test_a_channel_transform_settles_what_it_transforms(self):
         """The check reads the streams after Preprocessing, so a copula leaves no heavy tail to warn about."""

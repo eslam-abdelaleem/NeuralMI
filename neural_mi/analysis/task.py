@@ -22,6 +22,7 @@ from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
 from neural_mi.estimators import ESTIMATORS, options_in, trains_network
 from neural_mi.training.trainer import Trainer
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.places import listed_as, setting_with
 from neural_mi.models.io import EMBEDDING_BATCH, MODEL_LABELS, save_network
 from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_identity
 from neural_mi.data.processors import scaled_streams, side_scaling, stream_kind_of
@@ -217,17 +218,15 @@ def _input_sizes(dataset, settings: Dict[str, Any]) -> Dict[str, Any]:
             _cls = encoder_class(str(_emb))
             if _cls is not None and _cls.needs_rectangular_input and not _cls.image_input:
                 raise ValueError(
-                    f"encoder='{_emb}' ({_cls.__name__}) does not support 4-D input "
-                    f"(shape {tuple(_x.shape)}). "
-                    "Use encoder='cnn2d' to preserve spatial structure "
-                    "or encoder='mlp' to process flattened C×H×W features."
+                    f"Model(encoder='{_emb}') reads no images. The rows of X have the shape {tuple(_x.shape)}. "
+                    f"Model(encoder='cnn2d') keeps their spatial structure. Model(encoder='mlp') reads their "
+                    f"C×H×W values as one flat row."
                 )
             elif _cls is None or not _cls.image_input:
                 warnings.warn(
-                    f"encoder='{_emb}' received 4-D input "
-                    f"(shape {tuple(_x.shape)}). "
-                    "Spatial dimensions H×W are not preserved by this model. "
-                    "Consider encoder='cnn2d' for spatially-structured data.",
+                    f"Model(encoder='{_emb}') received 4-D input of shape {tuple(_x.shape)}. The encoder "
+                    f"flattens the spatial axes H and W. Model(encoder='cnn2d') keeps them for data with a spatial "
+                    f"structure.",
                     UserWarning,
                     stacklevel=user_stacklevel(),
                 )
@@ -324,13 +323,14 @@ def _critic(settings: Dict[str, Any], architecture: Dict[str, Any]):
     """
     critic = build_critic(setting(settings, 'critic'), architecture, settings.get('custom_encoder'))
     if not embeds_each_side(critic):
-        _wanted = [f"{name}={setting(settings, name)!r}" for name in _READ_EMBEDDINGS if setting(settings, name)]
+        _wanted = [setting_with(name, setting(settings, name)) for name in _READ_EMBEDDINGS if setting(settings, name)]
         if _wanted:
             raise ValueError(
-                f"{' and '.join(_wanted)} {'needs' if len(_wanted) == 1 else 'need'} the critic's embedding "
-                f"of each side, and this critic gives none. critic='concat' scores the pair without "
-                f"embedding either side, and a custom_critic gives embeddings only when it defines "
-                f"get_embeddings(x, y) returning (z_x, z_y). Use critic='separable' or 'hybrid'."
+                f"{listed_as(_wanted)} {'needs' if len(_wanted) == 1 else 'need'} the embedding of each side from "
+                f"the critic. This critic gives none. Model(critic='concat') scores the pair without embedding "
+                f"either side. A critic of Model(custom_critic=...) gives embeddings only when it defines "
+                f"get_embeddings(x, y) returning (z_x, z_y). Use Model(critic='separable') or "
+                f"Model(critic='hybrid')."
             )
     return critic
 
@@ -350,8 +350,8 @@ def _decoders(critic, dataset, settings: Dict[str, Any], sizes: Dict[str, Any]):
     for _key in ('hidden_dim', 'hidden_dim_y'):
         if isinstance(settings.get(_key), list):
             raise ValueError(
-                f"use_decoder=True needs one hidden width, because a decoder takes one width, "
-                f"and {_key} is the list {settings[_key]}. Pass an int."
+                f"Model(use_decoder=True) needs one hidden width, because a decoder takes one width. "
+                f"Model({_key}=...) is the list {settings[_key]}. Pass an int."
             )
 
     _y_model = settings.get('encoder_y')
@@ -474,9 +474,8 @@ def _embeddings(model, run, settings: Dict[str, Any], device) -> Dict[str, Any]:
         # any training happens; the model scores pairs, so a task that
         # trained at all has two of them.
         raise ValueError(
-            "Embedding extraction reached a trained task with no Y side. Both "
-            "sides exist by construction for every analysis. This is a broken "
-            "internal invariant and a bug in NeuralMI."
+            "Embedding extraction reached a trained network without the rows of its second side. Every "
+            "analysis builds both sides before it trains, so this is a bug in NeuralMI."
         )
     model.eval()
     # all_x may be a plain tensor or a tuple (BranchedEncoder's

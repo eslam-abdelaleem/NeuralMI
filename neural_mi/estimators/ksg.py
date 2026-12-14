@@ -190,9 +190,10 @@ def _check_rows(n: int, k: int, exclude: int) -> None:
     fewest = int(_candidates(n, exclude).min()) if n else 0
     if fewest < k:
         raise ValueError(
-            f"KSG needs n_neighbors={k} neighbours for each row among the rows more than exclusion_window={exclude} "
-            f"rows away in time. {n} rows leave as few as {fewest} such rows. Give the call more rows, or a smaller "
-            f"n_neighbors or exclusion_window in nmi.Estimator('ksg', ...).")
+            f"KSG needs {k} neighbours for each row (nmi.Estimator('ksg', n_neighbors={k})) among the rows more than "
+            f"{exclude} rows away in time (nmi.Estimator('ksg', exclusion_window={exclude})). {n} rows leave as few "
+            f"as {fewest} such rows. Give the call more rows, or a smaller n_neighbors or exclusion_window in "
+            f"nmi.Estimator('ksg', ...).")
 
 
 def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool = default_of('gaussianize'),

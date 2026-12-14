@@ -35,6 +35,12 @@ class TemporalWindowDataset(Dataset, ABC):
         """Compute maximum samples that fit in a window."""
         pass
     
+    def _require_grid(self) -> None:
+        """Refuse to cut windows before a plan attaches its grid (:meth:`set_window_manager`)."""
+        if self.window_manager is None:
+            raise RuntimeError("The windows of a signal are cut once a plan attaches its grid. This signal has no "
+                               "grid yet.")
+
     @abstractmethod
     def move_data_to_windows(self):
         """Process raw data into windowed format."""
@@ -87,9 +93,9 @@ class SampledStream:
         the longer stream, so its windows hold the samples that the same windows of the longer stream hold."""
         if stream.clock is not None:
             self.period = float(stream.clock[0])
-        self._stretch = stretches(self.time_vector, self.period, gap_factor)
+        self._stretch = stretches(self.timestamps, self.period, gap_factor)
         self.clock = (np.asarray(stream.clock[1], dtype=float) if stream.clock is not None
-                      else fitted_clock(self.time_vector, self._stretch, self.period))
+                      else fitted_clock(self.timestamps, self._stretch, self.period))
 
     def _compute_max_samples_per_window(self):
         """How many samples a window of ``window_size`` holds: every sample stamped inside it
@@ -99,7 +105,7 @@ class SampledStream:
     def get_temporal_extent(self):
         """From the first sample to the end of the last one's period, where a window that starts on the
         last sample still has it."""
-        return self.time_vector[0], self.time_vector[-1] + self.period
+        return self.timestamps[0], self.timestamps[-1] + self.period
 
     def window_starts_end(self, window_size: float) -> float:
         """A window starts no later than one window before the end of the extent. Half a period of slack

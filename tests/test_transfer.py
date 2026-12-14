@@ -107,7 +107,7 @@ class TestTransferEntropy:
         """transfer_entropy() needs history_window."""
         x = np.random.randn(N, 1)
         y = np.random.randn(N, 1)
-        with pytest.raises(TypeError, match="missing a required argument: 'history_window'"):
+        with pytest.raises(TypeError, match=r"transfer_entropy\(\) needs `history_window`."):
             nmi.transfer_entropy(source=x, target=y, model=_MODEL, training=_TRAINING, n_workers=1)
 
 

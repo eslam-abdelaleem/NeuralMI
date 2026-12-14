@@ -113,7 +113,7 @@ def test_the_variational_settings_apply_and_are_not_called_ignored():
     said = ' '.join(m for m in messages if 'no effect' in m)
     assert 'use_variational' not in said and 'mi_weight' not in said
     _, messages = _run(x, y, model=nmi.Model(custom_critic=Recipe, mi_weight=4.0), seed=0)
-    assert any('mi_weight (use_variational=True only)' in m for m in messages)
+    assert any('Model(mi_weight=...) (Model(use_variational=True) only)' in m for m in messages)
 
 
 class WithEmbeddings(Recipe):
@@ -130,7 +130,7 @@ def test_a_decoder_needs_the_embedding_of_each_side():
     and one that gives them trains with decoders at the size of its embeddings, whatever Model's
     embedding_dim says."""
     x, y = _data()
-    with pytest.raises(ValueError, match="needs the critic's embedding of each side"):
+    with pytest.raises(ValueError, match="needs the embedding of each side from the critic"):
         _run(x, y, model=nmi.Model(custom_critic=Recipe, use_decoder=True), seed=0)
 
     def six_wide(input_dim_x, input_dim_y):

@@ -42,6 +42,7 @@ from typing import Any, Dict
 
 from neural_mi.defaults import AUGMENTATION_DEFAULTS
 from neural_mi.messages import user_stacklevel
+from neural_mi.places import listed_as
 
 # All keys that require 4-D input
 _SPATIAL_KEYS = frozenset({
@@ -105,8 +106,10 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
     unknown = sorted(set(aug_params) - _VALID_KEYS)
     if unknown:
         warnings.warn(
-            f"Unrecognised augmentation key(s) {unknown} are ignored and those "
-            f"augmentations are not applied. Valid keys are {sorted(_VALID_KEYS)}.",
+            f"Training(augmentation_params=...) names {listed_as([repr(key) for key in unknown])}. The library "
+            f"has no augmentation of {'that name' if len(unknown) == 1 else 'these names'}, so the call leaves "
+            f"{'it' if len(unknown) == 1 else 'them'} out. The augmentations are "
+            f"{listed_as([repr(key) for key in sorted(_VALID_KEYS)])}.",
             UserWarning, stacklevel=user_stacklevel(),
         )
 
@@ -116,8 +119,8 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
     requested_spatial = _SPATIAL_KEYS & set(aug_params)
     if requested_spatial and not is_4d:
         warnings.warn(
-            f"Spatial augmentations {sorted(requested_spatial)} require 4-D input "
-            f"(N, C, H, W). Got {x.ndim}-D, spatial augmentations will be skipped.",
+            f"The spatial augmentations {listed_as([repr(key) for key in sorted(requested_spatial)])} need rows of "
+            f"shape (N, C, H, W). The rows have {x.ndim} axes, so the spatial augmentations are skipped.",
             UserWarning, stacklevel=user_stacklevel(),
         )
 

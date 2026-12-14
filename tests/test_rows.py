@@ -107,7 +107,8 @@ class TestTheSplitReadsTheRecord:
         # buys 4 samples, far short of a row.
         x, _ = _series(400)
         _, messages = _quiet(nmi.active_information_storage, x, history_window=30)
-        assert any('Blocked split may leak raw samples' in m for m in messages)
+        assert any("Split(split_method='blocked') may let a training row and a held-out row share samples" in m
+                   for m in messages)
 
     def test_a_random_split_of_overlapping_rows_warns(self):
         """The warning names the encoders the copies fool: in tutorial 04's windows a recurrent encoder
@@ -115,13 +116,13 @@ class TestTheSplitReadsTheRecord:
         did not."""
         x, _ = _series()
         _, messages = _quiet(nmi.active_information_storage, x, history_window=4, split=nmi.Split(split_method='random'))
-        leak = [m for m in messages if 'Random split of rows that share samples' in m]
+        leak = [m for m in messages if "Split(split_method='random') draws the held-out rows from rows that share" in m]
         assert leak and 'recurrent' in leak[0] and 'default MLP, is less exposed' in leak[0]
 
     def test_a_random_split_of_rows_that_share_nothing_is_quiet(self):
         x, y = _series()
         _, messages = _quiet(nmi.mi, x, y, window_size=1, split=nmi.Split(split_method='random'))
-        assert not any('Random split of rows' in m for m in messages)
+        assert not any("Split(split_method='random') draws the held-out rows" in m for m in messages)
 
     def test_the_split_dimensionality_shares_runs_the_same_checks(self):
         from neural_mi.analysis.dimensionality import _get_or_create_shared_split
@@ -130,8 +131,8 @@ class TestTheSplitReadsTheRecord:
             _get_or_create_shared_split({'row_step': 1.0, 'row_span': 50.0}, 1000)
             _get_or_create_shared_split({'row_step': 1.0, 'row_span': 50.0, 'split_method': 'random'}, 1000)
         messages = [str(w.message) for w in caught]
-        assert any('Blocked split may leak' in m for m in messages)
-        assert any('Random split of rows that share samples' in m for m in messages)
+        assert any("Split(split_method='blocked') may let a training row" in m for m in messages)
+        assert any("Split(split_method='random') draws the held-out rows from rows that share" in m for m in messages)
 
 
 class TestRigorousChunks:
@@ -270,7 +271,7 @@ class TestShiftingRowsAStrideThins:
         for shift, leaks in ((False, False), (True, True)):
             training = nmi.Training(max_epochs=2, batch_size=16, use_random_window_offset=shift)
             _, messages = _quiet(nmi.active_information_storage, x, history_window=4, stride=3, training=training)
-            assert any('Blocked split may leak' in m for m in messages) == leaks
+            assert any("Split(split_method='blocked') may let a training row" in m for m in messages) == leaks
 
     @pytest.mark.parametrize('params', [{'window_size': 5, 'step_size': 3},
                                         {'window_size': 0.005, 'step_fraction': 0.6, 'sample_rate': 1000.0}],
@@ -285,7 +286,7 @@ class TestShiftingRowsAStrideThins:
         clock = {key: value for key, value in params.items() if key not in window}
         _, messages = _quiet(nmi.mi, nmi.Continuous(x, **clock), nmi.Continuous(y, **clock), **window,
                              training=training)
-        assert any('Blocked split may leak' in m for m in messages)
+        assert any("Split(split_method='blocked') may let a training row" in m for m in messages)
 
     def test_a_block_of_rows_built_at_every_step_holds_one_span(self):
         from neural_mi.analysis.permutation import _window_rows

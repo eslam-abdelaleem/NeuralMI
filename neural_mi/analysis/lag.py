@@ -12,7 +12,8 @@ import numpy as np
 import torch
 
 from neural_mi.config import SIGNALS
-from neural_mi.messages import logger, user_stacklevel
+from neural_mi.messages import logger, signal_name, user_stacklevel
+from neural_mi.places import listed_as
 
 
 def _as_array(data):
@@ -32,16 +33,16 @@ def _lag_in_samples(lag, kind: Optional[str], shape, sample_rate: Optional[float
     if kind is None:
         if len(shape) >= 3:
             warnings.warn(
-                f"Lag on pre-processed data with shape {tuple(shape)}. Axis 0 counts "
+                f"Lag on rows built already with shape {tuple(shape)}. Axis 0 counts "
                 f"windows. lag={lag} shifts by {lag} windows ({lag} x step_size "
-                f"timepoints). Pass the recording itself with a window of the call, as in "
-                f"mi(x, y, window_size=..., lag=...), for a lag in timepoints.",
+                f"samples). Pass the recording itself with a window of the call, as in "
+                f"mi(x, y, window_size=..., lag=...), for a lag in samples.",
                 UserWarning, stacklevel=user_stacklevel()
             )
         else:
             logger.info(
-                f"Lag on pre-processed data with shape {tuple(shape)}. Axis 0 counts "
-                f"timepoints and lag={lag} shifts by {lag} samples."
+                f"Lag on rows built already with shape {tuple(shape)}. Axis 0 counts "
+                f"samples, and lag={lag} shifts by {lag} samples."
             )
         return int(lag)
     if sample_rate is not None:
@@ -55,6 +56,12 @@ def _lag_in_samples(lag, kind: Optional[str], shape, sample_rate: Optional[float
         UserWarning, stacklevel=user_stacklevel()
     )
     return int(lag)
+
+
+def cuts_arrays(kinds: Dict[str, Optional[str]]) -> bool:
+    """Whether a lag cuts arrays by a number of samples (:func:`shift_streams`). It does unless X holds spike times
+    or every other stream does. The lag then moves only spike times."""
+    return kinds['x'] != 'spike' and any(kind != 'spike' for name, kind in kinds.items() if name != 'x')
 
 
 def shift_streams(streams: Dict[str, Any], kinds: Dict[str, Optional[str]], lag,
@@ -78,16 +85,16 @@ def shift_streams(streams: Dict[str, Any], kinds: Dict[str, Optional[str]], lag,
     others = [name for name in streams if name != 'x']
     out = dict(streams)
     if kinds['x'] == 'spike' and any(kinds[name] != 'spike' for name in others):
-        named = ', '.join(f"{name.upper()} '{kinds[name]}'" for name in others)
-        logger.info(f"Mixed-modality lag with X 'spike' and {named}. X's spike times are shifted by +{lag}s and "
-                    f"the other streams stay at their original times.")
+        logger.info(f"The lag moves the spike times of {signal_name('x')} by {lag:+g} s and leaves "
+                    f"{listed_as([signal_name(name) for name in others])} at {'its' if len(others) == 1 else 'their'} "
+                    f"times.")
         out['x'] = [spikes + lag for spikes in streams['x']]
         return out
     spiking = [name for name in others if kinds[name] == 'spike']
     arrays = [name for name in others if kinds[name] != 'spike']
     if kinds['x'] != 'spike' and spiking:
-        logger.info(f"Mixed-modality lag with {', '.join(name.upper() for name in spiking)} 'spike' and X "
-                    f"'{kinds['x']}'. The spike times are shifted by -{lag}s and X stays at its original times.")
+        logger.info(f"The lag moves the spike times of {listed_as([signal_name(name) for name in spiking])} by "
+                    f"{-lag:+g} s and leaves {signal_name('x')} at its times.")
     samples = (_lag_in_samples(lag, kinds[arrays[0]], np.shape(streams['x']), sample_rate) if arrays else 0)
     for name in spiking:
         if not (arrays and samples < 0):

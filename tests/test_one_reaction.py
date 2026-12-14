@@ -40,7 +40,7 @@ def test_each_critic_declares_whether_it_embeds_each_side():
 def test_settings_the_concat_critic_does_not_read_are_ignored_with_one_warning():
     """It builds no encoder, so X's and Y's encoder settings and use_shared_encoder have no effect."""
     model = nmi.Model(critic='concat', embedding_dim=8, encoder_y='mlp', use_shared_encoder=True)
-    with pytest.warns(UserWarning, match=r"embedding_dim, encoder_y, use_shared_encoder \(critic='concat'"):
+    with pytest.warns(UserWarning, match=r"Model\(embedding_dim=...\), Model\(encoder_y=...\) and Model\(use_shared_encoder=...\) \(Model\(critic='concat'\)"):
         result = nmi.mi(X, Y, model=model, **QUICK)
     assert result.repeats is not None
 
@@ -52,7 +52,7 @@ def test_settings_the_concat_critic_does_not_read_are_ignored_with_one_warning()
                          ids=['returned', 'tracked', 'spectrum', 'decoder'])
 def test_a_request_for_embeddings_the_critic_cannot_give_is_refused(asked):
     kwargs = {'model': nmi.Model(critic='concat'), **asked}
-    with pytest.raises(ValueError, match="needs the critic's embedding of each side"):
+    with pytest.raises(ValueError, match="needs the embedding of each side from the critic"):
         nmi.mi(X, Y, **kwargs, **QUICK)
 
 
@@ -67,9 +67,9 @@ def test_a_grid_over_a_setting_nothing_reads_is_refused_in_every_analysis(mode):
     """mi_weight applies only with use_variational=True. A fixed mi_weight is warned of, and a grid over it,
     which would train the same networks in every configuration, is refused the same way in every mode."""
     analysis = 'estimate' if mode in ('rigorous', 'lag') else mode
-    with pytest.warns(UserWarning, match=r"mi_weight \(use_variational=True only\)"):
+    with pytest.warns(UserWarning, match=r"Model\(mi_weight=...\) \(Model\(use_variational=True\) only\)"):
         warn_ineffective_settings(analysis, nmi.Model(mi_weight=0.5), None)
-    with pytest.raises(ValueError, match="sweep_grid varies 'mi_weight', which nothing in this call reads"):
+    with pytest.raises(ValueError, match="sweep_grid varies 'mi_weight', but nothing in this call reads"):
         nmi.mi(X, None if mode == 'pairwise' else Y, sweep_grid={'mi_weight': [0.5, 1.0]}, **MODE_CONFIGS[mode],
                **QUICK)
 

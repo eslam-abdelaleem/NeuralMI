@@ -51,7 +51,7 @@ from neural_mi.analysis.quantity import Quantity
 from neural_mi.config import (GROUPS, STEPS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing,
                               Rigorous, Split, Training, check_form)
 from neural_mi.engine import run
-from neural_mi.places import function_place, grid_keys, grid_place, name_error, register_function
+from neural_mi.places import function_place, grid_keys, grid_place, listed_as, name_error, register_function
 from neural_mi.results import Results
 
 # The functions whose value depends on the order of their two signals. They take the two signals by the required
@@ -176,6 +176,23 @@ def _refuse_missing(function: str, signal: str) -> None:
     raise TypeError(f"{function}() needs the signal `{signal}`, and it got None.")
 
 
+def _refuse_binding(function: str, signature: inspect.Signature, args: tuple, kwargs: dict) -> None:
+    """Refuse a call whose arguments do not fit the signature of ``function``: too many signals by position, or an
+    argument without a default that the call left out. A missing ``given`` gets the message of
+    :func:`_refuse_missing`, which names the function of the quantity without it."""
+    parameters = list(signature.parameters.values())
+    by_position = [p.name for p in parameters if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+    if len(args) > len(by_position):
+        raise TypeError(f"{function}() takes {len(by_position)} signal{'' if len(by_position) == 1 else 's'} by "
+                        f"position: {listed_as([f'`{n}`' for n in by_position])}. The call gave {len(args)}.")
+    given = set(by_position[:len(args)]) | set(kwargs)
+    for p in parameters:
+        if p.default is p.empty and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD) and p.name not in given:
+            if p.name == 'given':
+                _refuse_missing(function, p.name)
+            raise TypeError(f"{function}() needs {'the signal ' if p.name in SIGNAL_ARGUMENTS else ''}`{p.name}`.")
+
+
 def _named(function):
     """Make ``function`` the public function of its quantity.
 
@@ -213,7 +230,11 @@ def _named(function):
                 raise name_error(function_place(name), keyword)
         if name in DIRECTED:
             _check_direction(name, signature, args, kwargs)
-        bound = signature.bind(*args, **kwargs)
+        try:
+            bound = signature.bind(*args, **kwargs)
+        except TypeError:
+            _refuse_binding(name, signature, args, kwargs)
+            raise
         for signal in required:
             if bound.arguments.get(signal) is None:
                 _refuse_missing(name, signal)

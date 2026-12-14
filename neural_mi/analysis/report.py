@@ -66,15 +66,14 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
     elif len(counts) == 1:
         held = f"{counts[0]} of them held out"
     else:
-        held = f"{counts[0]} to {counts[-1]} of them held out, as train_fraction varies"
+        held = f"{counts[0]} to {counts[-1]} of them held out, as Split(train_fraction=...) varies"
     short = sorted((held_out_count(n_samples, p), setting(p, 'batch_size')) for p in trained
                    if too_few_held_out(held_out_count(n_samples, p), setting(p, 'batch_size')))
     if short:
-        # Not a warning: the curve warnings name the count when it matters.
+        # The count only. The warnings about the held-out curve name it when it changes how a result reads.
         n_held_out, batch = short[0]
-        held += (f", fewer than one training batch (batch_size={batch})"
-                 + (" in some configurations of the grid" if len(short) < len(trained) else "")
-                 + f", so the held-out curve's noise is large and its ceiling of log({n_held_out}) low")
+        held += (f", fewer than one training batch (Training(batch_size={batch}))"
+                 + (" in some configurations of the grid" if len(short) < len(trained) else ""))
     scales = []
     for name, data in (rows or {}).items():
         if not (torch.is_tensor(data) or isinstance(data, np.ndarray)) or len(data) == 0:
@@ -89,19 +88,26 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
                 and not (encoder_scales or {}).get(name, False)):
             side = stream.params or {}
             if side.get('bin_size') is not None:
-                held_in = ("They hold spike counts per bin, divided by the bin width when convert_counts_to_rates is "
-                           "set, which makes them rates. convert_counts_to_rates=False keeps the counts.")
+                held_in = ("They hold spike counts per bin. nmi.Spikes(convert_counts_to_rates=True) divides them by "
+                           "the bin width to give rates, and nmi.Spikes(convert_counts_to_rates=False) keeps the "
+                           "counts.")
             else:
-                held_in = "They hold spike times within each window, in the stream's time unit."
+                held_in = "They hold spike times within each window, in the time unit of the signal."
             warnings.warn(
                 f"The rows of the spike signal {name} have a typical scale of {scale:.3g}, more than "
                 f"a factor of Preprocessing(warn_scale_factor_above={warn_scale_factor_above:g}) from unit scale, where the networks start. "
                 f"{held_in} Model(use_input_scaling=True), the default, divides them by one number for the whole "
-                f"stream. That removes the unit and keeps the neurons' relative scales.",
+                f"signal. That removes the unit and keeps the neurons' relative scales.",
                 UserWarning, stacklevel=user_stacklevel(),
             )
-    logger.info(f"Data check: {n_samples} {unit} reach the estimator, {held}"
-                + (f"; their scale is {', '.join(scales)}" if scales else "") + ".")
+    logger.info(f"Data check: {n_samples} {_one(unit) if n_samples == 1 else unit} "
+                f"{'reaches' if n_samples == 1 else 'reach'} the estimator, {held}."
+                + (f" Their scale is {listed_as(scales)}." if scales else ""))
+
+
+def _one(unit: str) -> str:
+    """The word ``unit`` (``'samples'``, ``'windows'`` or ``'rows'``) for one of them."""
+    return unit[:-1] if unit.endswith('s') else unit
 
 
 def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[dict] = None,
@@ -125,16 +131,17 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
                                                        'optimizer', 'optimizer_params'))
     tips = []
     if any(setting(p, 'dropout') == 0.0 for p in configs):
-        tips.append("a dropout above 0")
+        tips.append("a Model(dropout=...) above 0")
     if any(norm_layer_of(p) is None for p in configs):
-        tips.append("norm_layer='layer'")
+        tips.append("Model(norm_layer='layer')")
     hidden = listed(setting(p, 'hidden_dim') for p in configs)
     embed = listed(setting(p, 'embedding_dim') for p in configs)
-    tips.append(f"a smaller hidden_dim (now {hidden}) and embedding_dim (now {embed})")
+    tips.append(f"a smaller Model(hidden_dim=...) (now {hidden}) and Model(embedding_dim=...) (now {embed})")
     if any(not (setting(p, 'optimizer_params') or {}).get('weight_decay') for p in configs):
-        tips.append("optimizer='adamw' with a weight_decay in optimizer_params")
+        tips.append("Training(optimizer='adamw') with a weight_decay in Training(optimizer_params=...)")
     warnings.warn(
-        f"Only {n_samples} {unit} reach the estimator, which is fewer than Evaluation(warn_rows_below="
+        f"Only {n_samples} {_one(unit) if n_samples == 1 else unit} {'reaches' if n_samples == 1 else 'reach'} "
+        f"the estimator, which is fewer than Evaluation(warn_rows_below="
         f"{warn_rows_below}). "
         f"The samples an estimate needs grow "
         f"roughly as N ~ d^2/I (tutorial 02, section 2). Here d is the number of latent "
@@ -142,7 +149,7 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
         f"Neither is known before estimating. A few latent dimensions that carry several bits need "
         f"few samples. Many dimensions or little information need far more. "
         f"rigorous=True tests whether the estimate still moves with the sample size. At "
-        f"this size regularisation also helps: {'; '.join(tips)}." + (f" {dropped}" if dropped else ""),
+        f"this size regularisation also helps: {listed_as(tips)}." + (f" {dropped}" if dropped else ""),
         UserWarning, stacklevel=user_stacklevel(),
     )
 
@@ -163,15 +170,15 @@ def warn_if_shift_windows_dead(settings: dict, shifts: bool, user_set_keys: set,
     if row_geometry(settings) is not None or offsets:
         # Rows built by offset at every step of their series (stride=1).
         warnings.warn(
-            "use_random_window_offset=True has no effect here: the rows start one step apart, so a shift "
-            "would only relabel them. The rows of a quantity built by time offsets shift when a "
+            "Training(use_random_window_offset=True) has no effect here. The rows start one step apart, so a "
+            "shift would only relabel them. The rows of a quantity built by time offsets shift when a "
             "stride above one thins them. Set Training(use_random_window_offset=False) to silence this warning.",
             UserWarning, stacklevel=user_stacklevel(),
         )
         return
     warnings.warn(
-        "use_random_window_offset=True has no effect here: no window cuts the signals, so "
-        "there are no windows to move. "
+        "Training(use_random_window_offset=True) has no effect here, because no window cuts the signals. "
+        "There are no windows to move. "
         "Set Training(use_random_window_offset=False) to silence this warning.",
         UserWarning, stacklevel=user_stacklevel(),
     )

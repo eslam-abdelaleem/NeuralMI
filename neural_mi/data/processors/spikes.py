@@ -88,7 +88,7 @@ class SpikeTrains:
         self.data_orig = [np.array(st) for st in spike_times]
         for i, st in enumerate(self.data_orig):
             if len(st) > 1 and not np.all(st[:-1] <= st[1:]):
-                logger.debug(f"{type(self).__name__}: neuron {i} spike times are not sorted. Sorting automatically.")
+                logger.debug(f"Neuron {i}: its spike times are not sorted. The library sorts them.")
                 self.data_orig[i] = np.sort(st)
 
     def get_temporal_extent(self):
@@ -146,11 +146,11 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
             if len(bursty) > 0:
                 self._excluded_neurons = bursty.tolist()
                 logger.info(
-                    f"Excluding {len(bursty)} bursty neuron(s) "
-                    f"(indices: {bursty.tolist()}) whose peak spike count "
-                    f"exceeds {self.burst_factor}x the median "
-                    f"({median_max:.1f}). Remaining neurons: "
-                    f"{len(self.data_orig) - len(bursty)}."
+                    f"nmi.Spikes(drop_bursty_neurons=True) leaves out {len(bursty)} "
+                    f"{'neuron' if len(bursty) == 1 else 'neurons'} (indices {bursty.tolist()}). The fullest "
+                    f"window of each holds more than nmi.Spikes(burst_factor={self.burst_factor:g}) times the "
+                    f"median of {median_max:.1f} spikes over the neurons. {len(self.data_orig) - len(bursty)} "
+                    f"neurons remain."
                 )
                 # Filter data_orig in-place for this instance
                 self.data_orig = [st for i, st in enumerate(self.data_orig)
@@ -164,9 +164,9 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
             capped = max(1, int(self._max_spikes_cap))
             if self.max_samples_per_window > capped:
                 warnings.warn(
-                    f"SpikeWindowDataset: max_spikes_per_window cap applied "
-                    f"({self.max_samples_per_window} → {capped} slots). "
-                    "Spikes beyond the cap within any window will be dropped.",
+                    f"nmi.Spikes(max_spikes_per_window={capped}) keeps {capped} of the "
+                    f"{self.max_samples_per_window} slots that the fullest window needs. "
+                    "The spikes beyond the cap in a window are dropped.",
                     UserWarning, stacklevel=user_stacklevel()
                 )
             self.max_samples_per_window = min(self.max_samples_per_window, capped)
@@ -174,9 +174,10 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
         if median_max > 0 and self.max_samples_per_window > self.burst_factor * median_max:
             worst_neuron = int(np.argmax(per_neuron_max))
             warnings.warn(
-                f"Spike tensor allocation dominated by burst: neuron {worst_neuron} "
-                f"has peak {self.max_samples_per_window} spikes per window against a median of "
-                f"{median_max:.1f}. Consider drop_bursty_neurons=True.",
+                f"Neuron {worst_neuron} sets the width of the rows. The rows give every neuron "
+                f"{self.max_samples_per_window} slots in a window, more than nmi.Spikes(burst_factor="
+                f"{self.burst_factor:g}) times the median of {median_max:.1f} spikes that the neurons reach in "
+                f"their fullest window. nmi.Spikes(drop_bursty_neurons=True) leaves such neurons out.",
                 UserWarning, stacklevel=user_stacklevel()
             )
 
@@ -191,8 +192,7 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
 
         Requires an attached window manager.
         """
-        if self.window_manager is None:
-            raise RuntimeError("Cannot move data to windows: Window manager not initialized")
+        self._require_grid()
 
         wt = self.window_manager.window_times   # sorted window start times
         ws = self.window_manager.window_size

@@ -29,7 +29,7 @@ class TestEstimators:
         fast = dict(model=nmi.Model(embedding_dim=2, hidden_dim=8), training=nmi.Training(max_epochs=1),
                     show_progress=False, verbose=False)
         nmi.mi(x, x, estimator=nmi.Estimator('smile', clip='none'), **fast)
-        with pytest.raises(ValueError, match="takes a number or one of \\['none'\\]"):
+        with pytest.raises(ValueError, match=r"must be a number or 'none'"):
             nmi.mi(x, x, estimator=nmi.Estimator('smile', clip='off'), **fast)
 
     def test_smile_clips_only_the_unpaired_scores(self):

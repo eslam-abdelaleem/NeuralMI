@@ -223,7 +223,7 @@ def test_plot_embeddings_auto_method_pca_fallback():
 def test_plot_embeddings_none_method_requires_enough_dims():
     """method='none' with embedding_dim < dim must raise ValueError."""
     z = np.random.randn(50, 1)
-    with pytest.raises(ValueError, match="embedding_dim"):
+    with pytest.raises(ValueError, match="draws the first 2 embedding dimensions"):
         plot_embeddings(z, method='none', dim=2)
 
 

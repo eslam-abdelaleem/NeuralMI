@@ -411,9 +411,9 @@ class TestSettings:
     def test_a_concat_critic_is_refused_before_any_work(self, xy):
         """The mode reads the critic's embedding of each side, which the concat critic does not give, in
         the call's critic or in any value of a grid."""
-        with pytest.raises(ValueError, match="critic='concat' gives none"):
+        with pytest.raises(ValueError, match=r"Model\(critic='concat'\) gives none"):
             nmi.dimensionality(xy[0], xy[1], model=nmi.Model(critic='concat'), show_progress=False)
-        with pytest.raises(ValueError, match="critic='concat' gives none"):
+        with pytest.raises(ValueError, match=r"Model\(critic='concat'\) gives none"):
             nmi.dimensionality(xy[0], xy[1], sweep_grid={'critic': ['hybrid', 'concat']}, show_progress=False)
 
     def test_a_separable_critic_warns(self, monkeypatch, xy):
@@ -423,7 +423,7 @@ class TestSettings:
                                         embedding_dims=[1, 2, 3])
 
     def test_n_channel_splits_with_y_is_refused(self, xy):
-        with pytest.raises(ValueError, match='applies without y'):
+        with pytest.raises(ValueError, match='applies without `y`'):
             run_dimensionality_analysis(xy[0], {}, y_data=xy[1], n_channel_splits=3)
 
     def test_n_channel_splits_with_a_fixed_split_is_refused(self, xy):
@@ -431,15 +431,15 @@ class TestSettings:
             run_dimensionality_analysis(xy[0], {}, channel_split_method='spatial', n_channel_splits=3)
 
     def test_first_side_channels_with_another_split_method_is_refused(self, xy):
-        with pytest.raises(ValueError, match="channel_split_method='spatial' gives another"):
+        with pytest.raises(ValueError, match=r"dimensionality\(channel_split_method='spatial'\) gives another"):
             run_dimensionality_analysis(xy[0], {}, channel_split_method='spatial', first_side_channels=[0, 1])
 
     def test_first_side_channels_with_n_channel_splits_is_refused(self, xy):
-        with pytest.raises(ValueError, match=r'first_side_channels=\[0, 1\] splits X the same way'):
+        with pytest.raises(ValueError, match=r'dimensionality\(first_side_channels=\[0, 1\]\) splits `x` the same way'):
             run_dimensionality_analysis(xy[0], {}, first_side_channels=[0, 1], n_channel_splits=3)
 
     def test_an_unknown_split_method_is_refused(self, xy):
-        with pytest.raises(ValueError, match='Unknown channel_split_method'):
+        with pytest.raises(ValueError, match=r'dimensionality\(channel_split_method=...\) must be one of'):
             run_dimensionality_analysis(xy[0], {}, channel_split_method='zigzag')
 
     @pytest.mark.parametrize('kwargs', [dict(embedding_dims=[2, 64]),
@@ -486,7 +486,7 @@ class TestHalves:
         assert torch.equal(a, x[:, [0, 2, 4], ...]) and torch.equal(b, x[:, [1, 3, 5], ...])
 
     def test_unequal_halves_turn_off_a_shared_encoder_the_user_chose_with_a_warning(self):
-        with pytest.warns(UserWarning, match='produced unequal halves'):
+        with pytest.warns(UserWarning, match='gives a first half with'):
             [(_, _, params)] = dim._data_halves(torch.randn(20, 5), {'use_shared_encoder': True}, 'random', 1,
                                            first_side_channels=[0, 1], shared_chosen=True)
         assert params['use_shared_encoder'] is False
@@ -496,16 +496,16 @@ class TestHalves:
             [(_, _, params)] = dim._data_halves(torch.randn(20, 5), {'use_shared_encoder': True}, 'spatial', 1,
                                            shared_chosen=False)
         assert params['use_shared_encoder'] is False
-        assert 'produced unequal halves' in caplog.text and not recwarn
+        assert 'gives a first half with' in caplog.text and not recwarn
 
     @pytest.mark.parametrize('indices, match', [
-        ([0, 9], 'must hold channel indices from 0 to 3'), ([0, 1, 2, 3], 'holds every channel'), ([], 'is empty')])
+        ([0, 9], 'must be a list of channel indices from 0 to 3'), ([0, 1, 2, 3], 'holds every channel'), ([], 'is empty')])
     def test_bad_first_side_channels_are_refused(self, indices, match):
         with pytest.raises(ValueError, match=match):
             dim._data_halves(torch.randn(20, 4), {}, 'random', 1, first_side_channels=indices)
 
     def test_image_splits_need_four_dimensional_input(self):
-        with pytest.raises(ValueError, match='requires 4-D input'):
+        with pytest.raises(ValueError, match='splits images and needs rows of shape'):
             dim._data_halves(torch.randn(20, 4), {}, 'horizontal', 1)
 
     @pytest.mark.parametrize('method, a_shape, b_shape', [
@@ -517,7 +517,7 @@ class TestHalves:
         assert tuple(a.shape) == a_shape and tuple(b.shape) == b_shape
 
     def test_triangular_splits_refuse_a_convolutional_encoder(self):
-        with pytest.raises(ValueError, match='triangular'):
+        with pytest.raises(ValueError, match='triangles of pixels'):
             dim._data_halves(torch.randn(5, 1, 4, 4), {'encoder': 'cnn2d'}, 'diagonal', 1)
 
 
@@ -552,19 +552,19 @@ def test_run_returns_the_curve_and_the_reading():
 def test_an_embedding_dim_set_on_the_model_is_reported_as_ignored():
     x, y = _data()
     settings = dict(SMALL, model=nmi.Model(hidden_dim=16, embedding_dim=8))
-    with pytest.warns(UserWarning, match=r"embedding_dim \(dimensionality\(\) sets it"):
+    with pytest.warns(UserWarning, match=r"Model\(embedding_dim=...\) \(dimensionality\(\) sets it from dimensionality\(embedding_dims=...\)\)"):
         nmi.dimensionality(x, y, seed=0, **settings)
 
 
 @pytest.mark.parametrize('settings, match', [
-    (dict(n_restarts=0), r'n_restarts=0 \(dimensionality\(\)\) must be at least 1'),
-    (dict(n_channel_splits=0), r'n_channel_splits=0 \(dimensionality\(\)\) must be at least 1'),
-    (dict(plateau_fraction=1.5), r'plateau_fraction must lie in \(0, 1\]'),
-    (dict(reference_dim=1), r'reference_dim=1 \(dimensionality\(\)\) must be at least 2'),
-    (dict(reference_dim='large'), "reference_dim must be 'auto' or a whole number of 2"),
-    (dict(embedding_dims='all'), "embedding_dims must be 'auto' or a list"),
-    (dict(embedding_dims=[0, 2]), 'embedding_dims must hold whole numbers'),
-    (dict(embedding_dims=[]), 'embedding_dims must hold whole numbers')])
+    (dict(n_restarts=0), r'dimensionality\(n_restarts=...\) must be at least 1. It is 0.'),
+    (dict(n_channel_splits=0), r'dimensionality\(n_channel_splits=...\) must be at least 1. It is 0.'),
+    (dict(plateau_fraction=1.5), r'dimensionality\(plateau_fraction=\.\.\.\) must be more than 0 and at most 1'),
+    (dict(reference_dim=1), r'dimensionality\(reference_dim=...\) must be at least 2. It is 1.'),
+    (dict(reference_dim='large'), r"dimensionality\(reference_dim=\.\.\.\) must be 'auto' or a whole number of 2"),
+    (dict(embedding_dims='all'), r"dimensionality\(embedding_dims=\.\.\.\) must be 'auto' or a list"),
+    (dict(embedding_dims=[0, 2]), r"dimensionality\(embedding_dims=\.\.\.\) must be 'auto' or a list"),
+    (dict(embedding_dims=[]), r"dimensionality\(embedding_dims=\.\.\.\) must be 'auto' or a list")])
 def test_bad_settings_are_refused_before_any_fit(settings, match):
     x, y = _data()
     with pytest.raises(ValueError, match=match):

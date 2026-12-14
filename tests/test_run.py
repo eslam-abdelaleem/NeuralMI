@@ -364,7 +364,7 @@ def test_small_data_warning_suggests_layer_norm_only_where_it_is_off(critic, sug
                show_progress=False)
     messages = [str(w.message) for w in caught if 'reach the estimator' in str(w.message)]
     assert len(messages) == 1
-    assert ("norm_layer='layer'" in messages[0]) == suggested
+    assert ("Model(norm_layer='layer')" in messages[0]) == suggested
 
 
 def test_a_list_of_lags_is_the_lag_as_a_key_of_the_grid():
@@ -515,8 +515,8 @@ class TestAGridOfEstimatorsIsJudgedForEachValue:
     def test_a_grid_with_an_estimator_that_trains_no_network_stops_with_the_text_of_the_fixed_setting(self, function):
         x, y = self._data()
         extra = {'corruption_levels': [0.1, 1.0]} if function == 'coding_precision' else {}
-        with pytest.raises(ValueError, match=rf"{function}\(\) reads the embeddings of a trained critic, and "
-                                             rf"estimator='gaussian' trains none"):
+        with pytest.raises(ValueError, match=rf"{function}\(\) reads the embeddings of a trained critic. "
+                                             rf"nmi.Estimator\('gaussian'\) trains none"):
             getattr(nmi, function)(x, y, sweep_grid={'estimator': ['gaussian', 'ksg']}, show_progress=False,
                                    verbose=False, **extra)
 

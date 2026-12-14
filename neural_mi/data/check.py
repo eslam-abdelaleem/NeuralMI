@@ -89,6 +89,11 @@ def _channels(indices) -> str:
     return f"channel {indices[0]}" if len(indices) == 1 else f"channels {indices}"
 
 
+def _count_of_channels(n: int) -> str:
+    """``n`` channels in a message, in the number that ``n`` asks for."""
+    return f"{n} channel" if n == 1 else f"{n} channels"
+
+
 def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]], *, quantity: str,
                   rate: bool, preprocessing=None, encoder_scales: Optional[Dict[str, bool]] = None,
                   missing=None) -> None:
@@ -141,7 +146,8 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                 f"The signal {signal_name(name)} has non-finite values (NaN or infinite) in channel(s) {bad}. Every network that "
                 f"receives them produces NaN. Remove or fill them before the call.",
                 UserWarning, stacklevel=user_stacklevel())
-            parts.append(f"{signal_name(name)}: {len(finite)} channels, {len(bad)} with non-finite values")
+            parts.append(f"{signal_name(name)}: {_count_of_channels(len(finite))}, {len(bad)} with non-finite "
+                         f"values")
             continue
         constant = np.flatnonzero(constant_channels(std)).tolist()
         if constant:
@@ -151,7 +157,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                 UserWarning, stacklevel=user_stacklevel())
         live_index = np.setdiff1d(np.arange(len(std)), constant)
         live, live_mean = std[live_index], mean[live_index]
-        line = f"{signal_name(name)}: {len(std)} channels"
+        line = f"{signal_name(name)}: {_count_of_channels(len(std))}"
         if live.size:
             typical, typical_mean = float(np.median(live)), float(np.median(np.abs(live_mean)))
             line += f", scale {_fmt(live.min())} to {_fmt(live.max())}"
@@ -181,18 +187,20 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                     f"values are one repeated value, as in padded or sparse rows such as spike rows built by "
                     f"hand. The encoder scales each channel to unit scale. That moves the repeated value away from "
                     f"0 and raises a channel that is quiet because it carries little to the level of the others. "
-                    f"The rows of a record of spikes (nmi.Spikes) are divided by one number for the whole stream "
+                    f"The rows of a record of spikes (nmi.Spikes) are divided by one number for the whole signal "
                     f"instead, so the padding stays at 0 and quiet neurons stay quiet. Model(use_input_scaling=False) "
                     f"leaves the rows as they are.",
                     UserWarning, stacklevel=user_stacklevel())
             heavy = live_index[(ratio > warn_heavy_tail_above) & np.isfinite(ratio) & (tied <= warn_constant_fraction_above)].tolist()
             if heavy:
                 warnings.warn(
-                    f"{_channels(heavy).capitalize()} of the signal {signal_name(name)} have heavy tails. In each, the standard deviation "
-                    f"exceeds Preprocessing(warn_heavy_tail_above={warn_heavy_tail_above:g}) interquartile ranges. Scaling divides by the "
-                    f"standard deviation, which the extreme values set, so most values of such a channel end up "
-                    f"close together. Preprocessing(channel_transform='copula') maps each channel through its ranks to a "
-                    f"normal distribution before the rows are built, which leaves every quantity unchanged.",
+                    f"{_channels(heavy).capitalize()} of the signal {signal_name(name)} "
+                    f"{'has' if len(heavy) == 1 else 'have'} heavy tails. In {'it' if len(heavy) == 1 else 'each'}, "
+                    f"the standard deviation exceeds Preprocessing(warn_heavy_tail_above={warn_heavy_tail_above:g}) "
+                    f"interquartile ranges. Scaling divides by the standard deviation. The extreme values set it, so "
+                    f"most values of such a channel end up close together. Preprocessing(channel_transform='copula') "
+                    f"maps each channel through its ranks to a normal distribution before the rows are built. That "
+                    f"leaves every quantity unchanged.",
                     UserWarning, stacklevel=user_stacklevel())
         if rate and series and live.size and len(data) > 2:
             columns = _channel_view(data[:rows]).astype(float)

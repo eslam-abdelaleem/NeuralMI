@@ -303,10 +303,11 @@ class BaseCritic(nn.Module):
         no embedding of either side and raises.
         """
         if not hasattr(self, 'embedding_net_x'):
+            name = next((key for key, cls in CRITICS.items() if type(self) is cls), None)
             raise ValueError(
-                f"{type(self).__name__} gives no embedding of either side: it scores the pair as a whole. "
-                f"A critic with an encoder per side, or a custom critic with a get_embeddings of "
-                f"its own, has embeddings to read."
+                (f"Model(critic={name!r})" if name else f"The critic {type(self).__name__}")
+                + " gives no embedding of either side, because it scores the pair as a whole. A critic with an "
+                "encoder per side, or a custom critic with a get_embeddings of its own, has embeddings to read."
             )
         zx, zy, _ = self._compute_embeddings_chunked(x, y, self.embedding_net_x, self.embedding_net_y,
                                                      self.max_rows_at_once, self.use_variational)

@@ -232,7 +232,7 @@ class TestTheSettingsReachTheTrainer:
         assert any('near its ceiling of log(' in m and 'Evaluation(warn_ceiling_fraction_above=0)' in m for m in messages)
         small = next(m for m in messages if 'fewer than Evaluation(warn_rows_below=1000000)' in m)
         # The advice names settings without values of its own.
-        assert 'a smaller hidden_dim (now 8) and embedding_dim (now 4)' in small
+        assert 'a smaller Model(hidden_dim=...) (now 8) and Model(embedding_dim=...) (now 4)' in small
 
     def test_a_setting_changes_the_diagnosis(self):
         result, _ = self._run(resolved_above_noise=1e6)

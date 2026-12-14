@@ -96,6 +96,32 @@ def test_train_subset_size_clamp_emits_warning():
 # TrainingError after Training(max_nan_epochs=...) consecutive NaN epochs
 # ---------------------------------------------------------------------------
 
+@pytest.mark.parametrize('max_epochs, stop', [(3, 'Training stopped after 3 consecutive NaN values of the held-out MI'),
+                                               (2, 'Every epoch gave a held-out MI of NaN, so no epoch can be read')])
+def test_a_network_without_held_out_rows_fails_with_the_reason(max_epochs, stop):
+    """A split that holds out no row gives NaN at every epoch. Both stops of the trainer name that reason."""
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(300, 2))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.mi(x, x + rng.normal(size=(300, 2)), split=nmi.Split(train_fraction=1.0),
+               training=Training(max_epochs=max_epochs), seed=0, show_progress=False)
+    failed = [str(w.message) for w in caught if 'failed to train' in str(w.message)]
+    assert failed and stop in failed[0]
+    assert 'The split holds out 0 rows, fewer than the 2 that a held-out MI needs.' in failed[0]
+
+
+def test_rows_that_are_not_finite_are_the_reason_of_a_failed_network():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(300, 2))
+    x[::3] = np.nan
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.mi(x, rng.normal(size=(300, 2)), training=Training(max_epochs=3), seed=0, show_progress=False)
+    failed = [str(w.message) for w in caught if 'failed to train' in str(w.message)]
+    assert failed and 'The rows hold values that are not finite numbers.' in failed[0]
+
+
 @pytest.mark.parametrize('streak', [None, 5])
 def test_nan_streak_raises_training_error(streak):
     """Training(max_nan_epochs=...) consecutive NaN epochs, 3 by default, must raise TrainingError, and each
@@ -184,7 +210,7 @@ def test_concat_critic_embedding_dim_sweep_raises(rigorous):
     """The concat critic reads no embedding_dim, so a grid over it would train the same networks in
     every configuration. run() refuses it before any work, with the correction as without it."""
     x, y = np.random.randn(80, 4), np.random.randn(80, 4)
-    with pytest.raises(ValueError, match="sweep_grid varies 'embedding_dim', which nothing in this call reads"):
+    with pytest.raises(ValueError, match="sweep_grid varies 'embedding_dim', but nothing in this call reads"):
         nmi.mi(x, y, sweep_grid={'embedding_dim': [4, 8]}, rigorous=rigorous, model=Model(critic='concat'),
                show_progress=False)
 
@@ -224,7 +250,7 @@ def test_blocked_split_leakage_warns_on_small_gap_fraction():
         nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=200, step_size=10,
                split=nmi.Split(split_method='blocked', split_gap_fraction=0.05, n_test_blocks=3), training=train_cfg,
                n_workers=1, show_progress=False, seed=0)
-    leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
+    leak_msgs = [str(w.message) for w in caught if 'may let a training row' in str(w.message)]
     assert leak_msgs, f"Expected a leakage warning; got: {[str(w.message) for w in caught]}"
     match = re.search(r"at least ([\d.]+)", leak_msgs[0])
     assert match, f"Expected a recommended gap_fraction in the message: {leak_msgs[0]}"
@@ -253,7 +279,7 @@ def test_blocked_split_leakage_no_warning_with_large_gap_fraction():
         nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=200, step_size=10,
                split=nmi.Split(split_method='blocked', split_gap_fraction=0.9, n_test_blocks=3),
                training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
-    leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
+    leak_msgs = [str(w.message) for w in caught if 'may let a training row' in str(w.message)]
     assert not leak_msgs, f"Did not expect a leakage warning; got: {leak_msgs}"
 
 
@@ -273,7 +299,7 @@ def test_transfer_path_leakage_warns_when_history_window_exceeds_gap():
         nmi.transfer_entropy(source=x, target=y, history_window=50, future_window=1,
                              split=nmi.Split(split_method='blocked', split_gap_fraction=0.1, n_test_blocks=3),
                              training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
-    leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
+    leak_msgs = [str(w.message) for w in caught if 'may let a training row' in str(w.message)]
     assert leak_msgs, f"Expected a leakage warning on the transfer path; got: {[str(w.message) for w in caught]}"
 
 
@@ -287,7 +313,7 @@ def test_transfer_path_leakage_no_warning_with_large_gap():
         nmi.transfer_entropy(source=x, target=y, history_window=50, future_window=1,
                              split=nmi.Split(split_method='blocked', split_gap_fraction=0.95, n_test_blocks=3),
                              training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
-    leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
+    leak_msgs = [str(w.message) for w in caught if 'may let a training row' in str(w.message)]
     assert not leak_msgs, f"Did not expect a leakage warning; got: {leak_msgs}"
 
 
@@ -452,7 +478,8 @@ def test_a_stream_built_already_beside_a_windowed_one_is_refused(stream):
     x = np.random.randn(3000, 2).astype('float32')
     built = np.random.randn(150, 2, 20).astype('float32')
     kwargs = dict(window_size=20, training=Training(max_epochs=1), show_progress=False, n_workers=1)
-    with pytest.raises(ValueError, match=rf"\['{stream}'\] is built already"):
+    named = {'y': 'y', 'w': 'given'}[stream]
+    with pytest.raises(ValueError, match=rf"The signal `{named}` is built already"):
         if stream == 'y':
             nmi.mi(x, built, **kwargs)
         else:
@@ -464,9 +491,9 @@ def test_rows_built_already_of_different_counts_are_refused():
     other stream, and streams whose counts differ are refused rather than cut to the shorter."""
     from neural_mi.data import create_dataset
     x = np.random.randn(100, 2, 5).astype('float32')
-    with pytest.raises(ValueError, match="rows do not line up"):
+    with pytest.raises(ValueError, match="differ in their number of rows"):
         nmi.mi(x, x[:99], training=Training(max_epochs=1), show_progress=False, n_workers=1)
-    with pytest.raises(ValueError, match="rows do not line up"):
+    with pytest.raises(ValueError, match="differ in their number of rows"):
         create_dataset({'a': x, 'b': x[:99], 'c': x})
 
 

@@ -156,7 +156,7 @@ def _warn_memory(tasks: List[Task], n_workers: int) -> None:
     if size > 0:
         warnings.warn(
             f"Running {count} sequential tasks with "
-            f"dataset_device='{where}' (dataset ≈ {size / 1e9:.2f} GB). "
+            f"Training(dataset_device='{where}') (dataset ≈ {size / 1e9:.2f} GB). "
             f"On accelerators, freed tensors may linger in the allocator "
             f"cache between tasks and exhaust system memory. If you "
             f"experience slowdown or a system freeze, set "

@@ -342,15 +342,15 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
             t = t.unsqueeze(-1)
         if t.ndim != 2:
             raise ValueError(
-                f"Process {name!r} has shape {tuple(t.shape)}. Expected "
-                f"(n_timepoints, n_channels)."
+                f"The signal {name!r} has the shape {tuple(t.shape)}. Expected "
+                f"(n_samples, n_channels)."
             )
         tensors[name] = t.to(torch.float32)
         lengths.add(t.shape[0])
     if len(lengths) > 1:
         raise ValueError(
-            f"All processes must share a timepoint count and have {sorted(lengths)}. "
-            f"Truncate them to a common length before building offsets."
+            f"Every signal must have the same number of samples, and the signals have {sorted(lengths)}. "
+            f"Cut them to a common length before building offsets."
         )
 
     requested = {v for g in groups.values() for (v, _) in g}
