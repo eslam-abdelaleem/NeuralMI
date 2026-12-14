@@ -1,5 +1,5 @@
 # tests/test_data_check_routes.py
-"""Every route through run() runs the data check on the rows that reach the estimator.
+"""Every route through the call runs the data check on the rows that reach the estimator.
 
 The report on the rows (analysis.report.warn_small_sample) says how many rows reach
 the estimator and warns when they are few. It used to skip a processor grid in a sweep, which windowed

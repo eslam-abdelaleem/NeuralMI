@@ -11,6 +11,7 @@ be accepted.
 """
 import pytest
 
+from neural_mi.data.plan import resolve_stream
 from neural_mi.data.processors import PROCESSORS
 from neural_mi.defaults import NO_NORM_LAYER, PROCESSOR_DEFAULTS
 from neural_mi.estimators import ESTIMATORS
@@ -68,8 +69,13 @@ def test_every_processor_has_a_record():
 
 
 @pytest.mark.parametrize('processor', sorted(PROCESSORS))
-def test_every_processor_passes_the_check(processor):
-    ParameterValidator(make_call(streams={'x': (processor, dict(PROCESSOR_DEFAULTS[processor]))})).validate()
+def test_every_processor_takes_its_own_settings(processor):
+    """The settings of a processor resolve on a stream of its kind (data.plan.resolve_stream), and a setting that
+    the processor does not take is refused with the message of its record."""
+    stream = resolve_stream(None, None, processor, dict(PROCESSOR_DEFAULTS[processor]))
+    assert stream.params == dict(PROCESSOR_DEFAULTS[processor])
+    with pytest.raises(TypeError, match='has no setting `no_such_setting`'):
+        resolve_stream(None, None, processor, {'no_such_setting': 1})
 
 
 def test_the_two_forms_of_the_spike_processor_read_their_own_settings():

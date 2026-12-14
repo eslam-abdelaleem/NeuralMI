@@ -149,10 +149,6 @@ RULES = {
 # objects of the groups.
 NOT_SETTINGS = {'x', 'y', 'w', 'data', 'spec', 'preprocessing', 'model', 'training', 'evaluation', 'split',
                 'estimator', 'output'}
-# A setting that a coming change removes, with that change. The change deletes its line.
-LEAVING = {}
-# A setting that a coming change adds. The change deletes its name here.
-COMING = set()
 
 
 def _settings():
@@ -171,7 +167,7 @@ def _settings():
 
 
 def test_every_setting_has_a_part_that_the_rules_know():
-    unknown = {name: where for name, where in _settings().items() if not known(name) and name not in LEAVING}
+    unknown = {name: where for name, where in _settings().items() if not known(name)}
     assert not unknown, f"names without a role, without a unit and not a plain thing: {unknown}"
 
 
@@ -181,19 +177,11 @@ def test_a_rule_covers_exactly_the_settings_that_show_its_mark(rule):
     settings = _settings()
     broken = sorted(name for name in covered if not marked(name))
     assert not broken, f"{text}. These settings break the rule: {broken}"
-    absent = sorted(covered - set(settings) - COMING)
+    absent = sorted(covered - set(settings))
     assert not absent, f"{text}. The rule lists settings that the library does not have: {absent}"
     unlisted = sorted(name for name in settings if marked(name) and name not in covered)
     assert not unlisted, (f"{text}. These names show the mark of the rule, so the list of the rule must "
                           f"name them: {unlisted}")
-
-
-def test_the_settings_that_later_steps_change_are_listed_as_they_are():
-    settings = _settings()
-    removed = sorted(name for name in LEAVING if name not in settings)
-    assert not removed, f"the library no longer has {removed}. Delete their lines of LEAVING."
-    added = sorted(name for name in COMING if name in settings)
-    assert not added, f"the library now has {added}. Delete them from COMING."
 
 
 def _thresholds():

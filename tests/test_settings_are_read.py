@@ -3,7 +3,7 @@
 A setting is read when the engine looks it up by name (a subscript load,
 ``.get``, ``.pop``, ``.setdefault``, an ``in`` test or the schema's accessors
 ``setting`` and ``default_of``), takes it as a named
-parameter of one of its functions, or uses it inside ``run()`` or
+parameter of one of its functions, or uses it inside ``engine.run`` or
 ``resolve_call()`` for anything other than copying it into the settings. The modules that only declare
 or validate settings do not count. A setting that is accepted and then ignored
 fails, whether it is declared in ``defaults.py`` or only in a config class.

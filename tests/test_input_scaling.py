@@ -198,7 +198,7 @@ def test_each_side_of_a_shared_encoder_has_statistics_of_its_own():
 
 
 # ---------------------------------------------------------------------------
-# Through run()
+# Through the call
 # ---------------------------------------------------------------------------
 
 def test_the_default_scales_a_continuous_stream_and_none_scales_nothing(tmp_path):
@@ -272,7 +272,7 @@ def test_binned_spikes_enter_as_counts():
 
 def test_a_named_quantity_agrees_with_run_about_scaling():
     """Under False its data check warns about rows far from unit scale, and by default it leaves the scale to
-    the encoders, whose estimate then does not depend on the units, as run() does."""
+    the encoders, whose estimate then does not depend on the units, as the call does."""
     x, y = _data()
     for scaling, warns in ((False, True), (None, False)):
         model = nmi.Model(hidden_dim=16, embedding_dim=4, use_input_scaling=scaling)

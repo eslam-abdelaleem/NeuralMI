@@ -162,7 +162,7 @@ class TestThroughTheCalls:
         x = np.random.default_rng(11).standard_normal((300, 2)).astype(np.float32) * 1e3
         with pytest.raises(RuntimeError, match='captured'):
             nmi.mi(x, x, preprocessing=nmi.Preprocessing(channel_transform='std'), show_progress=False)
-        # run() hands the producer the plan of the call, whose rows are the transformed series.
+        # The call hands the producer the plan of the call, whose rows are the transformed series.
         rows = seen['x'].rows()['windows']['x']
         assert np.allclose(np.asarray(rows).std(axis=0), 1, atol=1e-4)
 
@@ -214,8 +214,8 @@ class TestTheCheck:
     def test_its_report_names_the_own_past_for_a_rate_quantity(self, caplog):
         x = _ar2()
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            check_streams({'x': x, 'y': x}, {}, quantity="mode='transfer'", rate=True)
-        assert "Data check for mode='transfer'" in caplog.text
+            check_streams({'x': x, 'y': x}, {}, quantity="transfer_entropy()", rate=True)
+        assert "Data check for transfer_entropy()" in caplog.text
         assert 'own past predicts up to' in caplog.text and "Preprocessing(time_transform='ar')" in caplog.text
 
     def test_it_changes_nothing(self):
@@ -305,7 +305,7 @@ class TestTheCheckSettings:
     def test_predicted_share(self, caplog):
         x = _ar2()
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            check_streams({'x': x, 'y': x}, {}, quantity="mode='transfer'", rate=True,
+            check_streams({'x': x, 'y': x}, {}, quantity="transfer_entropy()", rate=True,
                           preprocessing=nmi.Preprocessing(warn_predictable_fraction_above=1.0))
         assert 'own past predicts up to' in caplog.text and "Preprocessing(time_transform='ar')" not in caplog.text
 

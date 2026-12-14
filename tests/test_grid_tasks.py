@@ -1,4 +1,4 @@
-# tests/test_sweep.py
+# tests/test_grid_tasks.py
 import warnings
 import pytest
 import torch
@@ -8,7 +8,7 @@ from neural_mi.analysis.estimate import grid_tasks
 from tests.plan_factory import estimates_of, rows_of
 
 class TestSweepMechanics:
-    def test_prepare_tasks_proc_sweep(self):
+    def test_grid_tasks_of_a_grid_of_windows(self):
         # A grid value lands in the settings of the task, and the task keeps the data. The records of the streams
         # take a setting of a signal in the preparation loop of the call, before any task (engine._run_preparation_grid).
         x = np.random.randn(100, 5)
@@ -16,7 +16,7 @@ class TestSweepMechanics:
         assert tasks[0].settings['window_size'] == 10
         assert tasks[0].rows.plan.streams['x'].data.shape[0] == 100
 
-    def test_prepare_tasks_save_model_path(self):
+    def test_grid_tasks_keep_the_path_of_a_saved_network(self):
         x = np.random.randn(10, 5)
         y = np.random.randn(10, 5)
         tasks = grid_tasks(rows_of(x, y), {'save_best_model_path': 'model.pth'}, {'dim': [4]})

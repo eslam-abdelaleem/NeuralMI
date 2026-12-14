@@ -1,6 +1,6 @@
 """Defaults come from the schema alone, and a saved network carries every setting its build reads.
 
-Every default below ``run()`` is the schema's (``defaults.default_of``), and
+Every default below ``engine.run`` is the schema's (``defaults.default_of``), and
 ``build_critic`` reads only ``models.factory.ARCHITECTURE_KEYS``, the list
 ``save_network`` saves, so ``extract_embeddings`` rebuilds a network as it was
 trained.

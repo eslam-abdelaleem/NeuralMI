@@ -287,7 +287,9 @@ def test_every_code_name_the_reference_pages_give_exists():
     that the package still has. A file name names a file that the repository still has. A page that names a
     removed table or function fails here."""
     names = _package_names()
-    files = {p.name for p in ROOT.rglob('*.py') if '.claude' not in p.relative_to(ROOT).parts}
+    # The files of the repository, as git tracks them. A file of the environment, such as one in `.venv/`, is no
+    # file of the repository.
+    files = {pathlib.PurePosixPath(name).name for name in _tracked_files() if name.endswith('.py')}
     modules = ({p.stem for p in PACKAGE_DIR.rglob('*.py')} | {p.name for p in PACKAGE_DIR.rglob('*') if p.is_dir()}
                | {'nmi', 'neural_mi'})
     stale = []
@@ -374,7 +376,10 @@ _DEVELOPMENT_RECORD = '\n# Development record'
 # of a phase and a choice made during the development. Each pattern is written so that it does not find itself in
 # this file, as `pla[n]/` does.
 _DEVELOPMENT_WORDS = (r'\b[SXLREWTANPBCVFG]-[0-9]{2}\b|pla[n]/|of the pla[n],|step of the pla[n]|[Tt]he owner'
-                      r'|the review of phas[e]|Part [12]\b')
+                      r'|the review of phas[e]|Part [12]\b|\bphas[e] [A-Z]\b|\bphases [A-Z](?:, [A-Z])*,? (?:and|or) [A-Z]\b')
+# The probes of the third pass of the audit have names of one plain word. A stored output of a tutorial may name such
+# a file of its own, so the names of that folder are left out.
+_PROBES = re.compile(_NOTES_FOLDER.pattern + r'part2/established/probes_10dec/')
 # The check of the archives names the folder of the notes, because the archives leave it out.
 _NAMED_ON_PURPOSE = {'.github/workflows/tests.yml': 'left_out = ('}
 
@@ -384,7 +389,7 @@ def _tracked_files():
     try:
         listed = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, capture_output=True, text=True, check=True)
     except (OSError, subprocess.CalledProcessError):
-        pytest.skip("the tracked files are read from git, and this tree is no checkout of git")
+        pytest.skip("The test reads the tracked files from git. This tree is no checkout of git.")
     return [name for name in listed.stdout.split('\0') if name]
 
 
@@ -400,7 +405,8 @@ def test_no_file_that_a_user_receives_names_the_notes_of_the_development():
     the notes are read from their folder, so a file added there is checked as well. A name that a file outside the
     folder has too, such as README.md, is left out."""
     tracked = _tracked_files()
-    in_notes = {pathlib.PurePosixPath(name).name for name in tracked if _NOTES_FOLDER.match(name)}
+    in_notes = {pathlib.PurePosixPath(name).name for name in tracked
+                if _NOTES_FOLDER.match(name) and not _PROBES.match(name)}
     elsewhere = {pathlib.PurePosixPath(name).name for name in tracked if not _NOTES_FOLDER.match(name)}
     only_in_notes = sorted(in_notes - elsewhere)
     words = _DEVELOPMENT_WORDS

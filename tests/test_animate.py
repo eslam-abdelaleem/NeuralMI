@@ -30,7 +30,7 @@ def _make_result(
     include_embeddings=True,
     include_train=False,
 ):
-    """A one-repeat result with synthetic training history, in the shape run() returns."""
+    """A one-repeat result with synthetic training history, in the shape the call returns."""
     from tests import results_factory as rf
     extra = {}
     if include_train:
@@ -388,7 +388,7 @@ def _axis_result(mode, axis, kind=None):
 
 
 class TestPickOneNetwork:
-    def test_the_axis_values_and_run_id_pick_the_network(self):
+    def test_the_axis_values_and_repeat_id_pick_the_network(self):
         view = _axis_result('pairwise', {'channel_y': (0, 2)})._one_network(repeat_id=1, channel_y=2)
         assert view['tag'] == (2, 1) and view['test_mi_history'][-1] == 3.0
 

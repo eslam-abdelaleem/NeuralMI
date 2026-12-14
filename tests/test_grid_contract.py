@@ -200,11 +200,11 @@ def _with(base, **settings):
 
 
 # The paths besides a plain estimate with a grid that a setting of the preparation reaches: a mode that trains a difference
-# of two networks, a named quantity whose rows run() builds, one that builds its rows itself, and transfer
+# of two networks, a named quantity whose rows the call builds, one that builds its rows itself, and transfer
 # entropy, whose rows its own mode builds.
 PATHS = {
     'conditional': lambda kw, grid=None: nmi.conditional_mi(1000 * X, Y, given=W, sweep_grid=grid, **_objects(kw)),
-    'block_mi': lambda kw, grid=None: nmi.mi(1000 * XS, YS, window_size=3, sweep_grid=grid, **_objects(kw)),
+    'mi_of_windows': lambda kw, grid=None: nmi.mi(1000 * XS, YS, window_size=3, sweep_grid=grid, **_objects(kw)),
     'active_information_storage': lambda kw, grid=None: nmi.active_information_storage(
         XS, history_window=3, stride=3, sweep_grid=grid, **_objects(kw)),
     # Shifting changes transfer entropy only once its networks train for longer than the others here.
@@ -212,7 +212,7 @@ PATHS = {
         source=XL, target=YL, history_window=3, stride=3, sweep_grid=grid,
         **_objects({**kw, 'training': {**kw['training'], 'max_epochs': 20}})),
 }
-CASES = [('conditional', 'use_input_scaling', [True, False]), ('block_mi', 'use_input_scaling', [True, False]),
+CASES = [('conditional', 'use_input_scaling', [True, False]), ('mi_of_windows', 'use_input_scaling', [True, False]),
          ('active_information_storage', 'use_random_window_offset', [True, False]),
          ('transfer_entropy', 'use_random_window_offset', [True, False])]
 

@@ -1,5 +1,5 @@
 # tests/test_ksg.py
-"""The KSG estimator and its conditional form (neural_mi/estimators/ksg.py), alone and through run()."""
+"""The KSG estimator and its conditional form (neural_mi/estimators/ksg.py), alone and through the call."""
 import inspect
 import warnings
 
@@ -100,7 +100,7 @@ class TestEstimator:
             warnings.simplefilter('error')
             ksg_mi(counts, rng.standard_normal(2000), warn_tied_fraction_above=1.0)
             ksg_cmi(counts, rng.standard_normal(2000), rng.standard_normal(2000), warn_tied_fraction_above=1.0)
-        # Through run(): Estimator(warn_tied_fraction_above=...) reaches the estimator.
+        # Through the call: Estimator(warn_tied_fraction_above=...) reaches the estimator.
         y = rng.standard_normal((2000, 1))
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')

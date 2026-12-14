@@ -59,7 +59,7 @@ class TestBuildTeArrays:
 
 
 class TestTransferEntropy:
-    """Integration tests for the mode='transfer' dispatch."""
+    """Integration tests for the transfer_entropy() dispatch."""
 
     def test_te_returns_results_object(self):
         x = np.random.randn(N, 1)
@@ -209,9 +209,9 @@ class TestConditionalTransferEntropy:
         from neural_mi.analysis import task as task_module
         build, channels = task_module.build_critic, []
 
-        def spy(critic_type, params, custom_cls=None):
+        def spy(critic, params, custom_cls=None):
             channels.append(params.get('n_channels_x'))
-            return build(critic_type, params, custom_cls)
+            return build(critic, params, custom_cls)
         monkeypatch.setattr(task_module, 'build_critic', spy)
         oracle = _SharedLatentTripleOracle()
         x, y, w = oracle.sample(600, seed=1)

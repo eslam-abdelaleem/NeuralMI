@@ -7,10 +7,9 @@ both at the top of a module and inside a function. Two rules hold.
 2. No module of the package is imported inside a function. An import inside a function hides a cycle that the
    layers should remove.
 
-`UPWARD` and `INSIDE_FUNCTIONS` list the places where an import may break a rule. Both lists are empty, so every
-import of the package keeps both rules. An entry that no import matches fails the test, so the two lists can only
-shrink. An import of torchvision, scikit-learn or umap inside a function keeps an optional package
-optional. These are no modules of the package, so they need no entry.
+An import of a module also runs the `__init__.py` of every package above it, so the test counts those packages as
+imported too. Every import of the package keeps both rules. An import of torchvision, scikit-learn or umap inside a function keeps
+an optional package optional. These are no modules of the package, so the rules leave them out.
 """
 import ast
 import re
@@ -34,25 +33,14 @@ LAYERS = {
     2: ('estimators', 'estimators.bounds', 'estimators.gaussian', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
         'training.spectrum', 'training.split', 'training.trainer', 'models.factory', 'models.io', 'results'),
-    3: ('analysis.task', 'analysis.assemble', 'analysis.grid', 'analysis.permutation',
+    3: ('analysis', 'analysis.task', 'analysis.assemble', 'analysis.grid', 'analysis.permutation',
         'analysis.ladder', 'analysis.runner', 'analysis.quantity', 'analysis.estimate', 'analysis.report'),
-    4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',
-        'analysis.precision'),
+    4: ('analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality', 'analysis.precision'),
     5: ('validation', 'engine'),
     6: ('quantities', 'generators', 'generators.oracle'),
     7: ('neural_mi',),
 }
 LAYER_OF = {module: layer for layer, modules in LAYERS.items() for module in modules}
-
-# UPWARD lists each import that points to a higher layer as (module, function, imported module), with the change
-# that removes it. The function is '' for an import at the top of a module.
-UPWARD = {
-}
-
-# INSIDE_FUNCTIONS lists each import of a module of the package inside a function, with the change that
-# removes it.
-INSIDE_FUNCTIONS = {
-}
 
 
 def _modules():
@@ -80,10 +68,23 @@ def _short(dotted):
     return name
 
 
+def _with_packages(names):
+    """The modules that an import of each of ``names`` loads: the module and every package above it, whose
+    `__init__.py` runs first. The package `neural_mi` itself holds the public names and sits above every layer, so
+    it is left out."""
+    loaded = set()
+    for name in names:
+        parts = name.split('.')
+        loaded.update(prefix for prefix in ('.'.join(parts[:end]) for end in range(1, len(parts) + 1))
+                      if prefix in MODULES and prefix != 'neural_mi')
+    return loaded or set(names)
+
+
 def _targets(node, module, path):
-    """The modules of the package that one import statement loads."""
+    """The modules of the package that one import statement loads, with the packages whose `__init__.py` the import
+    runs."""
     if isinstance(node, ast.Import):
-        return {_short(alias.name) for alias in node.names if alias.name.split('.')[0] == 'neural_mi'}
+        return _with_packages({_short(alias.name) for alias in node.names if alias.name.split('.')[0] == 'neural_mi'})
     if node.level:
         package = _full(module).split('.')
         package = package if path.name == '__init__.py' else package[:-1]
@@ -92,7 +93,7 @@ def _targets(node, module, path):
         base = node.module
     else:
         return set()
-    return {_short(f'{base}.{alias.name}') for alias in node.names}
+    return _with_packages({_short(f'{base}.{alias.name}') for alias in node.names})
 
 
 def _imports():
@@ -138,10 +139,8 @@ def test_no_import_points_to_a_higher_layer():
         if LAYER_OF.get(target, -1) > LAYER_OF.get(module, 99):
             upward.setdefault((module, function, target), line)
     new = [f"{_where(m, f, line)} imports {t} (layer {LAYER_OF[t]}) from layer {LAYER_OF[m]}"
-           for (m, f, t), line in sorted(upward.items()) if (m, f, t) not in UPWARD]
+           for (m, f, t), line in sorted(upward.items())]
     assert not new, "imports that point to a higher layer:\n" + "\n".join(new)
-    stale = sorted(set(UPWARD) - set(upward))
-    assert not stale, f"entries of UPWARD that no import matches any more. Delete them: {stale}"
 
 
 def test_no_module_of_the_package_is_imported_inside_a_function():
@@ -149,15 +148,7 @@ def test_no_module_of_the_package_is_imported_inside_a_function():
     for module, function, target, line in IMPORTS:
         if function:
             inside.setdefault((module, function, target), line)
-    new = [f"{_where(m, f, line)} imports {t}" for (m, f, t), line in sorted(inside.items())
-           if (m, f, t) not in INSIDE_FUNCTIONS]
+    new = [f"{_where(m, f, line)} imports {t}" for (m, f, t), line in sorted(inside.items())]
     assert not new, ("imports inside a function. Import at the top of the module, and remove the cycle that the "
                      "import avoids:\n" + "\n".join(new))
-    stale = sorted(set(INSIDE_FUNCTIONS) - set(inside))
-    assert not stale, f"entries of INSIDE_FUNCTIONS that no import matches any more. Delete them: {stale}"
 
-
-@pytest.mark.parametrize('allowlist', [UPWARD, INSIDE_FUNCTIONS], ids=['UPWARD', 'INSIDE_FUNCTIONS'])
-def test_every_entry_names_the_step_that_removes_it(allowlist):
-    wrong = {key: step for key, step in allowlist.items() if not re.fullmatch(r'[LEW]-\d\d', step)}
-    assert not wrong, f"entries without a step of phase L, E or W: {wrong}"

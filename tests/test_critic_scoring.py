@@ -61,7 +61,7 @@ def test_a_variational_concat_critic_keeps_the_pair_by_pair_route():
 
 
 @pytest.mark.parametrize('norm, has_layer_norm', [('auto', False), ('none', False), ('layer', True)])
-def test_auto_means_no_normalisation_outside_the_dimensionality_mode(norm, has_layer_norm):
+def test_auto_means_no_normalisation_outside_dimensionality(norm, has_layer_norm):
     critic = build_critic('hybrid', _params('hybrid', norm_layer=norm))
     found = any(isinstance(m, torch.nn.LayerNorm) for m in critic.modules())
     assert found == has_layer_norm

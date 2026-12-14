@@ -74,7 +74,7 @@ def test_data_validator_categorical_rejects_non_numeric():
 
 def test_data_validator_numeric_list_passes_continuous_validation():
     """A plain Python list of numeric values (documented as an accepted
-    x_data/y_data type by run()) must not crash: lists have no .dtype
+    x_data/y_data type by the call) must not crash: lists have no .dtype
     attribute, so the numeric check must convert first rather than access
     data.dtype directly (that raised an unrelated AttributeError)."""
     x = [[float(i)] for i in range(10)]
@@ -86,7 +86,7 @@ def test_data_validator_non_numeric_list_raises_clean_type_error():
         DataValidator(x, x, processor_x='continuous', processor_y='continuous').validate()
 
 
-# --- Integration-level validation tests (via nmi.run) ---
+# --- Integration-level validation tests (through a public function) ---
 
 @pytest.fixture
 def small_data():

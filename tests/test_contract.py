@@ -57,7 +57,7 @@ GRIDS = {
     'processor': {'window_size': [1, 2]},
 }
 # The quantities of several terms, each a function of its own, and a lag, an argument of a function. They stand
-# beside the modes of run().
+# beside the analyses of a call.
 FUNCTIONS = {
     'lag': lambda x, y, w, **kw: nmi.mi(x, y, lag=[0, 1], **kw),
     'conditional': lambda x, y, w, **kw: nmi.conditional_mi(x, y, given=w, **kw),

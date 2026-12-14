@@ -77,7 +77,7 @@ class TestDropEmptyWindows:
 
 class TestReachableThroughRun:
     """The flag survives parameter validation, not just the dataset factory:
-        ``drop_empty_windows`` is in ``PROCESSOR_PARAMS_SCHEMA``, so ``run()``
+        ``drop_empty_windows`` is in ``PROCESSOR_PARAMS_SCHEMA``, so the call
         accepts it.
     """
 
@@ -149,10 +149,10 @@ class TestRetentionReporting:
     @pytest.mark.parametrize('deferred', [False, True],
                              ids=['run-builds-dataset', 'windowing-deferred'])
     def test_retention_is_reported_from_either_windowing_path(self, deferred):
-        """Windowing happens in the task or in ``run()``, and both must report.
+        """Windowing happens in the task or in the call, and both must report.
 
         With shift active (the default) the task windows for itself. With it
-        off, ``run()`` windows and hands the value down, since the task then
+        off, the call windows and hands the value down, since the task then
         receives already-windowed tensors and never sees that dataset.
         """
         r = self._estimate() if deferred else self._estimate(use_random_window_offset=False)

@@ -155,8 +155,9 @@ def results_by_term(kind: QuantityKind, results: List[Dict[str, Any]],
 
 def report_combination(kind: QuantityKind, combined: Dict[str, Any], params: Dict[str, Any],
                        raw_key: str = 'estimate_raw') -> None:
-    """Log the terms of a combined quantity (:func:`combine_terms`) and warn when the combination cannot be read
-    as it stands (:func:`warn_combination`). ``raw_key`` is where the caller keeps the measured value."""
+    """Log the terms of a combined quantity (:func:`neural_mi.analysis.quantity.combine_terms`) and warn when the
+    combination cannot be read as it stands (:func:`warn_combination`). ``raw_key`` is where the caller keeps the
+    measured value."""
     means, value = combined['means'], combined['value']
     amp = error_amplification([means[term.key] for term in kind.terms], value)
     # The values are nats internally and the frame is converted downstream, so the message quotes them in the

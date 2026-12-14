@@ -383,7 +383,7 @@ def critic_and_data(request, x_data, y_data):
         embedding_net = MLP(input_dim=64, hidden_dim=128, embedding_dim=1, n_layers=2)
         critic = ConcatCritic(embedding_net=embedding_net)
         return critic, x_data, y_data
-    return None
+    raise ValueError(f"No critic is named {request.param!r}.")
 
 @pytest.mark.parametrize(
     "critic_and_data",
@@ -393,8 +393,6 @@ def critic_and_data(request, x_data, y_data):
 def test_critic_gradients(critic_and_data):
     """Test that gradients are computed for all critic parameters."""
     critic, x, y = critic_and_data
-    if critic is None:
-        pytest.skip("Invalid critic specified.")
 
     critic.train()
     # A closed linear path passes no gradient to its map until its gate opens, so the test opens it.

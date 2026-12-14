@@ -85,7 +85,7 @@ class _SharedLatentOracle:
     def block_mi_exact(self, w):
         return self.mi_bits([('x', s) for s in range(w)], [('y', s) for s in range(w)])
 
-    def instantaneous_mi_exact(self):
+    def mi_of_one_sample_exact(self):
         return self.mi_bits([('x', 0)], [('y', 0)])
 
     def sample(self, T, seed=0, burn=200):
@@ -137,7 +137,7 @@ class TestOffsetShapes:
 
 
 class TestConvenienceFunctionsReturnResults:
-    """Scalar-parameter calls must return a plain Results, matching mode='estimate'."""
+    """Scalar-parameter calls must return a plain Results, matching mi()."""
 
     def test_active_information_storage_returns_results(self):
         x = torch.randn(300, 1)
@@ -152,7 +152,7 @@ class TestConvenienceFunctionsReturnResults:
                                 show_progress=False)
         assert isinstance(r, nmi.Results)
 
-    def test_instantaneous_mi_returns_results(self):
+    def test_mi_of_windows_of_one_sample_returns_results(self):
         x, y = torch.randn(300, 1), torch.randn(300, 1)
         r = nmi.mi(x, y, window_size=1, model=_MODEL, training=_TRAINING, show_progress=False)
         assert isinstance(r, nmi.Results)
@@ -163,7 +163,7 @@ class TestConvenienceFunctionsReturnResults:
                                              show_progress=False)
         assert isinstance(r, nmi.Results)
 
-    def test_block_mi_returns_results(self):
+    def test_mi_of_windows_returns_results(self):
         x, y = torch.randn(300, 1), torch.randn(300, 1)
         r = nmi.mi(x, y, window_size=4, model=_MODEL, training=_TRAINING,
                           show_progress=False)
@@ -176,7 +176,7 @@ class TestTransferEntropy:
         Contract tests, for the reason the conditional class below gives: on real
         recordings TE carries a seed-to-seed spread larger than its own mean, so
         asserting a value would assert noise. What is pinned is that the wrapper is
-        exactly the `mode='transfer'` call it claims to be, and that its sweep path
+        exactly the `transfer_entropy()` call it claims to be, and that its sweep path
         returns the documented shape.
     """
 
@@ -188,14 +188,11 @@ class TestTransferEntropy:
         y[1:] = 0.6 * x[:-1] + 0.4 * rng.standard_normal((T - 1, 2))
         return x, y.astype('float32')
 
-    def test_matches_run_mode_transfer_exactly(self):
+    def test_reports_its_error_amplification(self):
         x, y = self._lagged_pair()
-        kw = dict(model=_MODEL, training=_TRAINING, n_workers=1,
-                  show_progress=False, seed=0)
-        via_wrapper = nmi.transfer_entropy(source=x, target=y, history_window=3, **kw)
-        via_run = nmi.transfer_entropy(source=x, target=y, history_window=3, **kw)
-        assert via_wrapper.estimate == via_run.estimate
-        assert via_wrapper.get('error_amplification') is not None
+        result = nmi.transfer_entropy(source=x, target=y, history_window=3, model=_MODEL, training=_TRAINING,
+                                      n_workers=1, show_progress=False, seed=0)
+        assert np.isfinite(result.estimate) and result.get('error_amplification') is not None
 
     def test_history_window_sweep_returns_sweep_shaped_results(self):
         x, y = self._lagged_pair()
@@ -270,7 +267,7 @@ class TestConvenienceFunctionsSweep:
         assert df['estimate_mean'].notna().all()
         assert len(r.repeats) == 3
 
-    def test_block_mi_sweep_returns_results(self):
+    def test_mi_over_a_list_of_windows_returns_results(self):
         x, y = torch.randn(300, 1), torch.randn(300, 1)
         r = nmi.mi(x, y, window_size=[2, 4], model=_MODEL, training=_TRAINING,
                            n_workers=2, show_progress=False)
@@ -334,16 +331,16 @@ class TestAccuracyAgainstOracle:
             source=torch.from_numpy(x), target=torch.from_numpy(y), history_window=k, show_progress=False, seed=0)
         assert abs(r.estimate - exact) < 0.15 * exact
 
-    def test_instantaneous_mi_accuracy(self):
+    def test_mi_of_windows_of_one_sample_accuracy(self):
         x, y = self._oracle.sample(4000, seed=3)
-        exact = self._oracle.instantaneous_mi_exact()
+        exact = self._oracle.mi_of_one_sample_exact()
         r = nmi.mi(
             torch.from_numpy(x), torch.from_numpy(y), window_size=1,
             show_progress=False, seed=0,
         )
         assert abs(r.estimate - exact) < 0.15 * exact
 
-    def test_block_mi_accuracy(self):
+    def test_mi_of_windows_accuracy(self):
         # Block MI combines information across every position in the window, a
         # small compression task rather than one past/future split, and is the
         # hardest of the five to learn.
@@ -358,12 +355,12 @@ class TestAccuracyAgainstOracle:
 
 
 # --------------------------------------------------------------------------
-# show_progress must reach every per-task run(), not just the outer sweep bar
+# show_progress must reach the call of every value, not just the outer bar of the grid
 # --------------------------------------------------------------------------
 class TestSweepShowProgressPropagation:
-    """show_progress reaches every per-value run() call of a swept quantity,
-        not just the outer progress bar. Checked by capturing what quantities.py's
-        module-level run() receives.
+    """show_progress reaches the call of every value of a swept quantity,
+        not just the outer progress bar. Checked by capturing what the
+        ``engine.run`` of quantities.py receives.
     """
 
     def test_active_information_storage_sweep_forwards_show_progress(self, monkeypatch):
@@ -380,7 +377,7 @@ class TestSweepShowProgressPropagation:
                                        n_workers=1, show_progress=False)
         assert received and all(v is False for v in received)
 
-    def test_block_mi_sweep_forwards_show_progress(self, monkeypatch):
+    def test_mi_over_a_list_of_windows_forwards_show_progress(self, monkeypatch):
         received = []
         real_run = nmi.quantities.run
 
@@ -431,7 +428,7 @@ class TestIterableAndGridCompose:
 
     @pytest.mark.parametrize("quantity", [
         'active_information_storage', 'predictive_information',
-        'cross_predictive_information', 'block_mi', 'transfer_entropy',
+        'cross_predictive_information', 'mi_of_windows', 'transfer_entropy',
     ])
     def test_an_iterable_and_repeats_give_one_row_per_value(self, quantity):
         x, y, _ = self._data()
@@ -442,12 +439,12 @@ class TestIterableAndGridCompose:
                 x, history_window=[2, 3], n_repeats=2, **self._cheap()),
             'cross_predictive_information': lambda: nmi.cross_predictive_information(
                 source=x, target=y, history_window=[2, 3], n_repeats=2, **self._cheap()),
-            'block_mi': lambda: nmi.mi(
+            'mi_of_windows': lambda: nmi.mi(
                 x, y, window_size=[2, 3], n_repeats=2, **self._cheap()),
             'transfer_entropy': lambda: nmi.transfer_entropy(
                 source=x, target=y, history_window=[2, 3], n_repeats=2, **self._cheap()),
         }
-        param = {'block_mi': 'window_size'}.get(quantity, 'history_window')
+        param = {'mi_of_windows': 'window_size'}.get(quantity, 'history_window')
         result = calls[quantity]()
         assert list(result.dataframe[param]) == [2, 3]
         assert list(result.dataframe['n_repeats']) == [2, 2]
@@ -822,7 +819,7 @@ class TestWindowParameters:
     ('transfer_entropy', lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw), True),
 ])
 def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y):
-    """Each named function builds a Quantity and calls run(), which builds the rows by offset."""
+    """Each named function builds a Quantity and calls ``engine.run``, which builds the rows by offset."""
     from neural_mi.analysis.quantity import Quantity
     parameters = {'active_information_storage': {'history_window': 2},
                   'mi_rate': {'history_window': 1, 'half_window_x': 1},

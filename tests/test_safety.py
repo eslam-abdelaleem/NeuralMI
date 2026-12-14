@@ -10,7 +10,7 @@ import torch
 
 import neural_mi as nmi
 from neural_mi import Rigorous
-from tests.train_settings import train_settings
+from neural_mi.defaults import base_settings
 from neural_mi import Model, Training, Evaluation, Split
 from neural_mi.analysis.estimate import grid_tasks
 from tests.plan_factory import rows_of
@@ -24,7 +24,7 @@ _BASE = {
     'max_epochs': 2, 'learning_rate': 1e-4, 'batch_size': 8,
     'patience': 1, 'embedding_dim': 4, 'hidden_dim': 8, 'n_layers': 1,
 }
-# Config equivalents for the run()-based tests.
+# The groups of settings of the tests below that run a call.
 _MODEL = Model(embedding_dim=4, hidden_dim=8, n_layers=1)
 _TRAINING = Training(max_epochs=2, learning_rate=1e-4, batch_size=8, patience=1)
 
@@ -44,7 +44,7 @@ def test_transfer_entropy_rejects_rows_built_already():
 
 
 def test_transfer_entropy_accepts_2d_data():
-    """2-D input to mode='transfer' should proceed (not raise a shape error)."""
+    """2-D input to transfer_entropy() should proceed (not raise a shape error)."""
     x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=100, dim=3, mi=0.5)
     try:
         nmi.transfer_entropy(source=x, target=y, history_window=2, model=_MODEL, training=_TRAINING, n_workers=1)
@@ -159,7 +159,7 @@ def test_nan_streak_raises_training_error(streak):
         warnings.simplefilter('always')
         with pytest.raises(TrainingError, match=rf"consecutive NaN.*\(epochs 1 to {limit}\).*"
                                                 rf"Training\(max_nan_epochs={limit}\)"):
-            trainer.train(ds, train_settings(max_epochs=10, batch_size=32, patience=100, show_progress=False, **settings)).results
+            trainer.train(ds, base_settings(dict(max_epochs=10, batch_size=32, patience=100, show_progress=False, **settings))).results
     streaks = [str(w.message) for w in caught if 'consecutive NaN streak' in str(w.message)]
     assert len(streaks) == limit - 1 and f'of Training(max_nan_epochs={limit})' in streaks[0]
 
@@ -208,7 +208,7 @@ def test_a_sweep_keeps_the_configurations_that_trained_when_one_fails(monkeypatc
 @pytest.mark.parametrize('rigorous', [False, True])
 def test_concat_critic_embedding_dim_sweep_raises(rigorous):
     """The concat critic reads no embedding_dim, so a grid over it would train the same networks in
-    every configuration. run() refuses it before any work, with the correction as without it."""
+    every configuration. The call refuses it before any work, with the correction as without it."""
     x, y = np.random.randn(80, 4), np.random.randn(80, 4)
     with pytest.raises(ValueError, match="sweep_grid varies 'embedding_dim', but nothing in this call reads"):
         nmi.mi(x, y, sweep_grid={'embedding_dim': [4, 8]}, rigorous=rigorous, model=Model(critic='concat'),
@@ -288,7 +288,7 @@ def test_blocked_split_leakage_no_warning_with_large_gap_fraction():
 # ---------------------------------------------------------------------------
 
 def test_transfer_path_leakage_warns_when_history_window_exceeds_gap():
-    """mode='transfer' builds windows via stride-1 unfold (step=1), bypassing
+    """transfer_entropy() builds windows via stride-1 unfold (step=1), bypassing
     WindowManager entirely -- the leakage check must still fire when
     history_window exceeds the time-domain gap."""
     np.random.seed(0)
@@ -377,11 +377,11 @@ def test_saturated_test_trace_warns_and_records_fraction():
 
 
 # ---------------------------------------------------------------------------
-# Ceiling diagnostics for both networks of mode='transfer'
+# Ceiling diagnostics for both networks of transfer_entropy()
 # ---------------------------------------------------------------------------
 
 def test_transfer_entropy_returns_diagnostics_for_both_components():
-    """mode='transfer' must surface test_eval_rows (and the rest of the ceiling
+    """transfer_entropy() must surface test_eval_rows (and the rest of the ceiling
     diagnostics) for BOTH the joint and marginal component estimates -- a
     difference of two separately-trained estimates has two separate ceilings."""
     np.random.seed(0)
@@ -417,7 +417,7 @@ def _spikes(n=3, duration=60.0, rate=5.0, seed=0):
     return [np.sort(rng.uniform(0, duration, rng.poisson(rate * duration))) for _ in range(n)]
 
 
-def test_shift_windows_warns_when_no_processor_windows_the_streams():
+def test_a_random_window_offset_warns_when_no_window_cuts_the_signals():
     x = np.random.randn(500, 2).astype('float32')
     msgs = _shift_messages(x, x.copy(),
                            training=Training(max_epochs=1, patience=1, use_random_window_offset=True))
@@ -425,7 +425,7 @@ def test_shift_windows_warns_when_no_processor_windows_the_streams():
 
 
 @pytest.mark.parametrize('shift', [None, False])
-def test_shift_windows_silent_unless_requested(shift):
+def test_a_random_window_offset_is_silent_unless_set(shift):
     x = np.random.randn(500, 2).astype('float32')
     training = Training(max_epochs=1, patience=1) if shift is None else Training(max_epochs=1, patience=1,
                                                                                use_random_window_offset=shift)
@@ -434,7 +434,7 @@ def test_shift_windows_silent_unless_requested(shift):
 
 @pytest.mark.parametrize('mode', ['estimate', 'lag', 'pairwise'])
 @pytest.mark.parametrize('kind', ['continuous', 'categorical', 'spike', 'mixed'])
-def test_shift_windows_reaches_every_processor_in_every_mode(mode, kind):
+def test_a_random_window_offset_reaches_every_processor_in_every_analysis(mode, kind):
     """One plan per call cuts the rows of every processor, and its rows move in every mode that windows
     raw streams (neural_mi/data/plan.py)."""
     if mode == 'pairwise' and kind == 'mixed':
@@ -487,7 +487,7 @@ def test_a_stream_built_already_beside_a_windowed_one_is_refused(stream):
 
 
 def test_rows_built_already_of_different_counts_are_refused():
-    """One rule for rows built already, in run() and create_dataset alike: they come one per row of every
+    """One rule for rows built already, in the call and create_dataset alike: they come one per row of every
     other stream, and streams whose counts differ are refused rather than cut to the shorter."""
     from neural_mi.data import create_dataset
     x = np.random.randn(100, 2, 5).astype('float32')
@@ -519,7 +519,7 @@ class TestPermutationAndWindowGuards:
             nmi.transfer_entropy(source=nmi.Continuous(x), target=nmi.Continuous(y), history_window=5, window_size=5)
 
     def test_permutation_test_runs_for_transfer(self):
-        """mode='transfer' is listed as supporting permutation_test, so it must
+        """transfer_entropy() is listed as supporting permutation_test, so it must
         produce a null distribution rather than silently skipping one."""
         x, y = self._lagged_pair()
         r = nmi.transfer_entropy(source=x, target=y, history_window=4,
@@ -586,7 +586,7 @@ def test_named_quantity_that_builds_rows_refuses_a_custom_split():
                                        show_progress=False)
 
 
-@pytest.mark.parametrize('call', ['estimate', 'instantaneous_mi'])
+@pytest.mark.parametrize('call', ['estimate', 'windows_of_one_sample'])
 def test_custom_split_still_applies_where_rows_are_the_ones_passed(call):
     x, y, _ = _custom_split_data()
     if call == 'estimate':

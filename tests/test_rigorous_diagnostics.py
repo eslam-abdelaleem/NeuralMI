@@ -489,7 +489,7 @@ class TestRigorousShiftWindowsEndToEnd:
     """A real run of a ladder whose tasks window raw streams that shift. Every rung trains a network and
     gives a finite value."""
 
-    def test_rigorous_shift_windows_no_crash_and_expected_task_count(self):
+    def test_rigorous_with_a_random_window_offset_runs_the_expected_tasks(self):
         import neural_mi as nmi
         from neural_mi import Training, Rigorous
 

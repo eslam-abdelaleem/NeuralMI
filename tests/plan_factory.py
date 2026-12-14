@@ -1,6 +1,6 @@
 # tests/plan_factory.py
 """Plans of rows (:class:`neural_mi.data.plan.RowPlan`) and windowed datasets for the tests that call a part of the
-library below :func:`neural_mi.run`.
+library below the public functions.
 
 A call builds one plan of the records of its streams (:class:`neural_mi.data.plan.Stream`). Every part below the
 call reads that plan. These helpers build the plan from arrays, so that a test can call such a part directly.

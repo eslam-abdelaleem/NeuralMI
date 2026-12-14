@@ -1,4 +1,4 @@
-# tests/test_workflow_internals.py
+# tests/test_ladder_fit.py
 import pandas as pd
 import numpy as np
 import torch

@@ -261,7 +261,7 @@ class TestConditionalInteractionRawDeferredPermutation:
         return nmi.Continuous(x), nmi.Continuous(y), nmi.Categorical(w)
 
     @pytest.mark.parametrize("mode", ['conditional', 'interaction'])
-    def test_mixed_type_shift_windows_not_all_nan(self, mode):
+    def test_mixed_kinds_with_a_random_window_offset_are_not_all_nan(self, mode):
         x, y, w = self._mixed()
         res = _quantity(mode, x, y, w, window_size=20, step_size=20, model=self._MODEL_P,
                         training=Training(max_epochs=2, patience=1, use_random_window_offset=True, batch_size=32),

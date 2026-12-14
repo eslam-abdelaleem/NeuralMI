@@ -29,7 +29,7 @@ class TestConditionalRigorous:
     """Tests for rigorous bias correction in conditional MI estimation."""
 
     def test_conditional_rigorous_returns_mi_estimate(self):
-        """run() with mode='conditional' and rigorous=True should return a bias-corrected MI."""
+        """conditional_mi() with rigorous=True should return a bias-corrected MI."""
         import neural_mi as nmi
         N = 600
         x = _make_random_3d(N, 2, 1, seed=1)
@@ -98,7 +98,7 @@ class TestTransferRigorous:
     """Tests for rigorous bias correction in transfer entropy estimation."""
 
     def test_transfer_rigorous_returns_mi_estimate(self):
-        """run() with mode='transfer' and rigorous=True should return a bias-corrected TE."""
+        """transfer_entropy() with rigorous=True should return a bias-corrected TE."""
         import neural_mi as nmi
         T = 800
         rng = np.random.default_rng(13)
@@ -155,7 +155,7 @@ class TestTransferRigorous:
                 show_progress=False, seed=0)
         return len(calls), result, [str(w.message) for w in caught]
 
-    def test_transfer_rigorous_bidirectional_gives_each_direction_its_own_ladder(self):
+    def test_rigorous_with_both_directions_gives_each_direction_its_own_ladder(self):
         """A bidirectional ladder trains the reverse direction on a ladder of its own. The forward direction
         keeps its value, and the reverse direction is reported with its own fit."""
         n_forward, forward, _ = self._bidirectional_run(False)

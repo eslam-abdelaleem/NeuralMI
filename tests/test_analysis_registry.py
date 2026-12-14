@@ -1,4 +1,4 @@
-# tests/test_mode_registry.py
+# tests/test_analysis_registry.py
 """Each analysis is declared once, in analysis/modes.py (MODES), and everything else agrees with it.
 
 USING.md's table of what each analysis accepts is checked against MODES, and the engine tests what an analysis
@@ -144,6 +144,14 @@ def test_every_field_is_read_somewhere():
         if field.name == 'produce':
             continue
         assert re.search(rf'\.{field.name}\b', source), field.name
+
+
+def test_every_field_tells_the_analyses_apart():
+    """A field with one value in every analysis is no fact of an analysis. The search above finds its copy into the
+    view of a result, so only this test sees that nothing needs it."""
+    for field in dataclasses.fields(Mode):
+        values = {repr(getattr(spec, field.name)) for spec in MODES.values()}
+        assert len(values) > 1, f"the field {field.name} has the value {values.pop()} in every analysis"
 
 
 def test_every_name_of_a_figure_a_summary_and_an_overlay_has_its_function():

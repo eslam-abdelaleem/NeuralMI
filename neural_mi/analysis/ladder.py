@@ -607,7 +607,7 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
     """The trainings of the ladder of every configuration and repeat of ``grid``, and the ladders that read them.
 
     Each ladder is ``(values of the grid, chunking mode, rungs)``. Each rung is ``(gamma, chunk, index of its
-    first training)``. See :func:`ladder`.
+    first training)``. The estimates of a call fit them (:func:`neural_mi.analysis.estimate.estimates`).
     """
     several = len(kind.terms) > 1
     configs, repeat_ids = split_grid(grid)

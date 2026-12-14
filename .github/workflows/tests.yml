@@ -71,6 +71,34 @@ jobs:
       - name: Test with pytest
         run: pytest
 
+  main-tree:
+    # The branch main has none of the notes of the development. The guards that read the files of the repository
+    # run on that tree here, so a file of the notes cannot hold them up.
+    name: The guards of the files on the tree of main
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install the package and the test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[test]"
+
+      - name: Remove the files that the branch main does not have
+        run: |
+          git rm -r -q --cached --ignore-unmatch plan paper.md paper.bib IDEAS.md CLAUDE.md
+          rm -rf plan paper.md paper.bib IDEAS.md CLAUDE.md
+
+      - name: Run the guards of the files
+        run: pytest tests/test_docs_drift.py tests/test_public_surface.py tests/test_layers.py
+
   package:
     # The wheel and the source distribution as PyPI would receive them.
     name: Build, check and install the archives

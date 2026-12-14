@@ -1,8 +1,11 @@
-# tests/test_analysis.py
+# tests/test_lag.py
+import warnings
+
 import pytest
 import numpy as np
 import pandas as pd
 import neural_mi as nmi
+from neural_mi.analysis.lag import shift_streams
 from neural_mi.data.plan import resolve_stream
 from neural_mi import Model, Training, Split
 import torch
@@ -17,7 +20,7 @@ TRAINING_TEST = Training(max_epochs=2, learning_rate=1e-4, batch_size=32,
                          patience=1, use_random_window_offset=False)
 
 @pytest.mark.parametrize("processor_type", ["continuous", "categorical", "spike"])
-def test_run_lag_mode(processor_type):
+def test_a_lag_of_mi(processor_type):
     """
     Tests that a list of lags runs for all processor types and returns a valid
     DataFrame with the correct columns.
@@ -180,3 +183,115 @@ def test_task_parameter_routing():
         # Assert the new parameters made it through the pipeline
         assert settings['max_eval_rows'] == 42
         assert settings['track_embedding_spectrum'] is True
+
+
+# --- the shift of a lag: mixed-modality lag (spike paired with non-spike) ---
+
+def _shifted(x, y, lag, kind_x, kind_y):
+    """X and Y with X moved against Y by ``lag``, as a call moves them (lag.shift_streams)."""
+    shifted = shift_streams({'x': x, 'y': y}, {'x': kind_x, 'y': kind_y}, lag)
+    return shifted['x'], shifted['y']
+
+
+class TestShiftDataMixedModality:
+    """The sign convention of the shift of a lag: for lag > 0, Y is compared against its
+        own future relative to X, in every modality-pairing branch.
+    """
+
+    def test_both_continuous_unaffected(self):
+        """Existing continuous-continuous behavior must be unchanged."""
+        x = np.arange(10.0).reshape(10, 1)
+        y = np.arange(100.0, 110.0).reshape(10, 1)
+        x_sh, y_sh = _shifted(x, y, 3, 'continuous', 'continuous')
+        assert x_sh.shape[0] == 7 and y_sh.shape[0] == 7
+        # x's early indices paired with y's later indices (y "in the future")
+        np.testing.assert_array_equal(x_sh[:, 0], np.arange(0.0, 7.0))
+        np.testing.assert_array_equal(y_sh[:, 0], np.arange(103.0, 110.0))
+
+    def test_both_spike_unaffected(self):
+        """Existing spike-spike behavior (shift Y only) must be unchanged."""
+        x_spikes = [np.array([1.0, 5.0])]
+        y_spikes = [np.array([2.0, 6.0])]
+        x_sh, y_sh = _shifted(x_spikes, y_spikes, 1.5, 'spike', 'spike')
+        assert x_sh is x_spikes  # untouched
+        np.testing.assert_allclose(y_sh[0], [0.5, 4.5])
+
+    def test_continuous_x_spike_y_shifts_y_only(self):
+        """X=continuous, Y=spike: dispatch is already correct today (keyed
+        off Y); must keep working identically after accepting x_processor_type."""
+        x = np.arange(10.0).reshape(10, 1)
+        y_spikes = [np.array([2.0, 6.0])]
+        x_sh, y_sh = _shifted(x, y_spikes, 1.5, 'continuous', 'spike')
+        np.testing.assert_array_equal(x_sh, x)
+        np.testing.assert_allclose(y_sh[0], [0.5, 4.5])
+
+    def test_spike_x_continuous_y_does_not_crash(self):
+        """X=spike, Y=continuous: the dispatch reads both sides' types, so X's
+                spike-time list does not take the continuous branch.
+        """
+        x_spikes = [np.array([1.0, 5.0])]
+        y = np.arange(10.0).reshape(10, 1)
+        x_sh, y_sh = _shifted(x_spikes, y, 2.0, 'spike', 'continuous')
+        np.testing.assert_array_equal(y_sh, y)  # y untouched
+        np.testing.assert_allclose(x_sh[0], [3.0, 7.0])  # x shifted by +lag
+
+    def test_spike_x_continuous_y_sign_convention_matches_true_delay(self):
+        """End-to-end (through create_dataset) sign-convention check: when Y's
+        real activity trails X's spikes by `true_delay` seconds, only
+        lag=+true_delay must align them into the same window (matching the
+        lag>0='Y in the future' convention already used for continuous-
+        continuous and spike-spike)."""
+        from neural_mi.data import create_dataset
+
+        true_delay = 4.0
+        x_spike_times = np.array([10.0, 30.0, 50.0, 70.0, 90.0])
+        x_spikes = [x_spike_times]
+        t = np.arange(0, 100, 1.0)
+        y_continuous = np.zeros((len(t), 1))
+        for st in x_spike_times:
+            idx = int(round(st + true_delay))
+            if idx < len(t):
+                y_continuous[idx, 0] = 1.0
+
+        def n_co_occurring(lag):
+            x_sh, y_sh = _shifted(x_spikes, y_continuous, lag, 'spike', 'continuous')
+            ds = create_dataset(nmi.Spikes(x_sh, max_spikes_per_window=5), nmi.Continuous(y_sh, timestamps=t.copy()), window_size=2.0)
+            x_has_spike = (ds.x_data.numpy() != -1.0).any(axis=(1, 2))
+            y_has_pulse = (ds.y_data.numpy() > 0.5).any(axis=(1, 2))
+            return int((x_has_spike & y_has_pulse).sum())
+
+        # 4 of the 5 X-spike windows have a valid paired Y window (the spike
+        # at t=90 shifts its window past the end of the 100-sample series);
+        # the key check is that only the correctly-signed lag co-occurs at all.
+        assert n_co_occurring(true_delay) == 4
+        assert n_co_occurring(0.0) == 0
+        assert n_co_occurring(-true_delay) == 0
+
+    def test_mixed_modality_logs_informational_not_warning(self, caplog, recwarn):
+        """Per maintainer decision: mixed-modality shifting is surfaced as
+        plain info, not a UserWarning."""
+        import logging
+        x_spikes = [np.array([1.0, 5.0])]
+        y = np.arange(10.0).reshape(10, 1)
+        with caplog.at_level(logging.INFO, logger='neural_mi'):
+            _shifted(x_spikes, y, 2.0, 'spike', 'continuous')
+        assert any('The lag moves the spike times of' in r.message for r in caplog.records)
+        assert len(recwarn) == 0
+
+    @pytest.mark.parametrize('spikes_first', [True, False])
+    def test_the_lines_about_a_lag_of_spike_times_give_one_unit(self, caplog, spikes_first):
+        """A lag of spike times beside a signal without a sample_rate moves only the spike times, in seconds. Both
+        lines of the log say seconds and name the signals with the arguments of the call."""
+        import logging
+        rng = np.random.default_rng(0)
+        spikes = nmi.Spikes([np.sort(rng.uniform(0, 100, 300)) for _ in range(2)])
+        series = nmi.Continuous(rng.normal(size=(100, 2)))
+        x, y = (spikes, series) if spikes_first else (series, spikes)
+        with caplog.at_level(logging.INFO, logger='neural_mi'), warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            nmi.mi(x, y, window_size=2.0, lag=1, estimator=nmi.Estimator('ksg'), show_progress=False)
+        lines = [r.getMessage() for r in caplog.records]
+        assert 'Lag units: seconds (the lag moves only spike times).' in lines
+        moved = '`x` by +1 s and leaves `y`' if spikes_first else '`y` by -1 s and leaves `x`'
+        assert any(f'The lag moves the spike times of {moved} at its times.' in line for line in lines)
+        assert not any('samples' in line for line in lines if line.startswith('Lag units'))

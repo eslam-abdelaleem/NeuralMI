@@ -30,7 +30,7 @@ def simple_data():
 
 
 # ---------------------------------------------------------------------------
-# return_embeddings during training (mode='estimate')
+# return_embeddings during training (mi())
 # ---------------------------------------------------------------------------
 
 def test_return_embeddings_keys_present(simple_data):

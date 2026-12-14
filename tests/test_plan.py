@@ -246,7 +246,7 @@ class TestAWindowContainsEverySampleStampedInsideIt:
             assert not set(a[0].tolist()) & set(b[0].tolist())
 
     def test_run_reads_the_windows_that_create_dataset_builds(self, monkeypatch):
-        """run() reads windows of 13 samples, as create_dataset builds them."""
+        """The call reads windows of 13 samples, as create_dataset builds them."""
         widths = []
         rows = RowPlan.rows
 
@@ -362,7 +362,7 @@ class TestStreamsStepTogether:
 
 
 class TestCreateDatasetReturnsTheRowsOfRun:
-    """create_dataset builds the row plan that run() trains on, so both read the same rows: for regular streams
+    """create_dataset builds the row plan that the call trains on, so both read the same rows: for regular streams
     that start together (cut by sample number), for a stream that starts late and for a spike stream (both on
     one grid in time)."""
 

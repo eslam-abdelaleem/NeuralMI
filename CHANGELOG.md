@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the tests name what they test and guard what they missed (F-17, F-18)
+
+Ten test files and 40 test functions carried names of an earlier form of the library. They are named after what they test now, and `test_utils.py` is split by the module that it tests. The tests that compared a call with itself compare two routes or are gone. The words of the tests name the call of today. Three new guards read the texts that a user reads. No page, docstring, message or cell of a notebook names an earlier setting. Every cross-reference of a docstring resolves. Every import of a notebook resolves. The layer test counts the packages that an import runs. The drift test reads the files of the repository from git. A job of the workflow runs the guards of the files on the tree of `main`. Two docstrings named a function that is gone or that lives in another module. They name what exists. No number changes.
+
 ### Changed: the record of a result holds what the call ran (F-47, F-16 item 2)
 
 `result.settings` holds every resolved setting under its own name, as in `result.settings['max_epochs']`. The key `base_params` is gone. No key starts with an underscore. A setting that a grid or a list varies holds the values of the grid in the order of the call, also in the entry of a signal whose record has the setting. The record has `n_repeats`, `equalize_rows` and, with a permutation test, the four settings of `nmi.Permutation`. No number changes. The record of the 638 calls of `rules_as_checks.py` does not change. Its checks give 20 failures where they gave 127.

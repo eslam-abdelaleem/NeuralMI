@@ -277,7 +277,7 @@ def iid_3d_data():
     return x.unsqueeze(1), y.unsqueeze(1)
 
 
-def test_random_split_mode(iid_3d_data):
+def test_random_split_method(iid_3d_data):
     """Random split mode runs without error and returns a float MI estimate."""
     x, y = iid_3d_data
     results = nmi.mi(x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT, split=Split(split_method='random'), verbose=False)
@@ -397,7 +397,7 @@ class TestDatasetDevice:
         assert ds.data.device.type == 'cpu'
 
     def test_dataset_device_propagates_through_run(self):
-        """run() with Training(dataset_device='cpu') completes without error."""
+        """The call with Training(dataset_device='cpu') completes without error."""
         import neural_mi as nmi
         x = np.random.randn(80, 4, 1)
         y = np.random.randn(80, 4, 1)
@@ -407,7 +407,7 @@ class TestDatasetDevice:
         assert hasattr(result, 'estimate')
 
     def test_dataset_device_auto_in_run(self):
-        """run() with Training(dataset_device='auto') completes without error."""
+        """The call with Training(dataset_device='auto') completes without error."""
         import neural_mi as nmi
         x = np.random.randn(80, 4, 1)
         y = np.random.randn(80, 4, 1)
@@ -612,7 +612,7 @@ def test_binned_spikes_unsorted_equal_sorted_through_create_dataset():
 
 
 def test_binned_spikes_unsorted_equal_sorted_through_run():
-    """The same holds for run(): the estimate of a shuffled stream is the one of a sorted stream."""
+    """The same holds for the call: the estimate of a shuffled stream is the one of a sorted stream."""
     import neural_mi as nmi
     shuffled, sorted_ = _shuffled_and_sorted(n=300)
     estimates = []

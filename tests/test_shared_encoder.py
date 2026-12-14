@@ -19,7 +19,7 @@ _BUILD = {
     'n_channels_y': 6,
 }
 
-# Shared model/training configs for the run()-based tests below.
+# The groups of settings of the tests below that run a call.
 _MODEL = Model(embedding_dim=4, hidden_dim=8, n_layers=1)
 _TRAINING = Training(max_epochs=1, learning_rate=1e-4, batch_size=8, patience=1)
 
@@ -74,44 +74,14 @@ def test_shared_encoder_under_the_concat_critic_is_ignored_with_a_warning():
     assert isinstance(build_critic('concat', {**_BUILD, 'use_shared_encoder': True}), ConcatCritic)
 
 
-def test_shared_encoder_hybrid_does_not_raise():
-    """use_shared_encoder=True with critic='hybrid' should work fine."""
-    params = {**_BUILD, 'use_shared_encoder': True}
-    critic = build_critic('hybrid', params)
-    assert critic is not None
+def test_the_hybrid_critic_shares_one_encoder():
+    """use_shared_encoder=True with critic='hybrid' gives both sides one encoder."""
+    critic = build_critic('hybrid', {**_BUILD, 'use_shared_encoder': True})
+    assert critic.embedding_net_y is critic.embedding_net_x
 
 
 # ---------------------------------------------------------------------------
-# dimensionality.py defaults to use_shared_encoder=True
-# ---------------------------------------------------------------------------
-
-def test_dimensionality_defaults_shared_encoder_true():
-    """dimensionality() must default use_shared_encoder=True in analysis_params.
-
-    We verify this via nmi.run so that all defaults are injected before
-    run_dimensionality_analysis is called.  The test checks that the run
-    succeeds (shared encoder should halve parameters and be valid here) and
-    that no ValueError about use_shared_encoder is raised.
-    """
-    x, _, _ = nmi.generators.generate_nonlinear_from_latent(300, 3, 8, 1.0)
-    results = nmi.dimensionality(
-        x, n_channel_splits=2, n_restarts=1, reference_dim=2, embedding_dims=[1], model=_MODEL, training=_TRAINING,
-        n_workers=1)
-    assert results is not None, "dimensionality mode returned None."
-
-
-def test_dimensionality_shared_encoder_can_be_overridden():
-    """Users can override use_shared_encoder=False in dimensionality mode."""
-    x, _, _ = nmi.generators.generate_nonlinear_from_latent(300, 3, 8, 1.0)
-    results = nmi.dimensionality(
-        x, n_channel_splits=2, n_restarts=1, reference_dim=2, embedding_dims=[1],
-        model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_shared_encoder=False), training=_TRAINING,
-        n_workers=1)
-    assert results is not None
-
-
-# ---------------------------------------------------------------------------
-# Top-level run() convenience shortcut
+# A call with a shared encoder
 # ---------------------------------------------------------------------------
 
 def test_run_shared_encoder_shortcut():

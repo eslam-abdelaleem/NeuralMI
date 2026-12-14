@@ -15,7 +15,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
-from tests.train_settings import train_settings
+from neural_mi.defaults import base_settings
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.estimators import infonce_lower_bound
 from neural_mi.models.critics import SeparableCritic
@@ -67,7 +67,7 @@ class TestTrainSubsetSize:
 
     def _train(self, **kwargs):
         x, y = _rows(400, seed=1)
-        return _trainer().train(RowsDataset(x, y), train_settings(max_epochs=2, batch_size=32, split_method='random', units='nats', verbose=False, show_progress=False, **kwargs)).results
+        return _trainer().train(RowsDataset(x, y), base_settings(dict(max_epochs=2, batch_size=32, split_method='random', units='nats', verbose=False, show_progress=False, **kwargs))).results
 
     def test_default_is_unchanged(self):
         results = self._train(max_eval_rows=50)
@@ -118,7 +118,7 @@ class TestHeldOutRows:
                           torch.device('cpu'), split_seed=3)
         kwargs = {'max_epochs': 3, 'batch_size': 64, 'max_eval_rows': 100,
                   'units': 'nats', 'verbose': False, 'show_progress': False, **kwargs}
-        run = trainer.train(self._data(), train_settings(**kwargs))
+        run = trainer.train(self._data(), base_settings(dict(**kwargs)))
         return seen, run.results, run
 
     def test_every_epoch_scores_the_same_rows(self, monkeypatch):

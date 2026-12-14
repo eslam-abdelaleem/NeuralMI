@@ -166,8 +166,8 @@ class TestConditionalMICategoricalW:
         x_raw, y_raw, w_raw = self._confounded_data(n_windows=800,
                                                     window_size=window_size)
         model = Model(hidden_dim=32, embedding_dim=8, n_layers=1)
-        # use_random_window_offset=False: mode='conditional' (the second call below) never
-        # reaches use_random_window_offset, so leaving it at its default for the mode='estimate'
+        # use_random_window_offset=False: conditional_mi() (the second call below) never
+        # reaches use_random_window_offset, so leaving it at its default for the mi()
         # call would make `raw` and `conditioned` trained under different dynamics.
         training = Training(max_epochs=40, patience=15, use_random_window_offset=False)
 
@@ -202,7 +202,7 @@ class TestConditionalShiftWindows:
     every term reads and one offset per epoch moves together."""
 
     def test_engages_silently_for_matching_continuous_pair(self):
-        """No warning: use_random_window_offset must actually reach mode='conditional'
+        """No warning: use_random_window_offset must actually reach conditional_mi()
         when X and W are both 'continuous', not just stay silently inert."""
         np.random.seed(0)
         x = np.random.randn(3000, 2).astype('float32')
@@ -256,7 +256,7 @@ class TestConditionalShiftWindowsRigorous:
 
     def test_engages_silently_for_matching_continuous_pair_rigorous(self):
         """No warning: use_random_window_offset must actually reach the rigorous=True
-        sub-path of mode='conditional' when X and W are both 'continuous'."""
+        sub-path of conditional_mi() when X and W are both 'continuous'."""
         np.random.seed(0)
         x = np.random.randn(3000, 2).astype('float32')
         y = np.random.randn(3000, 2).astype('float32')
@@ -314,7 +314,7 @@ class TestConditionalShiftWindowsCategorical:
 
     def test_engages_silently_with_different_category_counts(self):
         """No warning, and a finite result: use_random_window_offset must actually
-        reach mode='conditional' when X and W are both 'categorical', even
+        reach conditional_mi() when X and W are both 'categorical', even
         when their category counts genuinely differ (X: 3, W: 5) -- the
         exact scenario the single-shared-n_categories bug would conflate."""
         import warnings
@@ -470,41 +470,61 @@ class TestConditionalShiftingSpikes:
             f"CMI should be near zero when W=X exactly, got {results.estimate:.3f}"
         )
 
-    def test_rigorous_shifting_spikes_no_crash_and_finite(self):
-        """rigorous=True: every chunk is the plan of a stretch of the rows, and every rung comes out
-        finite. One epoch resolves nothing, so the fit itself leaves every rung out."""
-        np.random.seed(0)
-        torch.manual_seed(0)
-        x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_channels=5, n_windows=600, window_size=0.05, seed=0)
-        w_spikes, _, _ = nmi.generators.generate_spike_pair(
-            n_channels=4, n_windows=600, window_size=0.05, seed=0)
-        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(n_chunks=range(1, 4)), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
-        ladder = results.details[0]['trainings']
-        assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 
-    def test_no_crash_without_shifting(self):
-        """The plan of X, W and Y cuts their rows whether or not they move."""
-        np.random.seed(0)
-        x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_channels=5, n_windows=800, window_size=0.05, seed=0)
-        w_spikes, _, _ = nmi.generators.generate_spike_pair(
-            n_channels=4, n_windows=800, window_size=0.05, seed=0)
-        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False), n_workers=1, show_progress=False, seed=0)
-        assert np.isfinite(results.estimate)
+# The three tests below hold for every difference of trained terms whose W is a spike signal. Each runs on
+# conditional_mi and on interaction_information.
+DIFFERENCES = {
+    'conditional_mi': lambda x, y, w, **kw: nmi.conditional_mi(x, y, given=w, **kw),
+    'interaction_information': lambda x, y, w, **kw: nmi.interaction_information(x, y, w, **kw),
+}
 
-    def test_rigorous_no_crash_without_shifting(self):
-        """A rigorous chunk is the plan of a stretch of the rows, whether or not
-        they move, and every rung comes out finite. Two epochs resolve nothing,
-        so the fit itself leaves every rung out."""
-        np.random.seed(0)
-        x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_channels=5, n_windows=400, window_size=0.05, seed=0)
-        w_spikes, _, _ = nmi.generators.generate_spike_pair(
-            n_channels=4, n_windows=400, window_size=0.05, seed=0)
-        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2), window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False, batch_size=16), n_workers=1, show_progress=False, seed=0)
-        ladder = results.details[0]['trainings']
-        assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
+
+def _three_spike_signals(n_windows):
+    x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
+        n_channels=5, n_windows=n_windows, window_size=0.05, seed=0)
+    w_spikes, _, _ = nmi.generators.generate_spike_pair(
+        n_channels=4, n_windows=n_windows, window_size=0.05, seed=0)
+    return nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes)
+
+
+@pytest.mark.parametrize('function', DIFFERENCES)
+def test_rigorous_spikes_with_a_random_window_offset_give_finite_rungs(function):
+    """rigorous=True: every chunk is the plan of a stretch of the rows, and every rung comes out
+    finite. One epoch resolves nothing, so the fit itself leaves every rung out."""
+    np.random.seed(0)
+    torch.manual_seed(0)
+    results = DIFFERENCES[function](*_three_spike_signals(600), rigorous=Rigorous(n_chunks=range(1, 4)),
+                                    window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
+                                    training=Training(max_epochs=1, patience=1, use_random_window_offset=True),
+                                    n_workers=1, show_progress=False, seed=0)
+    ladder = results.details[0]['trainings']
+    assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
+
+
+@pytest.mark.parametrize('function', DIFFERENCES)
+def test_spikes_without_a_random_window_offset_run(function):
+    """The plan of X, W and Y cuts their rows whether or not they move."""
+    np.random.seed(0)
+    results = DIFFERENCES[function](*_three_spike_signals(800), window_size=0.05,
+                                    model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
+                                    training=Training(max_epochs=2, patience=1, use_random_window_offset=False),
+                                    n_workers=1, show_progress=False, seed=0)
+    assert np.isfinite(results.estimate)
+
+
+@pytest.mark.parametrize('function', DIFFERENCES)
+def test_rigorous_spikes_without_a_random_window_offset_give_finite_rungs(function):
+    """A rigorous chunk is the plan of a stretch of the rows, whether or not
+    they move, and every rung comes out finite. Two epochs resolve nothing,
+    so the fit itself leaves every rung out."""
+    np.random.seed(0)
+    results = DIFFERENCES[function](*_three_spike_signals(400), rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2),
+                                    window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                                    training=Training(max_epochs=2, patience=1, use_random_window_offset=False,
+                                                      batch_size=16),
+                                    n_workers=1, show_progress=False, seed=0)
+    ladder = results.details[0]['trainings']
+    assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 
 
 class TestSpikePairWithARegularW:

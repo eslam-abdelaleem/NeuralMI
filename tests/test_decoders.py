@@ -51,7 +51,7 @@ class TestBuildDecoderDispatch:
         out = d(torch.randn(3, 4))
         assert out.shape == (3, 1, 4, 4)
 
-    def test_unknown_embedding_model_falls_back_to_mlp_and_says_so(self):
+    def test_unknown_encoder_falls_back_to_mlp_and_says_so(self):
         with pytest.warns(UserWarning, match="has no decoder of its own") as rec:
             d = _build('some_unregistered_model', embedding_dim=4, hidden_dim=8,
                               n_channels=2, window_size=10, n_layers=2)

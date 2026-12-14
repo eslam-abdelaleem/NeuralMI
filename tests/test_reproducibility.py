@@ -1,12 +1,12 @@
 # tests/test_reproducibility.py
-"""Tests that random_seed actually reproduces results across separate run()
-calls, at any n_workers, as documented in run()'s own docstring.
+"""Tests that random_seed reproduces results across separate calls, at any n_workers, as the docstring of
+``engine.run`` says.
 
 Found via a broad correctness audit: the grid handling of a sweep (now estimate.grid_tasks)
 and the tasks of the gamma ladder (now analysis/ladder.py) built each task's repeat_id
 with a fresh `str(uuid.uuid4())` prefix on every call. task.py then derived
 the per-task training seed by hashing that repeat_id -- so the effective seed
-differed on every single run() invocation regardless of an explicit
+differed on every call regardless of an explicit
 random_seed, even with n_workers=1. Every task now seeds itself from the
 call's seed, its repeat and its role (neural_mi/seeds.py), never from the
 display-only repeat_id. tests/test_seeds.py checks the rule itself.

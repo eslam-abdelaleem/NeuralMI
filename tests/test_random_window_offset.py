@@ -1,4 +1,4 @@
-# tests/test_shift_windowing.py
+# tests/test_random_window_offset.py
 """Tests for neural_mi/data/shifters.py: the sample-rate-aware unit
 conversion, the categorical reslice+encode path, the bundle that keeps streams
 in step, the vectorized spike windowing it sits alongside (data/processors/),
@@ -78,7 +78,7 @@ class TestResolveStepSize:
 
 def test_a_step_fraction_steps_by_its_share_of_the_window():
     """step_fraction=0.25 on a window of 8 samples steps by 2 samples, in create_dataset and in the plan
-    that run() builds."""
+    that the call builds."""
     from neural_mi.data import create_dataset
     from neural_mi.data.plan import RowPlan, resolve_stream
     ramp = np.arange(64, dtype=np.float32)[:, None]

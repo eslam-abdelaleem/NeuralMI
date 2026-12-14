@@ -32,12 +32,12 @@ def raw_gaussian_data():
     x_data, y_data, _ = nmi.generators.generate_correlated_gaussians(
         n_samples=500, dim=5, mi=2.0
     )
-    # run() expects (time, channels) for continuous data.
+    # The call expects (time, channels) for continuous data.
     return x_data, y_data
 
 def test_mi_returns_results_with_float(gaussian_data):
     """
-    Verifies that mode='estimate' returns a Results object with a float mi_estimate.
+    Verifies that mi() returns a Results object with a float estimate.
     """
     x_data, y_data = gaussian_data
     result = nmi.mi(x_data, y_data, model=MODEL, training=TRAINING, output=NATS, n_workers=1)
@@ -48,7 +48,7 @@ def test_mi_returns_results_with_float(gaussian_data):
     assert result.estimate == result.dataframe['estimate_mean'].iloc[0]
     assert len(result.repeats) == 1
 
-def test_run_sweep_mode_returns_results_with_dataframe(gaussian_data):
+def test_mi_with_a_grid_returns_results_with_dataframe(gaussian_data):
     """
     Verifies that a grid returns a Results object with a DataFrame.
     """
@@ -62,7 +62,7 @@ def test_run_sweep_mode_returns_results_with_dataframe(gaussian_data):
     assert len(result.dataframe) == 2
 
 
-def test_run_sweep_mode_tolerates_unhashable_swept_values(gaussian_data):
+def test_a_grid_tolerates_unhashable_values(gaussian_data):
     """sweep_grid values that are themselves lists (per-layer hidden_dim)
         group correctly and come back as tuples.
     """
@@ -75,14 +75,14 @@ def test_run_sweep_mode_tolerates_unhashable_swept_values(gaussian_data):
     assert set(result.dataframe['hidden_dim']) == {(8, 8), (16,)}
     assert result.estimate is None
 
-def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
+def test_rigorous_returns_results_with_details(gaussian_data):
     """
     Verifies that rigorous=True returns a Results object with mi_estimate, dataframe, and details.
     """
     # We can use the smaller, faster gaussian_data fixture now
     x_data, y_data = gaussian_data
 
-    # A fixed fit of the ladder, so that the test checks how run() reports it and trains nothing.
+    # A fixed fit of the ladder, so that the test checks how the call reports it and trains nothing.
     with patch('neural_mi.analysis.estimate.run_tasks', side_effect=lambda tasks, **kw: [{'train_mi': 2.0}] * len(tasks)), \
             patch('neural_mi.analysis.estimate.fit_ladders') as mock_fits:
         mock_fits.return_value = [{'estimate': 2.5, 'estimate_error': 0.1, 'slope': -0.05, 'is_reliable': True,
@@ -98,7 +98,7 @@ def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
     assert result.repeats['slope'].iloc[0] == -0.05
     assert 'trainings' in result.details[0]
 
-def test_run_dimensionality_mode_returns_results_with_dataframe(raw_gaussian_data):
+def test_dimensionality_returns_results_with_dataframe(raw_gaussian_data):
     """dimensionality() on X alone returns the curve over embedding dimensions,
     one dataframe row per split and embedding dimension, and the reading."""
     x_data, _ = raw_gaussian_data
@@ -214,7 +214,7 @@ MODEL_INTEGRATION = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
 TRAINING_INTEGRATION = Training(max_epochs=2, learning_rate=1e-4, batch_size=32, patience=1)
 
 
-def test_run_sweep_mode_processor_param(raw_gaussian_data):
+def test_a_grid_over_a_setting_of_a_record(raw_gaussian_data):
     """Tests a sweep over a processor parameter (window_size), distinct from model param sweeps."""
     x, y = raw_gaussian_data
     results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), model=MODEL_INTEGRATION, training=TRAINING_INTEGRATION, sweep_grid={'window_size': [5, 10]}, seed=42, n_workers=1)
@@ -222,7 +222,7 @@ def test_run_sweep_mode_processor_param(raw_gaussian_data):
     assert len(results.dataframe) == 2
 
 
-def test_rigorous_mode_with_spike_data():
+def test_rigorous_with_spike_data():
     """Full end-to-end pipeline: rigorous analysis on synthetic spike data. The fit leaves out the
     rungs whose held-out curves do not resolve, so the networks train long enough
     for every rung to resolve."""
@@ -255,7 +255,7 @@ def test_warnings_point_at_the_callers_line(raw_gaussian_data):
         _run_from_a_helper(x, y)
     ours = [w for w in caught if 'reach the estimator' in str(w.message)
             or 'exceeds the' in str(w.message)]
-    # One raised in run() itself, one raised inside the trainer.
+    # One raised in the call itself, one raised inside the trainer.
     assert len(ours) == 2
     for w in ours:
         assert (w.filename, w.lineno) == (__file__, call_line), str(w.message)

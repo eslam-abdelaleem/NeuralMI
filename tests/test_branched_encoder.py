@@ -1,4 +1,4 @@
-# tests/test_branched_embedding.py
+# tests/test_branched_encoder.py
 """The X encoder of every term of a difference quantity (BranchedEncoder), and the three quantities whose
 conditioning set has a window length of its own (mi_rate, instantaneous_exchange, directed_information_rate).
 
@@ -123,8 +123,8 @@ def encoders(monkeypatch):
     seen = []
     build = task_module.build_critic
 
-    def spy(critic_type, params, custom_cls=None):
-        critic = build(critic_type, params, custom_cls)
+    def spy(critic, params, custom_cls=None):
+        critic = build(critic, params, custom_cls)
         net = critic.embedding_net_x
         net = net.encoder if isinstance(net, InputScaling) else net      # the scaling in front of the encoder
         seen.append((type(net), [type(b) for b in getattr(net, 'branches', [])], params.get('n_channels_x')))
@@ -376,7 +376,7 @@ class TestPairUnderShiftWindows:
             f"CMI should be near zero when C=X exactly, got {results.estimate:.3f}"
         )
 
-    def test_rigorous_with_shift_windows_cuts_the_plan(self):
+    def test_rigorous_with_a_random_window_offset_cuts_the_plan(self):
         """rigorous=True with use_random_window_offset=True: every chunk is the plan of a
         stretch of the rows, which both terms read."""
         np.random.seed(0)

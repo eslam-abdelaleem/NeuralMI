@@ -362,7 +362,7 @@ class TestTransferPlot:
         plt.close('all')
 
     @patch('matplotlib.pyplot.show')
-    def test_transfer_two_bars_when_bidirectional(self, mock_show):
+    def test_transfer_two_bars_with_both_directions(self, mock_show):
         ax = self._result().plot(show=False)
         assert len(ax.patches) == 2
         plt.close('all')

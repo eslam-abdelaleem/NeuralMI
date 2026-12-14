@@ -277,7 +277,7 @@ class TestShiftingRowsAStrideThins:
                                         {'window_size': 0.005, 'step_fraction': 0.6, 'sample_rate': 1000.0}],
                              ids=['samples', 'seconds'])
     def test_the_step_a_shift_adds_does_not_depend_on_the_unit(self, params):
-        """The same rows cut by run(), counted in samples and in seconds (a step_fraction of 0.6 is 3 of the
+        """The same rows cut by the call, counted in samples and in seconds (a step_fraction of 0.6 is 3 of the
         5 samples): 200 rows of 5 samples every 3, whose gap of 2 rows clears a row that stays put and
         is short of a shifting row's reach. The rows move by whole samples either way, so both warn."""
         x, y = _series(605)

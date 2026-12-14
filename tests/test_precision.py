@@ -259,7 +259,7 @@ def test_run_precision_analysis_corrupted_signal_both():
     assert 'dataframe' in results
 
 
-def test_run_precision_analysis_shift_windows_reaches_reachable_pair():
+def test_run_precision_analysis_with_a_random_window_offset_reaches_reachable_pair():
     """use_random_window_offset=True with a real continuous processor + window_size
     must engage (build a shift-capable dataset) rather than being silently
     dropped -- no crash, finite results."""

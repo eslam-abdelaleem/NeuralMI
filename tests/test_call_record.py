@@ -1,4 +1,4 @@
-"""Tests that run() reads every config into the record of the call (run.Call) that it hands the engine."""
+"""Tests that a public function reads every config into the record of the call (engine.Call) that it hands the engine."""
 
 import numpy as np
 import torch
@@ -20,7 +20,7 @@ class _Answer(str):
 
 @pytest.fixture
 def capture_engine(monkeypatch):
-    """Replace the engine with a stub that keeps the record of the call that run() hands it."""
+    """Replace the engine with a stub that keeps the record of the call that a public function hands it."""
     seen = {}
 
     def fake(call):
@@ -173,7 +173,7 @@ def test_known_estimator_parameter_is_accepted(capture_engine):
 
 def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
     """The keys given in a config or in the grid count as set, and no default that the checks fill later does.
-    The settings that only run() itself takes (show_progress, seed) and the labels of the result do not count."""
+    The settings that only the call itself takes (show_progress, seed) and the labels of the result do not count."""
     nmi.mi(nmi.Continuous([[1]], channel_names=['a']), nmi.Continuous([[1]]), model=Model(embedding_dim=8),
            training=Training(max_epochs=5), split=Split(split_method='random'), output=Output(units='nats'), window_size=1,
            sweep_grid={'hidden_dim': [4, 8]}, seed=3, show_progress=False)

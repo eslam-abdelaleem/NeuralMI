@@ -108,17 +108,13 @@ def te_result(short):
 
 # ------------------------------------------------------------------ A: two routes give one number
 
-def test_estimate_equals_sweep_with_one_repeat(short, estimate):
-    r = nmi.mi(short[0], short[1], n_repeats=1, **FAST)
-    same(val(estimate), val(r))
+def test_estimate_equals_the_first_of_two_repeats(short, estimate):
+    r = nmi.mi(short[0], short[1], n_repeats=2, **FAST)
+    same(val(estimate), r.repeats.loc[r.repeats['repeat_id'] == 0, 'estimate'].iloc[0])
 
 
 def test_rows_given_equal_windows_of_one_sample(short, estimate):
     same(val(estimate), val(nmi.mi(short[0], short[1], window_size=1, **FAST)))
-
-
-def test_block_mi_equals_run_with_a_windowed_processing(short, window4):
-    same(val(nmi.mi(short[0], short[1], window_size=4, **FAST)), window4)
 
 
 def test_lag_at_zero_equals_estimate_with_windows_of_four(short, window4):
@@ -156,7 +152,7 @@ def test_conditional_transfer_entropy_equals_custom_quantity(short):
     same(val(a), val(b))
 
 
-def test_bidirectional_forward_value_equals_one_direction(short, te_result):
+def test_both_directions_forward_value_equals_one_direction(short, te_result):
     r = nmi.transfer_entropy(source=short[0], target=short[1], history_window=2, both_directions=True, **FAST)
     same(val(r), val(te_result))
 
@@ -210,7 +206,7 @@ def test_run_xy(gauss, exact):
     near(val(nmi.mi(x, y, **KSG)), exact([('x', 0)], [('y', 0)]))
 
 
-def test_instantaneous_mi(gauss, exact):
+def test_mi_of_windows_of_one_sample(gauss, exact):
     x, y, _, _ = gauss
     near(val(nmi.mi(x, y, window_size=1, **KSG)), exact([('x', 0)], [('y', 0)]))
 
@@ -230,7 +226,7 @@ def test_cross_predictive_information(gauss, exact):
          exact(past('x'), [('y', 0), ('y', 1)]))
 
 
-def test_block_mi(gauss, exact):
+def test_mi_of_windows_of_two_samples(gauss, exact):
     x, y, _, _ = gauss
     near(val(nmi.mi(x, y, window_size=2, **KSG)),
          exact([('x', 0), ('x', 1)], [('y', 0), ('y', 1)]))
@@ -292,7 +288,7 @@ def test_transfer_entropy_y_to_x(gauss, exact):
          exact(past('y'), [('x', 0)], past('x')))
 
 
-def test_transfer_entropy_bidirectional_reverse_column(gauss, exact):
+def test_transfer_entropy_both_directions_reverse_column(gauss, exact):
     x, y, _, _ = gauss
     r = nmi.transfer_entropy(source=x, target=y, history_window=2, both_directions=True, **KSG)
     col = next((c for c in ('estimate_reverse_mean', 'estimate_reverse') if c in r.dataframe.columns), None)

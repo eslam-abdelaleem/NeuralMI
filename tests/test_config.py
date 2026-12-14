@@ -20,8 +20,8 @@ def _fill_all(cls):
 # ---------------------------------------------------------------------------
 
 def test_a_group_is_an_object_of_its_class_or_none():
-    cfg.check_form('run', 'model', None)
-    cfg.check_form('run', 'model', cfg.Model(embedding_dim=8))
+    cfg.check_form('mi', 'model', None)
+    cfg.check_form('mi', 'model', cfg.Model(embedding_dim=8))
 
 
 @pytest.mark.parametrize("value,written", [
@@ -92,11 +92,11 @@ def test_the_units_keep_the_name_of_their_field():
 @pytest.mark.parametrize("value", [{"confidence_level": 0.9}, "yes", None])
 def test_a_correction_in_another_form_is_refused_with_the_form_to_write(value):
     """rigorous takes True, for the defaults, or a Rigorous(...). A dict stops the call with the object to write."""
-    with pytest.raises(TypeError, match=r"run\(\) takes `rigorous` as True, for the defaults, or as nmi\.Rigorous"):
-        cfg.check_form('run', 'rigorous', value)
+    with pytest.raises(TypeError, match=r"mi\(\) takes `rigorous` as True, for the defaults, or as nmi\.Rigorous"):
+        cfg.check_form('mi', 'rigorous', value)
     if isinstance(value, dict):
         with pytest.raises(TypeError, match=r"Write rigorous=nmi\.Rigorous\(confidence_level=0\.9\)"):
-            cfg.check_form('run', 'rigorous', value)
+            cfg.check_form('mi', 'rigorous', value)
 
 
 # ---------------------------------------------------------------------------

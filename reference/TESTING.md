@@ -20,8 +20,8 @@ pip install -e ".[test]"      # or ".[dev]" for every optional part
 pytest                        # the whole suite
 pytest -m "not slow"          # skip the long accuracy runs
 pytest -n0 -v                 # serial, for a debugger
-pytest tests/test_run.py -v   # one file
-pytest tests/test_run.py::test_run_estimate_mode_returns_results_with_float -v
+pytest tests/test_end_to_end.py -v   # one file
+pytest tests/test_end_to_end.py::test_mi_returns_results_with_float -v
 pytest --cov=neural_mi        # coverage report
 ```
 
@@ -82,15 +82,17 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 
 | file | covers |
 |---|---|
-| `test_call_forms.py` | example calls of the public functions and wrong calls with their messages, on small data. Each example call runs. Each wrong call stops with its message. Every function lists the shared arguments after the arguments of its quantity, in one order and with one default each. The rule on a name that a place does not have is tested on the tables of the package. Every name is written in every place that does not have it. The message must name each place that has the name |
+| `test_signatures.py` | example calls of the public functions and wrong calls with their messages, on small data. Each example call runs. Each wrong call stops with its message. Every function lists the shared arguments after the arguments of its quantity, in one order and with one default each. The rule on a name that a place does not have is tested on the tables of the package. Every name is written in every place that does not have it. The message must name each place that has the name |
 | `test_contract.py` | every analysis and every quantity of several terms with no grid, with repeats, with a configuration grid, with both, with a processor parameter in the grid, and with `rigorous=True` where it exists: each call returns the shared `Results` shape or refuses with a reason. Also embeddings kept per repeat, and the `n_workers` warning |
 | `test_docs_drift.py` | the table of what each function accepts in `reference/USING.md` against the signatures (`python -m tests.test_docs_drift` writes it again), `reference/PARAMETERS.md` against every field and default of the configs and of the records of a signal and against the arguments of `mi()`, `dimensionality()` and `coding_precision()`, and `reference/MESSAGES.md` against every message the package emits, in both directions. It also checks that no message is logged as a warning (a warning is a `warnings.warn`) and that `docs/source/api_reference.rst` documents every name of `neural_mi.__all__` |
+| `test_earlier_names.py` | no page, no docstring of a public name, no message and no cell of a notebook names a setting, a function or a key of an earlier form of the library |
+| `test_docstring_references.py` | every cross-reference of a docstring of the package names something that exists |
+| `test_notebook_imports.py` | every import of every code cell of the notebooks resolves, without running a cell |
 | `test_settings_are_read.py` | every declared setting and every config field reaches code that reads it. A setting that is accepted and then ignored fails. |
 | `test_schema_defaults.py` | every default below `engine.run()` comes from the schema. No fallback of a `.get` writes a default a second time. Below the public signatures, a parameter named after a setting of the schema or of an analysis defaults to `None` or to `default_of()`. A saved network carries every setting that its build uses, so `extract_embeddings` rebuilds it as it was trained |
 | `results_factory.py` | not a test: builds `Results` objects of any analysis through the same `build_results` every analysis uses, for the tests of `Results` and its plots |
 | `call_factory.py` | not a test: builds records of a call (`engine.Call`) with chosen fields, for the tests of the checks that read a record |
 | `plan_factory.py` | not a test: builds the plan of rows of arrays (`data.plan.RowPlan`) as a call builds it, and cuts a dataset into windows as a plan cuts it, for the tests that call a part of the library below `engine.run` |
-| `train_settings.py` | not a test: the settings that `Trainer.train` reads, the defaults of the schema with the values that a test gives, for the tests that drive the trainer itself |
 
 ### Estimators and bounds
 
@@ -117,7 +119,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_dropped_windows.py` | the one message about dropped windows: one line of the log for a drop of a fifth, one warning with the remedy and the name of its threshold below half for any `n_workers`, a lower threshold, the call that the warning writes keeping the windows that it gives, the remedy `drop_empty_windows` of a spike stream, the windows outside the recording counted apart, the sentence of the small-sample warning, the sentence about filled rows of a quantity over time, the kept share of a KSG result, the estimate of the remedy under a time filter, the remedy of every cause in the small-sample warning, the kept share of a rigorous result, streams that hold no window, the arguments of `create_dataset` in the remedy, and a threshold above one |
 | `test_recorded_rows.py` | the rows of a quantity over time hold recorded samples: the samples of one clock up to the last one, the missing rows of a hole that no row of the quantity reads, the storage of white noise with ten holes, one sample for each row of a stream half a period late, the stop for a stream slower than the grid, the rows of a source half as fast that keep their sample, a time filter that makes the rows after a missing row missing, and the whole groups of strided rows that shift |
 | `test_window_start_spikes.py` | a spike at the start of its window: a spike a rounding error before the start, the warning with its count, share and stream, the pad of `start_pad_fraction` in every slot with a spike, and the corruption of padded windows |
-| `test_shift_windowing.py` | windowing by sample number: step-size resolution, categorical re-encoding parity with `CategoricalWindowDataset`, streams at different sample rates moving by the same time, cross-unit warnings, and which route a row plan takes |
+| `test_random_window_offset.py` | windowing by sample number: step-size resolution, categorical re-encoding parity with `CategoricalWindowDataset`, streams at different sample rates moving by the same time, cross-unit warnings, and which route a row plan takes |
 | `test_plan.py` | one row plan per quantity: one grid over every stream, every term on the same rows, settings resolved once, fits made per stream, one offset per epoch for every stream, one window and one step per grid, streams of two rates that step together, and a chunk that contains the rows of its parent, also with a spike a rounding error before its first window, with a second clock near the place where a start reads the next sample, for a chunk of a plan cut before and for the moved rows of a chunk, and with labels read at their time stamps, also in the moved rows |
 | `test_augmentations.py` | each augmentation's effect and shape contract, the spatial-on-3-D warning, custom callables, application order, and the boolean shortcuts |
 | `test_empty_windows.py` | `drop_empty_windows`, its independence from the continuous coverage rule, retention reporting, and the mixed-unit warning |
@@ -138,7 +140,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_models.py` | every encoder, `VariationalWrapper` for each, all three critics, chunking equivalence, gradients, `get_embeddings()`, the one recurrent encoder behind GRU and LSTM, a mistyped setting of an encoder |
 | `test_critic_scoring.py` | the block scoring of the hybrid and concat critics against the pair-by-pair route, scores and gradients |
 | `test_cnn2d.py` | the 2-D encoder, its `build_critic` path, 4-D input handling, the image splits of `dimensionality()` |
-| `test_branched_embedding.py` | `BranchedEncoder`, the X encoder of every term of a difference: its parts, the encoder each term gets, the pair in every stage that uses X (the permutation null, the decoder, the variational wrapper, augmentation and the concat critic), the pair's one grid under `use_random_window_offset`, and the quantities that use it against the oracle |
+| `test_branched_encoder.py` | `BranchedEncoder`, the X encoder of every term of a difference: its parts, the encoder each term gets, the pair in every stage that uses X (the permutation null, the decoder, the variational wrapper, augmentation and the concat critic), the pair's one grid under `use_random_window_offset`, and the quantities that use it against the oracle |
 | `test_decoders.py` | decoder dispatch and the reconstruction-loss path end to end |
 | `test_hidden_dim_list.py` | a list for `hidden_dim` is refused by the encoders and the decoders that take one width, and accepted by the four that take a list |
 | `test_signals.py` | the records of a signal (`nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical`): what a record holds and prints, a wrong value that stops the call and not the record, the rule on a misplaced name, the windows that the window of a call cuts, one record in two calls with two windows, a record without a window, a window with no signal to cut, a list of spike times with different lengths, channel names, and a function over time that reads each signal at its time step. What a result records of its signals: each signal under the argument that took it, with the class of its record and every argument of that class, and the window of the call once. The data layer names a signal with the word of the call, also in a worker of the pool. A window, a rate and a bin take a NumPy number and refuse a bool. |
@@ -155,11 +157,12 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | file | covers |
 |---|---|
 | `test_trainer.py` | the training loop, chunked evaluation, spectral tracking, custom smoothing, the default stopping rule, and the index tensor of each partition |
-| `test_epoch_rule.py` | the epoch that the library picks for the estimate, the diagnosis of the held-out curve and the band at its top, on many noisy draws of curves of each shape, more epochs suggested only when training ran to `max_epochs`, and the `Training(...)` settings that set every threshold of them |
+| `test_epoch_selection.py` | the epoch that the library picks for the estimate, the diagnosis of the held-out curve and the band at its top, on many noisy draws of curves of each shape, more epochs suggested only when training ran to `max_epochs`, and the `Training(...)` settings that set every threshold of them |
 | `test_best_epoch.py` | that the network evaluated is the one at the reported best epoch, for each epoch rule and `peak_fraction`, and that the estimate at each end of the band is computed from the network at that epoch |
 | `test_held_out.py` | the held-out rows counted once, and a held-out set smaller than one training batch named in the data check and in every warning about the curve, without a warning of its own |
 | `test_blocked_evaluation.py` | which rows the trainer evaluates, and an evaluation set larger than `max_eval_rows` scored in blocks |
-| `test_amp_and_names.py` | mixed-precision training and named-variable propagation into results |
+| `test_mixed_precision.py` | mixed-precision training, `Training(use_mixed_precision=...)` |
+| `test_channel_names.py` | the channel names of the records of a signal and the names of the rows and the columns of a result of pairs |
 
 ### The call and its checks
 
@@ -168,12 +171,12 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_safety.py` | safety-critical regressions: shape errors, defaults, clamping warnings, the NaN-streak `TrainingError` and its `max_nan_epochs`, a sweep that goes on when one network fails to train, sweep guards, and the combinations of an analysis and an option that are defined but easy to leave unexercised |
 | `test_validation.py` | `ParameterValidator` on records of a call and `DataValidator`, plus integration-level checks through the public functions |
 | `test_config.py` | the typed config objects and how they lower into the settings of a call |
-| `test_run.py` | the routing of the analyses, the continuous processor pipeline, spike-data rigorous end to end, and that every warning points at the caller's line. `equalize_rows`: every pair of a list of lags on two spike signals, one number of rows for every lag of a spike signal beside a continuous signal, and one number of rows for every history window of a pairwise call over time with the count in the log. A signal at twice the rate of X that keeps every row of a list of lags. A function over time with a grid over `bin_size`, with and without a `bin_size` in the records, and with a grid over `sample_rate` gives the rows and the estimate of one call for each value. A grid over `estimator` in `dimensionality()` and `coding_precision()`: the refusal of an estimator that trains no network, and a grid over two critic estimators that runs. Each stream described once: a grid refuses a key that no place has, a grid answers an argument of every function as it answers `n_workers`, a record suggests no key of a grid, a result records no key of a stream, the scale of each stream is read from its own record, and a function over time resolves the settings of a record once |
+| `test_end_to_end.py` | the routing of the analyses, the continuous processor pipeline, spike-data rigorous end to end, and that every warning points at the caller's line. `equalize_rows`: every pair of a list of lags on two spike signals, one number of rows for every lag of a spike signal beside a continuous signal, and one number of rows for every history window of a pairwise call over time with the count in the log. A signal at twice the rate of X that keeps every row of a list of lags. A function over time with a grid over `bin_size`, with and without a `bin_size` in the records, and with a grid over `sample_rate` gives the rows and the estimate of one call for each value. A grid over `estimator` in `dimensionality()` and `coding_precision()`: the refusal of an estimator that trains no network, and a grid over two critic estimators that runs. Each stream described once: a grid refuses a key that no place has, a grid answers an argument of every function as it answers `n_workers`, a record suggests no key of a grid, a result records no key of a stream, the scale of each stream is read from its own record, and a function over time resolves the settings of a record once |
 | `test_repeated_messages.py` | repeated warnings and log lines shown once with a count, exact repeats included, one count line per text, across worker processes and at the caller's line, and a warning about a setting shown once with any number of workers |
-| `test_run_config_api.py` | the groups of settings of a call: the record of the call (`resolve_call`) that `engine.run()` builds, with the settings, the streams, the quantity and the keys that the caller gave (`set_by_caller`) |
+| `test_call_record.py` | the groups of settings of a call: the record of the call (`resolve_call`) that `engine.run()` builds, with the settings, the streams, the quantity and the keys that the caller gave (`set_by_caller`) |
 | `test_one_reaction.py` | one reaction to each thing that a call cannot do, in every analysis: a warning for a setting that nothing uses, and a refusal of a request that the critic cannot serve and of a grid that varies nothing. Also the critics' declaration of whether they embed each side |
 | `test_modifiers.py` | the modifiers wherever they have a meaning: the lag of a quantity of several terms (X moves against Y and W), the pair of such a quantity (W stays whole), a ladder for every lag, the number of networks that a call trains with the warning above `warn_networks_above`, and the half-widths of the fits in the figures of a corrected lag or pair |
-| `test_mode_registry.py` | each analysis declared once in `MODES`: USING.md's table of what each analysis accepts, the arguments and defaults of the function of an analysis against its declaration, the requests that each analysis refuses, every field read somewhere, and no module that compares an analysis with the name of an analysis or keeps a table keyed by them |
+| `test_analysis_registry.py` | each analysis declared once in `MODES`: USING.md's table of what each analysis accepts, the arguments and defaults of the function of an analysis against its declaration, the requests that each analysis refuses, every field read somewhere, and no module that compares an analysis with the name of an analysis or keeps a table keyed by them |
 | `test_quantity.py` | each quantity declared once in `QUANTITIES`: the offsets of every quantity at chosen times as its named function built them, the keys, signs and order of the terms, the terms that a figure shows, every analysis reading its quantity from the registry, and a request for a quantity checked against its kind |
 | `test_data_check_routes.py` | every route through `engine.run()` reaches the data check: each setting of a processor grid with its own rows, and transfer entropy on every route with its histories |
 | `test_grid_contract.py` | a grid runs every configuration as a separate call with its settings would, for every setting a grid accepts: the same estimate, epoch and diagnosis, including the settings that change the preparation (`use_input_scaling`, `use_random_window_offset`) in an estimate over a grid, a conditional MI and the named quantities |
@@ -196,15 +199,15 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_combining_terms.py` | the one rule for terms trained apart: measured, learned nothing or failed, repeats paired by position, terms that used different rows refused, the repeat rows and the rigorous rungs |
 | `test_paired_terms.py` | the terms of a difference split and evaluate the same rows, with or without a seed |
 | `test_rigorous_diagnostics.py` | the fit of one ladder and its diagnostics, the ladder of a quantity with a runner that trains nothing (one list for every configuration and repeat, the rows that each term of a rung reads, the same fit and warning for one term and for several, the refusal when no rung has a value), a chunk that reads its rows, and the rungs the fit leaves out: those that produced nothing or did not resolve, a difference's rung judged by its joint term and every gamma that loses `max_failed_fraction` of its rungs |
-| `test_sweep.py` | the tasks of a grid (`estimate.grid_tasks`): processor-param sweeps, save-path collisions, the memory warning of a long run on an accelerator, the rows that a sweep builds once, and the difference of two terms |
+| `test_grid_tasks.py` | the tasks of a grid (`estimate.grid_tasks`): processor-param sweeps, save-path collisions, the memory warning of a long run on an accelerator, the rows that a sweep builds once, and the difference of two terms |
 | `test_sweep_best.py` | `result.best`: the configuration with the highest held-out MI first, then those within `Evaluation(band_within_se=...)` standard errors of it, the summary that names them, and only a sweep having one |
 | `test_transfer.py` | transfer entropy in both directions and the directionality index |
 | `test_conditional_transfer_rigorous.py` | conditional MI and transfer entropy through the rigorous path, including unit conversion |
-| `test_amplification_factor.py` | the amplification arithmetic and the warnings that report it |
-| `test_analysis.py` | a lag across data types, a known lag recovered from rows given as they are and from windows of one sample, the windows of a lag that a call moves, and the routing of the parameters of a task |
+| `test_error_amplification.py` | the amplification arithmetic and the warnings that report it |
+| `test_lag.py` | a lag across data types, a known lag recovered from rows given as they are and from windows of one sample, the windows of a lag that a call moves, the shift of a lag between kinds of signal and the routing of the parameters of a task |
 | `test_pairwise.py` | self- and cross-pairwise matrices, columns, finiteness. The pairs of transfer entropy: the pairs `(i, j)` with `i < j` from one recording, the other order with `both_directions=True`, and a listed pair that gives the number of the call on its two channels. A lag together with pairs, and the refusal of one signal without `pairwise`. The matrix holds the values of the dataframe for `mi` and for transfer entropy in both directions, each with a repeat that is reported as 0 |
 | `test_precision.py` | the sweep of `coding_precision()` under rounding and noise |
-| `test_workflow_internals.py` | the helpers of the fit: linear-region detection, extrapolation and the fit of one ladder |
+| `test_ladder_fit.py` | the helpers of the fit: linear-region detection, extrapolation and the fit of one ladder |
 
 ### Parallelism and reproducibility
 
@@ -212,14 +215,17 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 |---|---|
 | `test_reproducibility.py` | seeded reproducibility of an estimate, a grid and the rigorous correction, the same repeats, `dimensionality` and pairs with and without workers, and the flags of cuDNN that a call restores |
 | `test_seeds.py` | every seed from the call's seed, the repeat and the role: a configuration gives the same result alone, in a grid, in any order and in a processor grid, each repeat draws its own seeds and its terms share them, lag seeds alike with and without `repeat_id`, the rungs of both ladders draw apart, and the draws outside a task (the ladder's order, channel splits, corruption noise) do not depend on what was drawn before them |
-| `test_device.py` | the device a call trains on when it names none: a named device kept, no GPU timed without a GPU, in a worker or for a short call, a process that the user started and that chooses as the main process does, the GPU chosen only when it beats the CPU workers together by the margin, the timing path and the recorded `device` end to end, `lag` and `dimensionality` that choose the device and give the memory warning as a sweep does, and a conditional call and a lag call that each choose the device once |
+| `test_device.py` | the device that `get_device` gives for a name, and the device a call trains on when it names none: a named device kept, no GPU timed without a GPU, in a worker or for a short call, a process that the user started and that chooses as the main process does, the GPU chosen only when it beats the CPU workers together by the margin, the timing path and the recorded `device` end to end, `lag` and `dimensionality` that choose the device and give the memory warning as a sweep does, and a conditional call and a lag call that each choose the device once |
 | `test_parallel.py` | `run_tasks`: an empty list, the parallel path matching the sequential one, and the rule that only the outermost list with more than one task gets the workers. `worker_pool`: each worker's share of the CPU threads, and a count set through `OMP_NUM_THREADS` kept |
 
 ### Utilities
 
 | file | covers |
 |---|---|
-| `test_utils.py` | device selection, the filter for tqdm's ipywidgets warning, `build_critic`, the optimiser and the scheduler, the cross-covariance spectrum, participation ratio, effective rank, the shift of a lag between kinds of signal, the bias of an encoder and DeepSets |
+| `test_factory.py` | the critics that `build_critic` builds, the bias of an encoder and DeepSets |
+| `test_optim.py` | the optimiser and the scheduler of a training |
+| `test_spectrum.py` | the cross-covariance spectrum, participation ratio and effective rank |
+| `test_messages.py` | the filter for tqdm's ipywidgets warning |
 
 ### Results and visualisation
 
@@ -245,19 +251,19 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | a column, row or field of `Results` missing or misplaced | `test_contract.py`, `test_results.py` |
 | a reference page that no longer matches the code | `test_docs_drift.py` |
 | a permutation null or p-value | `test_permutation.py` |
-| windowing, alignment or a split | `test_data_processors.py`, `test_shift_windowing.py` |
-| an encoder's output shape or gradients | `test_models.py`, `test_cnn2d.py`, `test_branched_embedding.py` |
+| windowing, alignment or a split | `test_data_processors.py`, `test_random_window_offset.py` |
+| an encoder's output shape or gradients | `test_models.py`, `test_cnn2d.py`, `test_branched_encoder.py` |
 | the training loop | `test_trainer.py` |
-| the epoch that the library picks for an estimate, or a warning about the held-out curve | `test_epoch_rule.py`, `test_best_epoch.py`, `test_held_out.py` |
+| the epoch that the library picks for an estimate, or a warning about the held-out curve | `test_epoch_selection.py`, `test_best_epoch.py`, `test_held_out.py` |
 | a setting that does not reach the network, or a default | `test_network_settings.py`, `test_settings_are_read.py`, `test_schema_defaults.py` |
 | units, scaling or preprocessing | `test_preprocessing.py`, `test_input_scaling.py` |
-| an error that a call raises | `test_run.py`, `test_validation.py`, `test_config.py`, `test_one_reaction.py` |
+| an error that a call raises | `test_end_to_end.py`, `test_validation.py`, `test_config.py`, `test_one_reaction.py` |
 | a configuration that gives a different result in a grid than alone | `test_grid_contract.py`, `test_seeds.py` |
 | a named quantity | `test_quantities.py`, `test_quantities_sweep.py` |
 | conditional MI, transfer entropy, interaction information | `test_conditional.py`, `test_transfer.py`, `test_interaction.py` |
-| the rigorous correction | `test_workflow_internals.py`, `test_rigorous_diagnostics.py`, `test_conditional_transfer_rigorous.py` |
+| the rigorous correction | `test_ladder_fit.py`, `test_rigorous_diagnostics.py`, `test_conditional_transfer_rigorous.py` |
 | dimensionality | `test_dimensionality.py` |
-| amplification or a negative difference | `test_amplification_factor.py` |
+| amplification or a negative difference | `test_error_amplification.py` |
 | parallel dispatch or a result that moved between runs | `test_parallel.py`, `test_reproducibility.py`, `test_seeds.py` |
 | plotting | `test_visualize.py`, `test_results.py`, `test_animate.py` |
 
@@ -271,4 +277,4 @@ Any test sensitive to initialisation seeds both numpy and torch explicitly. `tes
 
 Routing-only tests mock the training engine and check the routing of the analyses without paying for a fit.
 
-Each test file defines its data at module level. `tests/conftest.py` defines no fixture. It gives each worker of the suite one thread. `test_run.py` defines the fixtures `gaussian_data` and `raw_gaussian_data` for its own tests. A test of `Results` or of a plot builds its result with `results_factory.py` and trains nothing.
+Each test file defines its data at module level. `tests/conftest.py` defines no fixture. It gives each worker of the suite one thread. `test_end_to_end.py` defines the fixtures `gaussian_data` and `raw_gaussian_data` for its own tests. A test of `Results` or of a plot builds its result with `results_factory.py` and trains nothing.

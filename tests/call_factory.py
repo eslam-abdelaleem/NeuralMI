@@ -2,7 +2,7 @@
 """Records of a call (:class:`neural_mi.engine.Call`) with chosen fields, for the tests of the checks that read a
 record.
 
-A call of :func:`neural_mi.run` builds its record with :func:`neural_mi.engine.resolve_call`. These records skip
+A call of a public function builds its record with :func:`neural_mi.engine.resolve_call`. These records skip
 that function, so that a test can give the checks settings that no config passes on.
 """
 from collections import OrderedDict

@@ -8,11 +8,13 @@ import math
 
 import numpy as np
 import pytest
+import torch
 
 import neural_mi as nmi
 from neural_mi.analysis import runner as dev
 from neural_mi.analysis.task import Task, run_training_task
 from neural_mi.defaults import base_settings
+from neural_mi.devices import get_device
 from tests.plan_factory import rows_of
 
 
@@ -182,3 +184,34 @@ def test_a_call_chooses_its_device_once(monkeypatch, mode, kwargs):
         nmi.mi(x, y, **settings, **kwargs)
     assert len(calls) == 1
     assert len(seen) > 1 and set(seen) == {'cpu'}
+
+
+# A list of all device types we want to test
+DEVICES = ["cuda", "mps", "cpu"]
+
+def is_available(device: str) -> bool:
+    """Helper function to check if a torch device is available."""
+    if device == "cuda":
+        return torch.cuda.is_available()
+    if device == "mps":
+        return hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
+    if device == "cpu":
+        return True
+    return False
+
+@pytest.mark.parametrize("target_device", DEVICES)
+def test_get_device(target_device: str):
+    """
+    Tests that the get_device utility function correctly identifies and returns
+    the specified torch.device, skipping if the hardware is unavailable.
+    """
+    if not is_available(target_device):
+        pytest.skip(f"Device '{target_device}' not available on this system.")
+
+    device = get_device(device_str=target_device)
+    assert isinstance(device, torch.device)
+    assert device.type == target_device
+
+def test_get_device_without_a_name_is_the_cpu():
+    """Which device a call trains on when it names none is chosen in neural_mi.analysis.runner."""
+    assert get_device() == torch.device('cpu')

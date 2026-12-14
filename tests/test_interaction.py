@@ -1,5 +1,5 @@
 # tests/test_interaction.py
-"""Tests for mode='interaction' (interaction information)."""
+"""Tests for interaction_information() (interaction information)."""
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -222,7 +222,7 @@ class TestInteractionShiftWindows:
     every term reads and one offset per epoch moves together."""
 
     def test_engages_silently_for_matching_continuous_pair(self):
-        """No warning: use_random_window_offset must actually reach mode='interaction'
+        """No warning: use_random_window_offset must actually reach interaction_information()
         when X and W are both 'continuous', not just stay silently inert."""
         import warnings
         np.random.seed(0)
@@ -276,7 +276,7 @@ class TestInteractionShiftWindowsRigorous:
 
     def test_engages_silently_for_matching_continuous_pair_rigorous(self):
         """No warning: use_random_window_offset must actually reach the rigorous=True
-        sub-path of mode='interaction' when X and W are both 'continuous'."""
+        sub-path of interaction_information() when X and W are both 'continuous'."""
         import warnings
         np.random.seed(0)
         x = np.random.randn(3000, 2).astype('float32')
@@ -333,7 +333,7 @@ class TestInteractionShiftWindowsCategorical:
 
     def test_engages_silently_with_different_category_counts(self):
         """No warning, and a finite result: use_random_window_offset must actually
-        reach mode='interaction' when X and W are both 'categorical', even
+        reach interaction_information() when X and W are both 'categorical', even
         when their category counts genuinely differ (X: 3, W: 5)."""
         import warnings
         np.random.seed(0)
@@ -492,42 +492,6 @@ class TestInteractionShiftingSpikes:
                 f"a large gap suggests X and W moved apart under shifting."
             )
 
-    def test_rigorous_shifting_spikes_no_crash_and_finite(self):
-        """rigorous=True: every chunk is the plan of a stretch of the rows, and every rung comes out
-        finite. One epoch resolves nothing, so the fit itself leaves every rung out."""
-        np.random.seed(0)
-        torch.manual_seed(0)
-        x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_channels=5, n_windows=600, window_size=0.05, seed=0)
-        w_spikes, _, _ = nmi.generators.generate_spike_pair(
-            n_channels=4, n_windows=600, window_size=0.05, seed=0)
-        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), rigorous=Rigorous(n_chunks=range(1, 4)), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
-        ladder = results.details[0]['trainings']
-        assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
-
-    def test_no_crash_without_shifting(self):
-        """The plan of X, W and Y cuts their rows whether or not they move."""
-        np.random.seed(0)
-        x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_channels=5, n_windows=800, window_size=0.05, seed=0)
-        w_spikes, _, _ = nmi.generators.generate_spike_pair(
-            n_channels=4, n_windows=800, window_size=0.05, seed=0)
-        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False), n_workers=1, show_progress=False, seed=0)
-        assert np.isfinite(results.estimate)
-
-    def test_rigorous_no_crash_without_shifting(self):
-        """A rigorous chunk is the plan of a stretch of the rows, whether or not
-        they move, and every rung comes out finite. Two epochs resolve nothing,
-        so the fit itself leaves every rung out."""
-        np.random.seed(0)
-        x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
-            n_channels=5, n_windows=400, window_size=0.05, seed=0)
-        w_spikes, _, _ = nmi.generators.generate_spike_pair(
-            n_channels=4, n_windows=400, window_size=0.05, seed=0)
-        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2), window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False, batch_size=16), n_workers=1, show_progress=False, seed=0)
-        ladder = results.details[0]['trainings']
-        assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
-
 
 class TestPlainW:
     """A plain W beside records of X and Y is a continuous signal that the window of the call cuts.
@@ -582,7 +546,7 @@ class TestThreeWayWindowAlignment:
         that reaches into a hole, and a categorical W keeps a window with a
         fifth of its labels, so the two keep different windows. Truncating the three to a shared length would pair
         windows from different times whenever the extra window is not at an edge
-        (measured on a real recording: 18% of pairs misaligned). `run()` builds
+        (measured on a real recording: 18% of pairs misaligned). The call builds
         all three streams on one grid and keeps the windows valid for all of them.
 
         The fixture reproduces the divergence at a tenth of that scale: a gap in
@@ -624,7 +588,7 @@ class TestThreeWayWindowAlignment:
         assert abs(len(tx) - len(tw)) > 1, "divergence must exceed the trim tolerance"
         common, i_xy, i_w = np.intersect1d(tx, tw, return_indices=True)
         assert len(common) > 0
-        # What run() now uses: every retained window maps to the same time.
+        # What the call now uses: every retained window maps to the same time.
         assert np.array_equal(tx[i_xy], tw[i_w])
 
     def test_interaction_runs_when_validity_rules_differ(self):

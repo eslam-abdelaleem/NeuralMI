@@ -1,10 +1,10 @@
 # tests/results_factory.py
-"""Results objects in the shape run() returns, for tests of Results and its plots.
+"""Results objects in the shape the call returns, for tests of Results and its plots.
 
 Every builder goes through :func:`neural_mi.analysis.assemble.build_results`,
 the function every analysis uses, so a test built here exercises the real contract
 instead of a hand-written imitation of it. The view of each result is the one
-that run() writes (:func:`neural_mi.analysis.modes.view_of`). A ``quantity``
+that the call writes (:func:`neural_mi.analysis.modes.view_of`). A ``quantity``
 that names a kind gives the view its names, as the call of a named quantity
 does.
 """

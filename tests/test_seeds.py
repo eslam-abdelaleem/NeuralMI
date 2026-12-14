@@ -91,7 +91,7 @@ def test_each_repeat_draws_its_own_seeds_and_the_terms_of_a_repeat_share_them(mo
     assert net0 != net1 and shift0 != shift1
 
 
-def test_lag_seeds_its_networks_alike_with_and_without_run_id(monkeypatch):
+def test_lag_seeds_its_networks_alike_with_and_without_repeat_id(monkeypatch):
     seen = _recorded(monkeypatch)
     x, y = _pair()
     nmi.mi(x, y, lag=[0, 2], **_KW)

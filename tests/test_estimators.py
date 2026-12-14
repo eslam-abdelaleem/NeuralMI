@@ -98,7 +98,7 @@ class TestEstimators:
 
 @pytest.mark.parametrize('name', sorted(ESTIMATORS))
 def test_every_registered_estimator_runs_through_run(name):
-    """Every name of ESTIMATORS selects its estimator through run() and gives a finite estimate."""
+    """Every name of ESTIMATORS selects its estimator through the call and gives a finite estimate."""
     import warnings
     rng = np.random.default_rng(0)
     x = rng.standard_normal((300, 1)).astype('float32')

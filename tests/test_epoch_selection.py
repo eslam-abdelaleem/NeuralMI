@@ -1,4 +1,4 @@
-# tests/test_epoch_rule.py
+# tests/test_epoch_selection.py
 """Which epoch of the held-out curve the estimate is read at, and the diagnosis of the curve.
 
 choose_epoch reads the earliest epoch at the top of the smoothed curve
@@ -196,7 +196,7 @@ def _groups(settings):
 
 
 class TestTheSettingsReachTheTrainer:
-    """Training(...) carries each setting through run() to the trainer, and to the warnings it gives."""
+    """Training(...) carries each setting through the call to the trainer, and to the warnings it gives."""
 
     X = np.random.default_rng(0).standard_normal((300, 2)).astype(np.float32)
 

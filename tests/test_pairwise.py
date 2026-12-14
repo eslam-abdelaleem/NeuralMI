@@ -145,7 +145,7 @@ class TestPairsOfAQuantityWithADirection:
         assert np.all(matrix[np.tril_indices(3)] == 0)
         assert matrix[0, 1] > 0.1
 
-    def test_bidirectional_fills_the_other_half_and_gives_the_index_of_each_pair(self):
+    def test_both_directions_fills_the_other_half_and_gives_the_index_of_each_pair(self):
         import warnings
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
