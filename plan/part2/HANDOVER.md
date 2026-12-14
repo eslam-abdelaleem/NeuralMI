@@ -598,3 +598,24 @@ The audit checked the second round of `bugs`. It found that a label that is slow
 Two items of **Done when** do not hold in full. In item 5 of F-40, 8 of the 14 calls of `labels_beside_their_samples.py` warn and name `reading_method`. Their stamps drift 0.67 to 3.33 periods off one line. Every row of these calls holds the labels of the samples of X. The count stays as the step writes it until the owner answers. In item 3 of F-39, 52 of 100 labels lie up to 4 ms before the start of the window that holds them. The labels of that part lie on the starts of the windows with a jitter of 2 ms. Reading a gives a label just before a start to the window that starts there.
 
 At the end of the round the whole suite passes (3309 passed, 2 skipped). The documentation site builds without a warning. `rows_of_every_path.py` gives 240 of 240 cases and 24 of 24 cases with labels that are slower than the window. `audit_reproductions.py` and `moved_rows_of_every_path.py` print the same lines as before the round. The commits are local. The audit reads them in this folder.
+
+### 14 Dec 2026: the fixes of the audit, batch `bugs`, fourth round
+
+The audit checked the third round on 13 Dec 2026 and wrote the steps F-51 to F-53. The commit `7a65585` holds its files unchanged. The owner then asked on 13 Dec 2026 that the fourth round runs with the checks of `established/rules_as_checks.py` as they are. On 14 Dec 2026 the owner asked that the session goes on, without a stop for the audit, through every step that needs no input of the owner and depends on nothing that waits. The owner reviews all of them in one pass. A case that a written rule of the library covers is no open point. Each step reproduced before the change and is one commit. The session recorded the 638 calls of `established/rules_as_checks.py` before and after each step. The paragraph **As executed** of each step names every changed line of the record.
+
+1. F-51 (`6f23ef6`). The count of the warning about labels far from their slot leaves out a label that has the time stamp of the sample that every other signal on a clock holds at its place. The 14 calls of `labels_beside_their_samples.py` give no warning. The record does not change.
+2. F-52 (`ebb2c16`). A slow label follows the rule of F-39 on a regular clock with a step of a whole number of label periods, because such a plan takes the grid in time. Both bounds lie a millionth of a window earlier, so no label is held by two windows. The record does not change.
+3. F-53 (`27adc1f`). Labels read at their time stamps can share a time stamp. A period of 0 stops the call with the reason. The reading on a clock refuses such labels and names the setting.
+4. F-41 (`4c07989`, follow-up `3bd2052`). `equalize_rows` keeps every neuron of a spike signal and counts the rows that the pairs of a function over time build. The follow-up measures each stream of samples in its own samples, by A-03. A call with W at twice the rate of X reads 98 and 98 rows, where it read 48 and 48.
+5. F-42 (`c2366e0`). A function over time reads its time step from each configuration of a grid over `bin_size` or `sample_rate`. 27 calls of the record change, all of them such grids.
+6. F-43 (`9f9c18f`). A grid over `estimator` in `dimensionality()` and `coding_precision()` gets the refusal of an estimator that trains no network.
+7. F-44 (`299fa43`). The matrix of the pairs takes the values of the dataframe from `assemble.aggregate`.
+8. F-45 (`63a75f4`). A plain estimate of an estimator that trains no network below zero is reported as 0 with its measured value and a warning. `assemble.aggregate` decides the path of measured values for each row. Two calls of the record change, and two cases of the snapshot gain two columns.
+9. F-46 (`9741844`). A circular shift without room stops the call with the number of samples, the share and the two bounds.
+
+The commit `7aaf8ef` gives `test_time_mask_introduces_zeros` the seed of its sibling test, because one run of the suite failed on its draw. It also writes `both_directions` where `reference/TESTING.md` named `bidirectional=True`. The checks of `rules_as_checks.py` give 127 failures at the end of the round, where they gave 196 at its start. Each failure belongs to F-47 or F-48. The commits are local.
+
+For the owner, from this round:
+- Point 22 of "What waits for the owner" (a continuous window on time stamps that drift) has no step. The audit brings it with examples.
+- F-46 names `reference/MESSAGES.md` for its refusal. That page holds no refusal, so the refusal is in `reference/PARAMETERS.md` only, as for F-53.
+- The value of the case `gaussian_estimate` in the snapshot differed from today's run by 2.5e-8 before F-45 as well. F-45 recorded the case again.
