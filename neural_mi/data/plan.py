@@ -812,17 +812,34 @@ def _warn_filled(datasets, kept: Optional[np.ndarray] = None) -> None:
 
 def _warn_labels_off_clock(datasets, kept: Optional[np.ndarray] = None) -> None:
     """Warn for each categorical stream that is read on a clock when its kept windows hold labels that are stamped
-    far from the time of their slot (``CategoricalWindowDataset.far_from_slot``). On a clock a slot reads a label
+    far from the time of their slot (``CategoricalWindowDataset.far_labels``). On a clock a slot reads a label
     from 0.55 slots before its time to 0.45 slots after it. A stamp of a clock lies less than a quarter of a period
     off it. A label stamped farther away lies on no clock, so reading it at its time stamp
-    (``reading_method='timestamps'``) puts it into the window that it is stamped in. ``kept`` marks the windows
+    (``reading_method='timestamps'``) puts it into the window that it is stamped in.
+
+    A far label is left out of the count when every other stream of the call that is read on a clock holds, in the
+    same window at the place of the slot, a sample with the time stamp of the label (``stamps_held`` of the
+    stream). Such a label is the label of the sample beside it, as when two channels of one device share their time
+    stamps. A stream is read on a clock when it is a continuous stream without an interpolation or a categorical
+    stream with ``reading_method='clock'``. The place of slot k is the sample k label periods after the first
+    sample of the window, rounded to a whole sample of that stream. Two time stamps are the same within a millionth
+    of a label period. A call without another stream on a clock counts every far label. ``kept`` marks the windows
     that every stream keeps. A plan that keeps every window counts all of them."""
     for name, ds in datasets.items():
-        far = getattr(ds, 'far_from_slot', None)
+        far = getattr(ds, 'far_labels', None)
         if far is None:
             continue
-        rows = np.ones(len(far), dtype=bool) if kept is None else np.asarray(kept, dtype=bool)
-        n_far, n_held = int(far[rows].sum()), int(ds.filled_slots[rows].sum())
+        rows = np.ones(len(ds.filled_slots), dtype=bool) if kept is None else np.asarray(kept, dtype=bool)
+        on_kept = rows[far[0]]
+        window, slot, sample = far[0][on_kept], far[1][on_kept], far[2][on_kept]
+        stamp, beside = ds.time_vector[sample], np.zeros(len(window), dtype=bool)
+        others = [other for key, other in datasets.items() if key != name and hasattr(other, 'stamps_held')]
+        held = [other.stamps_held(window, np.clip(np.rint(slot * ds.period / other.period).astype(np.int64), 0,
+                                                  other.max_samples_per_window - 1)) for other in others]
+        held = [stamps for stamps in held if stamps is not None]
+        if held:
+            beside = np.logical_and.reduce([np.abs(stamps - stamp) <= 1e-6 * ds.period for stamps in held])
+        n_far, n_held = int(np.sum(~beside)), int(ds.filled_slots[rows].sum())
         if n_far:
             warnings.warn(
                 f"{n_far} of the {n_held} labels of the kept windows of the signal {signal_name(name)} are stamped "

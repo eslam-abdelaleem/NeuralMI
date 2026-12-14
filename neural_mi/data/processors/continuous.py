@@ -2,6 +2,7 @@
 """The processor of a continuous stream: windows of the recorded samples of a signal on a regular clock, or of
 the values that an interpolation reads between them."""
 import warnings
+from typing import Optional
 
 import numpy as np
 import torch
@@ -187,7 +188,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
                     f"of a value is up to 1.5 times that of a recorded sample. interpolation_method='linear' "
                     f"tolerates a clock with jitter.",
                     UserWarning, stacklevel=user_stacklevel())
-        self._valid = None
+        self._valid = self._first_sample = None
         self.missing = self.outside = self.slipped = self.unowned = None
         self.created_values = self.filled_values = None
         self.start_distance, self.slipped_windows = 0.0, 0
@@ -238,7 +239,8 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         reach = (0.5 + _PAUSE_TOLERANCE) * self.period
         self.outside = ~valid & ((starts < self.time_vector[0] - reach) | (last > size - 1)
                                  | (starts > self.time_vector[-1] + reach))
-        rows = np.clip(np.clip(first, 0, max(size - n, 0))[:, None] + np.arange(n)[None, :], 0, size - 1)
+        self._first_sample = np.clip(first, 0, max(size - n, 0))
+        rows = np.clip(self._first_sample[:, None] + np.arange(n)[None, :], 0, size - 1)
         data = np.ascontiguousarray(self.data_orig[rows].transpose(0, 2, 1)).astype(np.float32)
         if getattr(self.window_manager, 'keep_every_window', False):
             # A window whose first sample belongs to another window lies between the samples of a stream that is
@@ -262,6 +264,15 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         else:
             self.slipped = np.zeros(len(starts), dtype=bool)
         self.slipped_windows = int(self.slipped.sum())
+
+    def stamps_held(self, window: np.ndarray, place: np.ndarray) -> Optional[np.ndarray]:
+        """The time stamp of the sample that each of the windows ``window`` holds at ``place``, counted in samples
+        from the first sample of the window. The plan asks for kept windows only, so every place lies inside the
+        window. ``None`` for a stream that is read with an interpolation, because its windows hold values at the
+        times of their slots."""
+        if self._kind is not None or self._first_sample is None:
+            return None
+        return self.time_vector[np.clip(self._first_sample[window] + place, 0, len(self.time_vector) - 1)]
 
     def _slot_reading(self, starts: np.ndarray, stretch: np.ndarray, method) -> dict:
         """Where the slots of the windows at ``starts`` lie for a reading with the interpolation ``method`` over

@@ -566,3 +566,82 @@ class TestTheCallWarnsWhenItsLabelsLieOnNoClock:
             create_dataset(x, nmi.Categorical(np.arange(len(stamps)) % 50, timestamps=stamps), window_size=window)
         named = [str(w.message) for w in caught if "reading_method='timestamps'" in str(w.message)]
         assert not named if on_a_clock else len(named) == 1 and 'as samples on a clock' in named[0]
+
+
+class TestALabelWithTheStampOfTheSampleBesideItIsNotCounted:
+    """The call leaves a far label out of its count when every other signal on a clock holds, in the same window at
+    the place of the slot, a sample with the time stamp of the label. Such a label is the label of the sample beside
+    it, as when X and the labels are two channels of one device and share their time stamps. Its row is then right,
+    also where the stamps drift off the clock that the reader fits to them."""
+
+    @staticmethod
+    def _shared():
+        """Seven kinds of time stamps at 100 Hz for 200 s, as two channels of one device have them. The last four
+        lie 0.67 to 3.33 periods off the line fitted to them."""
+        rng, k, n = np.random.default_rng(5), np.arange(20000), 20000
+        return {'a regular clock': k * 0.01,
+                'a jitter of 5 % of a period': k * 0.01 + rng.normal(0, 0.0005, n),
+                '100.02 Hz with a jitter of 1 % of a period': k / 100.02 + rng.normal(0, 0.01 / 100.02, n),
+                'intervals of 10 ms with a noise of 1 %': np.r_[0.0, np.cumsum(0.01 * (1 + rng.normal(0, 0.01, n - 1)))],
+                'intervals of 10 ms with a noise of 2 %': np.r_[0.0, np.cumsum(0.01 * (1 + rng.normal(0, 0.02, n - 1)))],
+                'a rate that falls by 0.04 %': 0.01 * k * (1 + 2e-4 * k / n),
+                'a rate that falls by 0.2 %': 0.01 * k * (1 + 1e-3 * k / n)}
+
+    SHARED = _shared.__func__()
+    DRIFT, REGULAR = SHARED['a rate that falls by 0.2 %'], np.arange(20000) * 0.01
+
+    @staticmethod
+    def _named(signals, window):
+        """The warnings of the call that name ``reading_method='timestamps'``."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            create_dataset(signals, window_size=window)
+        return [str(w.message) for w in caught if "reading_method='timestamps'" in str(w.message)]
+
+    @staticmethod
+    def _signals(x, labels, **others):
+        """X, the labels and further continuous signals, each on its own time stamps."""
+        signals = {'x': nmi.Continuous(np.zeros((len(x), 1)), timestamps=x),
+                   'y': nmi.Categorical(np.arange(len(labels)) % 7, timestamps=labels)}
+        signals.update({name: nmi.Continuous(np.zeros((len(t), 1)), timestamps=t) for name, t in others.items()})
+        return signals
+
+    @pytest.mark.parametrize('window', [0.01, 0.05])
+    @pytest.mark.parametrize('kind', list(SHARED))
+    def test_labels_on_the_time_stamps_of_x_give_no_warning(self, kind, window):
+        stamps = self.SHARED[kind]
+        assert not self._named(self._signals(stamps, stamps), window)
+
+    def test_labels_on_the_time_stamps_of_every_other_signal_give_no_warning(self):
+        assert not self._named(self._signals(self.DRIFT, self.DRIFT, w=self.DRIFT), 0.01)
+
+    def test_a_second_categorical_signal_on_the_same_time_stamps_gives_no_warning(self):
+        signals = self._signals(self.DRIFT, self.DRIFT)
+        signals['z'] = nmi.Categorical(np.arange(20000) % 3, timestamps=self.DRIFT)
+        assert not self._named(signals, 0.05)
+
+    def test_a_signal_on_another_clock_keeps_the_warning(self):
+        # W and the labels share stamps that drift, but X lies on a regular clock. The labels then lie up to one
+        # period from the samples of X.
+        assert len(self._named(self._signals(self.REGULAR, self.DRIFT, w=self.DRIFT), 0.01)) == 1
+
+    def test_a_categorical_signal_on_another_clock_keeps_the_warning(self):
+        signals = self._signals(self.DRIFT, self.DRIFT)
+        signals['z'] = nmi.Categorical(np.arange(20000) % 3, timestamps=self.REGULAR)
+        named = self._named(signals, 0.05)
+        assert len(named) == 1 and 'signal `y`' in named[0]
+
+    def test_labels_that_drift_alone_keep_the_warning(self):
+        assert len(self._named(self._signals(self.REGULAR, self.DRIFT), 0.05)) == 1
+
+    def test_an_x_read_with_an_interpolation_leaves_no_label_out(self):
+        # X is read at the times of its slots, so it is no signal on a clock, and every far label counts.
+        signals = self._signals(self.DRIFT, self.DRIFT)
+        signals['x'] = nmi.Continuous(np.zeros((20000, 1)), timestamps=self.DRIFT, interpolation_method='linear')
+        assert len(self._named(signals, 0.05)) == 1
+
+    def test_slow_labels_with_a_jitter_of_a_tenth_of_a_period_keep_the_warning(self):
+        # One label every 2 s with a jitter of 10 % of a period, beside X at 100 Hz. A slot is as long as the window.
+        x = np.arange(20000) / 100.0 + np.random.default_rng(5).normal(0, 0.0002, 20000)
+        stamps = np.arange(100) * 2.0 + 0.15 + np.random.default_rng(0).normal(0, 0.2, 100)
+        assert len(self._named(self._signals(x, stamps), 0.5)) == 1

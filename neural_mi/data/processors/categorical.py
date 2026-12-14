@@ -1,6 +1,7 @@
 # neural_mi/data/processors/categorical.py
 """The processor of a categorical stream: windows of labels, encoded as one-hot vectors or as shares."""
 import warnings
+from typing import Optional
 
 import numpy as np
 import torch
@@ -207,9 +208,11 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         period holds a label only when the label lies at most 0.55 windows before its start or less than 0.45
         windows after it. A label that is slower than the window therefore belongs to the window whose start is
         nearest to it. A slot without a sample stays empty, so a sample after a gap keeps its place in time. Each
-        slot holds one label at most. ``far_from_slot`` counts the labels of each window that are stamped more than
-        0.8 slots before the time of their slot or more than 0.7 slots after it. A slot here is one period long
-        and at most as long as the window.
+        slot holds one label at most. ``far_labels`` holds the window, the slot and the sample of each label that
+        is stamped more than 0.8 slots before the time of its slot or more than 0.7 slots after it. A slot here is
+        one period long and at most as long as the window. The plan leaves a far label out of its warning when every
+        other stream on a clock holds a sample with the time stamp of the label at the place of its slot
+        (:func:`neural_mi.data.plan._warn_labels_off_clock`, :meth:`stamps_held`).
 
         Under ``reading_method='timestamps'`` a window holds every label that is stamped inside it, in the slot
         that its stamp falls in (:func:`neural_mi.data.grid.stamped_samples`). A slot can hold several labels.
@@ -222,14 +225,16 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         if self.reading_method == 'clock':
             window, slot, sample = slotted_samples(self.time_vector, starts, n_slots, self.period, self._stretch,
                                                    self.clock, window_size=window_size)
-            away = (self.time_vector[sample] - (starts[window] + slot * self.period)) / min(self.period, window_size)
-            self.far_from_slot = np.bincount(window[(away < -0.8) | (away > 0.7)], minlength=n_windows)
         else:
             window, slot, sample = stamped_samples(self.time_vector, starts, n_slots, self.period,
                                                    window_size=window_size)
-            self.far_from_slot = None
         # The entries come window by window and slot by slot, so each run of one slot of one window fills a slot.
         key = window * n_slots + slot
+        self.far_labels, self._held = None, None
+        if self.reading_method == 'clock':
+            away = (self.time_vector[sample] - (starts[window] + slot * self.period)) / min(self.period, window_size)
+            far = (away < -0.8) | (away > 0.7)
+            self.far_labels, self._held = (window[far], slot[far], sample[far]), (key, sample)
         run = np.flatnonzero(np.r_[True, key[1:] != key[:-1]]) if len(key) else np.zeros(0, dtype=np.int64)
         filled = np.bincount(window[run], minlength=n_windows)
         if by_slot:
@@ -243,6 +248,20 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
             labels = np.full((n_windows, n_channels, int(counts.max()) if n_windows else 0), -1, dtype=np.int64)
             labels[window, :, place] = self.data_orig[sample]
         return labels, filled
+
+    def stamps_held(self, window: np.ndarray, place: np.ndarray) -> Optional[np.ndarray]:
+        """The time stamp of the label that each of the windows ``window`` holds in its slot ``place``, and NaN
+        where that slot is empty. ``None`` for a stream that is read at its time stamps, because a slot of such a
+        stream can hold several labels."""
+        held = getattr(self, '_held', None)
+        if self.reading_method != 'clock' or held is None:
+            return None
+        key, sample = held
+        asked = np.asarray(window, dtype=np.int64) * self.max_samples_per_window + np.asarray(place, dtype=np.int64)
+        if not len(key):
+            return np.full(len(asked), np.nan)
+        at = np.clip(np.searchsorted(key, asked), 0, len(key) - 1)
+        return np.where(key[at] == asked, self.time_vector[sample[at]], np.nan)
 
     def validate_window_coverage(self):
         """Check which windows have sufficient data coverage."""

@@ -28,7 +28,7 @@ Run it with
 
 It takes about 45 seconds. A part runs alone with its number, as in `... 1`.
 
-Output on b542968 (13 Dec 2026):
+Output after step F-51 (14 Dec 2026):
 
 Part 1 | the number in the warning of the call, the count of F-40 by hand and the count of F-51 by hand
 labels on a clock | the stamps of X, window 0.5 s | the call warns for 0 of 20000 held labels | the count of F-40: 0 | the count of F-51: 0
@@ -65,17 +65,17 @@ X and the labels share their stamps | 100 Hz with a jitter of 5 % of a period, w
 X and the labels share their stamps | 100 Hz with a jitter of 5 % of a period, window 0.05 s | the call warns for 0 of 20000 held labels | the count of F-40: 0 | the count of F-51: 0
 X and the labels share their stamps | 100.02 Hz with a jitter of 1 % of a period, window 0.01 s | the call warns for 0 of 19996 held labels | the count of F-40: 0 | the count of F-51: 0
 X and the labels share their stamps | 100.02 Hz with a jitter of 1 % of a period, window 0.05 s | the call warns for 0 of 19995 held labels | the count of F-40: 0 | the count of F-51: 0
-X and the labels share their stamps | each interval is 10 ms with a noise of 1 %, window 0.01 s | the call warns for 927 of 20000 held labels | the count of F-40: 927 | the count of F-51: 0
-X and the labels share their stamps | each interval is 10 ms with a noise of 1 %, window 0.05 s | the call warns for 927 of 20000 held labels | the count of F-40: 927 | the count of F-51: 0
-X and the labels share their stamps | each interval is 10 ms with a noise of 2 %, window 0.01 s | the call warns for 2128 of 19995 held labels | the count of F-40: 2128 | the count of F-51: 0
-X and the labels share their stamps | each interval is 10 ms with a noise of 2 %, window 0.05 s | the call warns for 2132 of 19995 held labels | the count of F-40: 2132 | the count of F-51: 0
-X and the labels share their stamps | a rate that falls by 0.04 % over the recording, window 0.01 s | the call warns for 1137 of 20003 held labels | the count of F-40: 1137 | the count of F-51: 0
-X and the labels share their stamps | a rate that falls by 0.04 % over the recording, window 0.05 s | the call warns for 1140 of 20000 held labels | the count of F-40: 1140 | the count of F-51: 0
-X and the labels share their stamps | a rate that falls by 0.2 % over the recording, window 0.01 s | the call warns for 3236 of 20019 held labels | the count of F-40: 3236 | the count of F-51: 0
-X and the labels share their stamps | a rate that falls by 0.2 % over the recording, window 0.05 s | the call warns for 3215 of 20015 held labels | the count of F-40: 3215 | the count of F-51: 0
+X and the labels share their stamps | each interval is 10 ms with a noise of 1 %, window 0.01 s | the call warns for 0 of 20000 held labels | the count of F-40: 927 | the count of F-51: 0
+X and the labels share their stamps | each interval is 10 ms with a noise of 1 %, window 0.05 s | the call warns for 0 of 20000 held labels | the count of F-40: 927 | the count of F-51: 0
+X and the labels share their stamps | each interval is 10 ms with a noise of 2 %, window 0.01 s | the call warns for 0 of 19995 held labels | the count of F-40: 2128 | the count of F-51: 0
+X and the labels share their stamps | each interval is 10 ms with a noise of 2 %, window 0.05 s | the call warns for 0 of 19995 held labels | the count of F-40: 2132 | the count of F-51: 0
+X and the labels share their stamps | a rate that falls by 0.04 % over the recording, window 0.01 s | the call warns for 0 of 20003 held labels | the count of F-40: 1137 | the count of F-51: 0
+X and the labels share their stamps | a rate that falls by 0.04 % over the recording, window 0.05 s | the call warns for 0 of 20000 held labels | the count of F-40: 1140 | the count of F-51: 0
+X and the labels share their stamps | a rate that falls by 0.2 % over the recording, window 0.01 s | the call warns for 0 of 20019 held labels | the count of F-40: 3236 | the count of F-51: 0
+X and the labels share their stamps | a rate that falls by 0.2 % over the recording, window 0.05 s | the call warns for 0 of 20015 held labels | the count of F-40: 3215 | the count of F-51: 0
 three signals | X on a regular clock, the labels and W share stamps whose rate falls by 0.2 %, window 0.01 s | the call warns for 3217 of 20000 held labels | the count of F-40: 3217 | the count of F-51: 3217
-three signals | X, W and the labels share stamps whose rate falls by 0.2 %, window 0.01 s | the call warns for 3236 of 20019 held labels | the count of F-40: 3236 | the count of F-51: 0
-the labels twice as fast as X on its clock | X has every second stamp of the labels, with a rate that falls by 0.2 %, window 0.05 s | the call warns for 3215 of 20015 held labels | the count of F-40: 3215 | the count of F-51: 1859
+three signals | X, W and the labels share stamps whose rate falls by 0.2 %, window 0.01 s | the call warns for 0 of 20019 held labels | the count of F-40: 3236 | the count of F-51: 0
+the labels twice as fast as X on its clock | X has every second stamp of the labels, with a rate that falls by 0.2 %, window 0.05 s | the call warns for 1859 of 20015 held labels | the count of F-40: 3215 | the count of F-51: 1859
 the labels 0.3 periods after X on its clock | both with a rate that falls by 0.2 %, window 0.05 s | the call warns for 3736 of 20015 held labels | the count of F-40: 3736 | the count of F-51: 3736
 the labels 0.3 periods after X on its clock | both with a noise of 2 % in each interval, window 0.05 s | the call warns for 2891 of 19990 held labels | the count of F-40: 2891 | the count of F-51: 2891
 the labels alone on a clock that drifts | X on a regular clock, the labels with a rate that falls by 0.2 %, window 0.05 s | the call warns for 3236 of 19995 held labels | the count of F-40: 3236 | the count of F-51: 3236
@@ -91,15 +91,15 @@ slow labels | each interval drawn from 1.8 to 2.2 s, window 0.5 s | the call war
 slow labels | each interval drawn from 1.5 to 2.5 s, window 0.5 s | the call warns for 47 of 99 held labels | the count of F-40: 47 | the count of F-51: 47
 labels on a clock: 22 calls | the call warns in 0 | the count of F-40 is above 0 in 0 | the count of F-51 is above 0 in 0
 labels on no clock: 6 calls | the call warns in 6 | the count of F-40 is above 0 in 6 | the count of F-51 is above 0 in 6
-X and the labels share their stamps: 14 calls | the call warns in 8 | the count of F-40 is above 0 in 8 | the count of F-51 is above 0 in 0
-three signals: 2 calls | the call warns in 2 | the count of F-40 is above 0 in 2 | the count of F-51 is above 0 in 1
+X and the labels share their stamps: 14 calls | the call warns in 0 | the count of F-40 is above 0 in 8 | the count of F-51 is above 0 in 0
+three signals: 2 calls | the call warns in 1 | the count of F-40 is above 0 in 2 | the count of F-51 is above 0 in 1
 the labels twice as fast as X on its clock: 1 calls | the call warns in 1 | the count of F-40 is above 0 in 1 | the count of F-51 is above 0 in 1
 the labels 0.3 periods after X on its clock: 2 calls | the call warns in 2 | the count of F-40 is above 0 in 2 | the count of F-51 is above 0 in 2
 the labels alone on a clock that drifts: 2 calls | the call warns in 2 | the count of F-40 is above 0 in 2 | the count of F-51 is above 0 in 2
 X alone on a clock that drifts: 1 calls | the call warns in 0 | the count of F-40 is above 0 in 0 | the count of F-51 is above 0 in 0
 labels on no clock beside an X that drifts: 2 calls | the call warns in 2 | the count of F-40 is above 0 in 2 | the count of F-51 is above 0 in 2
 slow labels: 6 calls | the call warns in 4 | the count of F-40 is above 0 in 4 | the count of F-51 is above 0 in 4
-58 calls | the number in the warning is the count of F-40 in 58 | it is the count of F-51 in 48
+58 calls | the number in the warning is the count of F-40 in 48 | it is the count of F-51 in 58
 Part 2 | X and the labels share their time stamps: the rows that hold the labels of the samples of X, under each reading
 a regular clock at 100 Hz, window of 1 sample | clock: 20000 of 20000 rows, no warning | timestamps: 20000 of 20000 rows, no warning
 a regular clock at 100 Hz, window of 5 samples | clock: 4000 of 4000 rows, no warning | timestamps: 4000 of 4000 rows, no warning
@@ -107,14 +107,14 @@ a regular clock at 100 Hz, window of 5 samples | clock: 4000 of 4000 rows, no wa
 100 Hz with a jitter of 5 % of a period, window of 5 samples | clock: 4000 of 4000 rows, no warning | timestamps: 941 of 4000 rows, no warning
 100.02 Hz with a jitter of 1 % of a period, window of 1 sample | clock: 19996 of 19996 rows, no warning | timestamps: 8896 of 19887 rows, no warning
 100.02 Hz with a jitter of 1 % of a period, window of 5 samples | clock: 3999 of 3999 rows, no warning | timestamps: 1750 of 3999 rows, no warning
-each interval is 10 ms with a noise of 1 %, window of 1 sample | clock: 20000 of 20000 rows, the call warns for 927 of 20000 labels | timestamps: 7201 of 19906 rows, no warning
-each interval is 10 ms with a noise of 1 %, window of 5 samples | clock: 4000 of 4000 rows, the call warns for 927 of 20000 labels | timestamps: 1399 of 4000 rows, no warning
-each interval is 10 ms with a noise of 2 %, window of 1 sample | clock: 19995 of 19995 rows, the call warns for 2128 of 19995 labels | timestamps: 9402 of 19838 rows, no warning
-each interval is 10 ms with a noise of 2 %, window of 5 samples | clock: 3999 of 3999 rows, the call warns for 2132 of 19995 labels | timestamps: 1813 of 3999 rows, no warning
-a rate that falls by 0.04 % over the recording, window of 1 sample | clock: 20003 of 20003 rows, the call warns for 1137 of 20003 labels | timestamps: 10288 of 20000 rows, no warning
-a rate that falls by 0.04 % over the recording, window of 5 samples | clock: 4000 of 4000 rows, the call warns for 1140 of 20000 labels | timestamps: 2001 of 4000 rows, no warning
-a rate that falls by 0.2 % over the recording, window of 1 sample | clock: 20019 of 20019 rows, the call warns for 3236 of 20019 labels | timestamps: 8263 of 20000 rows, no warning
-a rate that falls by 0.2 % over the recording, window of 5 samples | clock: 4003 of 4003 rows, the call warns for 3215 of 20015 labels | timestamps: 1591 of 4003 rows, no warning
+each interval is 10 ms with a noise of 1 %, window of 1 sample | clock: 20000 of 20000 rows, no warning | timestamps: 7201 of 19906 rows, no warning
+each interval is 10 ms with a noise of 1 %, window of 5 samples | clock: 4000 of 4000 rows, no warning | timestamps: 1399 of 4000 rows, no warning
+each interval is 10 ms with a noise of 2 %, window of 1 sample | clock: 19995 of 19995 rows, no warning | timestamps: 9402 of 19838 rows, no warning
+each interval is 10 ms with a noise of 2 %, window of 5 samples | clock: 3999 of 3999 rows, no warning | timestamps: 1813 of 3999 rows, no warning
+a rate that falls by 0.04 % over the recording, window of 1 sample | clock: 20003 of 20003 rows, no warning | timestamps: 10288 of 20000 rows, no warning
+a rate that falls by 0.04 % over the recording, window of 5 samples | clock: 4000 of 4000 rows, no warning | timestamps: 2001 of 4000 rows, no warning
+a rate that falls by 0.2 % over the recording, window of 1 sample | clock: 20019 of 20019 rows, no warning | timestamps: 8263 of 20000 rows, no warning
+a rate that falls by 0.2 % over the recording, window of 5 samples | clock: 4003 of 4003 rows, no warning | timestamps: 1591 of 4003 rows, no warning
 the labels 0.3 periods after X, both with a rate that falls by 0.2 %, window of 1 sample | clock: 14943 of 20018 rows, the call warns for 3746 of 20018 labels | timestamps: 11096 of 19998 rows, no warning
 the labels 0.3 periods after X, both with a rate that falls by 0.2 %, window of 5 samples | clock: 2990 of 4003 rows, the call warns for 3736 of 20015 labels | timestamps: 2213 of 4003 rows, no warning
 Part 3 | nmi.mi under each reading. A row that holds the right label carries 1 bit
@@ -135,6 +135,32 @@ slow labels 0.15 s after the start of a window, a jitter of 20.0% of a period | 
 slow labels 0.15 s after the start of a window, each interval drawn from 1.9 to 2.1 s | clock: 0.07 bits, the call warns for 548 of 1498 labels, 190 with a quarter of a period | timestamps: 0.71 bits
 slow labels 0.15 s after the start of a window, each interval drawn from 1.8 to 2.2 s | clock: 0.04 bits, the call warns for 1015 of 1478 labels, 588 with a quarter of a period | timestamps: 0.66 bits
 slow labels 0.15 s after the start of a window, each interval drawn from 1.5 to 2.5 s | clock: 0.09 bits, the call warns for 750 of 929 labels, 576 with a quarter of a period | timestamps: 0.72 bits
+
+21 lines changed with F-51: the 8 lines of part 1 for X and labels that share stamps that drift, the
+line of three signals on shared stamps, the line of labels twice as fast as X, the two summary lines of these
+groups, the last line of part 1 and the 8 lines of part 2 for stamps that drift. On b542968 they printed:
+
+X and the labels share their stamps | each interval is 10 ms with a noise of 1 %, window 0.01 s | the call warns for 927 of 20000 held labels | the count of F-40: 927 | the count of F-51: 0
+X and the labels share their stamps | each interval is 10 ms with a noise of 1 %, window 0.05 s | the call warns for 927 of 20000 held labels | the count of F-40: 927 | the count of F-51: 0
+X and the labels share their stamps | each interval is 10 ms with a noise of 2 %, window 0.01 s | the call warns for 2128 of 19995 held labels | the count of F-40: 2128 | the count of F-51: 0
+X and the labels share their stamps | each interval is 10 ms with a noise of 2 %, window 0.05 s | the call warns for 2132 of 19995 held labels | the count of F-40: 2132 | the count of F-51: 0
+X and the labels share their stamps | a rate that falls by 0.04 % over the recording, window 0.01 s | the call warns for 1137 of 20003 held labels | the count of F-40: 1137 | the count of F-51: 0
+X and the labels share their stamps | a rate that falls by 0.04 % over the recording, window 0.05 s | the call warns for 1140 of 20000 held labels | the count of F-40: 1140 | the count of F-51: 0
+X and the labels share their stamps | a rate that falls by 0.2 % over the recording, window 0.01 s | the call warns for 3236 of 20019 held labels | the count of F-40: 3236 | the count of F-51: 0
+X and the labels share their stamps | a rate that falls by 0.2 % over the recording, window 0.05 s | the call warns for 3215 of 20015 held labels | the count of F-40: 3215 | the count of F-51: 0
+three signals | X, W and the labels share stamps whose rate falls by 0.2 %, window 0.01 s | the call warns for 3236 of 20019 held labels | the count of F-40: 3236 | the count of F-51: 0
+the labels twice as fast as X on its clock | X has every second stamp of the labels, with a rate that falls by 0.2 %, window 0.05 s | the call warns for 3215 of 20015 held labels | the count of F-40: 3215 | the count of F-51: 1859
+X and the labels share their stamps: 14 calls | the call warns in 8 | the count of F-40 is above 0 in 8 | the count of F-51 is above 0 in 0
+three signals: 2 calls | the call warns in 2 | the count of F-40 is above 0 in 2 | the count of F-51 is above 0 in 1
+58 calls | the number in the warning is the count of F-40 in 58 | it is the count of F-51 in 48
+each interval is 10 ms with a noise of 1 %, window of 1 sample | clock: 20000 of 20000 rows, the call warns for 927 of 20000 labels | timestamps: 7201 of 19906 rows, no warning
+each interval is 10 ms with a noise of 1 %, window of 5 samples | clock: 4000 of 4000 rows, the call warns for 927 of 20000 labels | timestamps: 1399 of 4000 rows, no warning
+each interval is 10 ms with a noise of 2 %, window of 1 sample | clock: 19995 of 19995 rows, the call warns for 2128 of 19995 labels | timestamps: 9402 of 19838 rows, no warning
+each interval is 10 ms with a noise of 2 %, window of 5 samples | clock: 3999 of 3999 rows, the call warns for 2132 of 19995 labels | timestamps: 1813 of 3999 rows, no warning
+a rate that falls by 0.04 % over the recording, window of 1 sample | clock: 20003 of 20003 rows, the call warns for 1137 of 20003 labels | timestamps: 10288 of 20000 rows, no warning
+a rate that falls by 0.04 % over the recording, window of 5 samples | clock: 4000 of 4000 rows, the call warns for 1140 of 20000 labels | timestamps: 2001 of 4000 rows, no warning
+a rate that falls by 0.2 % over the recording, window of 1 sample | clock: 20019 of 20019 rows, the call warns for 3236 of 20019 labels | timestamps: 8263 of 20000 rows, no warning
+a rate that falls by 0.2 % over the recording, window of 5 samples | clock: 4003 of 4003 rows, the call warns for 3215 of 20015 labels | timestamps: 1591 of 4003 rows, no warning
 """
 import re
 import sys
