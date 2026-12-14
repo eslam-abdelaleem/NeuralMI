@@ -36,7 +36,7 @@ cases on no clock. The audit added it on 12 Dec 2026.
 
 Run it with `python plan/part2/established/labels_under_each_reading.py`. It takes a few seconds. It imports
 `_fitted_clock`, `nearest_samples`, `sample_clock`, `samples_in`, `slotted_samples` and `stretches` from
-`neural_mi/data/grid.py`. The lines below are its output of 11 Dec 2026 on commit ae32624.
+`neural_mi/data/grid.py`. The lines below are its output of 13 Dec 2026 on commit b542968.
 
 Part 1 | labels on a clock that is at least as fast as the window: the windows whose labels are the samples of a continuous window
 the stamps of X, window 0.5 s (50 slots), 399 windows | the plan as written: the first label in 196, every label in 96 | by stamps with the edge of a continuous window: the first label in 399, every label in 399 | today: the first label in 399, every label in 399
@@ -62,28 +62,28 @@ a clock at 40 Hz, window 0.0625 s (3 slots), 3199 windows | the plan as written:
 Part 2 | one label every 2 s, window 0.5 s: the windows that hold each label, and the place of a label in the first window that holds it
 the labels begin after X, so each lies up to one sample of X before a start | 387 windows, a label lies in 1 of them
     the plan as written: 96 windows hold a label | of 96 labels 96 are held by 1, 0 by more (up to 1) and 0 by none | a label lies +0.49 to +0.50 s from the start of the first window that holds it
-    today: 387 windows hold a label | of 96 labels 0 are held by 1, 96 by more (up to 4) and 0 by none | a label lies +0.49 to +0.50 s from the start of the first window that holds it
+    today: 97 windows hold a label | of 96 labels 96 are held by 1, 0 by more (up to 1) and 0 by none | a label lies -0.01 to -0.00 s from the start of the first window that holds it
     today with a slot no longer than the window: 97 windows hold a label | of 96 labels 96 are held by 1, 0 by more (up to 1) and 0 by none | a label lies -0.01 to -0.00 s from the start of the first window that holds it
     by stamps with the edge of a continuous window: 97 windows hold a label | of 96 labels 96 are held by 1, 0 by more (up to 1) and 0 by none | a label lies -0.01 to -0.00 s from the start of the first window that holds it
 the labels begin before X and lie 0.15 s after a start | 392 windows, a label lies in 1 of them
     the plan as written: 98 windows hold a label | of 97 labels 97 are held by 1, 0 by more (up to 1) and 0 by none | a label lies +0.15 to +0.16 s from the start of the first window that holds it
-    today: 392 windows hold a label | of 97 labels 0 are held by 1, 97 by more (up to 4) and 0 by none | a label lies +0.65 to +0.66 s from the start of the first window that holds it
+    today: 98 windows hold a label | of 97 labels 97 are held by 1, 0 by more (up to 1) and 0 by none | a label lies +0.15 to +0.16 s from the start of the first window that holds it
     today with a slot no longer than the window: 98 windows hold a label | of 97 labels 97 are held by 1, 0 by more (up to 1) and 0 by none | a label lies +0.15 to +0.16 s from the start of the first window that holds it
     by stamps with the edge of a continuous window: 98 windows hold a label | of 97 labels 97 are held by 1, 0 by more (up to 1) and 0 by none | a label lies +0.15 to +0.16 s from the start of the first window that holds it
 the labels begin before X and lie 0.40 s after a start | 392 windows, a label lies in 1 of them
     the plan as written: 98 windows hold a label | of 97 labels 97 are held by 1, 0 by more (up to 1) and 0 by none | a label lies +0.40 to +0.41 s from the start of the first window that holds it
-    today: 392 windows hold a label | of 97 labels 0 are held by 1, 97 by more (up to 4) and 0 by none | a label lies +0.40 to +0.91 s from the start of the first window that holds it
+    today: 98 windows hold a label | of 97 labels 97 are held by 1, 0 by more (up to 1) and 0 by none | a label lies -0.10 to -0.09 s from the start of the first window that holds it
     today with a slot no longer than the window: 98 windows hold a label | of 97 labels 97 are held by 1, 0 by more (up to 1) and 0 by none | a label lies -0.10 to -0.09 s from the start of the first window that holds it
     by stamps with the edge of a continuous window: 98 windows hold a label | of 97 labels 97 are held by 1, 0 by more (up to 1) and 0 by none | a label lies -0.10 to -0.09 s from the start of the first window that holds it
 the labels lie 0.15 s after a start, and the windows start every 0.1 s | 1957 windows, a label lies in 5 of them
     the plan as written: 487 windows hold a label | of 97 labels 97 are held by 5, 0 by more (up to 5) and 0 by none | a label lies +0.45 to +0.45 s from the start of the first window that holds it
-    today: 1957 windows hold a label | of 97 labels 0 are held by 5, 97 by more (up to 20) and 0 by none | a label lies +0.85 to +0.85 s from the start of the first window that holds it
+    today: 490 windows hold a label | of 97 labels 97 are held by 5, 0 by more (up to 5) and 0 by none | a label lies +0.15 to +0.15 s from the start of the first window that holds it
     today with a slot no longer than the window: 490 windows hold a label | of 97 labels 97 are held by 5, 0 by more (up to 5) and 0 by none | a label lies +0.15 to +0.15 s from the start of the first window that holds it
     by stamps with the edge of a continuous window: 490 windows hold a label | of 97 labels 97 are held by 5, 0 by more (up to 5) and 0 by none | a label lies +0.15 to +0.15 s from the start of the first window that holds it
 one label every 1 to 3 s | 383 windows, a label lies in 1 of them
     the plan as written: 97 windows hold a label | of 97 labels 97 are held by 1, 0 by more (up to 1) and 0 by none | a label lies +0.00 to +0.50 s from the start of the first window that holds it
-    today: 369 windows hold a label | of 97 labels 0 are held by 1, 97 by more (up to 5) and 0 by none | a label lies -0.48 to +1.78 s from the start of the first window that holds it
-    today with a slot no longer than the window: 92 windows hold a label | of 97 labels 91 are held by 1, 0 by more (up to 1) and 6 by none | a label lies -0.27 to +0.22 s from the start of the first window that holds it
+    today: 98 windows hold a label | of 97 labels 97 are held by 1, 0 by more (up to 1) and 0 by none | a label lies -1.42 to +1.13 s from the start of the first window that holds it
+    today with a slot no longer than the window: 31 windows hold a label | of 97 labels 30 are held by 1, 0 by more (up to 1) and 67 by none | a label lies -0.27 to +0.22 s from the start of the first window that holds it
     by stamps with the edge of a continuous window: 98 windows hold a label | of 97 labels 97 are held by 1, 0 by more (up to 1) and 0 by none | a label lies -0.27 to +0.22 s from the start of the first window that holds it
 Part 3 | labels at random times, about one every 0.3 s: the labels of a window against the labels stamped from its start to its end
 window 0.5 s, label period 0.186 s | 394 windows, 658 labels stamped inside a window
@@ -121,6 +121,16 @@ on no clock | one label every 1 to 3 s, window 0.5 s | 52 of 63 held labels lie 
 on no clock | one label every 1 to 3 s, window 3 s | 25 of 130 held labels lie far from their slot | the farthest lies 1.23 slots away
 on no clock | labels at random times, about one every 0.3 s, window 0.5 s | 42 of 646 held labels lie far from their slot | the farthest lies 1.74 slots away
 on no clock | labels at random times, about one every 0.3 s, window 1 s | 91 of 673 held labels lie far from their slot | the farthest lies 2.94 slots away
+
+Six lines of part 2 changed with F-39 (commit 75c0545): the line "today" of each of its five cases, and the line
+"today with a slot no longer than the window" of its last case. On ae32624 they printed, in the order of the cases:
+
+    today: 387 windows hold a label | of 96 labels 0 are held by 1, 96 by more (up to 4) and 0 by none | a label lies +0.49 to +0.50 s from the start of the first window that holds it
+    today: 392 windows hold a label | of 97 labels 0 are held by 1, 97 by more (up to 4) and 0 by none | a label lies +0.65 to +0.66 s from the start of the first window that holds it
+    today: 392 windows hold a label | of 97 labels 0 are held by 1, 97 by more (up to 4) and 0 by none | a label lies +0.40 to +0.91 s from the start of the first window that holds it
+    today: 1957 windows hold a label | of 97 labels 0 are held by 5, 97 by more (up to 20) and 0 by none | a label lies +0.85 to +0.85 s from the start of the first window that holds it
+    today: 369 windows hold a label | of 97 labels 0 are held by 1, 97 by more (up to 5) and 0 by none | a label lies -0.48 to +1.78 s from the start of the first window that holds it
+    today with a slot no longer than the window: 92 windows hold a label | of 97 labels 91 are held by 1, 0 by more (up to 1) and 6 by none | a label lies -0.27 to +0.22 s from the start of the first window that holds it
 """
 import numpy as np
 
