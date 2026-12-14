@@ -529,3 +529,21 @@ class TestAGridOfEstimatorsIsJudgedForEachValue:
                                         training=Training(max_epochs=1, batch_size=64), seed=0, show_progress=False,
                                         verbose=False)
         assert set(result.dataframe['estimator']) == {'infonce', 'smile'}
+
+
+def test_equalize_rows_measures_a_signal_at_another_rate_in_its_own_samples():
+    """A third signal W at twice the rate of X keeps every row of a list of lags under equalize_rows=True. Each lag
+    keeps as many rows as the lag with the fewest has without the setting."""
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((400, 2))
+    y = np.roll(x, 2, axis=0) + 0.5 * rng.standard_normal((400, 2))
+    w = nmi.Continuous(np.random.default_rng(3).standard_normal((800, 1)), sample_rate=40.0)
+    rows = {}
+    for equalize in (False, True):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.conditional_mi(nmi.Continuous(x, sample_rate=20.0), nmi.Continuous(y, sample_rate=20.0),
+                                        given=w, window_size=0.2, lag=[0.0, 0.1], equalize_rows=equalize,
+                                        estimator=nmi.Estimator('gaussian'), show_progress=False, verbose=False)
+        rows[equalize] = [int(result.details[cid]['trainings']['train_eval_rows'].max()) for cid in sorted(result.details)]
+    assert rows[True] == [min(rows[False])] * 2

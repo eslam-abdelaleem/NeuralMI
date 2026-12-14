@@ -491,10 +491,10 @@ def _rows_are_the_input(kind, parameters) -> bool:
 
 def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, Any]]:
     """The data of the streams of a call with X moved against the other streams by each lag
-    (analysis.lag._shift_streams), by lag and name. With ``equalize`` every lag keeps the first samples of each
-    stream of samples, as many as the first stream of samples has in the lag with the fewest. The items of a spike
-    signal are its neurons, so a spike signal keeps every neuron. :func:`_equalized` then gives the rows of every
-    lag one number."""
+    (analysis.lag._shift_streams), by lag and name. With ``equalize`` each stream of samples keeps, at every lag,
+    as many first samples as it has at the lag with the fewest. A stream at another rate than X is measured in its
+    own samples. The items of a spike signal are its neurons, so a spike signal keeps every neuron.
+    :func:`_equalized` then gives the rows of every lag one number."""
     named = OrderedDict((name, stream.data) for name, stream in call.streams.items())
     kind_x = call.settings.get('processor_type_x')
     kinds = {name: stream.processor or kind_x for name, stream in call.streams.items()}
@@ -510,11 +510,12 @@ def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, A
     else:
         logger.info("Lag units: samples (no sample_rate provided).")
     shifted = {lag: _shift_streams(named, kinds, lag, sample_rate=sample_rate) for lag in lags}
-    sampled = [name for name in named if kinds[name] != 'spike']
-    if equalize and sampled:
-        least = min(len(streams[sampled[0]]) for streams in shifted.values())
-        shifted = {lag: {name: data[:least] if name in sampled else data for name, data in streams.items()}
-                   for lag, streams in shifted.items()}
+    if equalize:
+        for name in named:
+            if kinds[name] == 'spike':
+                continue
+            least = min(len(streams[name]) for streams in shifted.values())
+            shifted = {lag: {**streams, name: streams[name][:least]} for lag, streams in shifted.items()}
     return shifted
 
 

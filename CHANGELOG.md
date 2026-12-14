@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: `equalize_rows` measures a signal at another rate in its own samples (F-41, follow-up)
+
+A list of lags with `equalize_rows=True` cut every stream of samples to the number of samples of the first one. A third signal W at twice the rate of X then lost half of its samples. `nmi.conditional_mi(x, y, given=w, window_size=0.2, lag=[0.0, 0.1], equalize_rows=True)` with X and Y at 20 Hz and W at 40 Hz read 48 and 48 rows, where the same call without the setting reads 99 and 98. The rule of `equalize_rows` gives every point as many rows as the point with the fewest has, here 98. Each stream of samples now keeps, at every lag, as many first samples as it has at the lag with the fewest (`engine._lagged_streams`). The call reads 98 and 98 rows. A call whose streams have one rate gives the numbers of before.
+
 ### Fixed: the matrix of the pairs holds the values of the dataframe (F-44)
 
 A result of pairs gives the value of a pair twice, in `dataframe` and in `details[config_id]['estimate_matrix']`. The two differed when a repeat was reported as 0. `nmi.mi(x, pairwise=True, n_repeats=3)` had 0.001376 bits in the dataframe and 0.000917 bits in the matrix for one pair. The repeats of that pair were 0.000909, 0.001842 and 0. `nmi.transfer_entropy(x, history_window=1, pairwise=True, n_repeats=3)` had 0.000132 bits in the dataframe and 0.000228 bits in the matrix for one pair (`separate_audit_reproductions.py` of the audit). The dataframe follows the rule of `reference/THEORY.md` ("The reported number"). The matrix took the mean of the reported values in a line of its own. Each entry of the matrix is now the value of its pair in the dataframe, `estimate_mean`, or `estimate_reverse_mean` for the other order of a pair. Both come from `assemble.aggregate`, the one home of the mean over the repeats. An entry of the matrix changes where a repeat of its pair is reported as 0. The dataframe does not change.
