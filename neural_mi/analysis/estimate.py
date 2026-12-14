@@ -283,6 +283,26 @@ def _keyed(part: Part, key):
     return (*part.axis.values(), key) if part.axis else key
 
 
+def _floor_plain_estimates(rows, part: Part, configs, kind, to_bits: bool) -> None:
+    """Report a negative plain estimate of an estimator that trains no network as 0, keep the measured value as
+    ``estimate_raw`` and say so for each value. Every row of such an estimator keeps ``estimate_raw``, as a row of a
+    difference does, and its ``train_mi`` stays the measured value. A trained network reports its own floor
+    (training.epochs), and a term of a difference and a rung of a ladder keep their measured value."""
+    units = 'bits' if to_bits else 'nats'
+    for row in rows:
+        name = {**part.params, **configs[row['config_id']]}.get('estimator')
+        name = getattr(name, 'name', name)
+        if trains_network(name):
+            continue
+        if _floor_at_zero(row, 'estimate'):
+            warnings.warn(
+                f"{kind.label} estimate is negative ({row['estimate_raw']:.4f} {units}). The quantity cannot be "
+                f"negative. It is reported as 0 {units} and the measured value is kept as estimate_raw in "
+                f"result.repeats. With estimator='{name}' no network is trained. A negative estimate is a value "
+                f"near zero that the estimator's bias and spread have moved below zero.",
+                UserWarning, stacklevel=user_stacklevel())
+
+
 def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
     """The rows of plain estimates: one network per repeat for a quantity of one term, and the combination of
     the terms of each repeat for a quantity of several terms."""
@@ -297,6 +317,8 @@ def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
             raw.update({term.raw: by_term[term.key] for term in direction.terms})
         if len(kind.terms) == 1:
             found, entries, _ = single_network_rows(raw[kind.terms[0].raw], grid, to_bits)
+            if not kind.signed:
+                _floor_plain_estimates(found, part, configs, kind, to_bits)
             rows.extend({**row, **part.axis} for row in found)
             for cid, entry in entries.items():
                 for rid, values in (entry.get('embeddings') or {}).items():

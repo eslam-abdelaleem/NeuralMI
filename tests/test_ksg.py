@@ -208,3 +208,56 @@ def test_too_few_rows_for_the_neighbours_are_refused_with_the_reason():
         ksg_mi(x, x, n_neighbors=4, exclusion_window=0)
     with pytest.raises(ValueError, match=r"KSG needs n_neighbors=2 neighbours"):
         ksg_cmi(x, x, x, n_neighbors=2, exclusion_window=1)
+
+
+class TestAPlainEstimateBelowZeroIsReportedAs0:
+    """A quantity that cannot be negative is never reported below zero. A plain estimate of an estimator that trains
+    no network gets the floor of a fit: ``estimate`` is 0, ``estimate_raw`` keeps the measured value, and the call
+    warns. A term of a difference keeps its measured value."""
+
+    @staticmethod
+    def _independent(seed=70):
+        rng = np.random.default_rng(seed)
+        return rng.standard_normal((500, 1)), rng.standard_normal((500, 1)), rng.standard_normal((500, 1))
+
+    def test_a_negative_plain_estimate_is_reported_as_0_with_its_measured_value_and_a_warning(self):
+        x, y, _ = self._independent()
+        with pytest.warns(UserWarning, match=r"MI estimate is negative \(-0\.0495 bits\)"):
+            result = nmi.mi(x, y, estimator=nmi.Estimator('ksg'), seed=0, show_progress=False, verbose=False)
+        assert result.estimate == 0.0
+        assert result.repeats['estimate'].iloc[0] == 0.0
+        assert result.repeats['estimate_raw'].iloc[0] == pytest.approx(-0.0495, abs=5e-5)
+        assert result.repeats['train_mi'].iloc[0] == pytest.approx(-0.0495, abs=5e-5)
+        assert result.dataframe['estimate_raw_mean'].iloc[0] == pytest.approx(-0.0495, abs=5e-5)
+
+    def test_no_null_value_of_a_permutation_test_is_below_zero(self):
+        x, y, _ = self._independent()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.mi(x, y, estimator=nmi.Estimator('ksg'), permutation=nmi.Permutation(n_permutations=20),
+                            seed=0, show_progress=False, verbose=False)
+        null, measured = (np.asarray(result.details[0][key], dtype=float)
+                          for key in ('null_distribution', 'null_distribution_raw'))
+        assert (null >= 0).all() and (measured < 0).any()
+        assert np.allclose(null, np.maximum(measured, 0.0))
+
+    def test_a_term_of_a_difference_keeps_its_measured_value(self):
+        x, y, w = self._independent(71)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.conditional_mi(x, y, given=w, estimator=nmi.Estimator('ksg'), seed=0, show_progress=False,
+                                        verbose=False)
+        terms = result.repeats.iloc[0]
+        assert terms['estimate_raw'] == pytest.approx(terms['mi_xw_y'] - terms['mi_w_y'], abs=1e-9)
+
+    def test_a_grid_of_a_network_and_ksg_keeps_the_numbers_of_the_network(self):
+        x, y, _ = self._independent()
+        fast = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(max_epochs=2, batch_size=64),
+                    seed=0, show_progress=False, verbose=False)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            grid = nmi.mi(x, y, sweep_grid={'estimator': ['infonce', 'ksg']}, **fast)
+            alone = nmi.mi(x, y, estimator=nmi.Estimator('infonce'), **fast)
+        network = grid.dataframe[grid.dataframe['estimator'] == 'infonce'].iloc[0]
+        assert network['estimate_mean'] == pytest.approx(alone.dataframe['estimate_mean'].iloc[0], rel=1e-9)
+        assert network['n_repeats'] == 1 and network['n_failed_repeats'] == 0

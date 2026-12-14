@@ -7700,6 +7700,7 @@
     "dataframe": [
      "config_id",
      "estimate_mean",
+     "estimate_raw_mean",
      "estimate_std",
      "n_failed_repeats",
      "n_repeats",
@@ -7709,6 +7710,7 @@
      "config_id",
      "device",
      "estimate",
+     "estimate_raw",
      "n_windows_built",
      "n_windows_retained",
      "repeat_id",
@@ -7718,14 +7720,15 @@
      "train_mi"
     ]
    },
-   "details": {},
-   "embeddings": {},
    "tables": {
     "dataframe.config_id": [
      0
     ],
     "dataframe.estimate_mean": [
-     1.9868933616805828
+     1.9868934117058996
+    ],
+    "dataframe.estimate_raw_mean": [
+     1.9868934117058996
     ],
     "dataframe.estimate_std": [
      NaN
@@ -7745,11 +7748,11 @@
     "repeats.device": [
      "cpu"
     ],
-    "repeats.test_eval_rows": [
-     900
-    ],
     "repeats.estimate": [
-     1.9868933616805828
+     1.9868934117058996
+    ],
+    "repeats.estimate_raw": [
+     1.9868934117058996
     ],
     "repeats.n_windows_built": [
      null
@@ -7760,16 +7763,21 @@
     "repeats.repeat_id": [
      0
     ],
+    "repeats.retained_window_fraction": [
+     1.0
+    ],
+    "repeats.test_eval_rows": [
+     900
+    ],
     "repeats.train_eval_rows": [
      900
     ],
     "repeats.train_mi": [
-     1.9868933616805828
-    ],
-    "repeats.retained_window_fraction": [
-     1.0
+     1.9868934117058996
     ]
-   }
+   },
+   "details": {},
+   "embeddings": {}
   },
   "interaction": {
    "columns": {
@@ -8151,6 +8159,7 @@
     "dataframe": [
      "config_id",
      "estimate_mean",
+     "estimate_raw_mean",
      "estimate_std",
      "n_failed_repeats",
      "n_repeats",
@@ -8160,6 +8169,7 @@
      "config_id",
      "device",
      "estimate",
+     "estimate_raw",
      "n_windows_built",
      "n_windows_retained",
      "repeat_id",
@@ -8169,13 +8179,14 @@
      "train_mi"
     ]
    },
-   "details": {},
-   "embeddings": {},
    "tables": {
     "dataframe.config_id": [
      0
     ],
     "dataframe.estimate_mean": [
+     0.9958908156488016
+    ],
+    "dataframe.estimate_raw_mean": [
      0.9958908156488016
     ],
     "dataframe.estimate_std": [
@@ -8196,10 +8207,10 @@
     "repeats.device": [
      "cpu"
     ],
-    "repeats.test_eval_rows": [
-     900
-    ],
     "repeats.estimate": [
+     0.9958908156488016
+    ],
+    "repeats.estimate_raw": [
      0.9958908156488016
     ],
     "repeats.n_windows_built": [
@@ -8211,16 +8222,21 @@
     "repeats.repeat_id": [
      0
     ],
+    "repeats.retained_window_fraction": [
+     1.0
+    ],
+    "repeats.test_eval_rows": [
+     900
+    ],
     "repeats.train_eval_rows": [
      900
     ],
     "repeats.train_mi": [
      0.9958908156488016
-    ],
-    "repeats.retained_window_fraction": [
-     1.0
     ]
-   }
+   },
+   "details": {},
+   "embeddings": {}
   },
   "ksg_transfer": {
    "columns": {

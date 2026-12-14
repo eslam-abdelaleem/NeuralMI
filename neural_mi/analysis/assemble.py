@@ -122,7 +122,10 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'e
     """One row per group: ``estimate_mean``, ``estimate_std``, ``n_repeats``, ``n_zero_repeats``, ``n_failed_repeats`` and column means.
 
     A repeat that carries its measured value in ``estimate_raw`` (a difference of
-    networks, a rigorous fit) is a measurement whatever its sign, and a
+    networks, a rigorous fit, a plain estimate of an estimator that trains no
+    network) is a measurement whatever its sign. A group is measured when its
+    repeats carry such a value, and a repeat of a trained network in the same
+    result carries none. In a measured group a
     negative one is part of the spread of a small value: ``estimate_mean`` is the
     mean of every repeat's measured value, reported as 0 when it is negative
     and kept in ``estimate_raw_mean``, and ``estimate_std`` is their spread. Any column in
@@ -160,11 +163,14 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'e
         keyed[col] = key
     key_cols = [keyed[c] for c in group_cols]
 
-    measured = 'estimate_raw' in work.columns
+    with_raw = 'estimate_raw' in work.columns
     rows, zero_groups = [], []
     grouper = key_cols[0] if len(key_cols) == 1 else key_cols
     for _, group in work.groupby(grouper, sort=False, dropna=False):
         n_rows = len(group)
+        # A group is measured when its repeats carry their measured value. A repeat of a trained network in the
+        # same result carries none: it has a value and no estimate_raw.
+        measured = with_raw and not (group['estimate_raw'].isna() & group[value_col].notna()).any()
         # The repeats without a value in a counted column, read before any repeat is left out of the means.
         counts = {key: int(pd.to_numeric(group[f'{col}_raw' if f'{col}_raw' in group.columns else col],
                                           errors='coerce').isna().sum())
