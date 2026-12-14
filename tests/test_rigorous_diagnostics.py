@@ -139,7 +139,7 @@ class TestTheFitOfALadder:
         rungs = pd.DataFrame({'gamma': [1, 2, 3, 4, 5], 'chunk': [0] * 5, 'train_mi': [5.0, 4.0, 3.0, 2.0, 1.0]})
         fit = fit_ladder(rungs, rigorous_settings({'min_fit_points': 3, 'confidence_level': 0.95}),
                          "Fit for this call: ")
-        assert fit['mi_corrected'] == pytest.approx(6.0)
+        assert fit['estimate'] == pytest.approx(6.0)
 
     def test_a_fit_without_two_rungs_after_pruning_falls_back_to_every_gamma(self, monkeypatch):
         """A configuration whose line has fewer than two rungs after pruning is fitted on every value of
@@ -345,7 +345,7 @@ class TestDecoderModels:
         batch_size = 8
         z = torch.randn(batch_size, embedding_dim)
         dec = build_decoder(
-            embedding_model=model_name,
+            encoder=model_name,
             embedding_dim=embedding_dim,
             hidden_dim=hidden_dim,
             n_channels=n_channels,
@@ -364,7 +364,7 @@ class TestDecoderModels:
     def test_output_activations(self, activation):
         from neural_mi.models.decoders import build_decoder
         dec = build_decoder(
-            embedding_model='mlp',
+            encoder='mlp',
             embedding_dim=16, hidden_dim=32, n_channels=3, window_size=10,
             **self._settings(output_activation=activation),
         )
@@ -673,12 +673,12 @@ def test_a_ladder_with_no_rung_left_reports_nan_unless_every_rung_produced_nothi
     nothing = pd.DataFrame({'gamma': [1, 2, 2], 'train_mi': [0.0, 0.0, 0.0],
                             'curve_diagnosis': ['not_resolved'] * 3})
     fit, messages = _fit(nothing, min_fit_points=2)
-    assert fit['mi_corrected'] == 0.0 and fit['is_reliable'] is False
+    assert fit['estimate'] == 0.0 and fit['is_reliable'] is False
     assert (fit['n_zero_chunks'], fit['n_unresolved_chunks']) == (3, 0)
     assert any("every rung of the gamma ladder produced nothing" in m for m in messages)
     unresolved = nothing.assign(train_mi=[0.0, 0.3, 0.2])
     fit, messages = _fit(unresolved, min_fit_points=2)
-    assert np.isnan(fit['mi_corrected']) and fit['is_reliable'] is False
+    assert np.isnan(fit['estimate']) and fit['is_reliable'] is False
     assert (fit['n_zero_chunks'], fit['n_unresolved_chunks']) == (1, 2)
     assert any("no value of gamma is left" in m for m in messages)
 
@@ -723,7 +723,7 @@ def test_a_rung_of_a_difference_resolves_with_its_joint_term():
 
 def test_a_rung_of_a_difference_reports_the_ceiling_and_the_saturation_of_its_joint_term():
     """Every term of a rung reads the same rows, so the terms share one ceiling. The joint term has the largest value,
-    so it comes nearest to that ceiling, and its saturation is the saturation of the rung."""
+    so it comes nearest to that ceiling. Its saturation is the saturation of the rung."""
     from neural_mi.analysis.quantity import rung
     raw = {'mi_xw_y': 0.9, 'mi_w_y': 0.1,
            'raw_xw_y': [{'curve_diagnosis': 'ok', 'train_mi_ceiling': 5.0, 'train_ceiling_fraction': 0.9}],
@@ -761,7 +761,8 @@ def test_a_rigorous_difference_reports_the_ceiling_of_each_gamma_and_warns_when_
 
 
 def test_the_saturation_warning_reads_the_ceiling_fraction_of_the_call():
-    """A rung is saturated above Evaluation(warn_ceiling_fraction_above=...), which the fit takes as a setting."""
+    """A rung is saturated above Evaluation(warn_ceiling_fraction_above=...). The fit takes the threshold as a
+    setting."""
     from neural_mi.analysis.ladder import _compute_per_gamma_diagnostics
     ladder = pd.DataFrame({'gamma': [1, 2, 2], 'train_mi': [1.0, 0.9, 0.95],
                            'train_mi_ceiling': [2.0, 1.5, 1.5], 'train_ceiling_fraction': [0.5, 0.6, 0.63]})

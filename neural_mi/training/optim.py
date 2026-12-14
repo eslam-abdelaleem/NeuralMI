@@ -61,7 +61,7 @@ def build_optimizer_and_scheduler(
     decoder_x: Optional[nn.Module] = None,
     decoder_y: Optional[nn.Module] = None,
 ) -> Tuple[torch.optim.Optimizer, Optional[Any]]:
-    """Build the optimizer and optional LR scheduler from base_params.
+    """Build the optimizer and optional LR scheduler from settings.
 
     Used by task.py for each training run, which may include reconstruction
     decoders and a per-head LR multiplier. This function

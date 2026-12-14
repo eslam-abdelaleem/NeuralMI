@@ -134,8 +134,9 @@ def resolve_step_size(window_size: float, step_size: Optional[float] = None,
     return float(step_size)
 
 
-# A pause counts as a hole only when it is longer than gap_factor periods by more than this share of a period,
-# so that the rounding of a stamp does not decide.
+# The tolerance of every comparison of two times, as a share of a period or of a window: whether a pause is longer
+# than gap_factor periods, which sample lies nearer to the middle between two samples, which slot a label falls in
+# and on which side of the edge of a bin a spike lies. The rounding of a time stamp then does not decide.
 PAUSE_TOLERANCE = 1e-6
 
 # One missing sample makes a pause of two periods. A pause longer than this many periods holds a missing sample.
@@ -340,7 +341,7 @@ def stamped_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
 
 
 def stream_period(proc_params, time_vector):
-    """Seconds per sample for one stream, or ``None`` if the reslice route
+    """Seconds per sample for one stream, or ``None`` if the route that windows by sample number (``unfold``)
     cannot serve it.
 
     ``sample_rate`` states the period outright, as long as the time vector of
@@ -369,7 +370,7 @@ def stream_period(proc_params, time_vector):
 
 def refuse_mixed_streams(built, windowed) -> None:
     """Refuse streams given as rows built already beside streams a processor windows, the one rule for
-    every stream in run(), create_dataset and the row plan."""
+    every stream of a call, of create_dataset and of the row plan."""
     if built and windowed:
         built, windowed = sorted(built), sorted(windowed)
         raise ValueError(

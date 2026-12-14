@@ -245,7 +245,7 @@ class TestQuantitiesThatCannotBeNegative:
                            'interaction': 'interaction_information'}.get(quantity, quantity)]
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            row = _fit_row({'mi_corrected': -0.05, 'estimate_error': 0.08}, False, kind)
+            row = _fit_row({'estimate': -0.05, 'estimate_error': 0.08}, False, kind)
         if floored:
             assert row['estimate'] == 0.0 and row['estimate_raw'] == pytest.approx(-0.05)
             assert len(caught) == 1 and "reported as 0" in str(caught[0].message)

@@ -1048,7 +1048,7 @@ def generate_categorical_pair(n_samples: int, n_channels: int = 1,
     use_torch : bool, optional
         Return ``torch.Tensor`` instead of ``np.ndarray``. Defaults to False.
     seed : int, optional
-        Defaults to None.
+        Defaults to 0.
 
     Returns
     -------

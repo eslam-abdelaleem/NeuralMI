@@ -11,9 +11,9 @@ Every part of the library that needs to know what a processor is reads its recor
 builds the dataset of a stream with the class of its form. The row plan unfolds only streams on a regular clock.
 The encoders scale each stream as the kind of its rows asks.
 
-The defaults of the settings are written in ``neural_mi.defaults.PROCESSOR_DEFAULTS``, because the dataset
-classes read them there for the defaults of their own arguments. This module imports the dataset classes, so the
-classes cannot import their defaults from here.
+The defaults of the settings are written in ``neural_mi.defaults.PROCESSOR_DEFAULTS``. A record of a processor
+takes its settings from there, and the dataset classes read every setting from ``stream.params``, the settings of
+the stream with its defaults resolved.
 """
 import warnings
 from dataclasses import dataclass
@@ -89,7 +89,7 @@ class Processor:
 
 
 # The spike processor has two forms, and each reads only some of its settings (Processor.unread). A value
-# that differs from the default counts as given by the caller, because run() fills in the defaults before the
+# that differs from the default counts as given by the caller, because engine.run fills in the defaults before the
 # data is built.
 def _warn_spike_stream(s: Mapping[str, Any], time) -> None:
     """Warn about what the spike processor does not read of a stream: the settings that only the other form

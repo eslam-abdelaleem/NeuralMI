@@ -121,4 +121,4 @@ class TestWorkflowInternals:
 
         from neural_mi.defaults import rigorous_settings
         fit = fit_ladder(df, rigorous_settings({'min_fit_points': 3, 'confidence_level': 0.95}), "Fit for this call: ")
-        assert np.isclose(fit['mi_corrected'], 6.0)
+        assert np.isclose(fit['estimate'], 6.0)

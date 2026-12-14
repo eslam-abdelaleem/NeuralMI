@@ -5,7 +5,7 @@ Every analysis of the library hands its tasks to :func:`run_tasks`. The runner c
 task and returns the results in the order of the tasks. With more than one worker and more than one task it
 opens one :func:`neural_mi.parallel.worker_pool`. It raises the warnings and the log messages of each worker in
 the calling process (``CapturedTask`` and ``released``). It shows one progress bar. A list of tasks that runs
-inside a task of another list runs in sequence and shows no bar (:func:`inner_workers`).
+inside a task of another list runs in sequence and shows no bar (:func:`workers_for`).
 
 Without a worker, the tasks are those of :func:`run_training_task`, and each trains one network. The runner then
 chooses the device for them and warns before a long run in sequence that keeps its data on an accelerator.

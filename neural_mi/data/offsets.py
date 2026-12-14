@@ -9,7 +9,7 @@ stream on one grid of rows one step wide that tile time
 (:func:`one_step_series`). A row of that grid without a sample of its own is
 missing (:class:`MissingRows`), and a row of a quantity that reads a missing row
 is dropped. The rows a spec builds carry their geometry
-(:func:`spec_geometry`), which :func:`neural_mi.engine.run` records for everything
+(:func:`spec_geometry`). A call records it for everything
 that depends on the rows' time order (:mod:`neural_mi.data.rows`).
 
 The module also checks the two counts of such a quantity, its stride (:func:`validate_stride`) and its windows
@@ -260,11 +260,10 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
 
     Every quantity in the temporal taxonomy is ``I(A; B | C)`` under a
     different choice of which processes and time offsets go into each group.
-    This turns such a choice into the three arrays :func:`neural_mi.engine.run`
-    consumes. Every named quantity defined by time offsets builds its rows
-    here, and :func:`neural_mi.custom_quantity` runs any other spec the same
-    way, with the rows' geometry, which arrays passed to :func:`neural_mi.engine.run`
-    by hand do not carry.
+    This turns such a choice into the three arrays that a call trains on.
+    Every quantity over time builds its rows here. :func:`neural_mi.custom_quantity`
+    runs any other spec the same way, with the geometry of the rows. Arrays
+    passed to a function by hand do not carry that geometry.
 
     Offsets are in time bins relative to a common reference: negative is past,
     zero is present, positive is future. All three groups are cut to the same

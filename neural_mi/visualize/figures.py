@@ -61,13 +61,12 @@ def _rigorous_unreliable_reason(fit: Dict[str, Any]) -> str:
 
 
 def _ladder_and_fit(trainings: pd.DataFrame, rep: pd.Series):
-    """The ladder of one repeat and the fit that extrapolates it, read from the repeat's row of ``runs``.
+    """The ladder of one repeat and the fit that extrapolates it, read from the repeat's row of ``repeats``.
 
-    For a quantity of several terms the ladder keeps the rungs of the combined value, the value that the fit
+    For a difference quantity the ladder keeps the rungs of the combined value, the value that the fit
     extrapolates.
     """
     fit = {k: scalar(rep[k]) for k in rep.index}
-    fit['mi_corrected'] = fit['estimate_raw'] if finite(fit.get('estimate_raw')) else fit.get('estimate')
     rid = fit.get('repeat_id', 0)
     ladder = trainings[trainings['repeat_id'] == rid] if 'repeat_id' in trainings.columns else trainings
     if 'term' in ladder.columns:

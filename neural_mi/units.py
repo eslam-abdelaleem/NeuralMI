@@ -23,7 +23,7 @@ def units_of(to_bits: bool) -> Tuple[float, str]:
     return (NATS_TO_BITS if to_bits else 1.0), ('bits' if to_bits else 'nats')
 
 
-def mi_report_units(base_params: Optional[Dict[str, Any]] = None,
+def mi_report_units(settings: Optional[Dict[str, Any]] = None,
                     output_units: Optional[str] = None) -> Tuple[float, str]:
     """Scale factor and label for reporting an internal MI value to the caller.
 
@@ -34,8 +34,8 @@ def mi_report_units(base_params: Optional[Dict[str, Any]] = None,
 
     Parameters
     ----------
-    base_params : dict, optional
-        The run's ``base_params``, which carries ``output_units``.
+    settings : dict, optional
+        The run's ``settings``, which carries ``output_units``.
     output_units : str, optional
         Used directly when the caller has the value but not the dict.
 
@@ -52,4 +52,4 @@ def mi_report_units(base_params: Optional[Dict[str, Any]] = None,
     >>> f"{0.6931 * scale:.3f} {units}"
     '1.000 bits'
     """
-    return units_of((output_units or setting(base_params or {}, 'units')) == 'bits')
+    return units_of((output_units or setting(settings or {}, 'units')) == 'bits')

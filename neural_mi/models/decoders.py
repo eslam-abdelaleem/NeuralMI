@@ -272,7 +272,7 @@ class LSTMDecoder(_RecurrentDecoder):
 
 
 class LRUDecoder(_SequenceDecoder):
-    """Sequence decoder for the :class:`~neural_mi.models.embeddings.LRU`
+    """Sequence decoder for the :class:`~neural_mi.models.embeddings.LRUEncoder`
     encoder. Same shape as :class:`GRUDecoder` (project, repeat, recur,
     project), with the repeated sequence run through the same
     :class:`~neural_mi.models.embeddings.LRUBlock` stack the encoder uses,
@@ -462,7 +462,7 @@ class CNN2DDecoder(BaseDecoder):
 # ---------------------------------------------------------------------------
 
 def build_decoder(
-    embedding_model: str,
+    encoder: str,
     embedding_dim: int,
     hidden_dim: int,
     n_channels: int,
@@ -481,7 +481,7 @@ def build_decoder(
 
     Parameters
     ----------
-    embedding_model : str
+    encoder : str
         Name of the encoder, a key of :data:`DECODERS`.
     embedding_dim : int
         Embedding dimensionality (output size of the encoder).
@@ -520,14 +520,14 @@ def build_decoder(
         n_layers=n_layers,
         output_activation=output_activation,
     )
-    decoder = DECODERS.get(embedding_model)
+    decoder = DECODERS.get(encoder)
     if decoder is None:
         # A custom encoder or a network of torchvision (e.g. 'resnet18') has no
         # dedicated decoder -- fall back to MLP and make that visible, so a
         # user asking for a decoder doesn't silently get one for a different
         # architecture than they configured.
         warnings.warn(
-            f"No dedicated decoder exists for encoder='{embedding_model}'. "
+            f"No dedicated decoder exists for encoder='{encoder}'. "
             f"MLPDecoder is used for the reconstruction loss.",
             UserWarning, stacklevel=user_stacklevel()
         )

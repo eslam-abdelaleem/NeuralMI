@@ -8,9 +8,9 @@ not depend on the analysis: enumerating configurations from a ``sweep_grid``, an
 assembling repeat rows into a :class:`~neural_mi.results.Results`.
 
 A repeat row is a plain dict carrying ``config_id``, the grid keys of its
-configuration, the axis keys of the analysis (``lag``, ``tau``, ``channel_x``/``channel_y``), a
+configuration, the axis keys of the analysis (such as ``corruption_level`` of ``coding_precision()``), a
 repeat index (``repeat_id``), the repeat's value of the quantity
-under ``mi``, and whatever per-repeat diagnostics the analysis reports.
+under ``estimate`` and the diagnostics of the repeat that the analysis reports.
 """
 import math
 import warnings
@@ -25,9 +25,8 @@ from neural_mi.messages import user_stacklevel
 from neural_mi.units import NATS_TO_BITS
 from neural_mi.results import Results
 
-# Values one trained network reports about itself. A single-network repeat
-# carries these as columns of ``runs``; a multi-network repeat keeps them per
-# network under ``details[config_id]['trainings']``.
+# Values one trained network reports about itself. A repeat of one network carries these as columns of
+# ``repeats``. A repeat of several networks keeps them per network under ``details[config_id]['trainings']``.
 NETWORK_KEYS: Tuple[str, ...] = (
     'train_mi', 'test_mi', 'train_mi_raw', 'best_epoch', 'peak_epoch', 'curve_diagnosis',
     'band_first_epoch', 'band_last_epoch', 'band_train_mi_low', 'band_train_mi_high', 'conservative_epoch', 'train_mi_at_peak', 'is_all_negative',
@@ -82,7 +81,7 @@ def single_network_rows(task_results: List[Dict[str, Any]], sweep_grid: Optional
     """Repeat rows for analyses whose repeat is one trained network.
 
     Returns ``(rows, details)``. Each row carries the network's
-    measurements, with ``mi`` its training-side estimate (0 when its test MI
+    measurements, with ``estimate`` its training-side estimate (0 when its held-out MI
     never rose above zero). Embeddings, when requested, go to
     ``details[config_id]['embeddings'][repeat_id]``.
     """
@@ -268,7 +267,7 @@ def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
         The full resolved configuration of the call.
     runs_rows : list of dict
         One dict per repeat, each with ``config_id``, the configuration's grid
-        keys, the axis keys, a repeat index and ``mi``.
+        keys, the axis keys, a repeat index and ``estimate``.
     config_keys, axis_keys : sequence of str
         The grid keys that vary and the axis keys of the analysis. Together with
         ``config_id`` they define one ``dataframe`` row.
@@ -327,10 +326,10 @@ def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
             except (TypeError, ValueError):
                 pass
 
-    mi_estimate = float(dataframe['estimate_mean'].iloc[0]) if len(dataframe) == 1 else None
-    if mi_estimate is not None and math.isnan(mi_estimate):
-        mi_estimate = None
-    return Results(settings=params, estimate=mi_estimate,
+    estimate = float(dataframe['estimate_mean'].iloc[0]) if len(dataframe) == 1 else None
+    if estimate is not None and math.isnan(estimate):
+        estimate = None
+    return Results(settings=params, estimate=estimate,
                    dataframe=dataframe, repeats=runs.reset_index(drop=True),
                    details={int(k): v for k, v in (details or {}).items()}, view=shown_as(view or {}, dataframe))
 
@@ -385,10 +384,10 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
     merged_params['sweep_grid'] = sweep_grid
     merged_params['config_keys'] = list(config_keys)
     merged_params['axis_keys'] = axis_keys
-    mi_estimate = None
+    estimate = None
     if len(dataframe) == 1 and not math.isnan(float(dataframe['estimate_mean'].iloc[0])):
-        mi_estimate = float(dataframe['estimate_mean'].iloc[0])
+        estimate = float(dataframe['estimate_mean'].iloc[0])
     # Every part ran the same analysis of the same quantity, so the first part's view describes the whole.
     view = dict(parts[0][1].view) if parts else {}
-    return Results(settings=merged_params, estimate=mi_estimate,
+    return Results(settings=merged_params, estimate=estimate,
                    dataframe=dataframe, repeats=runs, details=details, view=shown_as(view, dataframe))

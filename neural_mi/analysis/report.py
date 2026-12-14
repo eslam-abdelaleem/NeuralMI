@@ -23,12 +23,12 @@ from neural_mi.places import listed_as
 from neural_mi.training.split import held_out_rows, too_few_held_out
 
 
-def scaled_inputs(base_params: dict, scaled: Optional[Dict[str, Optional[str]]] = None) -> Dict[str, bool]:
+def scaled_inputs(settings: dict, scaled: Optional[Dict[str, Optional[str]]] = None) -> Dict[str, bool]:
     """Whether the encoders this call builds scale the input from each stream: as ``scaled`` says for the stream, by
     default the decision of the call (``_scaled_streams``), when the setting reaches the encoders
     (:func:`neural_mi.models.factory.encoders_scale`)."""
-    reaches = encoders_scale(setting(base_params, 'use_input_scaling'), base_params.get('custom_critic'))
-    decided = base_params['_scaled_streams'] if scaled is None else scaled
+    reaches = encoders_scale(setting(settings, 'use_input_scaling'), settings.get('custom_critic'))
+    decided = settings['_scaled_streams'] if scaled is None else scaled
     return {name: reaches and mode is not None for name, mode in decided.items()}
 
 
@@ -37,16 +37,16 @@ def listed(values) -> str:
     return listed_as(list(dict.fromkeys(str(v) for v in values)))
 
 
-def held_out_count(n_rows: int, base_params: dict) -> int:
+def held_out_count(n_rows: int, settings: dict) -> int:
     """The held-out rows of ``n_rows``: the caller's own test indices when given, otherwise what
     ``train_fraction`` leaves (``split.held_out_rows``, the count the split itself takes)."""
-    test_indices = base_params.get('test_indices')
+    test_indices = settings.get('test_indices')
     if test_indices is not None:
         return len(test_indices)
-    return held_out_rows(n_rows, setting(base_params, 'train_fraction'))
+    return held_out_rows(n_rows, setting(settings, 'train_fraction'))
 
 
-def report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[dict],
+def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
                 streams: Optional[dict], sweep_grid: Optional[dict] = None,
                 encoder_scales: Optional[Dict[str, bool]] = None) -> None:
     """The part of the data check that needs the rows: how many reach the estimator, how many are held out,
@@ -56,8 +56,8 @@ def report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[dic
     processor's rows are one-hot vectors, probabilities or the number of the labels of each category in each slot,
     with no unit to remove. `encoder_scales` says for each stream
     whether the encoders scale its input (:func:`scaled_inputs`)."""
-    warn_scale_factor_above, check_first_rows = setting(base_params, 'warn_scale_factor_above'), setting(base_params, 'check_first_rows')
-    trained = [p for p in grid_settings(base_params, sweep_grid, ('estimator', 'train_fraction',
+    warn_scale_factor_above, check_first_rows = setting(settings, 'warn_scale_factor_above'), setting(settings, 'check_first_rows')
+    trained = [p for p in grid_settings(settings, sweep_grid, ('estimator', 'train_fraction',
                                                                    'batch_size'))
                if trains_network(p.get('estimator'))]
     counts = sorted({held_out_count(n_samples, p) for p in trained})
@@ -104,7 +104,7 @@ def report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[dic
                 + (f"; their scale is {', '.join(scales)}" if scales else "") + ".")
 
 
-def warn_small_sample(n_samples: int, unit: str, base_params: dict, rows: Optional[dict] = None,
+def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[dict] = None,
                       streams: Optional[dict] = None, sweep_grid: Optional[dict] = None,
                       encoder_scales: Optional[Dict[str, bool]] = None, dropped: Optional[str] = None) -> None:
     """The warning for a small dataset, whether the caller passed arrays or the
@@ -117,11 +117,11 @@ def warn_small_sample(n_samples: int, unit: str, base_params: dict, rows: Option
     advice reads the settings of every configuration of `sweep_grid`. The warning
     adds ``dropped``, the sentence about the windows that the call dropped
     (:func:`neural_mi.data.plan.drop_note`)."""
-    report_rows(n_samples, unit, base_params, rows, streams, sweep_grid, encoder_scales)
-    warn_rows_below = setting(base_params, 'warn_rows_below')
+    report_rows(n_samples, unit, settings, rows, streams, sweep_grid, encoder_scales)
+    warn_rows_below = setting(settings, 'warn_rows_below')
     if not 0 < n_samples < warn_rows_below:
         return
-    configs = grid_settings(base_params, sweep_grid, ('dropout', 'norm_layer', 'hidden_dim', 'embedding_dim',
+    configs = grid_settings(settings, sweep_grid, ('dropout', 'norm_layer', 'hidden_dim', 'embedding_dim',
                                                        'optimizer', 'optimizer_params'))
     tips = []
     if any(setting(p, 'dropout') == 0.0 for p in configs):
@@ -147,7 +147,7 @@ def warn_small_sample(n_samples: int, unit: str, base_params: dict, rows: Option
     )
 
 
-def warn_if_shift_windows_dead(base_params: dict, shifts: bool, user_set_keys: set, offsets: bool = False) -> None:
+def warn_if_shift_windows_dead(settings: dict, shifts: bool, user_set_keys: set, offsets: bool = False) -> None:
     """Warn when an explicit use_random_window_offset=True cannot take effect on this call.
 
     Rows a processor cuts from raw streams move in every call but one of transfer
@@ -158,9 +158,9 @@ def warn_if_shift_windows_dead(base_params: dict, shifts: bool, user_set_keys: s
     """
     if 'use_random_window_offset' not in user_set_keys:
         return
-    if base_params.get('use_random_window_offset') is not True or shifts or base_params.get(PHASES_KEY):
+    if settings.get('use_random_window_offset') is not True or shifts or settings.get(PHASES_KEY):
         return
-    if row_geometry(base_params) is not None or offsets:
+    if row_geometry(settings) is not None or offsets:
         # Rows built by offset at every step of their series (stride=1).
         warnings.warn(
             "use_random_window_offset=True has no effect here: the rows start one step apart, so a shift "

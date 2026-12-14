@@ -14,8 +14,8 @@ from neural_mi.messages import logger, user_stacklevel
 def relabel_categorical_data(data) -> np.ndarray:
     """Coerce ``data`` to non-negative, consecutive integer category codes.
 
-    Shared by :class:`CategoricalWindowDataset` and the reslice-based
-    ``use_random_window_offset`` path (``neural_mi/data/shifters.py``) so
+    Shared by :class:`CategoricalWindowDataset` and the unfold route of
+    ``use_random_window_offset`` (``neural_mi/data/shifters.py``), so that
     both apply the exact same auto-relabeling/validation to categorical
     input, regardless of which windowing mechanism ends up used.
 
@@ -161,7 +161,7 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
 
         # Total one-hot encoded dimensions. How wide encoding_method='full_trajectory' makes a window's input is
         # known once a window manager sets the window, so move_data_to_windows checks it.
-        self.encoding = settings['encoding_method']
+        self.encoding_method = settings['encoding_method']
         self.n_categories = self.data_orig.max() + 1
         self.warn_encoding_width_above = settings['warn_encoding_width_above']
         self.min_coverage_fraction = settings['min_coverage_fraction']
@@ -172,13 +172,13 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         category in each slot of a window under ``'full_trajectory'``. Requires an attached window manager."""
         if self.window_manager is None:
             raise RuntimeError("Cannot move data to windows: Window manager not initialized")
-        logger.debug(f"CategoricalWindowDataset: using encoding_method='{self.encoding}'")
-        by_slot = self.encoding == 'full_trajectory'
+        logger.debug(f"CategoricalWindowDataset: using encoding_method='{self.encoding_method}'")
+        by_slot = self.encoding_method == 'full_trajectory'
         if by_slot:
             warn_if_encoding_is_wide(self.n_categories, samples_in(self.window_manager.window_size, self.period),
                                      self.warn_encoding_width_above)
         labels, self.filled_slots = self._window_labels(by_slot)
-        self.data = encode_categories(torch.as_tensor(labels), self.n_categories, self.encoding)
+        self.data = encode_categories(torch.as_tensor(labels), self.n_categories, self.encoding_method)
 
     def _window_labels(self, by_slot: bool):
         """The labels of every window, with -1 where a window has no label, and the number of the filled slots of

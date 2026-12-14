@@ -2,7 +2,7 @@
 """Provides plotting functions for visualising analysis results.
 
 This module contains functions to generate plots for different analyses,
-such as hyperparameter sweeps and bias correction fits. These are typically
+such as the estimates over a grid and the fits of the rigorous correction. These are typically
 called via the `.plot()` method of the `Results` object.
 """
 import matplotlib.pyplot as plt
@@ -300,7 +300,7 @@ def plot_dimensionality_curve(
 
     Parameters
     ----------
-    runs : pandas.DataFrame
+    repeats : pandas.DataFrame
         ``result.repeats`` of one configuration of a call of ``dimensionality()``.
     details : dict
         ``result.details`` of the same configuration.
@@ -378,8 +378,9 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
         column 'left_out', as in ``details[config_id]['trainings']``, marks
         the rungs that the fit left out. The mean per gamma leaves them out.
     corrected_result : Dict[str, Any]
-        A dictionary containing the results of the bias correction, including
-        the 'slope', 'mi_corrected', 'estimate_error', and 'n_chunks_used'.
+        The fit of one repeat, as a row of ``result.repeats`` holds it: ``slope``, ``estimate``,
+        ``estimate_error`` and ``n_chunks_used``. The line starts at ``estimate_raw`` where the row has a finite
+        one, the value of the fit before the floor at zero, and at ``estimate`` otherwise.
     ax : plt.Axes, optional
         A matplotlib Axes object to plot on. If None, a new figure and axes
         are created. Defaults to None.
@@ -433,7 +434,9 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
     element_label = '_nolegend_' if label is not None else 'Mean MI per Gamma'
     ax.plot(agg['n_chunks'] - 1, agg['train_mi'], 'o-', color=mean_color, label=element_label)
 
-    slope, intercept = corrected_result['slope'], corrected_result['mi_corrected']
+    raw = corrected_result.get('estimate_raw')
+    slope = corrected_result['slope']
+    intercept = raw if raw is not None and np.isfinite(raw) else corrected_result['estimate']
     estimate_error, n_chunks_used = corrected_result.get('estimate_error', 0), corrected_result['n_chunks_used']
 
     fit_x = np.array([0] + n_chunks_used)

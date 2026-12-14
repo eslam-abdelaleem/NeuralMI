@@ -179,7 +179,7 @@ def extract_embeddings(
         ``custom_encoder`` defined inside a function, and overrides the
         saved ``build_params`` for the keys that it holds.
     device : str, optional
-        Compute device (e.g., ``'cpu'``, ``'cuda'``).  Auto-detected if None.
+        Compute device (e.g., ``'cpu'``, ``'cuda'``). The CPU when None.
 
     Returns
     -------

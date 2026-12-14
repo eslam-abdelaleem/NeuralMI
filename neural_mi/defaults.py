@@ -7,8 +7,8 @@ from typing import Any, Dict, Mapping, Optional
 
 import torch
 
-# Allowed parameters for base_params
-# Each entry is (type_check, min_value or validation_function)
+# Every setting of a call. Each entry is a dictionary with the type of the setting, its default and, for a number,
+# its bounds ('min' and 'max').
 BASE_PARAMS_SCHEMA = {
     # Trainer parameters
     'max_epochs': {'type': int, 'min': 1, 'default': 300},
@@ -172,7 +172,7 @@ BASE_PARAMS_SCHEMA = {
     'test_indices': {'type': (object, type(None))},
     # A lag of a grid (lag=[...] or sweep_grid={'lag': [...]}): samples, or seconds for a signal with a clock.
     'lag': {'type': (int, float)},
-    # Reproducibility, used by run() and task.py workers
+    # Reproducibility, used by engine.run and by the tasks
     'random_seed': {'type': (int, type(None)), 'default': None},
 
     # Conservative epoch selection:
@@ -223,7 +223,7 @@ BASE_PARAMS_SCHEMA = {
     # standard errors of the difference.
     'warn_held_out_shortfall_above': {'type': float, 'min': 0.0, 'default': 0.5},
     # A quantity combined from several terms warns when an error in a term reaches
-    # its value amplified this many times (neural_mi/analysis/sweep.py).
+    # its value amplified this many times (neural_mi/analysis/quantity.py).
     'warn_error_amplification_above': {'type': float, 'min': 1.0, 'default': 10.0},
 
     # The data check (neural_mi/transforms.py), read from Preprocessing(...).
@@ -251,10 +251,10 @@ BASE_PARAMS_SCHEMA = {
     # padded or sparse rows do.
     'warn_constant_fraction_above': {'type': float, 'min': 0.0, 'default': 0.9},
     # A call with fewer than warn_rows_below rows reaching the estimator warns that the
-    # dataset is small (read from Training(...)).
+    # dataset is small (Evaluation(...)).
     'warn_rows_below': {'type': int, 'min': 0, 'default': 200},
     # A call that keeps a smaller share of its windows than this warns about the windows that it dropped
-    # (read from Training(...)). Above it the call says so in a line of the log.
+    # (Evaluation(...)). Above it the call says so in a line of the log.
     'warn_retained_window_fraction_below': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.5},
     # Training stops with TrainingError after max_nan_epochs epochs in a row whose held-out
     # evaluation is NaN.
@@ -331,7 +331,7 @@ RIGOROUS_SETTINGS = {
     # At gamma the rows are cut into gamma chunks, and each chunk is estimated on its own.
     'n_chunks': {'type': (range, list, type(None)), 'default': range(1, 11)},
     # None: contiguous chunks for rows recorded in time order (neural_mi/data/rows.py), permuted otherwise.
-    # True or False overrides that choice.
+    # 'blocked' or 'random' overrides that choice.
     'chunk_method': {'type': (str, type(None)), 'default': None},
     'max_fit_curvature_t': {'type': float, 'default': 2.0},
     'min_fit_points': {'type': int, 'default': 5},

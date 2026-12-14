@@ -15,7 +15,7 @@ import torch
 
 from neural_mi.analysis.grid import grid_settings
 from neural_mi.analysis.modes import MODES, analysis_settings, named, refusal, refuse
-from neural_mi.analysis.task import decoder_lambda
+from neural_mi.analysis.task import reconstruction_weight_of
 from neural_mi.config import Estimator, Evaluation, Model, Output, Split, Training
 from neural_mi.analysis.ladder import check_rigorous_settings
 from neural_mi.defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PROCESSOR_PARAMS_SCHEMA,
@@ -132,11 +132,9 @@ class DataValidator:
                              data.dtype in [torch.int8, torch.int16, torch.int32, torch.int64, torch.uint8]
                 dtype_repr = data.dtype
             elif isinstance(data, list):
-                # run()'s own docstring documents `list` as an accepted x_data/y_data
-                # type; convert once here (create_dataset does the same downstream)
-                # so a numeric list passes validation, and a genuinely non-numeric
-                # or malformed one gets this clear error instead of an unrelated
-                # AttributeError from `data.dtype` (plain lists have no such attribute).
+                # A signal may be a list. It is converted once here, as create_dataset converts it later. A numeric
+                # list then passes the check. A list that is not numeric or not regular gets this error, where
+                # `data.dtype` would raise an AttributeError, because a list has no dtype.
                 try:
                     arr = np.asarray(data)
                     is_numeric = np.issubdtype(arr.dtype, np.number)
@@ -210,11 +208,11 @@ class DataValidator:
 
 
 class ParameterValidator:
-    """Checks the record of a call (``run.Call``) and fills its defaults.
+    """Checks the record of a call (``engine.Call``) and fills its defaults.
 
     :meth:`validate` checks the settings that the caller gave: the base settings against the schema, the settings
-    of each stream's processor, the settings of the analysis against its declaration and those of the rigorous
-    correction. :meth:`apply_defaults` then fills every setting that the caller left unset.
+    of the analysis against its declaration and those of the rigorous correction. :meth:`apply_defaults` then fills
+    every setting that the caller left unset.
     """
     def __init__(self, call):
         self.call, self.analysis = call, call.analysis
@@ -611,7 +609,7 @@ WIDTH_AND_DEPTH_SETTINGS = ('hidden_dim', 'n_layers', 'hidden_dim_y', 'n_layers_
                              'n_layers_head', 'critic', 'encoder', 'encoder_y')
 
 
-def warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], set_by_caller: set) -> None:
+def warn_depths_beside_a_list(settings: dict, sweep_grid: Optional[dict], set_by_caller: set) -> None:
     """Warn about each depth that the caller set beside a list of widths, in every configuration of a grid.
 
     A network that takes a list of widths has one hidden layer for each width, so it does not read its
@@ -625,7 +623,7 @@ def warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], set
     one width.
     """
     found = OrderedDict()
-    for params in grid_settings(base_params, sweep_grid, WIDTH_AND_DEPTH_SETTINGS):
+    for params in grid_settings(settings, sweep_grid, WIDTH_AND_DEPTH_SETTINGS):
         if params.get('custom_critic') is not None:
             continue
         critic = setting(params, 'critic')
@@ -685,8 +683,8 @@ def announce_loss(params: dict) -> None:
     variational = bool(setting(params, 'use_variational'))
     if setting(params, 'use_decoder'):
         mi_weight = float(setting(params, 'mi_weight'))
-        lam_x = decoder_lambda(params, 'x')
-        lam_y = decoder_lambda(params, 'y')
+        lam_x = reconstruction_weight_of(params, 'x')
+        lam_y = reconstruction_weight_of(params, 'y')
         if variational:
             logger.info(
                 f"With decoders and a variational encoder the loss is "

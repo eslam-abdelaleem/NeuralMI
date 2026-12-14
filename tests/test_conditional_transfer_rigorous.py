@@ -204,7 +204,7 @@ _NATS_TO_BITS = 1 / math.log(2)
 # A fixed stand-in for the one fit that the ladder returns. Mocking the training out entirely isolates the
 # conversion of the units from the variance of training.
 _FIXED_RIG_RESULT = {
-    'mi_corrected': 1.0, 'estimate_error': 0.1, 'estimate_prediction_error': 0.2, 'slope': -0.05,
+    'estimate': 1.0, 'estimate_error': 0.1, 'estimate_prediction_error': 0.2, 'slope': -0.05,
     'is_reliable': True, 'n_chunks_used': [1, 2, 3], 'r_squared': 0.9,
     'has_large_residual': False, 'has_high_leverage': False,
     'max_residual': 1.0, 'leverage': 0.01,
@@ -226,7 +226,7 @@ class TestRigorousConditionalTransferUnitConversion:
     converted to bits exactly once, matching every other mode's convention.
 
     Two bugs found together in the engine's rigorous conditional/transfer branches:
-    (1) _convert_mi_units's dict branch never converted 'mi_corrected'/'estimate_error'/
+    (1) _convert_mi_units's dict branch never converted 'estimate'/'estimate_error'/
         'estimate_prediction_error'/'slope' (only the DataFrame and list-of-dicts branches did),
         so these stayed in nats even with units='bits' (the default).
     (2) 'raw_results_df' was converted once inside _convert_mi_units(rig_details, ...)

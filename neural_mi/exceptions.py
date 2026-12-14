@@ -1,5 +1,5 @@
 # neural_mi/exceptions.py
-"""The library's own exceptions and its warning category."""
+"""The library's own exceptions and its two warning categories."""
 
 class NeuralMIError(Exception):
     """Base class for all custom exceptions in the neural_mi library."""

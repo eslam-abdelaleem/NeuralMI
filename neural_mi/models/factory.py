@@ -95,25 +95,25 @@ def critic_recipe_takes(recipe) -> Optional[set]:
     return set(parameters) & set(CRITIC_SIZES + CRITIC_SETTINGS)
 
 
-def _scaling_modes(embedding_params: Dict[str, Any], n_parts_x: int
+def _scaling_modes(settings: Dict[str, Any], n_parts_x: int
                    ) -> Tuple[Tuple[Optional[str], ...], Optional[str]]:
     """How the critic scales each part of its X input and its Y input, as the task decided for the streams
     behind them (``input_scaling_x``, ``input_scaling_y``, :func:`neural_mi.data.processors.side_scaling`): a mode
     of :class:`neural_mi.models.embeddings.ChannelScaling`, or None for an input left as it is."""
-    fx = embedding_params.get('input_scaling_x')
+    fx = settings.get('input_scaling_x')
     fx = tuple(fx) if isinstance(fx, (tuple, list)) else (fx,)
     # A pair X whose parts were decided as one input (rows that an analysis built itself) takes that decision for both.
-    return (fx if len(fx) == n_parts_x else fx[:1] * n_parts_x), embedding_params.get('input_scaling_y')
+    return (fx if len(fx) == n_parts_x else fx[:1] * n_parts_x), settings.get('input_scaling_y')
 
 
-def _side_padding(embedding_params: Dict[str, Any], side: str) -> float:
+def _side_padding(settings: Dict[str, Any], side: str) -> float:
     """The value that pads the spike times of ``side`` ('x' or 'y'): as the call read it from the record of that
     side (``_padding_values``), or the default of a spike record."""
-    given = (embedding_params.get('_padding_values') or {}).get(side)
+    given = (settings.get('_padding_values') or {}).get(side)
     return given if given is not None else processor_setting('spike', {}, 'padding_value')
 
 
-def _scaled_input(net: nn.Module, embedding_params: Dict[str, Any], side: str, modes, centre: bool,
+def _scaled_input(net: nn.Module, settings: Dict[str, Any], side: str, modes, centre: bool,
                   reads_padding: Optional[float] = None, always: bool = False) -> nn.Module:
     """``net`` behind :class:`InputScaling` for the input of ``side`` ('x' or 'y') under ``modes``
     (:func:`_scaling_modes`), or ``net`` itself when no part is scaled and not ``always``. ``centre`` is
@@ -122,10 +122,10 @@ def _scaled_input(net: nn.Module, embedding_params: Dict[str, Any], side: str, m
     and keeps that value."""
     if not any(modes) and not always:
         return net
-    empty = _side_padding(embedding_params, side)
+    empty = _side_padding(settings, side)
     if reads_padding is not None:
         modes, empty = tuple('times' if mode else None for mode in modes), reads_padding
-    return InputScaling(net, embedding_params[f'n_channels_{side}'], modes, centre=centre, empty=empty)
+    return InputScaling(net, settings[f'n_channels_{side}'], modes, centre=centre, empty=empty)
 
 
 def encoders_scale(use_input_scaling, custom_critic=None) -> bool:
@@ -186,16 +186,16 @@ def names(cls, key: str) -> bool:
         return False
 
 
-def build_critic(critic_type: str, embedding_params: Dict[str, Any],
+def build_critic(critic: str, settings: Dict[str, Any],
                  custom_encoder: Optional[type] = None) -> BaseCritic:
     """Builds and returns a critic model based on the provided parameters.
 
-    A setting missing from `embedding_params` takes the schema's default
+    A setting missing from `settings` takes the schema's default
     (`defaults.setting`), and only the keys in `ARCHITECTURE_KEYS` are read.
 
     For ``critic='hybrid'``, the decision head MLP that scores the
     concatenated embeddings can be configured independently of the embedding
-    networks via two optional keys in ``embedding_params``:
+    networks via two optional keys in ``settings``:
 
     - ``hidden_dim_head`` (int or None): hidden width of the decision head.
       Defaults to ``None``, which resolves to ``min(64, hidden_dim)``.
@@ -212,31 +212,31 @@ def build_critic(critic_type: str, embedding_params: Dict[str, Any],
     # Only the architecture keys reach the build, so a network saved with them
     # rebuilds as it was trained. A setting absent from them takes its schema
     # default.
-    embedding_params = {k: embedding_params[k] for k in ARCHITECTURE_KEYS if k in embedding_params}
-    if embedding_params.get('custom_critic') is not None:
+    settings = {k: settings[k] for k in ARCHITECTURE_KEYS if k in settings}
+    if settings.get('custom_critic') is not None:
         # The caller's recipe builds the whole critic, in each task anew.
-        return _custom_critic(embedding_params['custom_critic'], embedding_params)
-    critic = _library_critic(critic_type, embedding_params, custom_encoder)
-    if setting(embedding_params, 'use_zero_start'):
-        critic.start_at_zero()
-    return critic
+        return _custom_critic(settings['custom_critic'], settings)
+    built = _library_critic(critic, settings, custom_encoder)
+    if setting(settings, 'use_zero_start'):
+        built.start_at_zero()
+    return built
 
 
-def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
+def _library_critic(critic: str, settings: Dict[str, Any],
                     custom_encoder: Optional[type] = None) -> BaseCritic:
-    """The critic of ``critic`` that the library builds from ``embedding_params``, the architecture keys
+    """The critic of ``critic`` that the library builds from ``settings``, the architecture keys
     only (:func:`build_critic`)."""
-    use_variational = setting(embedding_params, 'use_variational')
-    max_rows_at_once = setting(embedding_params, 'max_rows_at_once')
-    # The class also travels in embedding_params, so a caller that only has the
+    use_variational = setting(settings, 'use_variational')
+    max_rows_at_once = setting(settings, 'max_rows_at_once')
+    # The class also travels in settings, so a caller that only has the
     # dict (models.io rebuilding a saved run) still gets it.
-    custom_encoder = custom_encoder or embedding_params.get('custom_encoder')
+    custom_encoder = custom_encoder or settings.get('custom_encoder')
 
     # The Model settings every network of the critic can read, resolved once.
     # An explicit use_bias of None means unset, not off.
-    _bias = setting(embedding_params, 'use_bias')
-    values = {name: setting(embedding_params, name) for name in MODEL_SETTINGS}
-    values['norm_layer'] = norm_layer_of(embedding_params)
+    _bias = setting(settings, 'use_bias')
+    values = {name: setting(settings, name) for name in MODEL_SETTINGS}
+    values['norm_layer'] = norm_layer_of(settings)
     values['use_bias'] = True if _bias is None else bool(_bias)
     # Every MLP the critic builds around its encoders (the hybrid critic's
     # head, the concat critic's network, the head of a difference term's
@@ -246,15 +246,15 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         'max_rows_at_once': max_rows_at_once,
         'use_variational': use_variational,
     }
-    if CRITICS[critic_type] is ConcatCritic:
+    if CRITICS[critic] is ConcatCritic:
         # The concat critic scores the flattened pair with one MLP and builds no
         # encoder, so it reads none of the encoder settings, which the settings
         # warning names before any work. Its input is the flattened sizes. A
         # pair X (the joint term of a difference) enters flattened part by part.
-        _flat_x = embedding_params['input_dim_x']
-        concat_input_dim = (sum(_flat_x) if isinstance(_flat_x, tuple) else _flat_x) + embedding_params['input_dim_y']
-        concat_net = MLP(input_dim=concat_input_dim, hidden_dim=setting(embedding_params, 'hidden_dim'),
-                         embedding_dim=1, n_layers=setting(embedding_params, 'n_layers'), **head_settings)
+        _flat_x = settings['input_dim_x']
+        concat_input_dim = (sum(_flat_x) if isinstance(_flat_x, tuple) else _flat_x) + settings['input_dim_y']
+        concat_net = MLP(input_dim=concat_input_dim, hidden_dim=setting(settings, 'hidden_dim'),
+                         embedding_dim=1, n_layers=setting(settings, 'n_layers'), **head_settings)
         if use_variational:
             # The concat network's one output is the score of a pair, so the
             # variational layer makes each score a Gaussian draw and its KL term
@@ -262,9 +262,9 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             # for it to compress.
             concat_net = VariationalWrapper(concat_net, 1, bias=values['use_bias'])
         # Each side scaled before the pair is formed, part by part for a pair X (_scaled_input).
-        modes_x, mode_y = _scaling_modes(embedding_params, len(_flat_x) if isinstance(_flat_x, tuple) else 1)
-        scaling = ((_scaled_input(nn.Identity(), embedding_params, 'x', modes_x, values['use_bias'], always=True),
-                    _scaled_input(nn.Identity(), embedding_params, 'y', (mode_y,), values['use_bias'], always=True))
+        modes_x, mode_y = _scaling_modes(settings, len(_flat_x) if isinstance(_flat_x, tuple) else 1)
+        scaling = ((_scaled_input(nn.Identity(), settings, 'x', modes_x, values['use_bias'], always=True),
+                    _scaled_input(nn.Identity(), settings, 'y', (mode_y,), values['use_bias'], always=True))
                    if any(modes_x) or mode_y else None)
         return ConcatCritic(embedding_net=concat_net, scaling=scaling, **critic_kwargs)
 
@@ -272,35 +272,35 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # "unset means same as X" convention that a signal Y without settings follows. Naming
     # a built-in for Y drops X's custom class on that side, since the two
     # settings are alternatives and the explicit one wins.
-    _y_model = embedding_params.get('encoder_y')
-    _y_custom = embedding_params.get('custom_encoder_y')
+    _y_model = settings.get('encoder_y')
+    _y_custom = settings.get('custom_encoder_y')
     # A Y side with an encoder of its own has switches of its own, off unless set. Otherwise Y takes the
     # switches of X.
     _own_y = bool(_y_model or _y_custom)
     spec_x = {
-        'model_type': setting(embedding_params, 'encoder'),
+        'encoder': setting(settings, 'encoder'),
         'custom_cls': custom_encoder,
-        'hidden_dim': setting(embedding_params, 'hidden_dim'),
-        'n_layers': setting(embedding_params, 'n_layers'),
-        'embedding_dim': setting(embedding_params, 'embedding_dim'),
-        'use_pretrained_weights': bool(setting(embedding_params, 'use_pretrained_weights')),
-        'freeze_encoder': bool(setting(embedding_params, 'freeze_encoder')),
+        'hidden_dim': setting(settings, 'hidden_dim'),
+        'n_layers': setting(settings, 'n_layers'),
+        'embedding_dim': setting(settings, 'embedding_dim'),
+        'use_pretrained_weights': bool(setting(settings, 'use_pretrained_weights')),
+        'freeze_encoder': bool(setting(settings, 'freeze_encoder')),
     }
     spec_y = {
-        'model_type': _y_model or spec_x['model_type'],
+        'encoder': _y_model or spec_x['encoder'],
         'custom_cls': _y_custom or (None if _y_model else spec_x['custom_cls']),
-        'hidden_dim': setting_of_y(embedding_params, 'hidden_dim'),
-        'n_layers': setting_of_y(embedding_params, 'n_layers'),
-        'embedding_dim': embedding_params.get('embedding_dim_y') or spec_x['embedding_dim'],
-        'use_pretrained_weights': (bool(embedding_params.get('use_pretrained_weights_y')) if _own_y
+        'hidden_dim': setting_of_y(settings, 'hidden_dim'),
+        'n_layers': setting_of_y(settings, 'n_layers'),
+        'embedding_dim': settings.get('embedding_dim_y') or spec_x['embedding_dim'],
+        'use_pretrained_weights': (bool(settings.get('use_pretrained_weights_y')) if _own_y
                                    else spec_x['use_pretrained_weights']),
-        'freeze_encoder': bool(embedding_params.get('freeze_encoder_y')) if _own_y else spec_x['freeze_encoder'],
+        'freeze_encoder': bool(settings.get('freeze_encoder_y')) if _own_y else spec_x['freeze_encoder'],
     }
     _Y_KEYS = ('encoder_y', 'custom_encoder_y', 'hidden_dim_y',
                'n_layers_y', 'embedding_dim_y')
-    _given_y = [k for k in _Y_KEYS if embedding_params.get(k) is not None]
+    _given_y = [k for k in _Y_KEYS if settings.get(k) is not None]
 
-    use_shared_encoder = setting(embedding_params, 'use_shared_encoder')
+    use_shared_encoder = setting(settings, 'use_shared_encoder')
     if _given_y:
         if use_shared_encoder:
             raise ValueError(
@@ -308,9 +308,9 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
                 f"instance cannot also be a second, different one. Set "
                 f"use_shared_encoder=False to give the two sides their own encoders."
             )
-    if (embedding_params.get('embedding_dim_y') is not None
+    if (settings.get('embedding_dim_y') is not None
             and spec_y['embedding_dim'] != spec_x['embedding_dim']
-            and CRITICS[critic_type] is SeparableCritic):
+            and CRITICS[critic] is SeparableCritic):
         raise ValueError(
             f"embedding_dim_y={spec_y['embedding_dim']} differs from "
             f"embedding_dim={spec_x['embedding_dim']}. critic='separable' "
@@ -329,30 +329,30 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         # A list of widths sets the depth, so an empty list asks for no hidden layer, as n_layers=0 does.
         empty = isinstance(spec['hidden_dim'], list) and not spec['hidden_dim']
         if empty:
-            own = side == 'y' and embedding_params.get('hidden_dim_y') is not None
+            own = side == 'y' and settings.get('hidden_dim_y') is not None
             asked = f"{'hidden_dim_y' if own else 'hidden_dim'}=[]"
         else:
-            own = side == 'y' and embedding_params.get('n_layers_y') is not None
+            own = side == 'y' and settings.get('n_layers_y') is not None
             asked = f"{'n_layers_y' if own else 'n_layers'}=0"
         linear = empty or (spec['n_layers'] == 0 and not isinstance(spec['hidden_dim'], list))
         # An encoder that takes one width refuses every list below or in its constructor.
-        if (linear and not spec['custom_cls'] and spec['model_type'] != 'mlp'
-                and not (empty and not takes_width_list(spec['model_type']))):
+        if (linear and not spec['custom_cls'] and spec['encoder'] != 'mlp'
+                and not (empty and not takes_width_list(spec['encoder']))):
             raise ValueError(
                 f"{asked} builds a linear encoder, which only the MLP can be. "
                 f"{'encoder_y' if side == 'y' and _y_model else 'encoder'}="
-                f"{spec['model_type']!r} needs at least one layer."
+                f"{spec['encoder']!r} needs at least one layer."
             )
         if spec['custom_cls']:
-            EmbeddingModel = spec['custom_cls']
+            Encoder = spec['custom_cls']
         else:
-            EmbeddingModel = encoder_class(spec['model_type'])
-            if EmbeddingModel is None:
-                raise unknown_encoder(spec['model_type'], 'encoder_y' if side == 'y' and _y_model else 'encoder')
-        if (not spec['custom_cls'] and EmbeddingModel.hidden_dim_list is False
+            Encoder = encoder_class(spec['encoder'])
+            if Encoder is None:
+                raise unknown_encoder(spec['encoder'], 'encoder_y' if side == 'y' and _y_model else 'encoder')
+        if (not spec['custom_cls'] and Encoder.hidden_dim_list is False
                 and isinstance(spec['hidden_dim'], list)):
             raise ValueError(
-                f"encoder={spec['model_type']!r} takes one hidden width, and hidden_dim is the list "
+                f"encoder={spec['encoder']!r} takes one hidden width, and hidden_dim is the list "
                 f"{spec['hidden_dim']}. Pass an int. Only {_width_list_names()} take a list."
             )
         model_kwargs = {
@@ -362,27 +362,27 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         }
         if spec['custom_cls']:
             model_kwargs.update({name: values[name] for name in MODEL_SETTINGS
-                                 if names(EmbeddingModel, name)})
-            if accepts_kwarg(EmbeddingModel, 'use_bias'):
+                                 if names(Encoder, name)})
+            if accepts_kwarg(Encoder, 'use_bias'):
                 model_kwargs['use_bias'] = values['use_bias']
         else:
-            model_kwargs.update({name: values[name] for name in EmbeddingModel.settings})
+            model_kwargs.update({name: values[name] for name in Encoder.settings})
         # Each side loads weights by its own switch, and a network of torchvision is built by its name.
         if 'use_pretrained_weights' in model_kwargs:
             model_kwargs['use_pretrained_weights'] = spec['use_pretrained_weights']
-        if EmbeddingModel is TorchvisionEncoder and not spec['custom_cls']:
-            model_kwargs['network'] = spec['model_type']
+        if Encoder is TorchvisionEncoder and not spec['custom_cls']:
+            model_kwargs['network'] = spec['encoder']
         # A class's own `input_style` (see BaseEncoder) decides the input_dim
         # convention it's built with -- 'channels' (raw channel count, the
         # window/sequence axis handled internally by the class) or 'flattened'
         # (n_channels * window_size, the default for any class that doesn't
         # declare otherwise, including a third-party custom class that never
         # sets it). Read per side, since the two sides can be different classes.
-        if getattr(EmbeddingModel, 'input_style', 'flattened') == 'channels':
-            input_dim = embedding_params[f'n_channels_{side}']
+        if getattr(Encoder, 'input_style', 'flattened') == 'channels':
+            input_dim = settings[f'n_channels_{side}']
         else:
-            input_dim = embedding_params[f'input_dim_{side}']
-        return EmbeddingModel, input_dim, model_kwargs
+            input_dim = settings[f'input_dim_{side}']
+        return Encoder, input_dim, model_kwargs
 
     Model_x, input_dim_x, model_kwargs = _resolve_side(spec_x, 'x')
     Model_y, input_dim_y, model_kwargs_y = _resolve_side(spec_y, 'y')
@@ -391,8 +391,8 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # was read. A custom class reads the list as it likes.
     _linear_by_list = {}
     for _side, _spec in (('X', spec_x), ('Y', spec_y)):
-        if _spec['hidden_dim'] == [] and not _spec['custom_cls'] and _spec['model_type'] == 'mlp':
-            _own_y = _side == 'Y' and embedding_params.get('hidden_dim_y') is not None
+        if _spec['hidden_dim'] == [] and not _spec['custom_cls'] and _spec['encoder'] == 'mlp':
+            _own_y = _side == 'Y' and settings.get('hidden_dim_y') is not None
             _linear_by_list.setdefault('hidden_dim_y' if _own_y else 'hidden_dim', []).append(_side)
     for _name, _sides in _linear_by_list.items():
         _depth = 'n_layers_y' if _name == 'hidden_dim_y' else 'n_layers'
@@ -404,7 +404,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         )
     # A term of a difference quantity: its X encoder reads each part of X on a
     # branch of its own, under one head (BranchedEncoder).
-    difference_term = embedding_params.get('difference_term', False)
+    difference_term = settings.get('difference_term', False)
     if use_shared_encoder and difference_term:
         raise ValueError(
             "use_shared_encoder=True cannot serve a term of a difference quantity. Its X encoder reads the "
@@ -446,7 +446,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # over the channel count (a pair of them for a compound input), so it need
     # not average over the window to stay independent of its length.
     for Model_, kwargs, side in ((Model_x, model_kwargs, 'x'), (Model_y, model_kwargs_y, 'y')):
-        n_ch, flat = embedding_params.get(f'n_channels_{side}'), embedding_params.get(f'input_dim_{side}')
+        n_ch, flat = settings.get(f'n_channels_{side}'), settings.get(f'input_dim_{side}')
         if names(Model_, 'window_size') and n_ch is not None and flat is not None:
             kwargs['window_size'] = (tuple(f // c for f, c in zip(flat, n_ch)) if isinstance(n_ch, tuple)
                                      else flat // n_ch)
@@ -457,7 +457,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # side, since X and Y can be processed differently.
     for Model_, kwargs, side in ((Model_x, model_kwargs, 'x'), (Model_y, model_kwargs_y, 'y')):
         if names(Model_, 'padding_value'):
-            kwargs['padding_value'] = _side_padding(embedding_params, side)
+            kwargs['padding_value'] = _side_padding(settings, side)
 
     def _frozen(net: nn.Module, spec: Dict[str, Any]) -> nn.Module:
         """``net`` kept fixed under a head that trains (FrozenEncoder) when its side asks for it
@@ -479,11 +479,11 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # one without biases is not centred, and one that reads a padding value
     # keeps it. Each side of a shared encoder has scalers of its own around the
     # one encoder, so the two sides never share statistics.
-    _dim_x = embedding_params['input_dim_x']
-    modes_x, mode_y = _scaling_modes(embedding_params, len(_dim_x) if isinstance(_dim_x, tuple) else 1)
-    scaled_x = _scaled_input(net_x_base, embedding_params, 'x', modes_x, bias,
+    _dim_x = settings['input_dim_x']
+    modes_x, mode_y = _scaling_modes(settings, len(_dim_x) if isinstance(_dim_x, tuple) else 1)
+    scaled_x = _scaled_input(net_x_base, settings, 'x', modes_x, bias,
                              reads_padding=model_kwargs.get('padding_value'))
-    scaled_y = _scaled_input(net_y_base, embedding_params, 'y', (mode_y,), bias,
+    scaled_y = _scaled_input(net_y_base, settings, 'y', (mode_y,), bias,
                              reads_padding=model_kwargs_y.get('padding_value'))
 
     # Optionally wrap with VariationalWrapper, works for every encoder type. A
@@ -508,7 +508,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # A pair of inputs counts with both branches' sizes.
     _input_dim_x_total = sum(input_dim_x) if isinstance(input_dim_x, tuple) else input_dim_x
     first_layer_params = _input_dim_x_total * _first_hidden
-    warn_first_layer_parameters_above = setting(embedding_params, 'warn_first_layer_parameters_above')
+    warn_first_layer_parameters_above = setting(settings, 'warn_first_layer_parameters_above')
     if first_layer_params > warn_first_layer_parameters_above:
         logger.info(
             f"Large first embedding layer detected: input_dim_x={input_dim_x} x "
@@ -519,19 +519,19 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         )
 
     # --- Critic Assembly ---
-    if CRITICS[critic_type] is SeparableCritic:
+    if CRITICS[critic] is SeparableCritic:
         return SeparableCritic(embedding_net_x=net_x, embedding_net_y=net_y, **critic_kwargs)
-    elif CRITICS[critic_type] is HybridCritic:
+    elif CRITICS[critic] is HybridCritic:
         # Hybrid concatenates the two embeddings before scoring, so the head's
         # input is their combined width and the two may differ.
         decision_head_input_dim = spec_x['embedding_dim'] + spec_y['embedding_dim']
-        if embedding_params.get('hidden_dim_head') == []:
+        if settings.get('hidden_dim_head') == []:
             raise ValueError(
                 "hidden_dim_head=[] asks for a head without a hidden layer. The head of critic='hybrid' "
                 "needs at least one, as n_layers_head >= 1 says. Pass at least one width."
             )
-        _head_hidden_dim = embedding_params.get('hidden_dim_head') or min(64, _last_hidden)
-        _head_n_layers = embedding_params.get('n_layers_head') or max(1, n_layers - 1)
+        _head_hidden_dim = settings.get('hidden_dim_head') or min(64, _last_hidden)
+        _head_n_layers = settings.get('n_layers_head') or max(1, n_layers - 1)
         decision_head = MLP(input_dim=decision_head_input_dim, hidden_dim=_head_hidden_dim, embedding_dim=1,
                             n_layers=_head_n_layers, **head_settings)
         return HybridCritic(embedding_net_x=net_x, embedding_net_y=net_y, decision_head=decision_head, **critic_kwargs)

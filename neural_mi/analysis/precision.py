@@ -62,7 +62,7 @@ def side_padding(call) -> Dict[str, Tuple[float, float]]:
             'pads': (_pad(x, window), _pad(y, window))}
 
 def run_precision_analysis(
-    plan: RowPlan, base_params: Dict[str, Any], *,
+    plan: RowPlan, settings: Dict[str, Any], *,
     corruption_levels: List[float], corrupted_signal: str, corruption_method: str, n_noise_draws: int,
     threshold_fraction: Union[float, List[float]], empty_values: Tuple[float, float], pads: Tuple[float, float],
 ) -> Dict[str, Any]:
@@ -78,9 +78,9 @@ def run_precision_analysis(
     ----------
     plan : RowPlan
         The plan of X and Y that the call built (:class:`neural_mi.data.plan.RowPlan`).
-    base_params : Dict[str, Any]
+    settings : Dict[str, Any]
         Parameters for the MI estimator (model architecture, training schedule, etc.).
-        See ``run()`` documentation for the full list of accepted keys.
+        ``reference/PARAMETERS.md`` lists every setting.
     corruption_levels : list of float
         Corruption levels to sweep over (ascending order recommended).  Each value
         is applied to the target variable according to *corruption_method*.
@@ -109,8 +109,8 @@ def run_precision_analysis(
     Dict[str, Any]
         A dictionary with the following keys:
 
-        - ``'dataframe'`` : pd.DataFrame with columns ``tau``, ``train_mi``, and
-          ``train_mi_std`` (one row per *tau* value).
+        - ``'dataframe'`` : pd.DataFrame with columns ``corruption_level``, ``train_mi`` and
+          ``train_mi_std`` (one row per corruption level).
         - ``'details'`` : dict containing:
 
           - ``'baseline_mi'``: MI at zero corruption (float, nats).
@@ -130,7 +130,7 @@ def run_precision_analysis(
     # and the task hands back the trainer and the dataset for the sweep below.
     logger.info("Training baseline model at maximum precision...")
     # The settings arrive resolved, as for every analysis.
-    params = dict(base_params)
+    params = dict(settings)
     # The rows of the plan are built here when they do not shift. Rows that shift stay unbuilt, and the
     # record of the training run keeps the rows at offset 0 for the corruption below (TrainingRun.x).
     plan = plan if plan.shift else plan.materialize()
@@ -158,7 +158,7 @@ def run_precision_analysis(
     # rows that this sweep corrupts.
     x_train_raw = run.x[run.estimate_rows, ...]
     y_train_raw = run.y[run.estimate_rows, ...]
-    max_eval = setting(base_params, 'max_eval_rows')
+    max_eval = setting(settings, 'max_eval_rows')
 
     results_list = []
     # Every individual evaluation, one per tau for rounding and one per noise
@@ -176,7 +176,7 @@ def run_precision_analysis(
     noise = corruption_method == 'noise'
     # The noise comes from the call's seed (neural_mi/seeds.py), not from
     # whatever state the baseline's training left behind.
-    noise_seed = network_seed(setting(base_params, 'random_seed'), base_params.get('repeat_id', 0), 'corruption')
+    noise_seed = network_seed(setting(settings, 'random_seed'), settings.get('repeat_id', 0), 'corruption')
     draws = torch.Generator().manual_seed(noise_seed) if noise_seed is not None else None
 
     with torch.no_grad():
@@ -316,13 +316,13 @@ def check_precision_settings(call) -> None:
 # The producer of coding_precision() and its settings
 # ---------------------------------------------------------------------------
 
-def produce_precision(plan, base_params, grid, *, ctx, to_bits, n_workers):
+def produce_precision(plan, settings, grid, *, ctx, to_bits, n_workers):
     """One baseline network for each configuration of the grid, evaluated at every tau."""
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'repeat_id']
     rows, details = [], {}
     for cid, cfg in enumerate(configs):
-        params = with_model_labels(merge_grid_values(base_params, cfg), **cfg)
+        params = with_model_labels(merge_grid_values(settings, cfg), **cfg)
         out = run_precision_analysis(plan, params, **(ctx.get('precision_kwargs') or {}))
         rows.extend(_precision_rows(out, cid, {k: cfg.get(k) for k in config_keys}, to_bits))
         details[cid] = _precision_details(out, to_bits)

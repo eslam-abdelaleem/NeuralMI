@@ -117,7 +117,7 @@ def grid_tasks(rows: TermRows, params: Dict[str, Any], grid: Optional[Dict[str, 
         # Each network saved from a grid is named by its grid values.
         task_params = with_model_labels(merge_grid_values(params, point), **point)
         tasks.append(make_task(rows, task_params, term=term))
-    logger.debug(f"Created {len(tasks)} tasks for the sweep.")
+    logger.debug(f"Created {len(tasks)} tasks for the grid.")
     return tasks
 
 
@@ -279,7 +279,7 @@ def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
     """The rows of plain estimates: one network per repeat for a quantity of one term, and the combination of
     the terms of each repeat for a quantity of several terms."""
     config_keys, configs, find = config_lookup(grid)
-    _, run_ids = split_grid(grid)
+    _, repeat_ids = split_grid(grid)
     both = len(by_part[0]) > 1
     rows, details, scalars = [], {cid: {} for cid in range(len(configs))}, {}
     for part, read in zip(parts, by_part):
@@ -298,7 +298,7 @@ def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
             continue
         for cid, cfg in enumerate(configs):
             in_config = {key: [r for r in results if find(r) == cid] for key, results in raw.items()}
-            found, trainings = _difference_rows(kind, in_config, cid, cfg, config_keys, run_ids, to_bits,
+            found, trainings = _difference_rows(kind, in_config, cid, cfg, config_keys, repeat_ids, to_bits,
                                                 both_directions=both, report=merge_grid_values(part.params, cfg))
             rows.extend({**row, **part.axis} for row in found)
             details[cid].setdefault('trainings', []).extend({**part.axis, **record} for record in trainings)
@@ -381,7 +381,7 @@ def _per_gamma(fit: Dict[str, Any], to_bits: bool) -> Dict[str, Dict[int, float]
 def _fit_row(fit: Dict[str, Any], to_bits: bool, kind: QuantityKind) -> Dict[str, Any]:
     """One fit as a row. An extrapolated value of a quantity that cannot be negative is reported as 0 when it
     comes out below zero, with the extrapolated value kept as ``estimate_raw``."""
-    row = {'estimate': fit.get('mi_corrected')}
+    row = {'estimate': fit.get('estimate')}
     row.update({k: fit[k] for k in FIT_KEYS if k in fit})
     row = convert_record(row, to_bits)
     if not kind.signed:
@@ -392,7 +392,7 @@ def _fit_row(fit: Dict[str, Any], to_bits: bool, kind: QuantityKind) -> Dict[str
 def _reverse_fit_row(fit: Dict[str, Any], to_bits: bool, kind: QuantityKind) -> Dict[str, Any]:
     """The columns of the reverse direction of transfer entropy from the fit of its own ladder: its value
     ``estimate_reverse``, the half-width ``estimate_reverse_error`` and ``is_reliable_reverse``."""
-    row = convert_record({'estimate_reverse': fit.get('mi_corrected'), 'estimate_reverse_error': fit.get('estimate_error')}, to_bits)
+    row = convert_record({'estimate_reverse': fit.get('estimate'), 'estimate_reverse_error': fit.get('estimate_error')}, to_bits)
     row['is_reliable_reverse'] = fit.get('is_reliable')
     if not kind.signed:
         _floor_fit(row, 'estimate_reverse', 'estimate_reverse_error', kind, to_bits)
@@ -448,7 +448,7 @@ def _combined(kind, raw, n_repeats, scale, report=None, raw_key='estimate_raw'):
             {term.key: padded(combined['components'][term.key]) for term in kind.terms}, failed)
 
 
-def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, both_directions,
+def _difference_rows(kind, raw, cid, cfg, config_keys, repeat_ids, to_bits, both_directions,
                      report=None):
     """Pair the components' repeats by position and combine each pair.
 
@@ -458,13 +458,13 @@ def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, both_di
     the combination.
     """
     scale, _ = units_of(to_bits)
-    n = len(run_ids)
+    n = len(repeat_ids)
     values, components, failed = _combined(kind, raw, n, scale, report=report)
     if both_directions:
         back_values, back_components, back_failed = _combined(QUANTITIES[kind.reverse], raw, n, scale,
                                                               report=report, raw_key='estimate_reverse_raw')
     rows, trainings = [], []
-    for i, rid in enumerate(run_ids):
+    for i, rid in enumerate(repeat_ids):
         comp = {col: vals[i] for col, vals in components.items()}
         row = {'config_id': cid, **{k: cfg.get(k) for k in config_keys}, 'repeat_id': rid,
                'estimate': values[i], **comp}
@@ -482,7 +482,7 @@ def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, both_di
         rows.append(row)
     for term in kind.terms + (QUANTITIES[kind.reverse].terms if both_directions else ()):
         for i, result in enumerate(raw.get(term.raw) or []):
-            rid = run_ids[i] if i < len(run_ids) else i
+            rid = repeat_ids[i] if i < len(repeat_ids) else i
             trainings.append({'repeat_id': rid, 'term': term.key,
                               **convert_record(network_values(result), to_bits)})
     return rows, trainings
@@ -509,12 +509,12 @@ def _difference_scalars(kind, rows, both_directions) -> Dict[str, Any]:
     return scalars
 
 
-def produce_estimates(plan, base_params, grid, *, ctx, to_bits, n_workers):
-    """estimate, sweep, rigorous, conditional, interaction and transfer: the estimates of the call's quantity for
+def produce_estimates(plan, settings, grid, *, ctx, to_bits, n_workers):
+    """The producer of the analysis ``estimate``: the estimates of the call's quantity for
     every configuration and repeat, plain or with the rigorous correction (:func:`estimates`). The part is the plan
     of the call, and for transfer entropy with ``both_directions`` the plan of the reverse direction
     (:func:`prepare_offsets`)."""
-    part = Part(plan, base_params, {}, ctx.get('reverse'))
+    part = Part(plan, settings, {}, ctx.get('reverse'))
     produced = estimates([part], ctx['quantity'], grid, ctx, to_bits=to_bits, n_workers=n_workers)
     if ctx['quantity'].reports_n_samples and ctx.get('rigorous') is None:
         # The histories that every term of transfer entropy trains on.
@@ -557,7 +557,7 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     (:func:`neural_mi.data.offsets.one_step_series`). Each stream is read with its own processor, and Y and W
     read with X's when they have none. Without one, each stream is a regularly sampled series already,
     ``(T, n_channels)`` or one-dimensional. ``Preprocessing(...)`` and the check of the streams act on the series
-    (:func:`neural_mi.data.streams.prepare`). A rate quantity (``preprocessing.RATE_QUANTITIES``) takes no time
+    (:func:`neural_mi.data.streams.prepare`). A rate quantity (``transforms.RATE_QUANTITIES``) takes no time
     transform. The data check counts the rows of the plan. The plan is returned with the settings of the producer
     (its ctx). With ``both_directions`` the plan of the reverse direction of transfer entropy is ``ctx['reverse']``.
     A kind of several terms whose offsets have no conditioning group at these windows is one MI estimate, and its

@@ -59,7 +59,7 @@ def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float
     window. Windows may overlap, so a spike can fall in more than one window. With ``cap`` a window keeps
     its first ``cap`` spikes. ``spikes`` and ``starts`` are sorted. A spike less than ``tolerance`` seconds
     before an edge of a window lies on the edge, so that the rounding of a time does not decide. It belongs
-    to the window that starts there, and its time since the start is 0."""
+    to the window that starts there. Its time since the start is 0."""
     none = (np.zeros(0, dtype=np.intp), np.zeros(0, dtype=np.intp), np.zeros(0, dtype=float))
     if len(spikes) == 0 or len(starts) == 0:
         return none
@@ -94,7 +94,7 @@ class SpikeTrains:
     def get_temporal_extent(self):
         """``(t_start, t_end)`` of the spikes (:func:`spike_population_extent`). With ``duration`` the extent ends
         there, so that the windows cover the whole recording when it extends beyond the last spike."""
-        return spike_population_extent(self.data_orig, self._n_seconds)
+        return spike_population_extent(self.data_orig, self.duration)
 
     def validate_window_coverage(self):
         """Which windows hold at least one spike (``_windows_with_spikes`` of each dataset). With
@@ -129,7 +129,7 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
         self.burst_factor = settings['burst_factor']
         self._excluded_neurons = []
         self._max_spikes_cap = settings['max_spikes_per_window']
-        self._n_seconds = settings['duration']
+        self.duration = settings['duration']
         self.start_pad_fraction = settings['start_pad_fraction']
 
     

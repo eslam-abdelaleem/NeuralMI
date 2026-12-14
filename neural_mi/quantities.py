@@ -276,9 +276,9 @@ def mi(x, y=None, *, window_size=None, step_size=None, step_fraction=None, lag=0
         the step as a fraction of ``window_size``. Without a step the windows tile the recording. Without
         ``window_size`` a plain array holds its rows as given.
     lag : number or list, default=0
-        Moves X in time against Y (and W). A number estimates the quantity at that lag, and a list estimates it at
-        every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
-        Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
+        Moves ``x`` in time against ``y``. A number estimates the quantity at that lag, and a list estimates it at
+        every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares ``x`` with the future
+        of ``y``. A lag counts samples, or seconds with a ``sample_rate`` or a spike signal.
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
@@ -311,9 +311,9 @@ def conditional_mi(x, y=None, *, given, window_size=None, step_size=None, step_f
     window_size, step_size, step_fraction : number, optional
         The window of the call, as for :func:`mi`.
     lag : number or list, default=0
-        Moves X in time against Y (and W). A number estimates the quantity at that lag, and a list estimates it at
-        every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
-        Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
+        Moves ``x`` in time against ``y`` and ``given``. A number estimates the quantity at that lag, and a list
+        estimates it at every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares ``x``
+        with the future of ``y``. A lag counts samples, or seconds with a ``sample_rate`` or a spike signal.
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
@@ -356,8 +356,8 @@ def active_information_storage(x, *, history_window: Union[int, list], future_wi
         position becomes a row, and neighbours share all but one of their samples. That is the densest sampling of
         the recording. It overstates the InfoNCE ceiling the most, since the ceiling counts rows without knowing
         how many are near copies. A larger stride thins the rows without changing which quantity is measured. It
-        counts whole samples, because these quantities have no single window length that a fraction such as a
-        processor's ``step_fraction`` could refer to.
+        counts whole samples, because these quantities have no single window length that a fraction such as the
+        ``step_fraction`` of a call could refer to.
 
     Returns
     -------
@@ -474,15 +474,14 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
         See :func:`active_information_storage`.
     both_directions : bool, default=False
         Also estimate the transfer entropy from the target to the source, and the directionality index. With
-        ``rigorous=True`` the correction covers the direction from the source to the target only, and the call
-        warns that the reverse direction is not in the result.
+        ``rigorous=True`` the correction extrapolates each direction.
     future_window : int or list of int, default=1
         The number of the next rows of the target that form its future. A list runs every value, as for
         ``history_window``.
     lag : number or list, default=0
         Moves the source in time against the target. A number estimates the quantity at that lag, and a list estimates it at
-        every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
-        Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
+        every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares the source with the
+        future of the target. A lag counts samples, or seconds with a ``sample_rate`` or a spike signal.
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
@@ -530,15 +529,15 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
     stride : int, default=1
         See :func:`active_information_storage`.
     both_directions : bool, default=False
-        Also estimate the reverse direction, conditioned on W as well. With ``rigorous=True`` the correction covers
-        the direction from the source to the target only.
+        Also estimate the reverse direction, conditioned on W as well. With ``rigorous=True`` the correction
+        extrapolates each direction.
     future_window : int or list of int, default=1
         The number of the next rows of the target that form its future. A list runs every value, as for
         ``history_window``.
     lag : number or list, default=0
         Moves the source in time against the target and W. A number estimates the quantity at that lag, and a list estimates it at
-        every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
-        Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
+        every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares the source with the
+        future of the target. A lag counts samples, or seconds with a ``sample_rate`` or a spike signal.
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
@@ -709,7 +708,7 @@ def custom_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int =
         The signals by name, each a series ``(T, n_channels)`` with the same ``T`` or a record of a signal.
         Records put the signals onto one grid of rows one step wide first.
     spec : dict
-        ``{'A': [...], 'B': [...], 'C': [...]}``, each group a list of ``(stream, offset)`` pairs, the offsets
+        ``{'A': [...], 'B': [...], 'C': [...]}``, each group a list of ``(signal, offset)`` pairs, the offsets
         counting steps with the past negative. C is optional. See
         :func:`neural_mi.data.offsets.build_offset_arrays`. ``result.settings['spec']`` records the spec.
     stride : int, default=1

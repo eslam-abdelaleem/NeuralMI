@@ -4,61 +4,56 @@ arguments, the loop over the preparations of the data (:func:`_run_preparation_g
 plan of rows into a result (:func:`_estimate`).
 """
 import glob
+import inspect
 import os
+import random
 import time
 import warnings
-import numpy as np
-import torch
-from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Union
-import random
-import inspect
-from dataclasses import dataclass, field, fields, replace
-
-from .analysis.runner import one_call
-from .analysis.assemble import build_results
-from .analysis.grid import grid_settings, split_grid, split_preparation
 from collections import OrderedDict
 from collections.abc import Mapping
+from dataclasses import dataclass, field, fields, replace
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Union
 
-from .data.rows import ROWS_AT_MOST_KEY, kept_rows, record_rows
-from neural_mi.analysis.lag import shift_streams
-from .results import Results
-from .validation import (DataValidator, ENCODER_CHOICES, ParameterValidator, PROCESSOR_KEYS, check_custom_split,
-                         check_estimator_options, check_grid, check_requests, normalise_grid, stream_processors,
-                         warn_ineffective_settings, check_encoders, LOSS_SETTINGS, announce_loss,
-                         warn_depths_beside_a_list)
-from .data.check import check_settings as _check_settings
-from .data.streams import prepare as _prepare_streams
-from neural_mi.messages import call_verbosity, logger, signal_words, user_stacklevel
-from neural_mi.repeats import collect_repeats
-from .models.embeddings import ENCODERS
-from .models.factory import check_custom_critic
-from .models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
-from .data.processors import scaled_streams, stream_kind_of
-from .defaults import (BASE_PARAMS_SCHEMA, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, processor_setting,
-                       resolved as resolved_settings, RIGOROUS_SETTINGS, setting)
-from .analysis.modes import MODES
-from .config import (
-    Model, Training, Evaluation, Split, Estimator, Output, Preprocessing,
-    Rigorous, Permutation, SIGNALS,
-)
-from neural_mi.analysis.assemble import merge_results
-from neural_mi.analysis.modes import networks_of, produce, view_of, named
+import numpy as np
+import torch
+
 from neural_mi.analysis import estimate, report
-from neural_mi.analysis.report import scaled_inputs
-from neural_mi.analysis.estimate import prepare_offsets, stream_plan
+from neural_mi.analysis.assemble import build_results, merge_results
+from neural_mi.analysis.estimate import offsets_of, prepare_offsets, stream_plan
+from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation
+from neural_mi.analysis.lag import shift_streams
+from neural_mi.analysis.modes import MODES, named, networks_of, produce, view_of
 from neural_mi.analysis.pairwise import channel_pairs, n_channels, pair_rows
-from neural_mi.analysis.estimate import offsets_of
-from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room, check_permutation_settings,
                                           permutation_nulls)
+from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
+from neural_mi.analysis.report import scaled_inputs
+from neural_mi.analysis.runner import one_call
+from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing, Rigorous,
+                              Split, Training)
+from neural_mi.data.check import check_settings as _check_settings
 from neural_mi.data.grid import refuse_mixed_streams
-from neural_mi.data.plan import (Stream, resolve_streams, report_dropped, drop_note,
-                                 refuse_spike_times, signal_entry, check_record, check_clocks, clock_of,
-                                 record_without_window, warn_spikes_at_window_start, window_without_signal)
+from neural_mi.data.plan import (Stream, check_clocks, check_record, clock_of, drop_note, record_without_window,
+                                 refuse_spike_times, report_dropped, resolve_streams, signal_entry,
+                                 warn_spikes_at_window_start, window_without_signal)
+from neural_mi.data.processors import scaled_streams, stream_kind_of
+from neural_mi.data.rows import ROWS_AT_MOST_KEY, kept_rows, record_rows
+from neural_mi.data.streams import prepare as _prepare_streams
+from neural_mi.defaults import (BASE_PARAMS_SCHEMA, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, RIGOROUS_SETTINGS,
+                                processor_setting, resolved as resolved_settings, setting)
 from neural_mi.estimators import ESTIMATORS, trains_network
+from neural_mi.messages import call_verbosity, logger, signal_words, user_stacklevel
+from neural_mi.models.embeddings import ENCODERS
+from neural_mi.models.factory import check_custom_critic
+from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
 from neural_mi.places import listed_as
+from neural_mi.repeats import collect_repeats
+from neural_mi.results import Results
 from neural_mi.transforms import describe as _describe_preprocessing, resolve as _resolve_preprocessing
+from neural_mi.validation import (ENCODER_CHOICES, LOSS_SETTINGS, PROCESSOR_KEYS, DataValidator, ParameterValidator,
+                                  announce_loss, check_custom_split, check_encoders, check_estimator_options,
+                                  check_grid, check_requests, normalise_grid, stream_processors,
+                                  warn_depths_beside_a_list, warn_ineffective_settings)
 
 
 # Each analysis is declared once, in analysis/modes.py (MODES): its producer, its
@@ -107,7 +102,7 @@ def _announce_call(call: 'Call', networks: Tuple[int, bool]) -> None:
     the call and whether it is exact (modes.networks_of). Each estimate trains a network, unless its estimator
     trains nothing, as 'ksg' and 'gaussian' do. The count of the networks therefore keeps the configurations whose
     estimator trains one."""
-    configs, run_ids = split_grid(call.grid)
+    configs, repeat_ids = split_grid(call.grid)
     n_configs = len(configs)
     estimates, exact = networks
     base = call.settings.get('estimator')
@@ -684,7 +679,7 @@ class Call:
     """The record of one call of :func:`run`: everything that the engine, the checks and the hooks of the analyses
     read about the call.
 
-    :func:`resolve_call` builds it from the arguments of ``run()``, with the settings that the caller gave.
+    :func:`resolve_call` builds it from the arguments of :func:`run`, with the settings that the caller gave.
     ``validation.ParameterValidator`` checks it, and ``apply_defaults`` then fills ``settings`` from the schema,
     ``analysis_settings`` from the declaration of the analysis and ``rigorous`` from ``RIGOROUS_SETTINGS``. A part of a
     preparation grid is a copy of the record with the values of the part (:func:`_run_preparation_grid`).

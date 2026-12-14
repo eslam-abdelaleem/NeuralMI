@@ -1,18 +1,18 @@
 # neural_mi/analysis/pairwise.py
 """Estimates a pairwise mutual information matrix across channel pairs.
 
-**Self-pairwise** (x_data only): estimates MI between every unique pair of
-channels ``(i, j)`` with ``i < j`` inside *x_data*. Each pair is estimated
+**Self-pairwise** (``x`` only): estimates MI between every unique pair of
+channels ``(i, j)`` with ``i < j`` inside ``x``. Each pair is estimated
 once, and the returned ``estimate_matrix`` is written symmetrically, so both
 ``[i, j]`` and ``[j, i]`` carry the value and the matrix needs no mirroring
 by the caller. The diagonal is left at zero, since a channel's MI with itself
 is not estimated.
 
-**Cross-pairwise** (x_data + y_data): estimates MI between every channel of
-*x_data* and every channel of *y_data*, producing a full ``(n_ch_x × n_ch_y)``
+**Cross-pairwise** (``x`` and ``y``): estimates MI between every channel of
+``x`` and every channel of ``y``, producing a full ``(n_ch_x × n_ch_y)``
 matrix.
 
-Each pair is one estimate of the quantity of the call (neural_mi/analysis/modes.py, ``estimates``), plain or
+Each pair is one estimate of the quantity of the call (neural_mi/analysis/estimate.py, ``estimates``), plain or
 with the rigorous correction. :func:`pair_plans` gives the plan of every pair.
 
 .. note::
@@ -182,7 +182,7 @@ def pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str,
     return min(min(len(plan), len(reverse) if reverse is not None else len(plan)) for _, _, plan, reverse, _ in plans)
 
 
-def produce_pairwise(plan, base_params, grid, *, ctx, to_bits, n_workers):
+def produce_pairwise(plan, settings, grid, *, ctx, to_bits, n_workers):
     """The analysis of the pairs: the estimate of the call's quantity for every channel pair, plain or with the
     rigorous correction, for every configuration and repeat (:func:`estimates`). A stream W stays whole in every
     pair.
@@ -197,18 +197,18 @@ def produce_pairwise(plan, base_params, grid, *, ctx, to_bits, n_workers):
     kind = ctx['quantity']
     first, second = pair_keys(kind)
     if 'offsets' in ctx:
-        offset_plans, shape, cross = _offset_pairs(plan, kind, base_params, ctx)
+        offset_plans, shape, cross = _offset_pairs(plan, kind, settings, ctx)
         for *_, built in offset_plans[:1]:
-            base_params.update(built)
+            settings.update(built)
         plans = [(i, j, plan) for i, j, plan, _, _ in offset_plans]
         reverses = {(i, j): reverse for i, j, _, reverse, _ in offset_plans}
     else:
         x_record, y_record = stream_records(plan)
-        plans, shape, cross = pair_plans(x_record, y_record, base_params, ctx.get('pairs'),
+        plans, shape, cross = pair_plans(x_record, y_record, settings, ctx.get('pairs'),
                                          w=plan.streams.get('w'),
                                          one_signal=bool(ctx.get('one_signal')))
         reverses = {}
-    parts = [Part(plan, with_model_labels(base_params, **{first: i, second: j}), {first: i, second: j},
+    parts = [Part(plan, with_model_labels(settings, **{first: i, second: j}), {first: i, second: j},
                   reverses.get((i, j))) for i, j, plan in plans]
     produced = estimates(parts, kind, grid, ctx, to_bits=to_bits, n_workers=n_workers)
     names_x, names_y = ctx.get('channel_names_x'), ctx.get('channel_names_y')

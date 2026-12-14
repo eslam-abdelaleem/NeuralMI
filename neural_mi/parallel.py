@@ -1,8 +1,8 @@
 # neural_mi/parallel.py
-"""The worker pools the library runs work in, and a helper that dispatches tasks to one.
+"""The worker pools the library runs work in, and how a worker returns its messages.
 
-Every parallel path (sweeps, rigorous ladders, permutation tests, pairwise
-channels, the terms and values of the named quantities) opens its pool with
+Every parallel path (grids, rigorous ladders, permutation tests, pairwise
+channels, the terms and values of the quantities over time) opens its pool with
 :func:`worker_pool`, so every worker starts the same way: with the parent's
 logging level, and with its share of the CPU threads.
 """

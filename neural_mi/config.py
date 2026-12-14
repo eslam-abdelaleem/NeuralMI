@@ -1,7 +1,7 @@
 # neural_mi/config.py
 """Typed configuration objects of the public functions of the package.
 
-These dataclasses group the many individual parameters of ``run()`` into a few
+These dataclasses group the settings of the public functions into a few
 cohesive, discoverable objects (:class:`Model`, :class:`Training`, :class:`Split`,
 :class:`Estimator`, :class:`Output`, :class:`Preprocessing`), the two steps
 (:class:`Rigorous`, :class:`Permutation`) and the three records of a signal
@@ -14,10 +14,9 @@ Design notes
   :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA` (via ``apply_defaults``) remains
   the *only* place default values live. The config layer never duplicates a
   default value, so the two cannot drift.
-* **Pure grouping layer.** Field names equal the underlying
-  ``base_params`` schema keys. The name of an ``Estimator`` is the key ``estimator``, and each option of the
-  estimator is a key of its own. Validation of the lowered values is still performed by
-  the existing ``ParameterValidator``.
+* **Pure grouping layer.** The name of a field is the key of its setting in
+  :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA`. The name of an ``Estimator`` is the key ``estimator``. Each
+  option of the estimator is a key of its own. ``ParameterValidator`` checks the values.
 * **One form.** A call takes a group as an object of its class and a step as
   ``True`` or an object of its class (:func:`check_form`). A setting that a
   class does not have stops the call with the message of the rule on a name
@@ -74,7 +73,7 @@ class _Group:
 
 
 # ---------------------------------------------------------------------------
-# Shared configs (lower into base_params)
+# The groups of settings that every function shares
 # ---------------------------------------------------------------------------
 
 @_group('model')
@@ -292,7 +291,7 @@ class Preprocessing(_Group):
 class Rigorous(_Group):
     """The settings of the rigorous correction, which extrapolates each repeat to infinite data. A call asks for
     it with ``rigorous=Rigorous(...)``, or with ``rigorous=True`` for the defaults, in every analysis that accepts
-    it (``analysis.modes.MODES``)."""
+    it. ``reference/PARAMETERS.md`` lists the defaults."""
     n_chunks: Optional[Any] = None
     max_fit_curvature_t: Optional[float] = None
     min_fit_points: Optional[int] = None
@@ -310,7 +309,7 @@ class Rigorous(_Group):
 class Permutation(_Group):
     """The settings of the permutation test, which compares every row of the result with a null built by rerunning
     the call with X moved in time. A call asks for it with ``permutation=Permutation(...)``, or with
-    ``permutation=True`` for the defaults (``defaults.PERMUTATION_SETTINGS``)."""
+    ``permutation=True`` for the defaults. ``reference/PARAMETERS.md`` lists the defaults."""
     n_permutations: Optional[int] = None
     shuffle_method: Optional[str] = None
     min_shift_fraction: Optional[float] = None

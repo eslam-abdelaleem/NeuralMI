@@ -26,7 +26,7 @@ def check_settings(preprocessing) -> Dict[str, Any]:
     given = preprocessing.settings() if preprocessing is not None else {}
     checks = {name: value for name, value in given.items() if name in CHECK_SETTINGS and value is not None}
     # Checked here, where every path first reads them, so a named quantity refuses a bad value before its
-    # own data check runs, as run() does.
+    # own data check runs, as engine.run does.
     for name, value in checks.items():
         schema = BASE_PARAMS_SCHEMA[name]
         kind = numbers.Integral if schema['type'] is int else numbers.Real

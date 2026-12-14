@@ -189,7 +189,7 @@ class Results:
         there was one repeat. It is never an interval on the population value.
     repeats : pandas.DataFrame
         One row per repeat: ``config_id``, the grid and axis keys, the repeat
-        index (``repeat_id``), ``mi`` (the repeat's value of the
+        index (``repeat_id``), ``estimate`` (the repeat's value of the
         quantity) and its diagnostics.
     details : dict
         ``{config_id: {...}}``: structured diagnostics per configuration.
@@ -585,9 +585,9 @@ class Results:
                 ax: Optional[plt.Axes] = None, **kwargs) -> plt.Axes:
         """Overlay several results of the same analysis on one axis.
 
-        Estimate results overlay their training curves; results over one swept
-        key (sweep, lag, or any analysis over a one-key grid) overlay their curves;
-        rigorous results overlay their extrapolations. Every result must hold
+        Results of an estimate overlay their training curves. Results over one
+        key, such as a grid of one key or a list of lags, overlay their curves.
+        Rigorous results overlay their extrapolations. Every result must hold
         one configuration for the curve and extrapolation overlays.
 
         Parameters

@@ -71,7 +71,7 @@ def _is_auto(value) -> bool:
 # ---------------------------------------------------------------------------
 
 def _warn_if_near_ceiling(fits: List[Dict[str, Any]], warn_ceiling_fraction_above: float,
-                          base_params: Optional[Dict[str, Any]]) -> None:
+                          settings: Optional[Dict[str, Any]]) -> None:
     """Warn when the reference fits' held-out MI is close to its evaluation ceiling. The threshold is
     ``Evaluation(warn_ceiling_fraction_above=...)``, which every call reads.
 
@@ -90,7 +90,7 @@ def _warn_if_near_ceiling(fits: List[Dict[str, Any]], warn_ceiling_fraction_abov
     test_mi = float(np.mean([p[0] for p in pairs]))
     ceiling = float(np.mean([p[1] for p in pairs]))
     if test_mi >= warn_ceiling_fraction_above * ceiling:
-        scale, units = mi_report_units(base_params)
+        scale, units = mi_report_units(settings)
         warnings.warn(
             f"Dimensionality: the reference fits' MI ({test_mi * scale:.3f} {units}) is near its "
             f"evaluation ceiling ({ceiling * scale:.3f} {units}, the log of the held-out rows that one "
@@ -261,12 +261,12 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
     elif channel_split_method == 'column_interleaved':
         x_a, x_b = x_data[:, :, :, 0::2], x_data[:, :, :, 1::2]
     else:  # diagonal or antidiagonal: triangular pixel masks
-        embedding_model = setting(params, 'encoder')
-        if getattr(ENCODERS.get(str(embedding_model)), 'needs_rectangular_input', False):
+        encoder = setting(params, 'encoder')
+        if getattr(ENCODERS.get(str(encoder)), 'needs_rectangular_input', False):
             raise ValueError(
                 f"channel_split_method='{channel_split_method}' produces irregularly-shaped triangular "
                 f"pixel subsets that cannot be represented as rectangular (N, C, H, W) "
-                f"tensors. encoder='{embedding_model}' requires rectangular 2-D spatial "
+                f"tensors. encoder='{encoder}' requires rectangular 2-D spatial "
                 "input. Use encoder='mlp' for geometric diagonal splits."
             )
         rows = torch.arange(H, device=x_data.device).unsqueeze(1)
@@ -429,7 +429,7 @@ CRITIC = 'hybrid'
 
 def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dict[str, Any]:
     """The settings that dimensionality() sets itself where the caller left them unset, declared once
-    (analysis/modes.py, MODES) and applied wherever a configuration's settings are resolved: by run() for
+    (analysis/modes.py, MODES) and applied wherever a configuration's settings are resolved: by engine.run for
     the call and here for each point of a grid, whose keys count as set."""
     out = {}
     if 'critic' not in user_set:
@@ -451,7 +451,7 @@ def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dic
 
 def run_dimensionality_analysis(
     x_data: torch.Tensor,
-    base_params: Dict[str, Any],
+    settings: Dict[str, Any],
     y_data: Optional[torch.Tensor] = None,
     *,
     embedding_dims: Union[Sequence[int], str, None],
@@ -478,7 +478,7 @@ def run_dimensionality_analysis(
     x_data : torch.Tensor
         X. Without ``y_data`` it is split into two halves by ``channel_split_method`` or
         ``first_side_channels``.
-    base_params : dict
+    settings : dict
         The trainer's settings. ``embedding_dim`` is set by the analysis.
     y_data : torch.Tensor, optional
         Y. When given, the two views are X and Y.
@@ -512,7 +512,7 @@ def run_dimensionality_analysis(
     n_workers : int
         Worker processes for the fits.
     user_set_keys : set
-        The keys of ``base_params`` the caller set before defaults were filled, so that the defaults of the
+        The keys of ``settings`` the caller set before defaults were filled, so that the defaults of the
         function apply only where the caller chose nothing.
 
     Returns
@@ -528,11 +528,11 @@ def run_dimensionality_analysis(
         ``n_restarts`` and ``has_stopped_early`` (whether the grid of any split
         stopped before its last value).
     """
-    params = dict(base_params)
+    params = dict(settings)
     user_set = set(user_set_keys)
 
     # The hybrid critic is the default of this analysis. A separable critic works with a
-    # warning. run() refuses a critic without an embedding of each side before
+    # warning. engine.run refuses a critic without an embedding of each side before
     # any work (MODES['dimensionality'].reads_embeddings).
     # A critic without an MLP head scores a pair by the dot product of the two embeddings (CRITICS).
     chosen = CRITICS.get(params.get('critic'))
@@ -668,7 +668,7 @@ def run_dimensionality_analysis(
         )
     _warn_if_unconfirmed(fits, fitted, readings, plateaus, reference_dim, plateau_fraction, confirm_steps)
     _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_restart_spread_above, warn_reference_held_out_shortfall_above)
-    _warn_if_near_ceiling(reference_fits, setting(base_params, 'warn_ceiling_fraction_above'), base_params)
+    _warn_if_near_ceiling(reference_fits, setting(settings, 'warn_ceiling_fraction_above'), settings)
 
     info = {
         'dimension_at_most': _median_reading(reached),
@@ -825,7 +825,7 @@ def check_dimensionality_settings(call) -> None:
 # The producer of dimensionality() and its settings
 # ---------------------------------------------------------------------------
 
-def produce_dimensionality(plan, base_params, grid, *, ctx, to_bits, n_workers):
+def produce_dimensionality(plan, settings, grid, *, ctx, to_bits, n_workers):
     """One curve of MI against embedding dimension per configuration.
 
     A repeat is one network: a restart at one embedding dimension of one split.
@@ -840,7 +840,7 @@ def produce_dimensionality(plan, base_params, grid, *, ctx, to_bits, n_workers):
     scale, _ = units_of(to_bits)
     rows, details = [], {}
     for cid, cfg in enumerate(configs):
-        params = merge_grid_values(base_params, cfg)
+        params = merge_grid_values(settings, cfg)
         fits, info = run_dimensionality_analysis(x, params, y_data=y, n_workers=n_workers,
                                                  user_set_keys=user_set | set(cfg), **dim_kwargs)
         best = {s: _best(fits, s) for s in {f['channel_split_id'] for f in fits}}

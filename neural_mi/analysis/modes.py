@@ -30,14 +30,14 @@ from neural_mi.defaults import rigorous_settings, resolved
 class Mode:
     """Everything the library knows about an analysis, declared once.
 
-    run(), the grid and data checks, the results and the reference pages read these fields. A field of a request,
+    :func:`neural_mi.engine.run`, the grid and data checks, the results and the reference pages read these fields. A field of a request,
     such as ``rigorous``, is True when the analysis accepts the request. Otherwise it holds the reason why the
     analysis cannot give it, which the refusal quotes (:func:`refuse`). Adding an analysis takes a producer and one
     entry in :data:`MODES`.
     """
-    # Runs the analysis on the plan of the call: (plan, base_params, grid, *, ctx, to_bits, n_workers).
+    # Runs the analysis on the plan of the call: (plan, settings, grid, *, ctx, to_bits, n_workers).
     produce: Callable[..., Dict[str, Any]]
-    # The settings that its function gives run(), each with its type, bounds and default.
+    # The settings that its function gives engine.run, each with its type, bounds and default.
     settings: Mapping[str, Dict[str, Any]] = field(default_factory=dict)
     # The axis its producer adds within each configuration (result.settings['axis_keys']). The pairs of channels
     # take the names of their axis from the quantity (pair_keys), so their analysis declares none.
@@ -56,7 +56,7 @@ class Mode:
     critic: Optional[str] = None
     # The settings it sets itself when the caller left them unset: (params, user_set, has_y) -> settings.
     overrides: Optional[Callable[[Dict[str, Any], set, bool], Dict[str, Any]]] = None
-    # Prepares its own settings for its producer (its ctx) from the record of the call (run.Call).
+    # Prepares its own settings for its producer (its ctx) from the record of the call (engine.Call).
     prepare: Optional[Callable[[Any], Dict[str, Any]]] = None
     # Checks its own settings in the record of the call (validation.ParameterValidator).
     check: Optional[Callable[[Any], None]] = None
@@ -238,7 +238,7 @@ def networks_of(analysis: str, grid, settings: Mapping[str, Any], *, rigorous: O
     and whether it is exact.
     """
     spec = MODES[analysis]
-    configs, run_ids = split_grid(grid)
+    configs, repeat_ids = split_grid(grid)
     if spec.networks is not None:
         per_estimate, exact = spec.networks(analysis_settings(analysis, settings))
     else:
@@ -246,7 +246,7 @@ def networks_of(analysis: str, grid, settings: Mapping[str, Any], *, rigorous: O
         if rigorous is not None:
             per_estimate *= sum(rigorous_settings(rigorous)['n_chunks'])
     estimates_of_a_repeat = n_pairs if spec.pairs_of_channels else 1
-    return len(configs) * len(run_ids) * estimates_of_a_repeat * per_estimate * (1 + n_permutations), exact
+    return len(configs) * len(repeat_ids) * estimates_of_a_repeat * per_estimate * (1 + n_permutations), exact
 
 
 def named(analysis: str, function: Optional[str] = None) -> str:
@@ -271,7 +271,7 @@ def refuse(analysis: str, request: str, asked: str, advice: str = '', function: 
                          + (f" {advice}" if advice else ''))
 
 
-def produce(analysis, plan, base_params, grid, *, ctx, to_bits, n_workers):
+def produce(analysis, plan, settings, grid, *, ctx, to_bits, n_workers):
     """Run the producer of ``analysis`` on the plan of the rows of the call. The observed call and every permutation
     trial come through here with the same arguments, except that X of a trial's plan is moved in time (see
     :mod:`neural_mi.analysis.permutation`). Every producer takes the plan, the settings, the grid and the keyword
@@ -281,5 +281,5 @@ def produce(analysis, plan, base_params, grid, *, ctx, to_bits, n_workers):
     settings, ``history_window``, ...), prepared once by :func:`neural_mi.engine.run`.
     """
     spec = MODES[analysis]
-    produced = spec.produce(plan, base_params, grid, ctx=ctx, to_bits=to_bits, n_workers=n_workers)
+    produced = spec.produce(plan, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=n_workers)
     return {**produced, 'axis_keys': produced.get('axis_keys', list(spec.axis))}

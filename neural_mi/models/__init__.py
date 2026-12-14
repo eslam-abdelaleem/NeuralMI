@@ -1,9 +1,11 @@
 # neural_mi/models/__init__.py
-"""This package contains the core neural network models for the library.
+"""The networks of the library.
 
-It is organized into two main submodules:
-- `embeddings`: Contains models for embedding input data into vector representations.
-- `critics`: Contains models that use embeddings to compute MI estimates.
+- `embeddings`: the encoders, which map the rows of a signal to an embedding.
+- `critics`: the critics, which score pairs of rows from their embeddings.
+- `decoders`: the decoders, which rebuild the rows from an embedding.
+- `factory`: the critic that the settings of a call name (`build_critic`).
+- `io`: saved networks and the embeddings of new rows (`extract_embeddings`).
 """
 from .embeddings import (
     MLP, VariationalWrapper, BaseEncoder, CNN1D, CNN2D,

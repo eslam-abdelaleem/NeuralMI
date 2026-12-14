@@ -37,9 +37,9 @@ def split_grid(sweep_grid: Optional[Dict[str, Sequence]]) -> Tuple[List[Dict[str
     ``[0]`` when the grid has none.
     """
     grid = dict(sweep_grid or {})
-    run_ids = list(grid.pop('repeat_id', [0]))
+    repeat_ids = list(grid.pop('repeat_id', [0]))
     configs = product(grid) if grid else [{}]
-    return configs, run_ids
+    return configs, repeat_ids
 
 
 # The settings that a trained network reports under their own name with their resolved value: the rows that an
@@ -77,17 +77,17 @@ def split_preparation(sweep_grid: Optional[Dict[str, Sequence]]
     return prepared, grid
 
 
-def merge_grid_values(base_params: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
-    """One task's parameters: `base_params` with one grid point applied. Every grid value lands at the top level.
+def merge_grid_values(settings: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
+    """One task's parameters: `settings` with one grid point applied. Every grid value lands at the top level.
     A value of a setting of a signal never reaches this point, because the preparation loop gives it to the
     records of each part (engine._run_preparation_grid)."""
-    return {**base_params, **values}
+    return {**settings, **values}
 
 
-def grid_settings(base_params: dict, sweep_grid: Optional[dict], names) -> List[dict]:
+def grid_settings(settings: dict, sweep_grid: Optional[dict], names) -> List[dict]:
     """The params of every configuration of `sweep_grid` that differs in the settings ``names``:
-    `base_params` with the grid's values of those settings in place. A check or a message made once per
+    `settings` with the grid's values of those settings in place. A check or a message made once per
     call reads its settings through this, so that it judges every configuration of a grid rather than the
     base configuration alone."""
     varied = {k: v for k, v in (sweep_grid or {}).items() if k in names}
-    return [{**base_params, **combo} for combo in split_grid(varied)[0]]
+    return [{**settings, **combo} for combo in split_grid(varied)[0]]

@@ -23,7 +23,10 @@ there is nothing in this package that fails to provide one.
 - :func:`generate_spike_pair` returns two spike populations sharing a discrete
   latent, with the MI exact from that latent's pmf. Available in a rate coding
   and a timing coding. The two make different demands of the spike
-  representation.
+  representation. Its value is the MI between windows that align with its own.
+  An analysis must use the same ``window_size`` and must not move the windows
+  (``use_random_window_offset=False``). Otherwise a window spans two independent
+  latent draws and can carry more.
 - :func:`generate_categorical_pair` and :func:`generate_xor_pair` cover
   discrete and synergistic cases. XOR's individual terms ``I(x1; Y)`` and
   ``I(x2; Y)`` are exactly zero while the pair determines ``Y``.
@@ -38,11 +41,6 @@ there is nothing in this package that fails to provide one.
 - :func:`generate_lagged_pair` places the dependence at a known lag *and*
   reports the MI at that peak, so an estimate over a list of lags can be
   checked on both.
-
-:func:`generate_spike_pair`'s value is the MI
-between windows that align with its own. Analysis must use the same
-``window_size`` and must not re-tile (``use_random_window_offset=False``),
-or a window spans two independent latent draws and can carry more.
 """
 from .oracle import (
     # Exact ground truth for any I(A;B|C) over time offsets, and windowed MI

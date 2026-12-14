@@ -5,8 +5,7 @@ The correction estimates a quantity on smaller and smaller chunks of the rows. A
 are cut into gamma chunks. The estimate of the quantity on one chunk is a rung. The rungs of one configuration
 and repeat form its ladder. :func:`ladder_tasks` builds the rungs of every configuration and repeat of a grid,
 and :func:`neural_mi.analysis.estimate.estimates` trains them in one list. :func:`fit_ladder` fits the rungs of
-one ladder as a line in gamma and
-extrapolates the line to gamma = 0, the limit of infinite data. Each network reports its ``train_mi`` (its
+one ladder as a line in gamma and extrapolates the line to gamma = 0, the limit of infinite data. Each network reports its ``train_mi`` (its
 value on the training rows at the epoch that its held-out curve chose), as in every other analysis.
 """
 import warnings
@@ -223,7 +222,7 @@ def _unfittable_ladder(kept: pd.DataFrame, where: str, all_zero: bool = False) -
                       UserWarning, stacklevel=user_stacklevel())
         value = float('nan')
     nan = float('nan')
-    return {'mi_corrected': value, 'estimate_error': nan, 'estimate_prediction_error': nan, 'slope': nan,
+    return {'estimate': value, 'estimate_error': nan, 'estimate_prediction_error': nan, 'slope': nan,
             'is_reliable': False, 'is_linear': False, 'has_enough_fit_points': False,
             'n_chunks_used': gammas, 'has_large_residual': False, 'has_high_leverage': False,
             'r_squared': nan, 'max_residual': nan, 'leverage': nan, **_NO_CURVATURE}
@@ -496,7 +495,7 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
         kept, settings['max_fit_curvature_t'], min_fit_points)
     n_chunks_used = [int(g) for g in n_chunks_used]
     try:
-        mi_corrected, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(kept, n_chunks_used, settings['confidence_level'])
+        estimate, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(kept, n_chunks_used, settings['confidence_level'])
     except InsufficientDataError:
         # Pruning left too few rungs for the line: the fit uses every value of gamma and is unreliable.
         n_chunks_used = sorted(int(g) for g in kept['gamma'].unique())
@@ -505,7 +504,7 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
             f"{where}the linear region is too small after pruning. The fit falls back to all "
             f"{len(n_chunks_used)} gamma values and is_reliable is False.",
             UserWarning, stacklevel=user_stacklevel())
-        mi_corrected, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(kept, n_chunks_used, settings['confidence_level'])
+        estimate, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(kept, n_chunks_used, settings['confidence_level'])
     diagnostics = _compute_fit_diagnostics(kept, n_chunks_used, settings['warn_residual_above'],
                                            settings['warn_leverage_above'])
     per_gamma = _compute_per_gamma_diagnostics(kept, n_chunks_used, warn_ceiling_fraction_above)
@@ -539,7 +538,7 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
         is_reliable = False
         warnings.warn(f"{where}the fit is unreliable: gamma={per_gamma['saturated_gammas']} used in the fit "
                       f"are ceiling-saturated.", UserWarning, stacklevel=user_stacklevel())
-    return {'mi_corrected': mi_corrected, 'estimate_error': estimate_error, 'estimate_prediction_error': estimate_prediction_error, 'slope': slope,
+    return {'estimate': estimate, 'estimate_error': estimate_error, 'estimate_prediction_error': estimate_prediction_error, 'slope': slope,
             'is_reliable': is_reliable, 'is_linear': is_linear,
             'has_enough_fit_points': has_enough_fit_points, **curvature_stats, 'n_chunks_used': n_chunks_used,
             **counts, **diagnostics, **per_gamma}
@@ -611,11 +610,11 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
     first training)``. See :func:`ladder`.
     """
     several = len(kind.terms) > 1
-    configs, run_ids = split_grid(grid)
+    configs, repeat_ids = split_grid(grid)
     tasks, ladders = [], []
     for config in configs:
         chunker = _Chunker(plan, merge_grid_values(params, config), chunk_method=settings['chunk_method'])
-        for repeat_id in run_ids:
+        for repeat_id in repeat_ids:
             point = {**config, 'repeat_id': repeat_id}
             values = {key: point[key] for key in grid or {}}
             repeat = merge_grid_values(params, values)

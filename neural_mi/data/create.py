@@ -2,7 +2,7 @@
 """The rows of a call without training: ``create_dataset``.
 
 ``create_dataset`` builds the row plan of its streams (:class:`~neural_mi.data.plan.RowPlan`), the plan
-that ``run()`` trains on, and returns its rows at offset 0 as :class:`PreparedRows`. A user reads in them
+that a call trains on, and returns its rows at offset 0 as :class:`PreparedRows`. A user reads in them
 the width of a window, the number of windows and the share of the windows that a call keeps.
 """
 from collections import OrderedDict

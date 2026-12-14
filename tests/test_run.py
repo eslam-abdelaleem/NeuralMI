@@ -85,7 +85,7 @@ def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
     # A fixed fit of the ladder, so that the test checks how run() reports it and trains nothing.
     with patch('neural_mi.analysis.estimate.run_tasks', side_effect=lambda tasks, **kw: [{'train_mi': 2.0}] * len(tasks)), \
             patch('neural_mi.analysis.estimate.fit_ladders') as mock_fits:
-        mock_fits.return_value = [{'mi_corrected': 2.5, 'estimate_error': 0.1, 'slope': -0.05, 'is_reliable': True,
+        mock_fits.return_value = [{'estimate': 2.5, 'estimate_error': 0.1, 'slope': -0.05, 'is_reliable': True,
                                    'rungs': pd.DataFrame([{'gamma': 1, 'chunk': 0, 'train_mi': 2.0}])}]
 
         result = nmi.mi(x_data, y_data, rigorous=True, model=MODEL, training=TRAINING, output=NATS, n_workers=1)

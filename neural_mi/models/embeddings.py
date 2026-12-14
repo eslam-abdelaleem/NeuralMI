@@ -144,7 +144,7 @@ class BaseEncoder(nn.Module):
 
     Class attribute ``settings`` declares the ``Model`` settings the class
     reads, each under its own name as a keyword of ``__init__``.
-    ``build_critic`` passes a built-in class exactly these, and ``run()`` warns
+    ``build_critic`` passes a built-in class exactly these, and a call warns
     about a setting that no network of the call reads (``reads``). A custom
     class receives every ``Model`` setting its ``__init__`` names.
 

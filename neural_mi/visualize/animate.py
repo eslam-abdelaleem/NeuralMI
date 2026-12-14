@@ -6,14 +6,17 @@ learned embeddings evolve over training epochs.
 
 Typical usage::
 
-    result = nmi.dimensionality(x, ...)
+    result = nmi.mi(x, y, output=nmi.Output(track_embeddings=True))
     result.animate(output_path='training.gif')
 
-    # With per-split labels for embedding colouring:
+    # With labels that colour the embeddings:
     result.animate(
         output_path='training.gif',
         embedding_labels={'stimulus': stim_labels, 'position': pos_values},
     )
+
+A result of several networks, such as one of ``dimensionality()``, picks its network with ``config_id``,
+``repeat_id`` and the values of its axis.
 """
 import warnings
 from typing import Optional, Union, Dict, List
@@ -129,7 +132,7 @@ def animate_training(
     ...     reduction='umap',
     ... )
     """
-    # The result names the axes that pick a network in its view, and it refuses any other name
+    # The result names the axes that pick a network in its view. It refuses any other name
     # (Results._one_network).
     details = result._one_network(config_id, repeat_id, what="animate()", **axis)
 

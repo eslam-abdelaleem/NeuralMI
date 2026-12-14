@@ -156,7 +156,7 @@ def _drop_last(filters: list, entry: tuple) -> None:
 
 
 def groups_repeats(fn):
-    """Run a public function inside :func:`collect_repeats`, as ``run()`` is."""
+    """Run a public function inside :func:`collect_repeats`, as :func:`neural_mi.engine.run` is."""
     import functools
 
     @functools.wraps(fn)

@@ -137,7 +137,7 @@ def _block_shuffle_spike_population(spikes: list, t_start: float, t_end: float,
     return shifted
 
 
-def _window_rows(plan: RowPlan, base_params: Dict[str, Any]) -> int:
+def _window_rows(plan: RowPlan, settings: Dict[str, Any]) -> int:
     """How many rows of X one block of a block shuffle holds: the rows that one row's span takes in.
 
     Rows in time order carry their geometry (:mod:`neural_mi.data.rows`). A block
@@ -149,22 +149,22 @@ def _window_rows(plan: RowPlan, base_params: Dict[str, Any]) -> int:
     """
     stream = plan.streams['x']
     if stream.processor is not None:
-        return _stream_window_rows(stream, base_params)
-    rows = plan.geometry() or row_geometry(base_params)
+        return _stream_window_rows(stream, settings)
+    rows = plan.geometry() or row_geometry(settings)
     if rows is None:
         return 1
     # Rows built at every step for shifting are one step apart, not one row step.
-    phases = plan.phases if plan.phases > 1 else int(base_params.get(PHASES_KEY) or 1)
+    phases = plan.phases if plan.phases > 1 else int(settings.get(PHASES_KEY) or 1)
     return RowGeometry(rows.step / phases, rows.span).rows_per_span
 
 
-def _stream_window_rows(stream, base_params: Dict[str, Any]) -> int:
+def _stream_window_rows(stream, settings: Dict[str, Any]) -> int:
     """The samples of one window of a raw stream that its processor windows: its ``window_size`` converted to
     samples with the stream's sample rate or clock (:class:`neural_mi.data.plan.Stream`)."""
     params = stream.params or {}
     window = params.get('window_size')
     if window is None:
-        rows = row_geometry(base_params)
+        rows = row_geometry(settings)
         return samples_in(rows.span, 1.0) if rows is not None else 1
     if params.get('sample_rate'):
         period = 1.0 / float(params['sample_rate'])
@@ -187,7 +187,7 @@ def _reorder_rows(x: Any, order: np.ndarray) -> Any:
     return np.asarray(x)[order]
 
 
-def shift_x(plan: RowPlan, base_params: Dict[str, Any], shuffle_method: str, *, min_shift: float) -> RowPlan:
+def shift_x(plan: RowPlan, settings: Dict[str, Any], shuffle_method: str, *, min_shift: float) -> RowPlan:
     """The plan of the call with X shifted once, drawn from numpy's global generator.
 
     See the module docstring for the two shuffles. A spike population is moved
@@ -197,7 +197,7 @@ def shift_x(plan: RowPlan, base_params: Dict[str, Any], shuffle_method: str, *, 
     # the same rows as every other.
     stream = plan.streams['x']
     return plan.replace('x', _move_stream(stream.data, stream.params if stream.processor is not None else {},
-                                          shuffle_method, min_shift, lambda: _window_rows(plan, base_params)))
+                                          shuffle_method, min_shift, lambda: _window_rows(plan, settings)))
 
 
 def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_shift: float,
@@ -240,9 +240,9 @@ def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
 def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
     """One permutation trial: the producer of the analysis on the data with X moved. Module-level, so that it can run
     in a worker process."""
-    produce, analysis, plan, base_params, grid, ctx, to_bits, seed, shuffle_method, min_shift = args
+    produce, analysis, plan, settings, grid, ctx, to_bits, seed, shuffle_method, min_shift = args
     np.random.seed(seed)
-    moved = shift_x(plan, base_params, shuffle_method, min_shift=min_shift)
+    moved = shift_x(plan, settings, shuffle_method, min_shift=min_shift)
     try:
         # A trial's networks train on data whose dependence was destroyed on
         # purpose, so the warnings they raise (an estimate near or below zero,
@@ -250,7 +250,7 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
         # intended. The observed call has already raised its own.
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            produced = produce(analysis, moved, base_params, grid, ctx=ctx, to_bits=to_bits, n_workers=1)
+            produced = produce(analysis, moved, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=1)
     except Exception as exc:
         warnings.warn(f"Permutation trial failed: {exc}", UserWarning, stacklevel=user_stacklevel())
         return None
@@ -280,7 +280,7 @@ def check_permutation_settings(settings: Mapping[str, Any]) -> None:
         )
 
 
-def permutation_nulls(produce: Callable[..., Dict[str, Any]], analysis: str, plan: RowPlan, base_params: Dict[str, Any],
+def permutation_nulls(produce: Callable[..., Dict[str, Any]], analysis: str, plan: RowPlan, settings: Dict[str, Any],
                       grid, *, ctx: Dict[str, Any], to_bits: bool, n_permutations: int, n_workers: int,
                       shuffle_method: str,
                       min_shift_fraction: float) -> List[Optional[Dict[tuple, Tuple[float, float]]]]:
@@ -293,18 +293,18 @@ def permutation_nulls(produce: Callable[..., Dict[str, Any]], analysis: str, pla
     # Each trial moves X by draws from a seed of its own (neural_mi/seeds.py). Its
     # networks keep the seeds the observed call's networks had, so a trial
     # differs from the observed call only in the moved X.
-    seeds = [network_seed(base_params.get('random_seed'), 0, f"permutation{trial}")
+    seeds = [network_seed(settings.get('random_seed'), 0, f"permutation{trial}")
              for trial in range(n_permutations)]
     # A null trial's networks are never saved: they would overwrite the
     # observed networks' files with networks trained on moved data.
-    trial_params = {**base_params, 'show_progress': False, 'save_best_model_path': None}
+    trial_params = {**settings, 'show_progress': False, 'save_best_model_path': None}
     trial_params.pop(MODEL_LABELS, None)
     # A null is drawn for the value of the direction from X to Y only, so a trial trains no reverse direction
     # of transfer entropy.
     trial_ctx = {**ctx, 'both_directions': False, 'reverse': None}
     args = [(produce, analysis, plan, trial_params, grid, trial_ctx, to_bits, seed, shuffle_method,
              min_shift_fraction) for seed in seeds]
-    show_progress = setting(base_params, 'show_progress')
+    show_progress = setting(settings, 'show_progress')
     logger.info(f"Permutation test: {n_permutations} trials across "
                 f"{n_workers} worker(s).")
     trials = run_tasks(args, _trial, n_workers=n_workers, desc="Permutation test", show_progress=show_progress)

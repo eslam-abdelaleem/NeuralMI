@@ -29,7 +29,7 @@ class BinnedSpikeDataset(SpikeTrains, TemporalWindowDataset):
         self.drop_empty_windows = settings['drop_empty_windows']
         self._set_trains(stream.data)
         self.bin_size = settings['bin_size']
-        self._n_seconds = settings['duration']
+        self.duration = settings['duration']
         self.convert_counts_to_rates = settings['convert_counts_to_rates']
 
     def _compute_max_samples_per_window(self):

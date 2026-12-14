@@ -8,7 +8,7 @@ drawn in the first stream's samples, within one step, and every other stream
 moves by the same real time. Every epoch yields the same count of windows, so
 the rows' indices, and every train, test and evaluation index computed against
 them, stay valid from shift to shift, and only the content at each index
-changes. Categorical streams are encoded after the reslice by the encoder
+changes. Categorical streams are encoded after the unfold by the encoder
 of the categorical processor (`encode_categories`). A stream without a `sample_rate` takes its period from its time
 vector (`stream_period`) when that clock is regular.
 
@@ -80,9 +80,9 @@ class WindowShifter:
         the call (``window_size``, ``step_size``) when no `sample_rate` is
         set.
     encoder : callable, optional
-        Applied to each freshly-resliced ``(n_windows, C, window_size)``
-        raw tensor before it's returned, e.g. `encode_categories` with the
-        output for categorical data. ``None`` for continuous data (used as-is).
+        Applied to each raw ``(n_windows, C, window_size)`` tensor that the unfold cuts, before the tensor is
+        returned, e.g. `encode_categories` for categorical data. ``None`` for continuous data, which is used as
+        it is.
     """
 
     def __init__(self, raw: torch.Tensor, window_size: int, step_size: int,

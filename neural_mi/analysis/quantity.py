@@ -111,7 +111,7 @@ class QuantityKind:
 
     @property
     def rate(self) -> bool:
-        """Whether a time transform leaves the quantity unchanged (``preprocessing.RATE_QUANTITIES``)."""
+        """Whether a time transform leaves the quantity unchanged (``transforms.RATE_QUANTITIES``)."""
         return self.name in RATE_QUANTITIES
 
 
@@ -381,7 +381,7 @@ def error_amplification(components: Sequence[float], result: float) -> float:
 
 
 def warn_combination(quantity_name: str, result: float, joint: tuple, marginals: Sequence[tuple],
-                     base_params: Dict[str, Any], *, signed: bool = False,
+                     settings: Dict[str, Any], *, signed: bool = False,
                      raw_key: str = 'estimate_raw') -> None:
     """Warn when a quantity combined from MI estimates cannot be read as it stands.
 
@@ -398,8 +398,8 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
     the conditioning term and the conditional estimate on the same rows, so the
     terms do not err separately: only a negative value is reported.
     """
-    _scale, _units = mi_report_units(base_params)
-    name = base_params.get('estimator')
+    _scale, _units = mi_report_units(settings)
+    name = settings.get('estimator')
     if name in ESTIMATORS and ESTIMATORS[name].conditional_fn is not None:
         if result < 0 and not signed:
             warnings.warn(
@@ -413,7 +413,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
         return
     # Amplification factors at or above Evaluation(warn_error_amplification_above=...) are warned about: a combination
     # that carries that many times its terms' relative error should not be read on its own.
-    threshold = setting(base_params, 'warn_error_amplification_above')
+    threshold = setting(settings, 'warn_error_amplification_above')
     j_label, j_value, _ = joint
     terms = [joint, *marginals]
     keys = ', '.join(f"'{key}'" for _, _, key in terms)

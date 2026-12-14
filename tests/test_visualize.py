@@ -73,7 +73,7 @@ def test_plot_bias_correction_fit_runs_without_error(mock_show, rigorous_results
     fig, ax = plt.subplots(1, 1)
     corrected_result = {
         'slope': -0.5,
-        'mi_corrected': 0.55,
+        'estimate': 0.55,
         'estimate_error': 0.05,
         'n_chunks_used': list(range(1, 6))
     }
@@ -97,7 +97,7 @@ def test_results_plot_dispatcher_for_rigorous(mock_plot_bias):
     mock_plot_bias.assert_called_once()
     ladder, fit = mock_plot_bias.call_args.args[:2]
     assert set(ladder['n_chunks']) == {1, 2, 3, 4, 5}
-    assert fit['mi_corrected'] == 0.55
+    assert fit['estimate'] == 0.55
 
 
 # ---------------------------------------------------------------------------
@@ -115,7 +115,7 @@ def rigorous_df():
 def rigorous_details():
     return {
         'slope': -0.4,
-        'mi_corrected': 0.52,
+        'estimate': 0.52,
         'estimate_error': 0.04,
         'n_chunks_used': [1, 2, 3, 4],
     }
@@ -522,7 +522,7 @@ def test_a_ladder_of_several_terms_keeps_the_rungs_of_the_combined_value():
     rep = pd.Series({'repeat_id': 0, 'estimate': 1.0, 'estimate_raw': 1.1, 'slope': -0.1, 'n_chunks_used': [1, 2]})
     ladder, fit = _ladder_and_fit(trainings, rep)
     assert set(ladder['term']) == {'combined'} and len(ladder) == 2
-    assert fit['mi_corrected'] == 1.1
+    assert fit['estimate_raw'] == 1.1 and fit['estimate'] == 1.0
 
 
 class TestRigorousCompareReliability:

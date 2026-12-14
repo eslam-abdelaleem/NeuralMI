@@ -195,9 +195,9 @@ class TestDecoderOfEachSide:
         calls = []
         real = task.build_decoder
 
-        def spy(embedding_model, embedding_dim, hidden_dim, n_channels, window_size, **kw):
-            calls.append(dict(embedding_model=embedding_model, hidden_dim=hidden_dim, n_layers=kw['n_layers']))
-            return real(embedding_model, embedding_dim, hidden_dim, n_channels, window_size, **kw)
+        def spy(encoder, embedding_dim, hidden_dim, n_channels, window_size, **kw):
+            calls.append(dict(encoder=encoder, hidden_dim=hidden_dim, n_layers=kw['n_layers']))
+            return real(encoder, embedding_dim, hidden_dim, n_channels, window_size, **kw)
 
         monkeypatch.setattr(task, 'build_decoder', spy)
         rng = np.random.default_rng(0)
@@ -212,12 +212,12 @@ class TestDecoderOfEachSide:
     def test_y_decoder_follows_the_y_settings(self, monkeypatch):
         calls = self._spy(monkeypatch, encoder='mlp', hidden_dim=8, n_layers=1,
                           encoder_y='gru', hidden_dim_y=12, n_layers_y=2, use_shared_encoder=False)
-        assert calls[0] == dict(embedding_model='mlp', hidden_dim=8, n_layers=1)
-        assert calls[1] == dict(embedding_model='gru', hidden_dim=12, n_layers=2)
+        assert calls[0] == dict(encoder='mlp', hidden_dim=8, n_layers=1)
+        assert calls[1] == dict(encoder='gru', hidden_dim=12, n_layers=2)
 
     def test_y_decoder_takes_the_x_settings_where_its_own_are_unset(self, monkeypatch):
         calls = self._spy(monkeypatch, encoder='gru', hidden_dim=8, n_layers=1)
-        assert calls[0] == calls[1] == dict(embedding_model='gru', hidden_dim=8, n_layers=1)
+        assert calls[0] == calls[1] == dict(encoder='gru', hidden_dim=8, n_layers=1)
 
     def test_a_y_depth_of_zero_is_a_value(self, monkeypatch):
         calls = self._spy(monkeypatch, encoder='mlp', hidden_dim=8, n_layers=2, n_layers_y=0,
