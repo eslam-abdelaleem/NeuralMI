@@ -714,3 +714,21 @@ For the owner, from this batch:
 - F-23, item 12: the rows that `equalize_rows` keeps have the width of the whole plan for spike times and labels, so the estimates of such grids changed.
 - F-23, item 9: a transformer saved before the step no longer loads.
 - A fault that no step names: a call of the transformer encoder without a device ran more than 18 minutes of CPU, probably in the timing of the GPU of the Mac. With `device='cpu'` it runs in 1.4 s.
+
+### 14 Dec 2026: the fixes of the audit, batch `time`
+
+The batch has three steps in three commits. F-24 also does F-19, which it replaces.
+
+1. F-24 (`8a4e28c`). The lag follows the time settings of its call. The row plan reads the windows of every signal but X the lag later, each on its own clock and in the unit of its window. A signal read by its samples reads the sample that a start at that time reads. Rows given count the lag in rows, and a function over time counts it in steps of its grid. The cut of the arrays and `analysis/lag.py` are gone. One warning says when a window, a step or a lag is no whole number of samples (G-30). The result records the lag that each signal read (`row_lags`).
+2. F-25 (`b3b562e`). One check reads every count, and a count takes a float with a whole value. A fraction of a count is the next whole number that honours it, and the data check says how the split holds out its rows. The result records the window and the step as the plan cut them. The period of a signal is measured in one place. One word names a sample, a step and a row.
+3. F-35 (`db346e6`). The offset of the windows is a whole number of the periods of every signal that a call reads by its samples, so every moved row keeps its pairing. A plan whose only offset is 0 does not move and says so.
+
+The record of `rules_as_checks.py` changes in 6 of its 638 calls, all in F-24. They are transfer entropy at a negative lag and its reverse direction at a positive lag, which read one row more. Its checks give 20 failures before and after the batch, all of F-48. The snapshot changes in 14 cases, each named in the step that changes it. At the end of the batch the fast suite gives 3558 passed and 2 skipped. The commits are local.
+
+For the owner, from this batch:
+- F-24: a function over time at a negative lag reads one row more than before, because its rows are the steps whose offsets all lie in the series. The field **Numbers** of F-24 says that a whole lag keeps its number. The audit measured that for `mi` with a window only.
+- F-24: both columns of line B8 of the lag script show 0.98 only since F-35. KSG breaks the ties of labels with noise that the seed draws, so the two columns differed with the number of their rows.
+- F-25, item 8: a sample rate beside time stamps that disagree runs without a message. The two refusals name the rate now. No ruling covers a warning for a call that runs.
+- F-25: the gap of a block now honours `split_gap_fraction`, so eight cases of the rigorous correction in the snapshot change.
+- F-25: the data check gives the gap of the split, part of item 1 of F-26.
+- F-35: a default call whose plan cannot move its rows says so in the log. Many calls are such a case, such as every window of one sample.
