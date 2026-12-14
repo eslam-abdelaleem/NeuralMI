@@ -2032,6 +2032,8 @@ F-26, item 9, follows this step. Its check stops a setting that stands in a reco
 
 **Done when.** The four lines of the script that start with F-43 show the refusal. `python -m pytest` passes.
 
+**As executed.** The fault reproduced on `c2366e0`. The four lines of `established/separate_audit_reproductions.py` that start with F-43 printed their recorded form. The check in `engine` now reads the estimator of the group and every value of the key `estimator` of the grid. A value can be a name or an `nmi.Estimator`. The first estimator that trains no network stops a function that reads the embeddings of a critic, with the text of the fixed setting and the name of that estimator. A name that no record has counts as one that trains a network, as `trains_network` reads it, so another check names it. The script printed its two lines of a grid only for a call that runs. It now prints the refusal there, as it does in its two lines of a fixed setting. The items of **Done when** hold. The four lines that start with F-43 show the refusal. The record of `established/rules_as_checks.py` is the same before and after the step in all 638 calls. It holds no call of `dimensionality` or of `coding_precision`. The checks give 129 failures before and after. The other lines of `established/separate_audit_reproductions.py` and the 117 lines of `established/audit_reproductions.py` print what they printed before. `tests/test_run.py` has 3 new tests. The two refusals of a grid with `'gaussian'` and `'ksg'`, in `dimensionality()` and in `coding_precision()`, fail on the code before the step. The grid over `'infonce'` and `'smile'` runs before and after it. The first run of `python -m pytest -m "not slow"` failed in `tests/test_schema_defaults.py`. That test finds a default written outside the schema. It named `.get('estimator', [])`. The check now reads `.get('estimator') or ()`. A second run failed in `tests/test_augmentations.py::test_time_mask_introduces_zeros`. That test draws its masks from the global random state without a seed, so all four masks can have the width 0. It passed in 8 of 8 runs alone. The step leaves it as it is. The third run gives 3341 passed and 2 skipped. The documentation site builds without a warning.
+
 ---
 
 ### F-44 The matrix of the pairs holds the values of the dataframe
@@ -2411,7 +2413,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 **The findings of the separate audit of 13 Dec 2026**
 - [x] F-41 `equalize_rows` cuts rows for spike signals and for the pairs of a function over time
 - [x] F-42 A function over time reads a setting of a record from the grid (before F-26, item 9)
-- [ ] F-43 A value of a grid gets the refusal of a fixed setting
+- [x] F-43 A value of a grid gets the refusal of a fixed setting
 - [ ] F-44 The matrix of the pairs holds the values of the dataframe
 - [ ] F-45 A plain estimate of KSG below zero is reported as 0 (decided on 13 Dec 2026)
 - [ ] F-46 A circular shift without room stops the call

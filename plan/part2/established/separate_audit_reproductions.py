@@ -213,15 +213,21 @@ def f43():
     _, error, _, _ = run(lambda: nmi.dimensionality(x, y, estimator=GAUSSIAN, **QUIET))
     print(f"F-43 | dimensionality(x, y, estimator=nmi.Estimator('gaussian')) | {error}")
     out, error, _, _ = run(lambda: nmi.dimensionality(x, y, sweep_grid={'estimator': ['gaussian', 'ksg']}, **QUIET))
-    table = out.dataframe.groupby('estimator', sort=False)
-    print("F-43 | dimensionality(x, y, sweep_grid={'estimator': ['gaussian', 'ksg']}) | it runs | "
-          + " | ".join(f"{name}: {frame['estimate_mean'].nunique()} value for the embedding dimensions {sorted(set(frame['embedding_dim']))}, {frame['estimate_mean'].iloc[0]:.3f} bits"
-                       for name, frame in table))
+    if error:
+        print(f"F-43 | dimensionality(x, y, sweep_grid={{'estimator': ['gaussian', 'ksg']}}) | {error}")
+    else:
+        table = out.dataframe.groupby('estimator', sort=False)
+        print("F-43 | dimensionality(x, y, sweep_grid={'estimator': ['gaussian', 'ksg']}) | it runs | "
+              + " | ".join(f"{name}: {frame['estimate_mean'].nunique()} value for the embedding dimensions {sorted(set(frame['embedding_dim']))}, {frame['estimate_mean'].iloc[0]:.3f} bits"
+                           for name, frame in table))
     _, error, _, _ = run(lambda: nmi.coding_precision(x, y, corruption_levels=[0.1, 1.0], estimator=GAUSSIAN, **QUIET))
     print(f"F-43 | coding_precision(x, y, corruption_levels=[0.1, 1.0], estimator=nmi.Estimator('gaussian')) | {error}")
     out, error, warned, _ = run(lambda: nmi.coding_precision(x, y, corruption_levels=[0.1, 1.0], sweep_grid={'estimator': ['gaussian', 'ksg']}, **QUIET))
-    print(f"F-43 | coding_precision(x, y, corruption_levels=[0.1, 1.0], sweep_grid={{'estimator': ['gaussian', 'ksg']}}) | it runs | "
-          f"{int(out.dataframe['estimate_mean'].isna().sum())} of {len(out.dataframe)} values of the result are NaN | warnings of the call: {len(warned)}")
+    if error:
+        print(f"F-43 | coding_precision(x, y, corruption_levels=[0.1, 1.0], sweep_grid={{'estimator': ['gaussian', 'ksg']}}) | {error}")
+    else:
+        print(f"F-43 | coding_precision(x, y, corruption_levels=[0.1, 1.0], sweep_grid={{'estimator': ['gaussian', 'ksg']}}) | it runs | "
+              f"{int(out.dataframe['estimate_mean'].isna().sum())} of {len(out.dataframe)} values of the result are NaN | warnings of the call: {len(warned)}")
 
 
 def f44():

@@ -924,9 +924,14 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     _warn_ineffective_settings(mode, model, training, output, split, estimator, several_terms=several,
                                evaluation=evaluation)
     _check_estimator_options(estimator, grid)
-    if estimator is not None and not trains_network(estimator.name) and MODES[mode].reads_critic:
+    # The estimator of the group and every estimator of a grid: each configuration computes what a separate call
+    # with its settings computes, and such a call refuses an estimator that trains no network.
+    estimators = ([estimator.name] if estimator is not None else []) + [
+        getattr(value, 'name', value) for value in ((grid or {}).get('estimator') or ())]
+    untrained = next((name for name in estimators if not trains_network(name)), None)
+    if untrained is not None and MODES[mode].reads_critic:
         raise ValueError(
-            f"{named(mode, function)} reads the embeddings of a trained critic, and estimator='{estimator.name}' "
+            f"{named(mode, function)} reads the embeddings of a trained critic, and estimator='{untrained}' "
             f"trains none. Use a critic estimator ('infonce' or 'smile')."
         )
     spec = MODES[mode]

@@ -497,3 +497,35 @@ class TestAFunctionOverTimeReadsItsStepFromTheGrid:
                     for rate in (100.0, 50.0)]
         assert self._rows(grid) == [self._rows(one)[0] for one in separate]
         assert grid.repeats['estimate'].tolist() == pytest.approx([one.estimate for one in separate], rel=1e-9)
+
+
+class TestAGridOfEstimatorsIsJudgedForEachValue:
+    """dimensionality() and coding_precision() read the embeddings of a trained critic. A grid over estimator gives
+    each configuration the estimator of its value, so a value that trains no network stops the call, as the same
+    estimator does as a fixed setting."""
+
+    @staticmethod
+    def _data():
+        rng = np.random.default_rng(5)
+        z = rng.standard_normal((300, 2))
+        return (z @ rng.standard_normal((2, 4)) + 0.3 * rng.standard_normal((300, 4)),
+                z @ rng.standard_normal((2, 4)) + 0.3 * rng.standard_normal((300, 4)))
+
+    @pytest.mark.parametrize('function', ['dimensionality', 'coding_precision'])
+    def test_a_grid_with_an_estimator_that_trains_no_network_stops_with_the_text_of_the_fixed_setting(self, function):
+        x, y = self._data()
+        extra = {'corruption_levels': [0.1, 1.0]} if function == 'coding_precision' else {}
+        with pytest.raises(ValueError, match=rf"{function}\(\) reads the embeddings of a trained critic, and "
+                                             rf"estimator='gaussian' trains none"):
+            getattr(nmi, function)(x, y, sweep_grid={'estimator': ['gaussian', 'ksg']}, show_progress=False,
+                                   verbose=False, **extra)
+
+    def test_a_grid_over_two_critic_estimators_runs(self):
+        x, y = self._data()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.dimensionality(x, y, embedding_dims=[1, 2], sweep_grid={'estimator': ['infonce', 'smile']},
+                                        model=Model(embedding_dim=4, hidden_dim=8),
+                                        training=Training(max_epochs=1, batch_size=64), seed=0, show_progress=False,
+                                        verbose=False)
+        assert set(result.dataframe['estimator']) == {'infonce', 'smile'}
