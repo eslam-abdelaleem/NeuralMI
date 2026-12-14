@@ -437,7 +437,7 @@ class Trainer:
         epoch (``epoch_selection_method``, ``peak_fraction``, ``curve_smoothing_sigma``, ``curve_median_window`` and the thresholds
         of the curve), of the embeddings (``track_embedding_spectrum``, ``track_embeddings``,
         ``return_rotated_embeddings``, ``rotate_each_epoch`` and ``return_rotation_matrices``) and of
-        the report (``units``, ``verbose`` and ``show_progress``). The geometry of the rows comes from the
+        the report (``units`` and ``show_progress``). The geometry of the rows comes from the
         settings as well (:func:`neural_mi.data.rows.row_geometry`). With it the split warns when a training row
         and a held-out row share samples.
 
@@ -462,7 +462,6 @@ class Trainer:
         track_embedding_spectrum = setting(settings, 'track_embedding_spectrum')
         max_nan_epochs = setting(settings, 'max_nan_epochs')
         output_units = setting(settings, 'units')
-        verbose = setting(settings, 'verbose')
         show_progress = setting(settings, 'show_progress')
         epoch_selection_method = setting(settings, 'epoch_selection_method')
         band_within_se = setting(settings, 'band_within_se')
@@ -517,8 +516,7 @@ class Trainer:
         reach = None if self.custom_smoothing_fn else self._smoothing_reach(curve_smoothing_sigma, curve_median_window)
         states = _Checkpoints(lambda h: self._smooth(h, curve_smoothing_sigma, curve_median_window), reach, curve_median_window,
                               len(test_rows), band_within_se)
-        display_progress = show_progress if show_progress is not None else verbose
-        epoch_iterator = tqdm(range(max_epochs), desc="Training", leave=False, disable=not display_progress)
+        epoch_iterator = tqdm(range(max_epochs), desc="Training", leave=False, disable=not show_progress)
 
         # Model(use_input_scaling=True): the scaling of every encoder's input
         # takes its statistics from the training rows, before the first epoch.
@@ -565,7 +563,7 @@ class Trainer:
             if shifter is not None:
                 dataset.replace_rows(*shifter.windows_at(shifter.random_shift(shift_generator)))
 
-            if display_progress:
+            if show_progress:
                 epoch_iterator.set_description(f"Training | MI: {mi_nats * nats_to_bits:.3f}")
             if self.scheduler is not None:
                 _step_scheduler(self.scheduler, mi_nats)

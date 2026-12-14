@@ -135,21 +135,25 @@ def test_validator_apply_defaults_logic():
     assert bp['max_epochs'] == 10  # Existing value not overwritten
 
 
-def test_run_applies_defaults(small_data, caplog):
+def test_a_call_logs_its_defaults_at_the_debug_level(small_data, caplog):
+    """Each setting that a call leaves unset gets one line at the debug level, whatever the argument verbose
+    says."""
     x, y = small_data
-    with caplog.at_level('INFO', logger='neural_mi'):
-        result = nmi.mi(x, y, training=nmi.Training(max_epochs=2, batch_size=16), verbose=True, n_workers=1)
+    with caplog.at_level('DEBUG', logger='neural_mi'):
+        result = nmi.mi(x, y, training=nmi.Training(max_epochs=2, batch_size=16), n_workers=1)
+    lines = [record for record in caplog.records if 'is not set, so the call uses its default' in record.getMessage()]
     assert "Model(n_layers=...) is not set, so the call uses its default 2" in caplog.text
     assert "Model(embedding_dim=...) is not set, so the call uses its default 64" in caplog.text
+    assert {record.levelname for record in lines} == {'DEBUG'}
     assert result.estimate is not None
 
 
-def test_run_defaults_logging_suppressed_if_not_verbose(small_data, caplog):
+def test_verbose_shows_no_line_of_a_default(small_data, caplog):
+    """verbose=True shows the lines of the info level. The lines of the defaults are not among them."""
     x, y = small_data
-    caplog.clear()
-    with caplog.at_level('INFO'):
-        nmi.mi(x, y, training=nmi.Training(max_epochs=1, batch_size=16), verbose=False, n_workers=1)
-    assert "Parameter 'n_layers' not specified" not in caplog.text
+    with caplog.at_level('INFO', logger='neural_mi'):
+        nmi.mi(x, y, training=nmi.Training(max_epochs=1, batch_size=16), verbose=True, n_workers=1)
+    assert 'is not set, so the call uses its default' not in caplog.text
 
 
 def test_run_preserves_optimizer_params(small_data):

@@ -289,14 +289,14 @@ class ParameterValidator:
 
     def apply_defaults(self):
         """Fills every setting that the caller left unset: the base settings from the schema, the settings of
-        the analysis from its declaration and those of the correction from ``RIGOROUS_SETTINGS``."""
+        the analysis from its declaration and those of the correction from ``RIGOROUS_SETTINGS``. Each base
+        setting that the call fills gets one line of the logger at the debug level."""
         bp = self.call.settings
         filled = base_settings(bp)
-        if bp.get('verbose', BASE_PARAMS_SCHEMA['verbose']['default']):
-            for key in filled:
-                if key not in bp:
-                    logger.info(f"{setting_place(key).removeprefix('nmi.')} is not set, so the call uses its "
-                                f"default {filled[key]!r}.")
+        for key in filled:
+            if key not in bp:
+                logger.debug(f"{setting_place(key).removeprefix('nmi.')} is not set, so the call uses its default "
+                             f"{filled[key]!r}.")
         bp.update(filled)
         self.call.analysis_settings = analysis_settings(self.analysis, self.call.analysis_settings)
         if self.call.rigorous is not None:

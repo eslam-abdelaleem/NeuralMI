@@ -1408,6 +1408,8 @@ The five tests follow. Two of them need a call in which only a moving row reache
 
 **Done when.** The line of the script that starts with F-22 shows fewer than ten lines.
 
+**As executed.** Each setting that a call leaves at its default gets one line of the logger at the debug level, whatever the argument `verbose` says. The test of `verbose` in `apply_defaults` is gone. The trainer shows its bar of epochs by `show_progress` alone, because every call passes the setting and its default is `True`. `tests/test_validation.py` checks that the lines of the defaults are debug lines and that `verbose=True` shows none of them. Both tests fail on the old code. The test that `verbose=False` hides the lines looked for the words "Parameter 'n_layers' not specified". No message has these words, so the test is gone. No page named the lines. No tutorial passes `verbose=True`, so no stored output changes. The line of F-22 shows 3 lines, where it showed 109. None of them gives a default. No estimate changes. The record of `rules_as_checks.py` does not change.
+
 ### F-23 Smaller points of the older behaviour
 
 **Why.** Each item is small and has its own evidence. The script runs the items 1 to 5 and 9.
@@ -2435,7 +2437,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 - [ ] F-19 A lag that is no whole number of samples (replaced by F-24)
 - [ ] F-20 Every value is checked before any work
 - [x] F-21 The warning of the blocked split counts the row between
-- [ ] F-22 The log of the defaults
+- [x] F-22 The log of the defaults
 - [ ] F-23 Smaller points of the older behaviour
 
 **The second audit: the library against its written rules**

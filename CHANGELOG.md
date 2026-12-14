@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the lines of the defaults are debug lines (F-22)
+
+A call logs the default of each setting that it leaves unset at the debug level, whatever `verbose` says. `nmi.set_verbosity('debug')` shows these lines. A plain call of `mi` with `verbose=True` logs 3 lines, where it logged 109.
+
 ### Fixed: the warning of the blocked split counts the row between (F-21)
 
 The nearest training row of a held-out row starts one row step beyond the gap. The warning of `Split(split_method='blocked')` counted one step too few, so windows that tile a recording warned in every default call. It now warns when a training row can share samples with a held-out row. For rows that stay put it gives the largest such overlap. It asks for the smallest whole number of rows that removes the overlap. Fewer calls warn. No estimate changes.
