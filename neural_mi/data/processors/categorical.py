@@ -7,7 +7,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from neural_mi.data.grid import LABEL_GAP, sample_clock, samples_in, slotted_samples, stamped_samples
+from neural_mi.data.grid import (LABEL_GAP, sample_clock, samples_in, slotted_samples, stamped_samples,
+                                 whole_at_least)
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import logger, user_stacklevel
 
@@ -22,17 +23,17 @@ def relabel_categorical_data(data, labels=None) -> np.ndarray:
     Parameters
     ----------
     data : array-like
-        Categorical data of shape ``(n_timepoints, n_channels)`` (or
-        ``(n_timepoints,)``, treated as one channel).
+        Categorical data of shape ``(n_samples, n_channels)`` (or
+        ``(n_samples,)``, treated as one channel).
 
     Returns
     -------
     np.ndarray
-        ``(n_timepoints, n_channels)`` array of dtype ``int32``.
+        ``(n_samples, n_channels)`` array of dtype ``int32``.
     """
     arr = np.array(data)
     if arr.ndim == 1:
-        arr = np.expand_dims(arr, 1)  # (n_timepoints, 1), mirrors ContinuousWindowDataset
+        arr = np.expand_dims(arr, 1)  # (n_samples, 1), mirrors ContinuousWindowDataset
     if not np.issubdtype(arr.dtype, np.integer) and labels is not None:
         # A stream cut from a longer one takes the codes of the longer stream (RowPlan.cut).
         arr = np.searchsorted(labels, arr)
@@ -134,7 +135,7 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         ----------
         stream : Stream
             The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
-            data has the shape ``(n_timepoints, n_channels)`` and holds integer labels. Other values are mapped
+            data has the shape ``(n_samples, n_channels)`` and holds integer labels. Other values are mapped
             to consecutive integers. Its time vector holds the stamp of each sample. Without one, the stamps
             come from ``sample_rate`` or are the sample numbers. The windower reads ``min_coverage_fraction``,
             ``encoding_method``, ``reading_method``, ``sample_rate`` and ``warn_encoding_width_above``
@@ -256,6 +257,10 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         """Check which windows have sufficient data coverage."""
         if self.window_manager is None:
             return None
-        max_samples = self.max_samples_per_window
-        min_count = max(1, int(np.ceil(self.min_coverage_fraction * max_samples)))
-        return self.filled_slots >= min_count
+        return self.filled_slots >= self.min_labels()
+
+    def min_labels(self) -> int:
+        """The fewest slots with a label that keep a window: the next whole number that honours
+        ``min_coverage_fraction`` of the slots of a window (:func:`neural_mi.data.grid.whole_at_least`), one at
+        least."""
+        return max(1, whole_at_least(self.min_coverage_fraction * self.max_samples_per_window))

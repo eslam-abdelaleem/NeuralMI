@@ -60,7 +60,8 @@ class TestTheDataCheckSaysSo:
 
     def test_fewer_held_out_rows_than_a_batch_are_named_and_do_not_warn(self, caplog):
         line, messages = _data_check(caplog, 300)
-        assert '30 of them held out, fewer than one training batch (Training(batch_size=64))' in line
+        assert ('30 of them held out in 5 blocks of 6 rows, with a gap of 3 rows on each side of each block, fewer than '
+                'one training batch (Training(batch_size=64))') in line
         assert not any('are held out' in m for m in messages)
 
     def test_enough_held_out_rows_say_nothing_of_a_batch(self, caplog):
@@ -70,7 +71,7 @@ class TestTheDataCheckSaysSo:
     def test_the_callers_own_held_out_rows_are_counted(self, caplog):
         line, _ = _data_check(caplog, 1000, split=nmi.Split(train_indices=np.arange(980),
                                                              test_indices=np.arange(980, 1000)))
-        assert '20 of them held out, fewer than one training batch' in line
+        assert '20 of them held out by Split(test_indices=...), fewer than one training batch' in line
 
     def test_a_nonparametric_estimate_holds_nothing_out(self, caplog):
         rng = np.random.default_rng(0)

@@ -309,7 +309,7 @@ def test_one_small_data_warning_for_both_routes(route):
         warnings.simplefilter('always')
         nmi.mi(x, y, **window, model=MODEL, training=TRAINING, show_progress=False)
     small = [str(w.message) for w in caught if 'reach the estimator' in str(w.message)]
-    unit = 'samples' if route == 'arrays' else 'windows'
+    unit = 'rows' if route == 'arrays' else 'windows'
     # Shifted windows keep a one-window margin, so 1,500 samples give 149.
     assert len(small) == 1 and small[0].startswith(f"Only {150 if route == 'arrays' else 149} {unit} reach")
     assert "N ~ d^2/I" in small[0] and "rigorous=True" in small[0]

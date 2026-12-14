@@ -10,6 +10,7 @@ from typing import Any, List, Mapping, Optional, Tuple
 
 import numpy as np
 
+from neural_mi.data.grid import whole_at_least, whole_at_most
 from neural_mi.data.rows import RowGeometry
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
@@ -28,7 +29,18 @@ def held_out_rows(n_rows: int, train_fraction: float) -> int:
     that reads the count. The small tolerance keeps a fraction such as 0.9 from
     losing a row to floating point (300 * 0.9 is 270, not 269.99...).
     """
-    return int(n_rows) - int(np.floor(n_rows * train_fraction + 1e-9))
+    return int(n_rows) - whole_at_most(n_rows * train_fraction)
+
+
+def block_layout(n_rows: int, train_fraction: float, n_blocks: int, gap_fraction: float) -> Tuple[int, int, int, int]:
+    """How a blocked split lays out its held-out rows: their count, the number of blocks, the rows of a block and
+    the rows of the gap on each side of a block. A block that would hold no row is no block, so the blocks are at
+    most the held-out rows. The gap is the next whole number of rows that honours ``gap_fraction`` of a block
+    (:func:`neural_mi.data.grid.whole_at_least`)."""
+    n_test = held_out_rows(n_rows, train_fraction)
+    k = min(int(n_blocks), n_test) if n_test else 0
+    block = n_test // k if k else 0
+    return n_test, k, block, whole_at_least(gap_fraction * block) if block else 0
 
 
 def rows_to_fill_a_batch(batch_size: int, train_fraction: float) -> int:
@@ -92,12 +104,10 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
     the training rows move each epoch. With them the split warns when a training row can share samples with a
     held-out row (:func:`warn_if_blocked_split_leaks`).
     """
-    n_test = held_out_rows(n, frac)
+    n_test, k, block, gap_size = block_layout(n, frac, k, gap_fraction)
     if n_test == 0:
         return np.arange(n), np.array([])
-    if n_test < k:
-        k = n_test
-    block, rem = divmod(n_test, k) if k > 0 else (0, 0)
+    rem = n_test - k * block
     if n - block < k:
         warnings.warn(
             "Split(split_method='blocked') cannot place its held-out blocks in these rows, so the call splits "
@@ -112,7 +122,6 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
         for i, s in enumerate(starts)
     ])
 
-    gap_size = int(round(gap_fraction * block)) if block > 0 else 0
     if span is not None and step is not None:
         warn_if_blocked_split_leaks(gap_size, block, step, span, gap_fraction, moves=moves,
                                     path_label=leak_check_label)
@@ -128,10 +137,8 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
                     gap_idx.add(s + blk_len + g - 1)
         excluded = np.array(sorted(gap_idx), dtype=int)
         train_idx = np.setdiff1d(np.arange(n), np.union1d(test_idx, excluded))
-        logger.debug(
-            f"Blocked split gap: excluded {len(excluded)} samples "
-            f"({gap_size} samples per block boundary) from training set."
-        )
+        logger.debug(f"The blocked split leaves out {len(excluded)} rows, {gap_size} on each side of every held-out "
+                     f"block.")
     else:
         train_idx = np.setdiff1d(np.arange(n), test_idx)
     if len(train_idx) == 0:

@@ -26,6 +26,7 @@ from neural_mi.data.create import prepared_rows
 from neural_mi.data.plan import RowPlan, Stream, StreamDrop
 from neural_mi.data.rows import RowGeometry, offset_rows
 from neural_mi.messages import signal_name
+from neural_mi.places import check_value, read_as
 
 
 @dataclasses.dataclass(frozen=True)
@@ -213,44 +214,60 @@ def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows'
     return positions
 
 
-def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
+def validate_stride(stride: Any, function: str = "the function") -> int:
     """Check a ``stride`` argument and return it as an int.
 
     ``stride`` is the offset family's analogue of a processor's ``step_size``:
-    the distance in samples between the start of one row and the start of the
+    the distance in steps between the start of one row and the start of the
     next. These quantities have no single window length
     (``cross_predictive_information`` has ``history_window`` and ``future_window``,
     ``mi_rate`` has ``history_window`` and ``half_window_x``), so a stride cannot be a fraction of a window as a
-    processor's ``step_fraction`` is. It counts whole samples.
+    processor's ``step_fraction`` is. It counts whole steps, with the one check of a count
+    (:func:`neural_mi.places.check_value`).
     """
-    if isinstance(stride, bool) or not isinstance(stride, (int, np.integer)):
-        raise ValueError(
-            f"stride must be a whole number of samples, got {stride!r}. A stride has "
-            f"no fractional reading, because {quantity} has no single window length "
-            f"that a fraction could refer to. For a step that is a fraction of a window "
-            f"over a raw series, use mi() with window_size and step_fraction."
-        )
-    if stride < 1:
-        raise ValueError(f"stride must be >= 1, got {stride}.")
-    return int(stride)
+    entry = {'type': int, 'min': 1, 'reason': f"{function}() counts its stride in time steps. Such a function has no one "
+                                              f"window that a fraction of a window could refer to, as step_fraction "
+                                              f"does for the window of mi()."}
+    check_value(f"{function}(stride=...)", entry, stride)
+    return read_as(entry, stride)
 
 
-def validate_window(value: Any, name: str, quantity: str = "this quantity", minimum: int = 1) -> int:
+def validate_window(value: Any, name: str, function: str = "the function", minimum: int = 1) -> int:
     """Check a window parameter (``history_window``, ``future_window``, ``half_window_x``) and return it as
-    an int, as :func:`validate_stride` checks ``stride``.
+    an int, with the one check of a count (:func:`neural_mi.places.check_value`).
 
-    A window counts steps of the series, so it is a whole number, at least
-    ``minimum``: 1 for a window that has to hold something, 0 for one that
-    may be empty, such as a conditioning history.
+    A window counts time steps, so it is a whole number, at least ``minimum``: 1 for a window that has to hold
+    something, 0 for one that may be empty, such as a conditioning history. A float with a whole value, such as
+    2.0, counts.
     """
-    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
-        raise ValueError(
-            f"{name} must be a whole number of steps, got {value!r}. {quantity} counts its "
-            f"windows in steps of the series."
-        )
-    if value < minimum:
-        raise ValueError(f"{name} must be >= {minimum} for {quantity}, got {value}.")
-    return int(value)
+    entry = {'type': int, 'min': minimum, 'reason': f"{function}() counts its windows in time steps."}
+    check_value(f"{function}({name}=...)", entry, value)
+    return read_as(entry, value)
+
+
+# An offset of a spec counts time steps of the series, with any sign.
+_OFFSET = {'type': int, 'reason': "An offset counts time steps."}
+
+
+def check_spec(spec: Dict[str, Any]) -> Dict[str, list]:
+    """The groups A, B and C of an offset specification, each a list of ``(name, offset)`` pairs, with every offset
+    as a whole number. A spec needs the groups A and B with one pair each at least and takes no other group. An
+    offset counts time steps, so it is a whole number with the one check of a count
+    (:func:`neural_mi.places.check_value`). A float with a whole value, such as 2.0, counts."""
+    if not isinstance(spec, dict) or 'A' not in spec or 'B' not in spec:
+        raise ValueError(f"spec needs both 'A' and 'B' keys, got {sorted(spec) if isinstance(spec, dict) else spec!r}.")
+    others = [key for key in spec if key not in ('A', 'B', 'C')]
+    if others:
+        raise ValueError(f"A spec takes the groups 'A', 'B' and 'C'. This spec also has "
+                         f"{', '.join(repr(key) for key in others)}. The call would leave "
+                         f"{'it' if len(others) == 1 else 'them'} out.")
+    groups = {g: list(spec.get(g) or []) for g in ('A', 'B', 'C')}
+    if not groups['A'] or not groups['B']:
+        raise ValueError("Groups 'A' and 'B' must each list at least one (process, offset) pair.")
+    for group, pairs in groups.items():
+        for name, offset in pairs:
+            check_value(f"The offset of {name!r} in group {group!r}", _OFFSET, offset)
+    return {group: [(name, read_as(_OFFSET, offset)) for name, offset in pairs] for group, pairs in groups.items()}
 
 
 def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
@@ -285,9 +302,9 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     Parameters
     ----------
     data : dict of str to array-like
-        One entry per process, each of shape ``(n_timepoints, n_channels)``,
-        the timepoints-first convention used throughout the library. All
-        processes must share the same number of timepoints.
+        One entry per process, each of shape ``(n_samples, n_channels)``,
+        the samples-first convention used throughout the library. All
+        processes must share the same number of samples.
     spec : dict
         Keys ``'A'`` and ``'B'`` are required, ``'C'`` is optional. Each maps
         to a sequence of ``(process_name, offset)`` pairs.
@@ -327,17 +344,7 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     (A, C). The groups generally have different window lengths, and each part
     keeps its own.
     """
-    if 'A' not in spec or 'B' not in spec:
-        raise ValueError(f"spec needs both 'A' and 'B' keys, got {sorted(spec)}.")
-    others = [key for key in spec if key not in ('A', 'B', 'C')]
-    if others:
-        raise ValueError(f"A spec takes the groups 'A', 'B' and 'C'. This spec also has "
-                         f"{', '.join(repr(key) for key in others)}. The call would leave "
-                         f"{'it' if len(others) == 1 else 'them'} out.")
-
-    groups = {g: list(spec.get(g) or []) for g in ('A', 'B', 'C')}
-    if not groups['A'] or not groups['B']:
-        raise ValueError("Groups 'A' and 'B' must each list at least one (process, offset) pair.")
+    groups = check_spec(spec)
 
     tensors = {}
     lengths = set()

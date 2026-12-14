@@ -250,8 +250,9 @@ class TestTheRowsPartOfTheCheck:
             nmi.mi(x, x, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                    training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
         # 30 held-out rows are fewer than one default batch of 128, which the line says.
-        assert ('Data check: 300 samples reach the estimator, 30 of them held out, fewer than one training '
-                'batch (Training(batch_size=128)). Their scale is x 1') in caplog.text
+        assert ('Data check: 300 rows reach the estimator, 30 of them held out in 5 blocks of 6 rows, with a gap '
+                'of 3 rows on each side of each block, fewer than one training batch (Training(batch_size=128)). '
+                'Their scale is x 1') in caplog.text
 
     def test_spike_times_far_from_unit_scale_warn(self):
         messages = self._spike_call({'window_size': 0.01})

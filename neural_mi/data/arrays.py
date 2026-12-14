@@ -96,7 +96,7 @@ def as_tensor(data) -> torch.Tensor:
     if is_spike_input(data):
         raise TypeError(
             "Raw spike times were passed to a quantity that indexes by integer "
-            "time offset. That needs a regularly sampled (n_timepoints, "
+            "time offset. That needs a regularly sampled (n_samples, "
             "n_channels) series. nmi.Spikes(x, bin_size=b) puts the spikes on a "
             "grid of one bin per row first, keeping silent bins so that consecutive "
             "rows stay one bin apart. mi() with a window_size cuts windows of the "

@@ -851,7 +851,7 @@ def check_requests(analysis: str, model: Optional[Model], output: Optional[Outpu
             )
 
 
-def _entry_of(key: str) -> Tuple[Optional[Dict[str, Any]], Optional[list]]:
+def entry_of(key: str) -> Tuple[Optional[Dict[str, Any]], Optional[list]]:
     """The entry of the setting ``key``, of the schema or of a processor, with the values that a registry holds for
     it, or ``(None, None)`` for a key without an entry."""
     if key in BASE_PARAMS_SCHEMA:
@@ -874,7 +874,7 @@ def _check_setting(key: str, value: Any, place: Optional[str] = None, trains: bo
     """One value of the setting ``key`` against its entry, and a device against the kinds of device. The device that
     holds the rows must be a device of this machine. So must the device of the networks where a network trains
     (``trains``), because a call that trains none does not read it."""
-    entry, choices = _entry_of(key)
+    entry, choices = entry_of(key)
     place = place or setting_place(key)
     check_value(place, entry, value, choices)
     if key in _DEVICES:
@@ -937,7 +937,7 @@ def check_values(*, settings: Optional[Dict[str, Any]] = None, grid: Optional[Di
         if key in BASE_PARAMS_SCHEMA and value is not None:
             _check_setting(key, value)
     for key, values in (grid or {}).items():
-        if key != 'repeat_id' and _entry_of(key)[0] is not None:
+        if key != 'repeat_id' and entry_of(key)[0] is not None:
             for value in values:
                 _check_setting(key, value, f"{setting_place(key)} in sweep_grid")
     for params in grid_settings(settings or {}, grid, (*_KEYED, *_KEYED.values(), *_AUGMENTATIONS)):

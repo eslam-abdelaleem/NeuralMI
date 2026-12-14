@@ -72,7 +72,7 @@ class WindowShifter:
     Parameters
     ----------
     raw : torch.Tensor
-        Shape ``(T, n_channels)``, the unwindowed signal. Integer-dtype for
+        Shape ``(n_samples, n_channels)``, the unwindowed signal. Integer-dtype for
         categorical data (paired with `encoder`), float for continuous.
     window_size, step_size : int
         Already converted to this side's own raw-sample-count units (see

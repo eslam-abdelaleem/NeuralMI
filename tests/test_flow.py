@@ -261,9 +261,9 @@ def test_transfer_entropy_default_future_window_is_one(short):
 def test_future_window_is_a_whole_number_or_a_list(short):
     xs, ys, ws = short
     for bad in (0, 1.5):
-        with pytest.raises(ValueError, match='future_window'):
+        with pytest.raises((TypeError, ValueError), match='future_window'):
             nmi.transfer_entropy(source=xs, target=ys, history_window=2, future_window=bad, **FAST)
-        with pytest.raises(ValueError, match='future_window'):
+        with pytest.raises((TypeError, ValueError), match='future_window'):
             nmi.conditional_transfer_entropy(source=xs, target=ys, given=ws, history_window=2,
                                              future_window=bad, **FAST)
     swept = nmi.transfer_entropy(source=xs, target=ys, history_window=2, future_window=[1, 2], **FAST)

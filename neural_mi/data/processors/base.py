@@ -14,8 +14,8 @@ class TemporalWindowDataset(Dataset, ABC):
     Base class for all temporal window datasets.
 
     Keeps 2 versions of main data
-    1. data_orig: A numpy master matching the original (n_timepoints, n_channels), assigned in child classes
-    2. data: The data moved to windows (n_windows, n_timepoints_in_window, n_channels)
+    1. data_orig: A numpy master matching the original (n_samples, n_channels), assigned in child classes
+    2. data: The data moved to windows (n_windows, n_samples_in_window, n_channels)
     """
     
     def __init__(self):

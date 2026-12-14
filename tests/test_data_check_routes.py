@@ -66,4 +66,4 @@ def test_transfer_entropy_checks_the_histories_it_trains_on(checked, route):
         _quietly(lambda: nmi.transfer_entropy(source=X, target=Y, history_window=3, **QUICK))
     # Three steps of each past and one of Y's future: one history per step but the first three, on
     # every route. Records put the signals on a grid of rows one step wide, one row per sample.
-    assert checked == [(len(X) - 3, 'samples')]
+    assert checked == [(len(X) - 3, 'rows')]

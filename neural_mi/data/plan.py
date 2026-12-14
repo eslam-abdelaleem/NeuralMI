@@ -52,7 +52,7 @@ from neural_mi.defaults import PROCESSOR_SETTINGS, default_of
 from neural_mi.devices import storage_device
 from neural_mi.exceptions import DataShapeError
 
-from neural_mi.places import check_value, class_place, listed_as, name_error, setting_place, wrong_value
+from neural_mi.places import check_value, class_place, listed_as, name_error, read_as, setting_place, wrong_value
 from neural_mi.data.arrays import float_tensor, placed, with_window_axis
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (ONE_MISSING, WHOLE_TOLERANCE, WindowManager, edge_tolerance, nearest_index,
@@ -142,7 +142,9 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
     unknown = sorted(set(params or {}) - set(record.settings))
     if unknown:
         raise name_error(class_place(SIGNALS[processor].__name__), unknown[0])
-    settings = record.resolve(params)
+    # A count given as a float with a whole value is read as the whole number (places.read_as).
+    entries = PROCESSOR_SETTINGS.get(processor, {})
+    settings = {key: read_as(entries.get(key), value) for key, value in record.resolve(params).items()}
     if processor == 'continuous':
         check_interpolation(settings['interpolation_method'], settings['gap_factor'])
     return Stream(data, time, processor, settings)
@@ -221,7 +223,7 @@ def _check_channel_names(record, n_channels: int, where: str) -> None:
 
 def _check_order(record, clock: np.ndarray, where: str) -> None:
     """Refuse timestamps that go back. Labels that are read at their time stamps (``reading_method='timestamps'``)
-    can share a time stamp. Their period, the median interval of their time stamps, must then stay above 0, because
+    can share a time stamp. Their period (:func:`neural_mi.data.grid.sample_clock`) must then stay above 0, because
     a window has one slot for each period. Every other record is read on a clock, which has one sample at each time,
     so its timestamps must increase."""
     steps = np.diff(clock)
@@ -232,7 +234,7 @@ def _check_order(record, clock: np.ndarray, where: str) -> None:
         if sample_clock(len(clock), clock, record.sample_rate)[1] <= 0:
             raise ValueError(
                 f"The period of the labels of {where} is 0, because half or more of the intervals between their "
-                f"time stamps are 0. The period of a signal is the median interval of its time stamps. A window has "
+                f"time stamps are 0. The period of a signal is measured from the median interval of its time stamps. A window has "
                 f"one slot for each period, so the labels need a period above 0.")
         return
     if np.all(steps > 0):
@@ -427,12 +429,22 @@ class RowPlan:
                                  "function.")
 
     def geometry(self):
-        """How the rows lie in time (:mod:`neural_mi.data.rows`), or ``None`` when that is not known. The span of a
-        row is its window and the reach of an interpolation beyond it (:meth:`reach`)."""
+        """How the rows lie in time (:mod:`neural_mi.data.rows`) as the plan cuts them, or ``None`` when that is not
+        known. On the unfold route the step is the whole number of samples that the windows step by. On the grid in
+        time the step stays a duration. The span of a row is the longest stretch that a stream reads in a window:
+        its whole samples, and the reach of an interpolation beyond them (:meth:`reach`). A window of spike times and
+        a window of labels read at their time stamps span the window itself."""
         if self.row_geometry is not None:
             return self.row_geometry
         if self.window is not None:
-            return RowGeometry(float(self.step), float(self.window) + self.reach())
+            step = float(self.step)
+            if self.route == 'unfold':
+                period = self._period(next(iter(self.streams)))
+                step = samples_in(self.step, period) * period
+            spans = [float(self.window) + self.reach()] + [
+                samples_in(self.window, period) * period for period in
+                (_sample_period(s, self._periods, name) for name, s in self.streams.items()) if period]
+            return RowGeometry(step, max(spans))
         identity = self._identity or {}
         if identity.get('step') is not None and identity.get('spans'):
             return RowGeometry(float(identity['step']), float(max(identity['spans'].values())))
@@ -447,10 +459,10 @@ class RowPlan:
         if self.window is None or self.route != 'grid':
             return 0.0
         reach = 0.0
-        for s in self.streams.values():
+        for name, s in self.streams.items():
             method = s.params.get('interpolation_method') if s.processor == 'continuous' else None
             if isinstance(method, str):
-                period = sample_clock(len(s.data), s.time, s.params.get('sample_rate'))[1]
+                period = _sample_period(s, self._periods, name)
                 read = samples_in(self.window, period) * period + interpolation_reach(method, period)
                 reach = max(reach, read - float(self.window))
         return reach
@@ -497,7 +509,10 @@ class RowPlan:
                           if s.time is not None and len(np.asarray(s.time)) else 0.0)
             steps.append(samples_in(self.step, period) * period)
             lengths.append(len(s.data) * period)
-        if max(starts) - min(starts) > 0.5 * max(periods):
+        if any(nearest_index((starts[0] - start) / period) for start, period in zip(starts, periods)):
+            # The first sample of a stream must be the sample that a start at the first sample of the first stream
+            # reads: the nearest, and the earlier one at a tie (grid.nearest_index). Otherwise the grid in time pairs
+            # other samples, so such a stream is read there.
             return 'grid'
         # Each stream steps by a whole number of its own samples. Streams whose steps differ in time
         # move apart row by row (0.5 s is 13 samples at 25 Hz and 50 at 100 Hz), so they are cut by
@@ -652,6 +667,8 @@ class RowPlan:
             # Each start is origin + i * step, rounded once. np.arange(origin, ..., step) adds a step that is
             # rounded at the origin, so its starts drift: by 4.2e-8 s per window of 0.006 s at 1.7e9 s.
             last = starts_end - (self.step if self.shift else 0.0)
+            if not np.isfinite(last):
+                raise ValueError(_longer_than_a_stream(datasets, self.streams, self.window, self.step, lags))
             first = max(0, int(np.ceil((lower - origin) / self.step - 1e-9)))
             times = origin + np.arange(first, max(first, int(np.ceil((last - origin) / self.step)))) * self.step
             if not len(times):
@@ -673,6 +690,8 @@ class RowPlan:
                 notes[name] = _samples_note(self.streams[name], self.window, self.step, period,
                                             distance=getattr(ds, 'start_distance', None), fit=_fitting_step(periods),
                                             lag_samples=samples)
+            elif self.streams[name].processor == 'spike' and self.streams[name].params.get('bin_size'):
+                notes[name] = _bins_note(self.window, self.streams[name].params['bin_size'])
             read[name] = _lag_read(lags[name], period, samples) if samples is not None else lags[name]
         _say_samples(notes)
         retention, drop = None, None
@@ -838,10 +857,10 @@ class RowPlan:
 
 def _samples_note(stream: Stream, window: float, step: float, period: float, step_samples: Optional[int] = None,
                   distance: Optional[float] = None, fit: Optional[float] = None,
-                  lag_samples: Optional[int] = None) -> Optional[Tuple[str, str, str, str]]:
+                  lag_samples: Optional[int] = None) -> Optional[Tuple[str, str, str, str, str]]:
     """What :func:`_say_samples` says of a stream whose window, step or lag is no whole number of its samples, or
-    None: the settings, their verb, their sizes in samples and the sentences that follow. A whole number is judged
-    as :func:`samples_in` judges it.
+    None: the unit, the settings, their verb, their sizes in samples and the sentences that follow. A whole number is
+    judged as :func:`samples_in` judges it.
 
     A window takes every sample inside it (:func:`samples_in`). On the unfold route the windows step by
     ``step_samples`` samples. On the grid route the step stays a duration. A continuous stream then reads the samples
@@ -882,7 +901,18 @@ def _samples_note(stream: Stream, window: float, step: float, period: float, ste
         unit = 'sample' if abs(lag_samples) == 1 else 'samples'
         tail += f" The call uses a lag of {lag_samples} {unit}"
         tail += f" ({_lag_read(lag, period, lag_samples):g})." if period != 1 else "."
-    return settings, 'is' if len(written) == 1 else 'are', sizes, tail
+    return 'samples', settings, 'is' if len(written) == 1 else 'are', sizes, tail
+
+
+def _bins_note(window: float, bin_size: float) -> Optional[Tuple[str, str, str, str, str]]:
+    """What :func:`_say_samples` says of a spike stream with ``bin_size`` whose window is no whole number of bins, or
+    None. The window keeps its length and takes the next whole number of bins, each that share of the window
+    (:mod:`neural_mi.data.processors.binned`)."""
+    in_window = window / bin_size
+    if whole_number(in_window) is not None:
+        return None
+    takes = samples_in(window, bin_size)
+    return 'bins', f"window_size={window:g}", 'is', f"{in_window:g}", f" Each window takes {takes} bins of {window / takes:g}."
 
 
 def _say_samples(notes) -> None:
@@ -893,10 +923,15 @@ def _say_samples(notes) -> None:
     for name, note in notes.items():
         if note is not None:
             grouped.setdefault(note, []).append(name)
-    for (settings, verb, sizes, tail), names in grouped.items():
+    for (unit, settings, verb, sizes, tail), names in grouped.items():
         signals = listed_as([signal_name(name) for name in names])
-        warnings.warn(f"In samples of the signal{'s' if len(names) > 1 else ''} {signals}, {settings} {verb} "
-                      f"{sizes}.{tail}", UserWarning, stacklevel=user_stacklevel())
+        several = 's' if len(names) > 1 else ''
+        if unit == 'bins':
+            warnings.warn(f"In bins of the signal{several} {signals}, {settings} {verb} {sizes}.{tail}", UserWarning,
+                          stacklevel=user_stacklevel())
+        else:
+            warnings.warn(f"In samples of the signal{several} {signals}, {settings} {verb} {sizes}.{tail}",
+                          UserWarning, stacklevel=user_stacklevel())
 
 
 def _lag_read(lag: float, period: float, samples: int) -> float:
@@ -919,6 +954,19 @@ def _at_lag(lags) -> str:
     """The lag of a plan in a message, as `` with lag=0.03``, or nothing at lag 0."""
     lag = next((value for value in lags.values() if value), None)
     return f" with lag={lag:g}" if lag is not None else ""
+
+
+def _longer_than_a_stream(datasets, streams, window: float, step: float, lags) -> str:
+    """The reason why a window of a grid in time is longer than every sample of a stream."""
+    text = f"The signals hold no window of {window:g} with a step of {step:g}{_at_lag(lags)}."
+    for name, ds in datasets.items():
+        period = getattr(ds, 'period', None)
+        if period and samples_in(window, period) > len(getattr(ds, 'timestamps', ())):
+            rate = streams[name].params.get('sample_rate')
+            text += (f" A window takes {samples_in(window, period)} samples of the signal {signal_name(name)} at its "
+                     f"sample period of {period:g}" + (f", from nmi.Continuous(sample_rate={rate:g})" if rate else "")
+                     + f". The signal holds {len(ds.timestamps)} samples.")
+    return text
 
 
 def _no_rows_at_lag(streams, lags, n: int) -> str:
@@ -1008,8 +1056,22 @@ def _margin(stream: Stream, window: Optional[float] = None) -> int:
     margin = SINC_HALF_WIDTH + 1 if params.get('interpolation_method') == 'sinc' else 1
     if (stream.processor == 'continuous' and params.get('interpolation_method') is None and window is not None
             and (params.get('gap_factor') or 0) > ONE_MISSING):
-        margin += samples_in(window, sample_clock(len(stream.data), stream.time, params.get('sample_rate'))[1])
+        margin += samples_in(window, _sample_period(stream))
     return margin
+
+
+def _sample_period(stream: Stream, periods=None, name: Optional[str] = None) -> Optional[float]:
+    """The period of a stream that a window reads by its samples or slots: a continuous stream and a categorical
+    stream on a clock. A chunk reads the period of the whole stream (``clock`` and ``periods``). The period of a
+    stream is measured once, by :func:`neural_mi.data.grid.sample_clock`. None for spike times and for labels read at
+    their time stamps, whose windows span the window itself."""
+    if stream.processor not in ('continuous', 'categorical') or stream.params.get('reading_method') == 'timestamps':
+        return None
+    if periods is not None and name in periods:
+        return periods[name]
+    if stream.clock is not None:
+        return stream.clock[0]
+    return sample_clock(len(stream.data), stream.time, stream.params.get('sample_rate'))[1]
 
 
 def _samples_around(time: np.ndarray, start: float, end: float, margin: int = 1) -> Tuple[int, int]:
@@ -1120,6 +1182,9 @@ class StreamDrop:
     gap_factor: Optional[float] = None
     interpolation: Any = None
     min_coverage: Optional[float] = None
+    rate: Optional[float] = None
+    min_labels: Optional[int] = None
+    slots: Optional[int] = None
     about: bool = False
 
     @property
@@ -1141,6 +1206,7 @@ def _drops(datasets, valid, kept) -> list:
             drop.outside, drop.hole = int(outside.sum()), int((invalid & ~outside).sum())
             drop.common, drop.longest = ds.common_hole, ds.longest_pause
             drop.gap_factor, drop.interpolation = ds.gap_factor, ds.interpolation_method
+            drop.rate = getattr(ds, 'rate_beside_stamps', None)
             drop.slipped = int((ds.slipped & kept).sum()) if ds.slipped is not None else 0
             drop.created = int(ds.created_values[kept].sum()) if ds.created_values is not None else 0
             remedy = ds.remedy() if drop.hole else None
@@ -1153,6 +1219,7 @@ def _drops(datasets, valid, kept) -> list:
             unlabelled = invalid & (np.asarray(ds.filled_slots) == 0)
             drop.unlabelled, drop.labels = int(unlabelled.sum()), int((invalid & ~unlabelled).sum())
             drop.min_coverage = ds.min_coverage_fraction
+            drop.min_labels, drop.slots = ds.min_labels(), ds.max_samples_per_window
         else:
             drop.empty = int(invalid.sum())
         if drop.any:
@@ -1213,6 +1280,9 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
         if d.hole:
             parts.append(f"The signal {signal_name(d.name)} has a pause longer than {d.gap_factor:g} sample periods "
                          f"(gap_factor) inside {d.hole} of them.")
+            if d.rate:
+                parts.append(f"The sample period of the signal {signal_name(d.name)} comes from "
+                             f"nmi.Continuous(sample_rate={d.rate:g}) and is {1.0 / d.rate:g}.")
             if d.common is not None:
                 parts.append(f"Most such pauses are {d.common:g} periods long. The longest pause is "
                              f"{d.longest:.3g} periods.")
@@ -1227,8 +1297,8 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
         if d.unlabelled:
             parts.append(f"The signal {signal_name(d.name)} has no label in {d.unlabelled} of them.")
         if d.labels:
-            parts.append(f"The signal {signal_name(d.name)} has labels in less than min_coverage_fraction={d.min_coverage:g} of "
-                         f"{d.labels} of them.")
+            parts.append(f"The signal {signal_name(d.name)} has labels in fewer than {d.min_labels} of the {d.slots} slots "
+                         f"of {d.labels} of them (min_coverage_fraction={d.min_coverage:g}).")
         parts.extend(remedies)
         if d.outside:
             parts.append(f"{d.outside} of them reach outside the recording of the signal {signal_name(d.name)}.")

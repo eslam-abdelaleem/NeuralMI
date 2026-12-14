@@ -221,7 +221,7 @@ Transfer entropy from the source X to the target Y is $I(X_{past}, Y_{past}; Y_{
 
 `conditional_transfer_entropy(source=x, target=y, given=w, history_window=...)` is the same quantity given a third signal W. It also conditions both components on the history of W. Without the rigorous correction, `details[config_id]['n_samples']` gives the number of history windows that were built.
 
-The library builds the histories row by row from input series of shape `(T, n_channels)`. Records of signals are first put on one grid whose rows are one time step wide and cover time without gaps ([One grid for every signal](#one-grid-for-every-signal)). The step of a record is the `bin_size` of spikes and one sample of a continuous signal. Categorical signals use the last axis of their rows for their categories, so they are refused.
+The library builds the histories row by row from input series of shape `(n_samples, n_channels)`. Records of signals are first put on one grid whose rows are one time step wide and cover time without gaps ([One grid for every signal](#one-grid-for-every-signal)). The step of a record is the `bin_size` of spikes and one sample of a continuous signal. Categorical signals use the last axis of their rows for their categories, so they are refused.
 
 ### The quantities over time
 
@@ -249,7 +249,7 @@ $X_{all}(L)$ is a window of $2L+1$ steps centred on $Y_0$. `half_window_x` sets 
 
 ### Calling them
 
-Plain arrays passed on their own are series of shape `(T, n_channels)` sampled on a regular grid. The offsets count the rows of this grid. Records of signals first go onto one shared grid with one time step per row. The offsets then count the rows of that grid. The step of a record is the `bin_size` of spikes and one sample of a continuous signal, so the rows cover time without gaps. A spike record therefore needs a `bin_size`. A grid over `bin_size` can give it. Each configuration of a grid over `bin_size` or `sample_rate` reads the step of its own value. When the records give different steps, the grid has the shortest one, so every recorded sample has a row. A plain array has no clock and counts samples. Beside a record with a clock it has no time on that grid, so the call stops and asks for a record with `timestamps` or a `sample_rate`. Beside records without a clock it is read as they are, one row for each sample. This is the route for spike times and for signals on different clocks. It is the same for every quantity over time, transfer entropy included:
+Plain arrays passed on their own are series of shape `(n_samples, n_channels)` sampled on a regular grid. The offsets count the rows of this grid. Records of signals first go onto one shared grid with one time step per row. The offsets then count the rows of that grid. The step of a record is the `bin_size` of spikes and one sample of a continuous signal, so the rows cover time without gaps. A spike record therefore needs a `bin_size`. A grid over `bin_size` can give it. Each configuration of a grid over `bin_size` or `sample_rate` reads the step of its own value. When the records give different steps, the grid has the shortest one, so every recorded sample has a row. A plain array has no clock and counts samples. Beside a record with a clock it has no time on that grid, so the call stops and asks for a record with `timestamps` or a `sample_rate`. Beside records without a clock it is read as they are, one row for each sample. This is the route for spike times and for signals on different clocks. It is the same for every quantity over time, transfer entropy included:
 
 ```python
 r = nmi.active_information_storage(nmi.Spikes(spike_times, bin_size=0.1, drop_empty_windows=False), history_window=3)
@@ -335,14 +335,16 @@ A function takes each signal as a plain array or as a record that says what the 
 
 ### Signals
 
+Three words name the parts of the data of a call. A sample is one value of a signal at one time. A row is what the estimator receives, such as a window of each signal. A step is the time step at which a quantity over time reads its signals. `step_size` is the distance between the starts of two windows. It is no step in this sense.
+
 A record says what a signal is and how to read it. Pass the data in the record of its kind. The window of the call (`window_size`) cuts every signal into rows. A plain array of one or two dimensions is a continuous signal without a clock when the call has a window. Without a window the library takes a plain array as rows that are built already.
 
 | data | record | data shape |
 |---|---|---|
-| continuous signals (LFP, EEG, calcium) | `nmi.Continuous(data)` | `(n_timepoints, n_channels)` |
+| continuous signals (LFP, EEG, calcium) | `nmi.Continuous(data)` | `(n_samples, n_channels)` |
 | spike trains | `nmi.Spikes(spike_times)` | a list with one array of spike times per neuron |
-| discrete states | `nmi.Categorical(labels)` | `(n_timepoints, n_channels)` of labels |
-| already windowed | none | `(n_samples, n_channels)` or `(n_samples, n_channels, window)` |
+| discrete states | `nmi.Categorical(labels)` | `(n_samples, n_channels)` of labels |
+| already windowed | none | `(n_rows, n_channels)` or `(n_rows, n_channels, window)` |
 | image-like | none | `(N, C, H, W)`, passed through unchanged |
 
 ```python
@@ -476,7 +478,7 @@ By default, the quantities over time cut a row at every time step, so neighbouri
 r = nmi.active_information_storage(x, history_window=5, stride=4)
 ```
 
-Neighbouring rows that nearly duplicate each other can inflate the estimate under a random split when the encoder treats them as copies (a recurrent encoder, or a CNN that averages over positions). They also overstate the $\log K$ ceiling, because $K$ counts rows without regard to how many of them are near copies. `stride` counts whole rows and refuses a fraction. It is separate from `step_size`, because the fractional meaning of `step_size` refers to a single window length that these quantities do not have.
+Neighbouring rows that nearly duplicate each other can inflate the estimate under a random split when the encoder treats them as copies (a recurrent encoder, or a CNN that averages over positions). They also overstate the $\log K$ ceiling, because $K$ counts rows without regard to how many of them are near copies. `stride` counts whole steps and refuses a fraction. It is separate from `step_size`, because the fractional meaning of `step_size` refers to a single window length that these quantities do not have.
 
 ### Window shifting
 

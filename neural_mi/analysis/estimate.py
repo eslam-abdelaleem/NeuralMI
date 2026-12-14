@@ -559,7 +559,7 @@ def _series_of(data, name: str, where: str):
         tensor = tensor.reshape(tensor.shape[0], tensor.shape[1])
     if tensor.ndim not in (1, 2):
         raise ValueError(
-            f"{where} builds its rows from (T, n_channels) series, and the signal `{name}` has "
+            f"{where} builds its rows from (n_samples, n_channels) series, and the signal `{name}` has "
             f"shape {tuple(tensor.shape)}. Pass the series unwindowed, or put spike times and "
             f"signals on separate clocks onto one grid with records of signals, as in "
             f"nmi.Spikes(spike_times, bin_size=...). Rows built elsewhere go to nmi.mi()."
@@ -574,7 +574,7 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     With a processor, every stream goes onto one grid of rows one step wide that tile time
     (:func:`neural_mi.data.offsets.one_step_series`). Each stream is read with its own processor, and Y and W
     read with X's when they have none. Without one, each stream is a regularly sampled series already,
-    ``(T, n_channels)`` or one-dimensional. ``Preprocessing(...)`` and the check of the streams act on the series
+    ``(n_samples, n_channels)`` or one-dimensional. ``Preprocessing(...)`` and the check of the streams act on the series
     (:func:`neural_mi.data.streams.prepare`). A rate quantity (``transforms.RATE_QUANTITIES``) takes no time
     transform. The data check counts the rows of the plan. The plan is returned with the settings of the producer
     (its ctx). With ``both_directions`` the plan of the reverse direction of transfer entropy is ``ctx['reverse']``.
@@ -609,10 +609,10 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
                                       missing=missing, reach=reach, lags=lags)[0]
     rows = plan.rows()
     n_rows = kept_rows(len(plan), params)
-    logger.info(f"{kind.label}: {n_rows} valid samples.")
+    logger.info(f"{kind.label}: {n_rows} {'row' if n_rows == 1 else 'rows'} with every offset in the series.")
     # The rows that read a row of the grid without a sample of its own are dropped, and the call says so once.
     report_dropped(rows, setting(params, 'warn_retained_window_fraction_below'), unit='rows', over_time=True)
-    report.warn_small_sample(n_rows, 'samples', params, rows=dict(rows['windows']), streams=call.streams,
+    report.warn_small_sample(n_rows, 'rows', params, rows=dict(rows['windows']), streams=call.streams,
                              sweep_grid=call.grid, encoder_scales=scaled_inputs(params),
                              dropped=drop_note(rows, unit='rows'))
     return plan, ctx

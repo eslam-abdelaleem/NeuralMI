@@ -288,6 +288,7 @@ BASE_PARAMS_SCHEMA = {
 # function gives their defaults (neural_mi/quantities.py). The schema holds the others: seed is random_seed there.
 ARGUMENTS = {
     'n_workers': {'type': int, 'min': 1},
+    'n_repeats': {'type': int, 'min': 1},
     'equalize_rows': {'type': bool},
 }
 

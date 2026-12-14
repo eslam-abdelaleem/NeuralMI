@@ -36,7 +36,7 @@ from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.grid import hashable
 from neural_mi.data.processors.spikes import spike_population_extent
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
-from neural_mi.data.grid import samples_in
+from neural_mi.data.grid import sample_clock, samples_in, whole_at_least, whole_at_most
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import network_seed
@@ -51,10 +51,11 @@ from neural_mi.models.io import MODEL_LABELS
 
 def circular_room(length: int, min_shift: float) -> Tuple[int, int]:
     """The smallest and the largest whole shift that a circular shuffle of ``length`` samples draws: from the share
-    ``min_shift`` of the samples to one minus it, at least 1 and at most ``length - 1``. The range is empty when the
-    first is larger than the second."""
+    ``min_shift`` of the samples to one minus it, at least 1 and at most ``length - 1``. Each bound is the next whole
+    number that honours its share (:func:`neural_mi.data.grid.whole_at_least`). The range is empty when the first is
+    larger than the second."""
     lo, hi = min_shift * length, (1.0 - min_shift) * length
-    return max(1, int(math.ceil(lo))), min(int(length) - 1, int(math.floor(hi)))
+    return max(1, whole_at_least(lo)), min(int(length) - 1, whole_at_most(hi))
 
 
 def check_circular_room(plan: RowPlan, min_shift: float) -> None:
@@ -66,6 +67,9 @@ def check_circular_room(plan: RowPlan, min_shift: float) -> None:
         return
     n = data.shape[0] if hasattr(data, 'shape') else len(data)
     lo, hi = circular_room(n, min_shift)
+    if hi >= lo:
+        logger.info(f"Permutation(min_shift_fraction={min_shift:g}) shifts the {n} samples of {signal_name('x')} by "
+                    f"{lo} to {hi} samples.")
     if hi < lo:
         raise ValueError(
             f"Permutation(min_shift_fraction={min_shift:g}) leaves no circular shift of the {n} samples of "
@@ -167,12 +171,9 @@ def _stream_window_rows(stream, settings: Dict[str, Any]) -> int:
     if window is None:
         rows = row_geometry(settings)
         return samples_in(rows.span, 1.0) if rows is not None else 1
-    if params.get('sample_rate'):
-        period = 1.0 / float(params['sample_rate'])
-    elif stream.time is not None and len(stream.time) > 1:
-        period = float(np.median(np.diff(np.asarray(stream.time, dtype=float))))
-    else:
-        period = 1.0
+    # The period of a stream is measured once (data.grid.sample_clock).
+    period = sample_clock(len(stream.data) if stream.time is None else len(stream.time), stream.time,
+                          params.get('sample_rate'))[1]
     return samples_in(float(window), period)
 
 

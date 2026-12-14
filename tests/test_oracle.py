@@ -102,7 +102,7 @@ class TestOracleSampling:
         s = oracle.sample(T=500, seed=1)
         assert set(s) == {'x', 'y', 'w'}
         for name, arr in s.items():
-            assert arr.shape == (500, 4), "samples must be (n_timepoints, n_channels)"
+            assert arr.shape == (500, 4), "samples must be (n_samples, n_channels)"
 
     def test_sample_is_seeded(self, oracle):
         assert np.allclose(oracle.sample(T=200, seed=3)['x'],
@@ -415,6 +415,6 @@ class TestBuildOffsetArraysStride:
 
     @pytest.mark.parametrize("bad", [0, -1, 0.5, 'two'])
     def test_rejects_a_bad_stride(self, bad):
-        with pytest.raises(ValueError, match="stride must be"):
+        with pytest.raises((TypeError, ValueError), match=r"build_offset_arrays\(stride=\.\.\.\) must be a whole number"):
             build_offset_arrays(self._data(), {'A': [('x', -1)], 'B': [('y', 0)]},
                                 stride=bad)

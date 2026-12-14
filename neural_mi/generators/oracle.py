@@ -423,8 +423,8 @@ class LatentGaussian:
         Returns
         -------
         dict of str to ndarray
-            One array per process, each of shape ``(T, n_channels)``, the
-            timepoints-first convention the library's processors expect.
+            One array per process, each of shape ``(n_samples, n_channels)``, the
+            samples-first convention the library's processors expect.
 
         ndarray, optional
             The latent ``Z``, of shape ``(T, d)``, only if ``return_latents=True``.
@@ -582,7 +582,7 @@ def generate_windowed_oscillatory(
     n_channels : int, optional
         Number of channels. Defaults to 1.
     window_size : int, optional
-        Number of timepoints per window. Defaults to 256.
+        Number of samples per window. Defaults to 256.
     f_carrier_hz : float, optional
         Carrier frequency in Hz. Defaults to 10.0.
     sample_rate : float, optional
@@ -655,7 +655,7 @@ def generate_windowed_multichannel(
     n_channels : int, optional
         Number of channels. Defaults to 8.
     window_size : int, optional
-        Number of timepoints per window. Defaults to 200.
+        Number of samples per window. Defaults to 200.
     f_min_hz : float, optional
         Carrier frequency for channel 0 in Hz. Defaults to 4.0.
     f_max_hz : float, optional

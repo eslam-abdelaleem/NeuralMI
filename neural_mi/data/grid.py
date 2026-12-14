@@ -42,6 +42,21 @@ def samples_in(duration: float, period: float) -> int:
     return max(1, math.ceil(ratio))
 
 
+def whole_at_least(value: float) -> int:
+    """The least whole number at or above ``value``: the count that honours a fraction of a count. A value within a
+    relative 1e-9 of a whole number counts as that number, because a product of floats can miss it, as 0.07 * 100
+    is 7.000000000000001."""
+    nearest = round(value)
+    if abs(value - nearest) <= 1e-9 * max(1.0, abs(nearest)):
+        return int(nearest)
+    return int(math.ceil(value))
+
+
+def whole_at_most(value: float) -> int:
+    """The greatest whole number at or below ``value``, with the tolerance of :func:`whole_at_least`."""
+    return -whole_at_least(-value)
+
+
 def whole_number(ratio: float) -> Optional[int]:
     """The whole number that ``ratio`` periods count as, or None. A ratio within a hundredth, or within a relative
     1e-9, of a whole number counts as that number (:func:`samples_in`)."""

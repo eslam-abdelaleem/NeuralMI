@@ -20,7 +20,7 @@ from neural_mi.estimators import trains_network
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.factory import encoders_scale
 from neural_mi.places import listed_as
-from neural_mi.training.split import held_out_rows, too_few_held_out
+from neural_mi.training.split import block_layout, held_out_rows, too_few_held_out
 
 
 def scaled_inputs(settings: dict, scaled: Optional[Dict[str, Optional[str]]] = None) -> Dict[str, bool]:
@@ -35,6 +35,22 @@ def scaled_inputs(settings: dict, scaled: Optional[Dict[str, Optional[str]]] = N
 def listed(values) -> str:
     """The distinct values, in order, as a phrase: '64', '16 and 64', '16, 32 and 64' (:func:`listed_as`)."""
     return listed_as(list(dict.fromkeys(str(v) for v in values)))
+
+
+def _held_out_how(n_rows: int, settings: dict) -> str:
+    """How a split of ``n_rows`` holds out its rows, as the data check says it: by the caller's test indices, at
+    random, or in blocks with the gap that the split leaves on each side of a block (``split.block_layout``)."""
+    if settings.get('test_indices') is not None:
+        return "by Split(test_indices=...)"
+    if setting(settings, 'split_method') == 'random':
+        return "at random"
+    n_test, k, block, gap = block_layout(n_rows, setting(settings, 'train_fraction'), setting(settings, 'n_test_blocks'),
+                                         setting(settings, 'split_gap_fraction'))
+    if not k:
+        return "in no block"
+    more = " or more" if n_test > k * block else ""
+    return (f"in {k} {'block' if k == 1 else 'blocks'} of {block}{more} {'row' if block == 1 and not more else 'rows'}, "
+            f"with a gap of {gap} {'row' if gap == 1 else 'rows'} on each side of each block")
 
 
 def held_out_count(n_rows: int, settings: dict) -> int:
@@ -57,14 +73,17 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
     with no unit to remove. `encoder_scales` says for each stream
     whether the encoders scale its input (:func:`scaled_inputs`)."""
     warn_scale_factor_above, check_first_rows = setting(settings, 'warn_scale_factor_above'), setting(settings, 'check_first_rows')
-    trained = [p for p in grid_settings(settings, sweep_grid, ('estimator', 'train_fraction',
-                                                                   'batch_size'))
+    trained = [p for p in grid_settings(settings, sweep_grid, ('estimator', 'train_fraction', 'batch_size',
+                                                                   'split_method', 'n_test_blocks', 'split_gap_fraction'))
                if trains_network(p.get('estimator'))]
     counts = sorted({held_out_count(n_samples, p) for p in trained})
+    ways = sorted({_held_out_how(n_samples, p) for p in trained})
     if not trained:
         held = "a nonparametric estimate holds none out"
+    elif len(counts) == 1 and len(ways) == 1:
+        held = f"{counts[0]} of them held out {ways[0]}"
     elif len(counts) == 1:
-        held = f"{counts[0]} of them held out"
+        held = f"{counts[0]} of them held out, in blocks that vary with the settings of the split"
     else:
         held = f"{counts[0]} to {counts[-1]} of them held out, as Split(train_fraction=...) varies"
     short = sorted((held_out_count(n_samples, p), setting(p, 'batch_size')) for p in trained

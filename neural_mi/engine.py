@@ -31,27 +31,27 @@ from neural_mi.analysis.runner import one_call
 from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing, Rigorous,
                               Split, Training)
 from neural_mi.data.check import data_check_settings, refuse_values_that_are_not_finite
-from neural_mi.data.grid import refuse_mixed_streams
+from neural_mi.data.grid import refuse_mixed_streams, sample_clock
 from neural_mi.data.plan import (Stream, check_clocks, check_record, clock_of, drop_note, record_without_window,
                                  refuse_spike_times, report_dropped, resolve_streams, signal_entry,
                                  warn_spikes_at_window_start, window_without_signal)
 from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import ROWS_AT_MOST_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams
-from neural_mi.defaults import (BASE_PARAMS_SCHEMA, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, RIGOROUS_SETTINGS,
-                                processor_setting, resolved as resolved_settings, setting)
+from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA,
+                                RIGOROUS_SETTINGS, processor_setting, resolved as resolved_settings, setting)
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import call_verbosity, logger, signal_name, signal_words, user_stacklevel
 from neural_mi.models.embeddings import ENCODERS, encoder_class
 from neural_mi.models.factory import check_custom_critic
 from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
-from neural_mi.places import check_value, listed_as, plain, wrong_value
+from neural_mi.places import check_value, listed_as, plain, read_as, wrong_value
 from neural_mi.repeats import collect_repeats
 from neural_mi.results import Results
 from neural_mi.transforms import describe as _describe_preprocessing, resolve as _resolve_preprocessing
 from neural_mi.validation import (ENCODER_CHOICES, LOSS_SETTINGS, PROCESSOR_KEYS, DataValidator, ParameterValidator,
                                   announce_loss, check_custom_split, check_encoders, check_estimator_options,
-                                  check_grid, check_requests, check_signal, check_values, normalise_grid,
+                                  check_grid, check_requests, check_signal, check_values, entry_of, normalise_grid,
                                   stream_processors,
                                   warn_depths_beside_a_list, warn_ineffective_settings)
 
@@ -356,7 +356,8 @@ def _time_step(kind: str, bin_size: Optional[float], sample_rate: Optional[float
         return 1.0 / sample_rate
     clock = None if clock is None else np.asarray(clock, dtype=float).ravel()
     if clock is not None and len(clock) > 1:
-        return float(np.median(np.diff(clock)))
+        # The period of a clock is measured once (data.grid.sample_clock).
+        return sample_clock(len(clock), clock)[1]
     return 1.0
 
 
@@ -469,7 +470,7 @@ def _check_lag_counts(grid: Optional[dict], over_time: bool, rows_given: bool) -
     reason = ("A function over time counts its lag in steps of its grid." if over_time else
               "A call without a window reads its rows as given, so its lag counts rows.")
     for value in (grid or {}).get('lag', []):
-        check_value("lag=...", {'type': int, 'whole': True, 'reason': reason}, value)
+        check_value("lag=...", {'type': int, 'reason': reason}, value)
 
 
 def _record_lags(call: 'Call', settings: Dict[str, Any], lags) -> None:
@@ -808,20 +809,21 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     check_values(settings=settings, grid=grid, analysis=analysis, own=own,
                  rigorous=correction.settings() if correction is not None else None,
                  permutation=permutation.settings() if permutation is not None else None,
-                 arguments={'n_workers': n_workers, 'seed': seed, 'device': device,
+                 arguments={'n_workers': n_workers, 'n_repeats': n_repeats, 'seed': seed, 'device': device,
                             'warn_networks_above': warn_networks_above, 'equalize_rows': equalize_rows,
                             'verbose': verbose, 'show_progress': show_progress},
                  window=window, lag=lag)
-    # The call reads each value as a value of Python, whichever kind the caller gave (places.plain).
-    settings, own = {key: plain(value) for key, value in settings.items()}, {key: plain(v) for key, v in own.items()}
-    grid = {key: [plain(value) for value in values] for key, values in grid.items()} if grid else grid
+    # The call reads each value as a value of Python, whichever kind the caller gave, and a count given as a float
+    # with a whole value as the whole number (places.read_as).
+    settings = {key: read_as(entry_of(key)[0], value) for key, value in settings.items()}
+    own = {key: read_as(spec.settings.get(key), value) for key, value in own.items()}
+    grid = {key: [read_as(entry_of(key)[0], value) for value in values] for key, values in grid.items()} if grid else grid
     window = {key: plain(value.tolist() if isinstance(value, np.ndarray) else value)
               for key, value in (window or {}).items()}
-    lag, n_workers, seed, equalize_rows = plain(lag), plain(n_workers), plain(seed), plain(equalize_rows)
-    warn_networks_above, verbose, show_progress = plain(warn_networks_above), plain(verbose), plain(show_progress)
-    if isinstance(n_repeats, bool) or not isinstance(n_repeats, (int, np.integer)) or n_repeats < 1:
-        raise ValueError(f"n_repeats is how many times each configuration runs, a whole number of at least 1. "
-                         f"Got {n_repeats!r}.")
+    lag, seed, equalize_rows = plain(lag), read_as(entry_of('random_seed')[0], seed), plain(equalize_rows)
+    n_workers, n_repeats = read_as(ARGUMENTS['n_workers'], n_workers), read_as(ARGUMENTS['n_repeats'], n_repeats)
+    warn_networks_above = read_as(entry_of('warn_networks_above')[0], warn_networks_above)
+    verbose, show_progress = plain(verbose), plain(show_progress)
     if n_repeats > 1:
         # The repeats of every configuration are the values of the key repeat_id of the grid, which seed them.
         grid = {**(grid or {}), 'repeat_id': list(range(int(n_repeats)))}
@@ -847,7 +849,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     if pairwise is not False:
         own['pairs'] = pairs
     corrected = correction is not None
-    fit = correction.settings() if corrected else {}
+    fit = {key: read_as(RIGOROUS_SETTINGS.get(key), value) for key, value in correction.settings().items()} \
+        if corrected else {}
     kind, parameters = resolve_quantity(request) if request is not None else (QUANTITIES['mi'], {})
     check_grid(analysis, grid, model, training, output, split, estimator,
                 quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several,
@@ -864,7 +867,9 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         seed = int(np.random.randint(2 ** 31))
         logger.info(f"No seed was given: using seed={seed}, recorded in Results.settings['random_seed'].")
     # The settings of the permutation test, resolved, or None without a test.
-    tested = resolved_settings(PERMUTATION_SETTINGS, permutation.settings()) if permutation is not None else None
+    tested = resolved_settings(PERMUTATION_SETTINGS, {key: read_as(PERMUTATION_SETTINGS.get(key), value) for key, value
+                                                      in permutation.settings().items()}) \
+        if permutation is not None else None
 
     # How each stream is read, resolved once with every setting of its processor (data.plan.resolve_streams). Y is
     # resolved without data too, because a producer that builds its Y from the channels of X reads it with the
@@ -1019,7 +1024,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     DataValidator(x_data, y_data, processor_of['x'], processor_of['y'], names=kind.signals[:2]).validate()
     # Checked per side, since the two sides can name different encoders and are read through their own
     # processor. A sequential encoder on Y with a static Y is the same mistake as on X. Every encoder a grid names
-    # is checked. A quantity defined by time offsets builds its rows from raw (T, n_channels) series. That is the
+    # is checked. A quantity defined by time offsets builds its rows from raw (n_samples, n_channels) series. That is the
     # shape that it expects.
     sides = [('encoder', setting(params, 'encoder'), 'x', x_data)
              for params in grid_settings(settings, grid, ('encoder',))]
@@ -1127,7 +1132,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         built = plan.rows()
         if plan.geometry() is not None:
             record_rows(settings, plan.geometry())
-        report.warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings,
+        report.warn_small_sample(n_rows, 'windows' if windowed else 'rows', settings,
                                       rows=dict(built['windows']), streams=streams, sweep_grid=grid,
                                       encoder_scales=scaled_inputs(settings), dropped=dropped)
     report.warn_if_shift_windows_dead(settings, shifts or (offsets and int(parameters.get('stride') or 1) > 1),

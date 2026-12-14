@@ -295,7 +295,7 @@ def mi(x: Signal, y: Optional[Signal] = None, *, window_size: Window = None, ste
     ----------
     x, y : array-like or record of a signal
         The two signals. A record says what a signal is and how to read it: ``nmi.Continuous(data)`` for an array
-        of the shape ``(n_timepoints, n_channels)``, ``nmi.Spikes(spike_times)`` for a list of 1-D arrays of spike
+        of the shape ``(n_samples, n_channels)``, ``nmi.Spikes(spike_times)`` for a list of 1-D arrays of spike
         times, one for each channel, and ``nmi.Categorical(labels)`` for labels. A plain array of one or two
         dimensions is a continuous signal without a clock when the call has a window. Without a window a plain
         array holds rows that are built already, of the shape ``(n_samples, n_channels)`` or
@@ -376,7 +376,7 @@ def active_information_storage(x: Signal, *, history_window: Union[int, list], f
 
     Parameters
     ----------
-    x : array-like, shape (T, n_channels)
+    x : array-like, shape (n_samples, n_channels)
         A raw time series, or a record of a signal that the call reads at its time step: one sample of a
         continuous signal or the ``bin_size`` of spikes.
     history_window : int or list of int
@@ -415,7 +415,7 @@ def predictive_information(x: Signal, *, history_window: Union[int, list],
 
     Parameters
     ----------
-    x : array-like, shape (T, n_channels)
+    x : array-like, shape (n_samples, n_channels)
         A raw time series.
     history_window : int or list of int
         The length of the past window. See :func:`active_information_storage` for a list.
@@ -449,7 +449,7 @@ def cross_predictive_information(*, source: Signal, target: Signal, history_wind
 
     Parameters
     ----------
-    source, target : array-like, shape (T, n_channels)
+    source, target : array-like, shape (n_samples, n_channels)
         The two signals, with the same leading dimension. The value depends on their order, so the call names them.
     history_window : int or list of int
         The length of the past window of the source. See :func:`active_information_storage` for a list.
@@ -498,7 +498,7 @@ def transfer_entropy(x: Optional[Signal] = None, *, source: Optional[Signal] = N
     x : array-like, optional
         One recording alone, with ``pairwise``: the pairs are pairs of its channels, each from its first channel
         to its second.
-    source, target : array-like, shape (T, n_channels)
+    source, target : array-like, shape (n_samples, n_channels)
         Raw time series with the same leading dimension. The call builds its own history and prediction arrays, so
         do not window these first. Records of signals, as in ``nmi.Spikes(spike_times, bin_size=...)``, put spike
         times or signals on separate clocks onto one grid of rows one step wide.
@@ -554,9 +554,9 @@ def conditional_transfer_entropy(x: Optional[Signal] = None, *, source: Optional
     x : array-like, optional
         One recording alone, with ``pairwise``: the pairs are pairs of its channels, each from its first channel
         to its second.
-    source, target : array-like, shape (T, n_channels)
+    source, target : array-like, shape (n_samples, n_channels)
         Raw time series with the same leading dimension. The value depends on their order, so the call names them.
-    given : array-like, shape (T, n_channels)
+    given : array-like, shape (n_samples, n_channels)
         The third signal W, with the same leading dimension, or a record of a signal as for ``source``.
     history_window : int or list of int
         The length of the history of the source, the target and W. See :func:`active_information_storage` for a
@@ -634,7 +634,7 @@ def mi_rate(x: Signal, y: Signal, *, history_window: Union[int, list], half_wind
 
     Parameters
     ----------
-    x, y : array-like, shape (T, n_channels)
+    x, y : array-like, shape (n_samples, n_channels)
         Raw time series with the same leading dimension.
     history_window : int or list of int
         The conditioning history of Y, in steps. See :func:`active_information_storage` for a list. At
@@ -671,7 +671,7 @@ def instantaneous_exchange(x: Signal, y: Signal, *, history_window: Union[int, l
 
     Parameters
     ----------
-    x, y : array-like, shape (T, n_channels)
+    x, y : array-like, shape (n_samples, n_channels)
         Raw time series with the same leading dimension.
     history_window : int or list of int
         The conditioning history of both X and Y, in steps. See :func:`active_information_storage` for a list. At
@@ -706,7 +706,7 @@ def directed_information_rate(*, source: Signal, target: Signal, history_window:
 
     Parameters
     ----------
-    source, target : array-like, shape (T, n_channels)
+    source, target : array-like, shape (n_samples, n_channels)
         Raw time series with the same leading dimension. The value depends on their order, so the call names them.
     history_window : int or list of int
         The history of both the source and the target, in steps. See :func:`active_information_storage` for a
@@ -741,7 +741,7 @@ def custom_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int =
     Parameters
     ----------
     data : dict of str to array-like or record of a signal
-        The signals by name, each a series ``(T, n_channels)`` with the same ``T`` or a record of a signal.
+        The signals by name, each a series ``(n_samples, n_channels)`` with the same ``n_samples`` or a record of a signal.
         Records put the signals onto one grid of rows one step wide first.
     spec : dict
         ``{'A': [...], 'B': [...], 'C': [...]}``, each group a list of ``(signal, offset)`` pairs, the offsets

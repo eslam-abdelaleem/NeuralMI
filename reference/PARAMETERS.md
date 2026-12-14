@@ -51,14 +51,14 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 
 ### `Continuous`
 
-`nmi.Continuous` reads a regularly sampled signal of shape `(n_timepoints, n_channels)`.
+`nmi.Continuous` reads a regularly sampled signal of shape `(n_samples, n_channels)`.
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `data` | required | The samples, of shape `(n_timepoints, n_channels)`. A 1-D array is one channel. |
+| `data` | required | The samples, of shape `(n_samples, n_channels)`. A 1-D array is one channel. |
 | `timestamps` | `None` | The time of each sample. The window of the call is then in the unit of the time stamps. |
 | `sample_rate` | `None` | The samples per second. Without `timestamps` the samples then lie at $t_i = i / \mathrm{sample\_rate}$ seconds, so the window of the call is in seconds. A lag (`lag=`) counts in seconds with it. Without `timestamps` and `sample_rate` the window counts samples. |
-| `warn_period_deviation_above` | `0.05` | The call warns when the first interval of the time vector differs from the median interval by more than this fraction of the median interval. The median sets the period either way. |
+| `warn_period_deviation_above` | `0.05` | The call warns when the first interval of the time vector differs from the median interval by more than this fraction of the median interval. The period of the signal is the mean of its intervals of one period either way. |
 | `gap_factor` | `1.5` | A pause between two samples longer than this many periods is a hole. No reading crosses a hole. One missing sample makes a pause of two periods, so it is a hole at the default. Without an interpolation, `2.5` lets a window reach across one missing sample. Its later values are then one slot early. With `interpolation_method='linear'`, `2.5` lets the line fill one missing sample. |
 | `warn_bridged_fraction_above` | `0.3` | With an interpolation, a value is filled when it lies in a pause longer than 1.5 periods. The call warns when more than this share of the values of a kept window is filled. |
 | `channel_names` | `None` | The names of the channels, for the heatmap of a pairwise result. |
@@ -85,13 +85,13 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 
 ### `Categorical`
 
-`nmi.Categorical` reads integer labels of shape `(n_timepoints, n_channels)`. Other values are mapped to consecutive integers with a warning. A function over time cannot read a categorical signal, because its rows spend their last axis on the categories.
+`nmi.Categorical` reads integer labels of shape `(n_samples, n_channels)`. Other values are mapped to consecutive integers with a warning. A function over time cannot read a categorical signal, because its rows spend their last axis on the categories.
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `data` | required | The labels, of shape `(n_timepoints, n_channels)`. |
+| `data` | required | The labels, of shape `(n_samples, n_channels)`. |
 | `timestamps` | `None` | The time of each label. The window of the call is then in the unit of the time stamps. |
-| `min_coverage_fraction` | `0.2` | The share of the slots of a window that must hold a label for the window to be kept. A window without a label is dropped at every value. A window never runs past the first or the last sample of the signal, whatever this setting allows. |
+| `min_coverage_fraction` | `0.2` | The share of the slots of a window that must hold a label for the window to be kept. The count is the next whole number of slots that honours the share, so 0.07 of 100 slots is 7 slots. A window without a label is dropped at every value. A window never runs past the first or the last sample of the signal, whatever this setting allows. |
 | `sample_rate` | `None` | The labels per second. Without `timestamps` the labels then lie at $t_i = i / \mathrm{sample\_rate}$ seconds, so the window of the call is in seconds. A lag (`lag=`) counts in seconds with it. Without `timestamps` and `sample_rate` the window counts labels. |
 | `encoding_method` | `'majority_vote'` | `'majority_vote'` (the most frequent label, one-hot), `'probability'` (the label frequencies) or `'full_trajectory'` (the number of the labels of each category in each slot of the window, slot after slot, so a slot without a label stays empty). Under `reading_method='clock'` a slot holds one label at most, so its entries are a one-hot vector. |
 | `reading_method` | `'clock'` | How a window reads the labels. `'clock'` reads them as samples on a clock: a window holds the labels of the samples that a continuous window with the same start holds. `'timestamps'` gives a window every label that is stamped inside it, each in the slot that its stamp falls in. Labels whose time stamps lie on no clock, such as events or the labels of trials, need `'timestamps'`. |
@@ -228,7 +228,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `split_method` | `'blocked'` | `'blocked'` holds out contiguous stretches, for time series. `'random'` holds out random samples, for independent samples. |
 | `train_fraction` | `0.9` | Fraction of the samples used for training. |
 | `n_test_blocks` | `5` | Number of contiguous test stretches under `'blocked'`. |
-| `split_gap_fraction` | `0.5` | Gap left between training and test stretches as a fraction of a test block. |
+| `split_gap_fraction` | `0.5` | Gap left between training and test stretches as a fraction of a test block. The gap is the next whole number of rows that honours the fraction, so 0.25 of a block of 2 rows is 1 row. The data check gives the blocks and the gap in the log. |
 | `train_indices`, `test_indices` | `None` | An explicit split given as two lists. It overrides the settings above. The indices address the rows that the network trains on, so they are refused where those rows are not the ones passed in: with a `lag`, in transfer entropy, with `rigorous=True`, with the lagged split of `dimensionality()`, for records of a signal, for the windows of plain arrays (a window and a step of one sample keep the samples as the rows) and for the rows that a quantity over time builds. |
 
 ## `Estimator`
@@ -289,7 +289,7 @@ These settings are those of the permutation test. A call asks for the test with 
 |--|--|----|
 | `n_permutations` | `25` | The null trials. Each one reruns the whole call. The smallest p-value that the test can report is `1 / (n_permutations + 1)`. It lies below 0.05 from 20 trials on. |
 | `shuffle_method` | `'circular'` | How X is moved. `'circular'` shifts it by one random offset with wrap-around and excludes offsets that lie within `min_shift_fraction` of the length of the recording from zero. `'block'` reorders contiguous blocks that are one window long. |
-| `min_shift_fraction` | `0.1` | The share of the recording's length within which a circular shift counts as too close to zero, in either direction, to break the dependence. It must be at least 0 and below 0.5. A circular shift moves the samples of X by a whole number of samples. A call whose X leaves no whole number of samples between the two bounds stops before any work, as 0.499 does on 101 samples. |
+| `min_shift_fraction` | `0.1` | The share of the recording's length within which a circular shift counts as too close to zero, in either direction, to break the dependence. It must be at least 0 and below 0.5. A circular shift moves the samples of X by a whole number of samples. Each bound is the next whole number of samples that honours the share, and the log gives the bounds. A call whose X leaves no whole number of samples between the two bounds stops before any work, as 0.499 does on 101 samples. |
 | `warn_permutations_below` | `20` | The call warns when a permutation test runs fewer trials than this. |
 
 ## The two measurements

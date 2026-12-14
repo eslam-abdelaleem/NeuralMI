@@ -202,7 +202,7 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
         """
         Convert spike times into windowed format.
         Spike data of form [(n_channels, n_spikes)] is reshaped to
-        (n_windows, n_channels, n_timepoints_in_window).
+        (n_windows, n_channels, n_samples_in_window).
 
         Supports both non-overlapping and overlapping windows (step_size < window_size).
         Each spike is assigned to every window whose time range contains it.

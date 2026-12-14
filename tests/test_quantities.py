@@ -747,7 +747,8 @@ class TestStride:
     @pytest.mark.parametrize("bad", [0.5, 0, -1, 'two', True])
     def test_rejects_a_stride_that_is_not_a_whole_count(self, bad):
         x, _y = self._oracle.sample(400, seed=5)
-        with pytest.raises(ValueError, match="stride must be"):
+        with pytest.raises((TypeError, ValueError), match=r"active_information_storage\(stride=\.\.\.\) must be a whole "
+                                                          r"number of at least 1"):
             nmi.active_information_storage(torch.from_numpy(x), history_window=3, stride=bad,
                                            model=_MODEL, training=_TRAINING,
                                            show_progress=False, seed=0)
@@ -755,7 +756,7 @@ class TestStride:
     def test_fractional_stride_points_to_step_fraction(self):
         """The message has to explain why a fraction works for mi() with a window and not here."""
         x, _y = self._oracle.sample(400, seed=5)
-        with pytest.raises(ValueError, match="no fractional reading(.|\n)*step_fraction"):
+        with pytest.raises(TypeError, match="counts its stride in time steps(.|\n)*step_fraction"):
             nmi.active_information_storage(torch.from_numpy(x), history_window=3, stride=0.5,
                                            model=_MODEL, training=_TRAINING,
                                            show_progress=False, seed=0)
@@ -774,21 +775,33 @@ class TestWindowParameters:
         return rng.standard_normal((T, 1)).astype('float32'), rng.standard_normal((T, 1)).astype('float32')
 
     @pytest.mark.parametrize('call, message', [
-        (lambda x, y: nmi.mi_rate(x, y, history_window=-1, half_window_x=3), "history_window must be >= 0"),
-        (lambda x, y: nmi.mi_rate(x, y, history_window=2, half_window_x=[3, -1]), "half_window_x must be >= 0"),
-        (lambda x, y: nmi.instantaneous_exchange(x, y, history_window=1.5), "history_window must be a whole number"),
-        (lambda x, y: nmi.directed_information_rate(source=x, target=y, history_window=True), "history_window must be a whole number"),
-        (lambda x, y: nmi.active_information_storage(x, history_window=0), "history_window must be >= 1"),
-        (lambda x, y: nmi.active_information_storage(x, history_window=3, future_window=0), "future_window must be >= 1"),
-        (lambda x, y: nmi.predictive_information(x, history_window=[2, 0]), "history_window must be >= 1"),
-        (lambda x, y: nmi.cross_predictive_information(source=x, target=y, history_window=0), "history_window must be >= 1"),
-        (lambda x, y: nmi.transfer_entropy(source=x, target=y, history_window=0), "history_window must be >= 1"),
+        (lambda x, y: nmi.mi_rate(x, y, history_window=-1, half_window_x=3),
+         r"mi_rate\(history_window=\.\.\.\) must be a whole number of at least 0\. It is -1\."),
+        (lambda x, y: nmi.mi_rate(x, y, history_window=2, half_window_x=[3, -1]),
+         r"mi_rate\(half_window_x=\.\.\.\) must be a whole number of at least 0\. It is -1\."),
+        (lambda x, y: nmi.instantaneous_exchange(x, y, history_window=1.5),
+         r"instantaneous_exchange\(history_window=\.\.\.\) must be a whole number of at least 0\. It is 1\.5\. "
+         r"instantaneous_exchange\(\) counts its windows in time steps\."),
+        (lambda x, y: nmi.directed_information_rate(source=x, target=y, history_window=True),
+         r"directed_information_rate\(history_window=\.\.\.\) must be a whole number of at least 0\. It is True\."),
+        (lambda x, y: nmi.active_information_storage(x, history_window=0),
+         r"active_information_storage\(history_window=\.\.\.\) must be a whole number of at least 1\. It is 0\."),
+        (lambda x, y: nmi.active_information_storage(x, history_window=3, future_window=0),
+         r"active_information_storage\(future_window=\.\.\.\) must be a whole number of at least 1\. It is 0\."),
+        (lambda x, y: nmi.predictive_information(x, history_window=[2, 0]),
+         r"predictive_information\(history_window=\.\.\.\) must be a whole number of at least 1\. It is 0\."),
+        (lambda x, y: nmi.cross_predictive_information(source=x, target=y, history_window=0),
+         r"cross_predictive_information\(history_window=\.\.\.\) must be a whole number of at least 1\. It is 0\."),
         (lambda x, y: nmi.transfer_entropy(source=x, target=y, history_window=0),
-         "history_window must be >= 1"),
+         r"transfer_entropy\(history_window=\.\.\.\) must be a whole number of at least 1\. It is 0\."),
+        (lambda x, y: nmi.transfer_entropy(source=x, target=y, history_window=2.0, future_window=0.5),
+         r"transfer_entropy\(future_window=\.\.\.\) must be a whole number of at least 1\. It is 0\.5\."),
     ], ids=['negative_history', 'negative_half_width', 'fractional_history', 'bool_history', 'empty_ais_history',
             'empty_future', 'empty_predictive_history', 'empty_cross_history', 'empty_history', 'run_transfer'])
     def test_a_window_that_is_not_a_count_of_steps_is_refused(self, call, message):
-        with pytest.raises(ValueError, match=message):
+        """One check reads every count (places.check_value). A value of another type is a TypeError, and a whole
+        number outside the bounds a ValueError."""
+        with pytest.raises((TypeError, ValueError), match=message):
             call(*self._xy())
 
     def test_mi_rate_needs_half_width(self):

@@ -234,6 +234,28 @@ def plain(value: Any) -> Any:
     return value
 
 
+def _counts(entry: Optional[Mapping[str, Any]]) -> bool:
+    """Whether ``entry`` takes whole numbers and no other numbers: an entry of a count."""
+    allowed = _types(entry) if entry else ()
+    return int in allowed and float not in allowed
+
+
+def _whole(value: Any) -> bool:
+    """Whether ``value`` is a float with a whole value, such as 2.0."""
+    return isinstance(value, float) and math.isfinite(value) and value.is_integer()
+
+
+def read_as(entry: Optional[Mapping[str, Any]], value: Any) -> Any:
+    """``value`` as a call reads it after the one check (:func:`check_value`): a value of Python (:func:`plain`),
+    and a float with a whole value as the whole number where ``entry`` counts, also inside a list."""
+    value = plain(value)
+    if _counts(entry) and _whole(value):
+        return int(value)
+    if entry and isinstance(value, (list, tuple)) and 'items' in entry:
+        return type(value)(read_as(entry['items'], item) for item in value)
+    return value
+
+
 def _in(value: Any, choices: Sequence[Any]) -> bool:
     """Whether ``value`` is one of ``choices``, as a value of the same type: True is no choice 1."""
     return any(value is choice or (type(value) is type(choice) and value == choice) for choice in choices)
@@ -243,7 +265,7 @@ def _takes(entry: Mapping[str, Any], value: Any, choices: Optional[Sequence[Any]
     """None when ``entry`` takes ``value``, or else the class of the error that refuses it: TypeError for a value
     of a type that the entry does not take, ValueError for a value of the right type outside the entry."""
     value = plain(value)
-    if entry.get('whole') and isinstance(value, float) and math.isfinite(value) and value.is_integer():
+    if _counts(entry) and _whole(value):
         # A count takes a float with a whole value, such as 2.0.
         value = int(value)
     if 'kinds' in entry:
@@ -284,8 +306,8 @@ def check_value(place: str, entry: Mapping[str, Any], value: Any, choices: Optio
     """The one check of a value against its entry, before any work reads the value.
 
     An entry of :mod:`neural_mi.defaults` gives the types of a setting (``'type'``) and the bounds of a number.
-    ``'min'`` and ``'max'`` take their bound, and ``'above'`` and ``'below'`` do not. An entry of whole numbers with
-    ``'whole'`` also takes a float with a whole value, such as 2.0. ``'words'`` lists the words that a
+    ``'min'`` and ``'max'`` take their bound, and ``'above'`` and ``'below'`` do not. An entry of whole numbers, a count,
+    also takes a float with a whole value, such as 2.0 (:func:`read_as`). ``'words'`` lists the words that a
     setting of numbers also takes, and ``'choices'`` the values that a setting of choices takes. ``'items'`` is the
     entry of each item of a list, ``'min_items'`` the fewest items and ``'min_different'`` the fewest different items.
     An entry with ``'kinds'`` takes a value that one of its kinds takes. ``'reason'`` says why a bound is where it is,

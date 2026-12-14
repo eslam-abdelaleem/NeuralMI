@@ -464,7 +464,7 @@ class TestPipelineInvariants:
 
     def test_categorical_window_dataset_2d_non_integer_relabel_preserves_shape(self):
         """Relabeling non-integer 2-D (multi-channel) labels must preserve the
-        (n_timepoints, n_channels) shape -- np.unique(..., return_inverse=True)
+        (n_samples, n_channels) shape -- np.unique(..., return_inverse=True)
         always returns a flattened array, so a missing reshape silently
         collapsed multi-channel string/float labels to 1-D."""
         data = np.array([['a', 'b'], ['b', 'a'], ['a', 'a'], ['b', 'b']])

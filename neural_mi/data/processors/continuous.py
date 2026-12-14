@@ -1,6 +1,7 @@
 # neural_mi/data/processors/continuous.py
 """The processor of a continuous stream: windows of the recorded samples of a signal on a regular clock, or of
 the values that an interpolation reads between them."""
+import functools
 import warnings
 from typing import Optional
 
@@ -31,11 +32,14 @@ def previous(timestamps, values, target_times):
     return values[np.clip(np.searchsorted(timestamps, target_times, side='right') - 1, 0, len(timestamps) - 1)]
 
 
-def sinc(timestamps, values, target_times, half_window_x: int = SINC_HALF_WIDTH):
+def sinc(timestamps, values, target_times, half_window_x: int = SINC_HALF_WIDTH, period: Optional[float] = None):
     """A weighted sum of the ``2 * half_window_x`` samples around each target time. The weights are a sinc
     function under a Lanczos window that reaches ``half_window_x`` periods to each side, on the clock of the
-    median interval of ``timestamps``, so the stamps must lie on a regular clock."""
-    period = float(np.median(np.diff(timestamps)))
+    period of the stream, so the stamps must lie on a regular clock. A dataset passes the period of the whole
+    stream (``period``), so a part of a recording reads the clock of the whole. Without it the period is measured on
+    ``timestamps`` (:func:`neural_mi.data.grid.sample_clock`)."""
+    if period is None:
+        period = sample_clock(len(timestamps), timestamps)[1]
     first = np.searchsorted(timestamps, target_times, side='right') - half_window_x
     if first.min() < 0 or first.max() + 2 * half_window_x > len(timestamps):
         raise ValueError(f"The sinc kernel needs {half_window_x} samples on each side of every target time.")
@@ -84,7 +88,8 @@ def interpolation_reach(method, period: float) -> float:
 class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
     """Windows of the recorded samples of a continuous stream.
 
-    The period of the stream is the median interval of its time stamps, or ``1 / sample_rate``. A pause longer
+    The period of the stream is ``1 / sample_rate``, or else the mean of the intervals of one period of its time
+    stamps (:func:`neural_mi.data.grid.sample_clock`). A pause longer
     than ``gap_factor`` periods is a hole, and a stretch is a run of samples without a hole
     (:func:`neural_mi.data.grid.stretches`). A window of n values holds n samples of one stretch that follow
     each other, from the sample nearest to its start (:func:`neural_mi.data.grid.nearest_samples`). A window
@@ -112,8 +117,8 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         ----------
         stream : Stream
             The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
-            data has the shape ``(n_timepoints, n_channels)``. Arrays with additional trailing dimensions are
-            flattened to ``(n_timepoints, n_channels * ...)``. Its time vector holds the stamp of each sample.
+            data has the shape ``(n_samples, n_channels)``. Arrays with additional trailing dimensions are
+            flattened to ``(n_samples, n_channels * ...)``. Its time vector holds the stamp of each sample.
             Without one, the stamps come from ``sample_rate`` or are the sample numbers. The windower reads
             ``sample_rate``, ``warn_period_deviation_above``, ``gap_factor``, ``warn_bridged_fraction_above`` and
             ``interpolation_method`` (``reference/PARAMETERS.md``).
@@ -128,13 +133,15 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             data = data.detach().cpu().numpy()
 
         if data.ndim == 1:
-            data = np.expand_dims(data, 1)  # (n_timepoints, 1)
+            data = np.expand_dims(data, 1)  # (n_samples, 1)
         elif data.ndim >= 3:
-            n_timepoints = data.shape[0]
-            data = data.reshape(n_timepoints, -1)
-        self.data_orig = data  # (n_timepoints, n_channels)
+            n_samples = data.shape[0]
+            data = data.reshape(n_samples, -1)
+        self.data_orig = data  # (n_samples, n_channels)
 
         self.timestamps, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
+        # A sample rate beside time stamps sets the period, and the stamps set where the samples lie.
+        self.rate_beside_stamps = settings['sample_rate'] if stream.time is not None else None
         self.warn_period_deviation_above = warn_period_deviation_above
         self.gap_factor, self.warn_bridged_fraction_above = settings['gap_factor'], settings['warn_bridged_fraction_above']
         diffs = np.diff(self.timestamps)
@@ -147,8 +154,9 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
                 warnings.warn(
                     f"The first inter-sample interval "
                     f"({first_two:.6g}) differs from the median ({median:.6g}) by more "
-                    f"than nmi.Continuous(warn_period_deviation_above={warn_period_deviation_above:g}) of the median. The dataset uses the "
-                    f"median. Check your time vector for boundary artifacts.",
+                    f"than nmi.Continuous(warn_period_deviation_above={warn_period_deviation_above:g}) of the median. The windows read "
+                    f"the period {self.period:.6g}, the mean of the intervals of one period. Check your time vector for "
+                    f"boundary artifacts.",
                     UserWarning, stacklevel=user_stacklevel()
                 )
 
@@ -161,6 +169,9 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         check_interpolation(self.interpolation_method, self.gap_factor)
         self._kind = interpolation_kind(self.interpolation_method)
         self._set_clock(stream, self.gap_factor)
+        if self.interpolation_method == 'sinc':
+            # The kernel reads the clock of the whole stream, also in a part of a recording.
+            self._kind = functools.partial(sinc, period=self.period)
         pauses = np.diff(self.timestamps) / self.period
         holes = pauses[pauses > self.gap_factor + PAUSE_TOLERANCE]
         self.common_hole = self.longest_pause = None

@@ -36,7 +36,7 @@ from scipy.stats import norm
 from neural_mi.config import SIGNALS
 from neural_mi.data.processors import builds_its_rows
 from neural_mi.messages import user_stacklevel
-from neural_mi.places import listed_as, wrong_value
+from neural_mi.places import check_value, listed_as, read_as, wrong_value
 
 # The public names of the module: the transforms. The helpers that other modules import are no public names.
 __all__ = ['Transform', 'Standardize', 'ZCA', 'PCA', 'Copula', 'ARWhitening']
@@ -138,11 +138,10 @@ class PCA(Transform):
     invertible = True
 
     def __init__(self, n_components: Optional[int] = None):
-        if n_components is not None and (isinstance(n_components, bool) or not isinstance(n_components, int)
-                                         or n_components < 1):
-            raise ValueError(f"PCA(n_components=...) takes a whole number of components from 1, "
-                             f"got {n_components!r}.")
-        self.n_components = n_components
+        # A count of components, with the one check of a count (places.check_value).
+        entry = {'type': int, 'min': 1, 'default': None}
+        check_value("PCA(n_components=...)", entry, n_components)
+        self.n_components = read_as(entry, n_components)
 
     @property
     def label(self) -> str:
@@ -239,9 +238,10 @@ class ARWhitening(Transform):
     invertible = True
 
     def __init__(self, order: Optional[int] = None):
-        if order is not None and (isinstance(order, bool) or not isinstance(order, int) or order < 0):
-            raise ValueError(f"ARWhitening(order=...) takes a whole number from 0, got {order!r}.")
-        self.order = order
+        # A count of past steps, with the one check of a count (places.check_value).
+        entry = {'type': int, 'min': 0, 'default': None}
+        check_value("ARWhitening(order=...)", entry, order)
+        self.order = read_as(entry, order)
 
     @property
     def label(self) -> str:

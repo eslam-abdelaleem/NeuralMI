@@ -65,6 +65,19 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: a count of samples and a duration follow one rule each (F-25)
+
+- A count is a whole number. One check reads every count: the windows and the stride of a quantity over time, `n_repeats`, the offsets of a spec of `custom_quantity`, the settings of whole numbers of the groups, of the records and of the analyses, and the two counts of the transforms. A count takes a float with a whole value, such as 2.0. The call reads it as the whole number (`places.read_as`). A fraction and a bool stop the call with the one text of a wrong value. An offset of -0.5 stopped the call with an error of Python before.
+- A fraction of a count becomes the next whole number that honours it (`data.grid.whole_at_least`). `split_gap_fraction` rounded to the even number, so 0.25 of a block of 2 rows left out no row. It leaves out 1 row now. The bounds of a circular shift and the labels that keep a categorical window follow the same rule, so `min_coverage_fraction=0.07` keeps a window with 7 labels in 100 slots. The line of the data check says how the split holds out its rows, with the number of blocks, the rows of a block and the rows of the gap. A call with more blocks than held-out rows says so there. The log gives the bounds of a circular shift. The message of dropped windows gives the labels that keep a categorical window.
+- The result records the window and the step as the plan cut them (`row_span` and `row_step`). A window of 2.5 samples with a step of 0.5 samples records 3 and 1, where it recorded 2.5 and 0.5. On the grid in time the step stays a duration.
+- A window of a spike signal that is no whole number of its bins warns, as a window that is no whole number of samples does. The warning gives the bins and their width.
+- The period of a signal is measured in one place (`data.grid.sample_clock`). The function over time, the block shuffle of the permutation test and the sinc kernel took the median interval of the time stamps. A part of a recording reads the period of the whole in the sinc kernel and in the reach of the rows. On a clock with jitter a quantity over time keeps every row.
+- The warning about the first interval of the time stamps names the period that the windows read.
+- A sample rate beside time stamps: the refusal of a window that the samples cannot fill names the rate and the samples. The message of dropped windows names the rate where it sets the period.
+- Two signals are cut by their sample numbers only where the first sample of each is the sample that a start at the first sample of X reads. A signal whose clock is 0.45 to 0.5 periods late goes to the grid in time, where it reads the earlier sample. A signal up to 0.55 periods early is cut by its sample numbers.
+- One word names each thing. A sample belongs to a signal. A step is the time step of a quantity over time. A row is what the estimator receives. "Timepoint" is gone, and `(T, n_channels)` is `(n_samples, n_channels)`. `stride` counts steps. The line of the data check counts rows.
+- The numbers change where the gap of a block was rounded to the even number, so the rigorous correction changes on its smaller chunks. They change for a clock with jitter and for a clock 0.45 to 0.55 periods off the clock of X.
+
 ### Changed: the lag follows the time settings of its call (F-24)
 
 - A lag pairs the window of X at the time t with the window of every other signal at the time t + lag. The row plan reads the windows of each such signal the lag later, on the clock of that signal (`data.plan.Stream.lag`). The engine cut the arrays by a number of rows before the plan existed. That cut is gone with `analysis/lag.py`.

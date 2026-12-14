@@ -38,7 +38,7 @@ def test_transfer_entropy_rejects_rows_built_already():
     with the word of the call."""
     x = np.random.randn(20, 3, 5)  # 3-D (pre-windowed)
     y = np.random.randn(20, 3, 5)
-    with pytest.raises(ValueError, match=r"transfer_entropy\(\) builds its rows from \(T, n_channels\) series, and "
+    with pytest.raises(ValueError, match=r"transfer_entropy\(\) builds its rows from \(n_samples, n_channels\) series, and "
                                          r"the signal `source` has shape"):
         nmi.transfer_entropy(source=x, target=y, history_window=2, model=_MODEL, training=_TRAINING, n_workers=1)
 

@@ -27,7 +27,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from neural_mi.data.offsets import validate_stride, validate_window
+from neural_mi.data.offsets import check_spec, validate_stride, validate_window
 from neural_mi.data.rows import IDENTITY_KEY, describe_rows, same_rows
 from neural_mi.defaults import setting
 from neural_mi.estimators import ESTIMATORS
@@ -149,20 +149,23 @@ def resolve_quantity(quantity) -> Tuple[QuantityKind, Dict[str, Any]]:
             continue
         value = request.parameters[name]
         if name == 'stride':
-            value = validate_stride(value, f"{kind.name}()")
+            value = validate_stride(value, kind.name)
         elif schema['type'] is int and isinstance(value, (list, tuple, range, np.ndarray)):
             # A list for a window runs every value, one preparation of the rows each, as a list for the window of a
             # call does (engine._grid_with_window).
             if len(value) == 0:
                 raise ValueError(f"{name} is an empty list. It needs one value at least.")
-            value = [validate_window(v, name, f"{kind.name}()", schema.get('min', 1)) for v in value]
+            value = [validate_window(v, name, kind.name, schema.get('min', 1)) for v in value]
         elif schema['type'] is int and value is None and 'default' in schema and schema['default'] is None:
             # A window that is unset takes the length of another window (_OPTIONAL_WINDOW).
             value = None
         elif schema['type'] is int:
-            value = validate_window(value, name, f"{kind.name}()", schema.get('min', 1))
+            value = validate_window(value, name, kind.name, schema.get('min', 1))
         else:
             check_value(f"{kind.name}({name}=...)", schema, value)
+            if name == 'spec':
+                # The groups of a spec and its offsets, each a whole number of time steps.
+                value = {group: pairs for group, pairs in check_spec(value).items() if pairs or group in value}
         resolved[name] = value
     return kind, resolved
 
