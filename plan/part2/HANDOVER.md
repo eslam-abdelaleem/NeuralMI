@@ -665,3 +665,29 @@ For the owner, from this batch:
 - A fault that no step names: the same rows passed as an array and as a list of rows (`x.tolist()`) get different nulls under a permutation. With `shuffle_method='block'` the null of the list is empty. The permutation decides from the form of the data whether X is a spike population, where the plan reads the kind of the stream. A fix changes numbers, so it waits.
 - F-11, item 4: `data/plan.py` keeps the checks of the records and the messages about dropped windows, as the step allows. Its docstring names them. A move into two modules is possible without a cycle of imports.
 - F-11, item 1: the new module is `analysis/report.py`. Its name is one word for its job, as the names of the other modules of `analysis/` are.
+
+### 14 Dec 2026: the fixes of the audit, batches `words` and `tests`
+
+The batch `words` has six steps in five commits. The batch `tests` has two steps in one commit.
+
+1. F-12 (`c1172ae`). The lines of the pages that described an earlier form of the library, or something that the code does not do, follow the code.
+2. F-13 (`0c81311`). The docstrings and the comments name the call, the modules and the routes that exist.
+3. F-14 (`6c9bcc1`). The messages use the names of the call. A wrong value of a setting has one form that names its group, as a wrong name has.
+4. F-16 and F-47 (`d7dd516`). The public names keep no word of the earlier form. `result.settings` holds every resolved setting under its own name and the values of a grid in the order of the call.
+5. F-15 (`e6affcc`). The tutorials and the figure notebook name what the library has. The sample sweep of the figure notebook was computed again with `nmi.mi`. The six notebooks ran again in 2968 s. No stored output is an error.
+6. F-17 and F-18 (`68ec32d`). The tests are named after what they test. The tests that compared a call with itself compare two routes or are gone. Three new guards read the pages, the docstrings, the messages, the cells and the imports of the notebooks.
+
+The record of `rules_as_checks.py` does not change in either batch. The checks give 127 failures before the batch `words` and 20 after F-47. All 20 belong to F-48. The six scripts of the audit print the same rows and numbers before and after each step. The lines that changed print a message whose words the step changed. At the end of the batch `tests` the fast suite gives 3378 passed and 2 skipped. The commits are local.
+
+For the owner, from these batches:
+- F-14: the messages of a network keep X and Y for its two sides. The warning of KSG about tied values keeps X, Y and Z.
+- F-14, item 8: the warning about the unit of a lag was not added to the branch of spike times, because F-24 removes the warning.
+- F-14: the warnings of the split name the unit of a row with one phrase, "in the units of window_size or, for a quantity over time, in steps of its grid".
+- F-14, item 11: the line of the data check keeps the count of the rows and drops the clause on the noise and the ceiling. The warnings about the curve give that reading.
+- F-16, item 4: `build_offset_arrays` keeps its arguments `missing` and `phases`. `create_dataset` keeps its arguments for F-27.
+- F-16, item 6: the names `plot_rigorous_fit` and `plot_sweep_*` follow the form of the other names. The same holds for the content of `processors.__all__` and the tables in `models.__all__`.
+- F-47: a call with windows records `row_step` and `row_span` at the first level of its record.
+- F-17: the snapshot keeps its keys `named_instantaneous_mi` and `named_block_mi`.
+- F-18: two of the new guards pass on commit `f2a49a2`, the guard of the docstrings of the public names and the guard that reads the files of `git ls-files`.
+- Point 7: the clauses of G-19 on the attributes of `create_dataset`, of G-20 on the file of the encoders and of G-21 on `T` and `use_torch` wait.
+- A fault that no step names: `result.animate()` of `nmi.mi` with `Output(track_embeddings=True)` on 200 rows of 4 channels and 2 epochs did not return in 67 minutes.
