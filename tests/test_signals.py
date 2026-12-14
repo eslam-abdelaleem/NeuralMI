@@ -93,7 +93,9 @@ class TestTheWindowOfACall:
 
     def test_one_record_gives_other_rows_in_another_call(self):
         """One description of spike times cannot know its rows, because the window of a call cuts them. The
-        form of the call with processing= gave 594 rows for the window of 0.1 s. The record gives the same."""
+        form of the call with processing= gave 594 rows for the window of 0.1 s without the step that a default call
+        keeps at its end for the offset of the windows. create_dataset builds the rows of a default call, so the
+        record gives 593 rows for 0.1 s and 118 rows for 0.5 s."""
         rng = np.random.default_rng(0)
         spike_times = [np.sort(rng.uniform(0, 60, size=600)) for _ in range(5)]
         t = np.arange(0, 60, 0.01)
@@ -101,7 +103,7 @@ class TestTheWindowOfACall:
         spikes = nmi.Spikes(spike_times, bin_size=0.01)
         rows = {window: _quietly(lambda: create_dataset(spikes, position, window_size=window)).x_data.shape
                 for window in (0.1, 0.5)}
-        assert rows == {0.1: (594, 5, 10), 0.5: (119, 5, 50)}
+        assert rows == {0.1: (593, 5, 10), 0.5: (118, 5, 50)}
 
     def test_a_record_without_a_window_stops_and_names_window_size(self):
         with pytest.raises(ValueError, match=r"the call has no window_size\. Pass window_size=\.\.\. to the function"):

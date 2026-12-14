@@ -65,6 +65,17 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the call says which rows it leaves out (F-26)
+
+- Each training of a blocked split gives in a line of the log the rows that its gaps leave out and the rows that it trains on. The line was at the debug level.
+- The windows of a call read the stretch of time that every signal covers. A line of the log now gives for each signal the samples or the spikes outside that stretch that no window reads (`data.plan.say_unread_samples`). The spikes of a record after its `duration` get a line of their own. A window of spike times can reach beyond the stretch, and the spikes that it holds there are not counted.
+- Two signals without a clock that differ in length warn with both counts and name `sample_rate`, because the call cannot know whether one recording is shorter or whether the rates differ. A call with a window reads them from their first samples, as before. A quantity over time now reads its plain arrays of different length in the same way. It stopped before. Rows built before the call whose counts differ are still refused, as the guide says.
+- The warning of `max_spikes_per_window` gives the spikes that the cap drops and all spikes of the windows. The call counts them once, on the rows at offset 0, and gives one warning for each signal.
+- Under `equalize_rows=True` a quantity over time counts the rows that it keeps in its line of the log, in the data check and in the small-sample warning. The cut moved into `analysis.estimate.prepare_offsets`, before the count.
+- In a call with a window an estimator without a network reads `use_random_window_offset`, because the setting decides the step that the plan keeps at the end of its grid. The warning about settings without effect leaves it out for such a call, and a grid over it runs.
+- `create_dataset` builds the rows of a call with the default of every group. It keeps one step at the end of the grid for the offset of the windows, so it builds the windows that a default call reads: 39 where it built 40 in a window of 10 samples on 400 samples. `validate_windows=False` keeps every window, as the grid of a quantity over time does.
+- No estimate of a call changes. A quantity over time on plain arrays of different length runs where it stopped, and `create_dataset` builds one window fewer.
+
 ### Changed: the offset of the windows keeps every signal paired (F-35)
 
 - The offset that a call draws at an epoch (`Training(use_random_window_offset=True)`) is a whole number of the periods of every signal that the call reads by its samples: a continuous signal without an interpolation, a categorical signal on a clock and a plain array that a window cuts. One function gives these offsets for both routes of the plan (`data.plan.RowPlan.offsets`). They are the whole multiples inside one step of the shortest time that is a whole number of every period (`data.grid.common_period`). Each such signal starts its windows a whole number of its own samples later, so every moved row keeps the pairing of its unmoved form. Spike times and a signal with an interpolation follow any time. A call without a signal read by its samples draws any time inside one step, as before.

@@ -12,6 +12,12 @@ Step F-24 changed two lines on 14 Dec 2026. The line of F-14 about the log of a 
 lag pairs ("At lag=..."). The line of F-24 with a pause passes lag=[0, 0.03], because a lag on time stamps is in the
 unit of the stamps since that step. The output below shows the call of 10 Dec 2026 with lag=[0, 3].
 
+Step F-26 changed one line and added seven on 14 Dec 2026. The line of F-26 on the default split shows the line of the
+log that gives the rows that the gaps of the split leave out. The seven lines after it show what a call says about
+the samples outside the stretch that every signal covers, about two plain arrays of different length with a window and
+in a quantity over time, about the spikes after the duration of a record, about the spikes beyond the cap of the slots
+and about the rows that equalize_rows keeps, and the windows of create_dataset against a default call.
+
 Result on 10 Dec 2026 at commit f2a49a2 (Apple M3 Pro, CPU, the versions of plan/part2/constraints.txt):
 
 F-02 | transfer_entropy(x, history_window=2, pairwise=True, rigorous=Rigorous(n_chunks=[1, 2, 3]), estimator=Estimator('ksg')).plot() | KeyError: 'channel_x'
@@ -490,7 +496,31 @@ show('F-20', "mi(x, y, rigorous=Rigorous(n_chunks=[1, 2.5, 3]))", estimates_of(l
 # F-26  Rows that a call leaves out
 r, error, _, lines = observe(lambda: nmi.mi(x, y, training=nmi.Training(max_epochs=1), seed=3, show_progress=False, verbose=True, device='cpu'), log=True)
 said = [line.split(' - ')[-1][:95] for line in lines if 'reach the estimator' in line]
-show('F-26', "mi(x, y, verbose=True) on 300 rows with the default split", error or f"rows of the training: {int(r.repeats['train_eval_rows'][0])}, held-out rows: {int(r.repeats['test_eval_rows'][0])}. The log says: {said}")
+gaps = [line.split(' - ')[-1] for line in lines if 'gaps of the blocked split' in line]
+show('F-26', "mi(x, y, verbose=True) on 300 rows with the default split", error or f"rows of the training: {int(r.repeats['train_eval_rows'][0])}, held-out rows: {int(r.repeats['test_eval_rows'][0])}. The log says: {gaps} {said}")
+# F-26, items 2 to 5 and 7  The counts of what a call leaves out
+x400 = np.random.default_rng(0).normal(size=(400, 1))
+spikes30 = [np.sort(np.random.default_rng(1).uniform(0, 30, 2700))]
+LOUD = {**FAST, 'verbose': True}
+for label, call, keep in (
+        ("mi(Continuous(x, sample_rate=10), Continuous(x[:300], sample_rate=10), window_size=1.0)",
+         lambda: nmi.mi(nmi.Continuous(x400, sample_rate=10), nmi.Continuous(x400[:300], sample_rate=10), window_size=1.0, **KSG, **LOUD), 'stretches of time'),
+        ("mi(x[:300], x[:250], window_size=5) on plain arrays", lambda: nmi.mi(x400[:300], x400[:250], window_size=5, **KSG, **LOUD), 'differ in length'),
+        ("transfer_entropy(source=x[:300], target=x[:250], history_window=1) on plain arrays",
+         lambda: nmi.transfer_entropy(source=x400[:300], target=x400[:250], history_window=1, **KSG, **LOUD), 'differ in length'),
+        ("mi(Spikes(times, duration=20), Spikes(times, duration=20), window_size=1.0) on spikes over 30 s",
+         lambda: nmi.mi(nmi.Spikes(spikes30, duration=20), nmi.Spikes(spikes30, duration=20), window_size=1.0, **KSG, **LOUD), 'ends the signal `x`'),
+        ("mi(Spikes(times, max_spikes_per_window=2), Spikes(times, max_spikes_per_window=2), window_size=1.0)",
+         lambda: nmi.mi(nmi.Spikes(spikes30, max_spikes_per_window=2), nmi.Spikes(spikes30, max_spikes_per_window=2), window_size=1.0, **KSG, **LOUD), 'the signal `x` needs'),
+        ("transfer_entropy(source=x, target=y, history_window=[2, 50], equalize_rows=True)",
+         lambda: nmi.transfer_entropy(source=x400, target=x400[::-1].copy(), history_window=[2, 50], equalize_rows=True, **KSG, **LOUD), 'with every offset')):
+    r, error, warned, lines = observe(call, log=True)
+    found = [m for m in warned + [line.split(' - ')[-1] for line in lines] if keep in m]
+    show('F-26', label, error or (found[0] if found else 'nothing said'))
+rows_of = nmi.data.create_dataset(x400, x400, window_size=10, step_size=10)
+r, _, _, _ = observe(lambda: nmi.mi(x400, x400, window_size=10, step_size=10, **KSG, **FAST))
+show('F-26', "create_dataset(x, y, window_size=10, step_size=10) against the same call of mi() on 400 samples",
+     f"create_dataset: {len(rows_of)} windows, mi(): {int(r.repeats['n_windows_built'][0])} windows")
 x3c = np.random.default_rng(0).normal(size=(400, 3))
 y3c = x3c + 0.5 * np.random.default_rng(1).normal(size=(400, 3))
 for label, training in (("mi(x, y, window_size=10, step_size=10, estimator=Estimator('ksg'))", None),

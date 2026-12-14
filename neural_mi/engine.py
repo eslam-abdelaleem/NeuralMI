@@ -34,7 +34,8 @@ from neural_mi.data.check import data_check_settings, refuse_values_that_are_not
 from neural_mi.data.grid import refuse_mixed_streams, sample_clock
 from neural_mi.data.plan import (Stream, check_clocks, check_record, clock_of, drop_note, record_without_window,
                                  refuse_spike_times, report_dropped, resolve_streams, signal_entry,
-                                 warn_spikes_at_window_start, window_without_signal)
+                                 say_unread_samples, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
+                                 window_without_signal)
 from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import ROWS_AT_MOST_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams
@@ -830,8 +831,10 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     grid = _grid_with_lags(lag, grid)
     window, grid = _grid_with_window(window or {}, grid)
     x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid)
+    # A window of the call cuts its rows, alone or as a key of the grid.
+    windowed = 'window_size' in (window or {}) or 'window_size' in (grid or {})
     warn_ineffective_settings(analysis, model, training, output, split, estimator, several_terms=several,
-                               evaluation=evaluation)
+                               evaluation=evaluation, windowed=windowed)
     check_estimator_options(estimator, grid)
     # The estimator of the group and every estimator of a grid: each configuration computes what a separate call
     # with its settings computes, and such a call refuses an estimator that trains no network.
@@ -854,7 +857,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     kind, parameters = resolve_quantity(request) if request is not None else (QUANTITIES['mi'], {})
     check_grid(analysis, grid, model, training, output, split, estimator,
                 quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several,
-                function=function, evaluation=evaluation)
+                function=function, evaluation=evaluation, windowed=windowed)
     check_requests(analysis, model, output, grid, y_data is not None or kind.offsets is not None,
                     permutation is not None, corrected, several_terms=len(kind.terms) > 1, function=function)
 
@@ -1131,6 +1134,8 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         report_dropped(plan.rows(), setting(settings, 'warn_retained_window_fraction_below'))
         dropped = drop_note(plan.rows())
         warn_spikes_at_window_start(plan)
+        warn_spikes_beyond_the_cap(plan)
+        say_unread_samples(plan)
         # The lag that each signal read (data.plan.RowPlan), recorded beside the lag of the call.
         _record_lags(call, settings, plan.rows().get('lags'))
         if not shifts and plan.route != 'rows':
@@ -1155,17 +1160,13 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         plan, built_ctx = prepare_offsets(call, where)
         # A function over time reads its lag as it is, in steps of its grid.
         _record_lags(call, settings, OrderedDict((name, s.lag) for name, s in call.streams.items()))
-        cap = settings.get(ROWS_AT_MOST_KEY)
         if 'offsets' in built_ctx:
             # The pairs of channels build their rows afterwards, each from its own two channels, so the rows of the
-            # pairs are counted and cut there (pairwise._offset_pairs). The plan holds the series.
-            built_ctx['rows_at_most'] = cap
+            # pairs are counted and cut there (pairwise._offset_pairs). The plan holds the series. Any other plan
+            # keeps its rows under equalize_rows where it is built (estimate.prepare_offsets).
+            built_ctx['rows_at_most'] = settings.get(ROWS_AT_MOST_KEY)
             if rows_only:
                 return pair_rows(plan, kind, settings, {**built_ctx, **(spec.prepare(call) if spec.prepare else {})})
-        elif cap is not None and len(plan) > cap:
-            plan = plan.cut(np.arange(cap))
-            if built_ctx.get('reverse') is not None:
-                built_ctx['reverse'] = built_ctx['reverse'].cut(np.arange(min(cap, len(built_ctx['reverse']))))
         if rows_only:
             return len(plan)
         ctx.update(built_ctx)

@@ -316,14 +316,14 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
                 training: Optional[Training] = None, output: Optional[Output] = None,
                 split: Optional[Split] = None, estimator: Optional[Estimator] = None,
                 quantity_keys=(), several_terms: bool = False, function: Optional[str] = None,
-                evaluation: Optional[Evaluation] = None) -> None:
+                evaluation: Optional[Evaluation] = None, windowed: bool = False) -> None:
     """Refuse a sweep_grid that would run configurations that do not differ, before any work.
 
     A grid varies the settings of Model, Training, Evaluation, Split, Estimator and the
     processors. A grid over a name that no setting has would run identical
     configurations and label them as different. So would a grid over a setting
     that nothing in the call reads (:func:`_unread_settings`), in every
-    configuration of the grid.
+    configuration of the grid. ``windowed`` says that a window of the call cuts its rows.
     """
     import dataclasses
     spec = MODES[analysis]
@@ -373,7 +373,7 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
         unread = set()
         for group, text in _unread_settings(analysis, at[Model], at[Training], at[Output], split, estimator,
                                             chosen=set(judged), several_terms=several_terms,
-                                            evaluation=at[Evaluation]):
+                                            evaluation=at[Evaluation], windowed=windowed):
             unread |= set(group)
             why.update({name: text for name in group})
         read |= set(judged) - unread
@@ -717,7 +717,7 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
                      output: Optional[Output] = None, split: Optional[Split] = None,
                      estimator: Optional[Estimator] = None,
                      chosen: Optional[set] = None, several_terms: bool = False,
-                     evaluation: Optional[Evaluation] = None) -> List[Tuple[List[str], str]]:
+                     evaluation: Optional[Evaluation] = None, windowed: bool = False) -> List[Tuple[List[str], str]]:
     """The Model, Training, Evaluation, Output and Split settings that nothing this call builds or runs reads.
 
     Each group is the settings' names and the text that says why. ``chosen``
@@ -726,7 +726,9 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
     away from their default, so a setting spelled out at its default goes
     unremarked. The settings warning and the grid check both ask here: a
     setting nothing reads is ignored with a warning, and a grid over one is
-    refused (:func:`check_grid`).
+    refused (:func:`check_grid`). ``windowed`` says that a window of the call cuts its rows. The plan of such a
+    call keeps a step at the end of its grid for the offset of the windows (``RowPlan.shift``), so every
+    estimator reads ``use_random_window_offset``.
     """
 
     def set_away(cfg, name):
@@ -745,7 +747,7 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         # Output setting but the units of the result.
         unread = sorted(f.name for cfg in (model, training, evaluation, split, output) if cfg is not None
                         for f in fields(cfg) if set_away(cfg, f.name) and f.name not in _CALL_LEVEL_CHECKS
-                        and f.name != 'units')
+                        and f.name != 'units' and not (windowed and f.name == 'use_random_window_offset'))
         if unread:
             groups.append((unread, f"{named_settings(unread)} (Estimator('{estimator.name}') trains no network "
                                    f"and estimates on every row)"))
@@ -796,14 +798,14 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
 def warn_ineffective_settings(analysis: str, model: Optional[Model], training: Optional[Training],
                                output: Optional[Output] = None, split: Optional[Split] = None,
                                estimator: Optional[Estimator] = None, several_terms: bool = False,
-                               evaluation: Optional[Evaluation] = None) -> None:
+                               evaluation: Optional[Evaluation] = None, windowed: bool = False) -> None:
     """Warn about Model, Training, Output and Split settings that this call would ignore.
 
     Only values the caller set away from their default count, so a setting
-    that is spelled out at its default does not warn.
+    that is spelled out at its default does not warn. ``windowed`` says that a window of the call cuts its rows.
     """
     groups = _unread_settings(analysis, model, training, output, split, estimator, several_terms=several_terms,
-                              evaluation=evaluation)
+                              evaluation=evaluation, windowed=windowed)
     if groups:
         warnings.warn(
             f"These settings have no effect in this call and are ignored: "

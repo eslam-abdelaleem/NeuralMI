@@ -135,6 +135,8 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
         self.start_pad_fraction = settings['start_pad_fraction']
         # A stream cut from a longer one keeps the width of the rows of the longer stream (RowPlan.cut).
         self._given_width = getattr(stream, 'width', None)
+        # The slots that the fullest window needs, where max_spikes_per_window keeps fewer (spikes_beyond_the_cap).
+        self._slots_needed = None
 
     def width(self) -> dict:
         """What fixes the width of the rows of this stream: the slots of a neuron in a window and the neurons
@@ -176,16 +178,12 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
 
         self.max_samples_per_window = int(np.max(per_neuron_max)) if len(per_neuron_max) > 0 else 1
 
-        # Apply user-specified cap on allocated spike slots.
+        # Apply user-specified cap on allocated spike slots. The plan counts the spikes that the cap drops once the
+        # windows are cut (data.plan.warn_spikes_beyond_the_cap).
         if self._max_spikes_cap is not None:
             capped = max(1, int(self._max_spikes_cap))
             if self.max_samples_per_window > capped:
-                warnings.warn(
-                    f"nmi.Spikes(max_spikes_per_window={capped}) keeps {capped} of the "
-                    f"{self.max_samples_per_window} slots that the fullest window needs. "
-                    "The spikes beyond the cap in a window are dropped.",
-                    UserWarning, stacklevel=user_stacklevel()
-                )
+                self._slots_needed = self.max_samples_per_window
             self.max_samples_per_window = min(self.max_samples_per_window, capped)
 
         if median_max > 0 and self.max_samples_per_window > self.burst_factor * median_max:
@@ -223,16 +221,27 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
         # start of its window without a pad, which the estimate reads as no spike.
         self._stored_per_window = np.zeros(n_windows, dtype=np.int64)
         self._empty_per_window = np.zeros(n_windows, dtype=np.int64)
+        # The spikes that each window holds and those of them beyond the cap of max_spikes_per_window.
+        self._held_per_window = np.zeros(n_windows, dtype=np.int64)
+        self._beyond_per_window = np.zeros(n_windows, dtype=np.int64)
         pad = self.start_pad_fraction * ws
+        tolerance = edge_tolerance(ws, wt)
+        edges = np.broadcast_to(np.asarray(tolerance, dtype=float), np.shape(wt))
 
         for i, spikes in enumerate(self.data_orig):
             window, place, since_start = spikes_in_windows(spikes, wt, ws, cap=self.max_samples_per_window,
-                                                           tolerance=edge_tolerance(ws, wt))
+                                                           tolerance=tolerance)
             stored = (since_start + pad).astype(np.float32)
             data[window, i, place] = stored
             np.add.at(self._stored_per_window, window, 1)
             np.add.at(self._empty_per_window, window[stored == np.float32(self.padding_value)], 1)
             self._cached_window_inds.append(np.unique(window))
+            if self._slots_needed is not None and len(spikes) and n_windows:
+                # The spikes of each window, counted with the bounds of spikes_in_windows.
+                held = (np.searchsorted(spikes, wt + ws - edges, side='left')
+                        - np.searchsorted(spikes, wt - edges, side='left'))
+                self._held_per_window += held
+                self._beyond_per_window += np.maximum(held - self.max_samples_per_window, 0)
 
         self.data = torch.tensor(data)
 
@@ -242,7 +251,19 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
             kept = self.window_manager.valid_windows
             self._stored_per_window = self._stored_per_window[kept]
             self._empty_per_window = self._empty_per_window[kept]
+            self._held_per_window = self._held_per_window[kept]
+            self._beyond_per_window = self._beyond_per_window[kept]
         super().remove_invalid_windows()
+
+    def spikes_beyond_the_cap(self) -> Optional[Tuple[int, int, int, int]]:
+        """``(dropped, held, needed, kept)`` where ``max_spikes_per_window`` keeps fewer slots than the fullest
+        window needs, else None: the spikes of the windows beyond the cap, all spikes of the windows, the slots
+        that the fullest window needs and the slots that the cap keeps. A spike in two overlapping windows counts
+        once for each."""
+        if self._slots_needed is None:
+            return None
+        return (int(self._beyond_per_window.sum()), int(self._held_per_window.sum()), int(self._slots_needed),
+                int(self.max_samples_per_window))
 
     def spikes_at_window_start(self):
         """``(read as empty, stored)``: the stored spikes of the windows that equal the padding value, and

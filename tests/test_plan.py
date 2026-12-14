@@ -201,7 +201,14 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
     unfold = RowPlan(OrderedDict(x=resolve_stream(x, None, 'continuous', params),
                                  y=resolve_stream(x, None, 'continuous', params)))
     built = create_dataset(x, x, **params)
-    assert unfold.route == 'unfold' and len(unfold) == len(built.stream('x').data) == expected
+    assert unfold.route == 'unfold' and len(unfold) == expected
+    # create_dataset builds the rows of a default call. Such a call keeps one step at the end for the offset of the
+    # windows.
+    shifted = RowPlan(OrderedDict(x=resolve_stream(x, None, 'continuous', params),
+                                  y=resolve_stream(x, None, 'continuous', params)), shift=True)
+    n = len(built.stream('x').data)
+    assert n == len(shifted) and n in (expected, expected - 1)
+    np.testing.assert_array_equal(np.asarray(built.stream('x').data), np.asarray(unfold.rows()['windows']['x'][:n]))
     # Y's samples start 0.6 later: the grid route, on the stretch both cover.
     t = np.arange(1200.0)
     grid = RowPlan(OrderedDict(x=resolve_stream(x, t, 'continuous', params),
@@ -411,11 +418,13 @@ class TestCreateDatasetReturnsTheRowsOfRun:
         assert seen
         for built in seen:
             n = len(built['times'])
-            # A plan that shifts keeps one step at the end of the recording for the shifts.
-            assert n == len(created) - (1 if shift else 0) or (shift and n == len(created))
+            # create_dataset builds the rows of a default call. Such a call keeps one step at the end of the recording
+            # for the offsets. A call without the offset can read one window more.
+            assert n == len(created) or (not shift and n == len(created) + 1)
+            m = min(n, len(created))
             for name in ('x', 'y'):
-                np.testing.assert_allclose(built['windows'][name].numpy(),
-                                           created.stream(name).data[:n].numpy(), atol=1e-6)
+                np.testing.assert_allclose(built['windows'][name].numpy()[:m],
+                                           created.stream(name).data[:m].numpy(), atol=1e-6)
 
 
 class TestAChunkContainsTheRowsOfItsParent:

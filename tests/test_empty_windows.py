@@ -70,9 +70,12 @@ class TestDropEmptyWindows:
         assert ds.x_data.squeeze(-1).ndim == 2
 
     def test_spikes_are_conserved_when_nothing_is_dropped(self):
+        """Every spike before the end of the last window is counted once. create_dataset builds the rows of a default
+        call, which keeps the last step for the offset of the windows."""
         spikes = _sparse_spikes(rate=5.0)
         ds = create_dataset(nmi.Spikes(spikes, bin_size=0.05, convert_counts_to_rates=False, drop_empty_windows=False), window_size=0.05)
-        assert int(ds.x_data.sum()) == sum(len(s) for s in spikes)
+        end = float(ds.window_times[-1]) + 0.05
+        assert int(ds.x_data.sum()) == sum(int(np.sum(np.asarray(s) < end - 1e-9)) for s in spikes)
 
 
 class TestReachableThroughRun:

@@ -135,7 +135,9 @@ When the call dropped windows, the message adds their number and the setting tha
 
 **`Split(train_indices=...) and Split(test_indices=...) share ... row...`** The two sets of custom split indices hold some rows in common. The held-out MI of the network then reads rows that it trained on. It therefore no longer measures what holds beyond the training rows. Give the two sets no row in common.
 
-**`nmi.Spikes(max_spikes_per_window=...) keeps ... of the ... slots that the fullest window needs`** Spikes beyond the cap are dropped in each window. Shorten the window or raise the cap if the dropped spikes matter.
+**`The fullest window of the signal ... needs ... slots, more than the ... that nmi.Spikes(max_spikes_per_window=...) keeps`** A window of spike times gives each neuron as many slots as the fullest window needs. `max_spikes_per_window` keeps fewer slots, so each window drops its spikes beyond the cap. The warning gives the number of the dropped spikes and of all spikes in the windows of the signal. The call counts them once, on the rows that the estimate is measured on. A spike in two overlapping windows counts once for each window. Shorten the window or raise the cap if the dropped spikes matter.
+
+**`The signals ... have no clock and differ in length`** Two signals without a clock differ in their number of samples. Such signals are plain arrays that a window cuts, records without `sample_rate` or `timestamps`, and the plain arrays of a quantity over time. The call reads them on one clock from their first samples to the end of the shortest signal, and the warning gives the samples that it leaves out. The call cannot know whether one recording is shorter or whether the signals have different sample rates. A record with its rate, as in `nmi.Continuous(data, sample_rate=...)`, puts each signal on a clock of its own. Rows built before the call are refused when their counts differ ([USING.md](USING.md#one-grid-for-every-signal)).
 
 **`Neuron ... sets the width of the rows`** The peak count of one neuron sets the width of the tensor for every neuron, so the unused width costs memory. `nmi.Spikes(drop_bursty_neurons=True)` leaves such neurons out.
 
@@ -267,7 +269,7 @@ None of these messages reports an error. Each means that a setting had no effect
 - With `custom_critic`, the recipe builds the critic and takes only the architecture settings that it names. The other architecture settings are ignored. `use_variational` and `mi_weight` still apply, because the loss of the trainer is the KL term that the critic returns minus `mi_weight` times the MI term. `use_decoder=True` uses the embeddings that the recipe gives through `get_embeddings`.
 - Of the `Output` settings, `return_rotated_embeddings` needs `return_embeddings` or `track_embeddings`, `rotate_each_epoch` needs both `track_embeddings` and `return_rotated_embeddings`, and `return_rotation_matrices` needs `return_rotated_embeddings`.
 - `dimensionality()` sets `embedding_dim` itself.
-- With `estimator='ksg'` nothing is trained, so every `Model`, `Training`, `Evaluation` and `Split` setting is listed. So is every `Output` setting but `units`.
+- With `estimator='ksg'` nothing is trained, so every `Model`, `Training`, `Evaluation` and `Split` setting is listed. So is every `Output` setting but `units`. `Training(use_random_window_offset=...)` is the exception in a call with a window. The plan of such a call keeps one step at the end of its grid for the offset of the windows, so the setting decides how many windows every estimator reads ([USING.md](USING.md#window-shifting)).
 - With `train_indices` and `test_indices`, the `Split` settings `split_method`, `train_fraction`, `n_test_blocks` and `split_gap_fraction` have no effect.
 
 A setting given explicitly at its default value does not count. A `sweep_grid` over a setting that has no effect is refused before any work, because every configuration would give the same result.
@@ -354,6 +356,12 @@ These messages report what the library did. They are logged at the info level an
 **`nmi.Spikes(drop_bursty_neurons=True) leaves out ...`** The exclusion is active and leaves the listed neurons out of the estimate.
 
 **`Training on ...`** The call named no device, so NeuralMI chose the device for its trainings as [USING.md](USING.md#speed-memory-and-logging) describes. The line names the device and the reason for the choice. Pass `device` to choose the device yourself.
+
+**`The gaps of the blocked split leave out ... of the ... rows`** The blocked split leaves `Split(split_gap_fraction=...)` of a block out of the training on each side of every held-out block, so that the training rows next to a block share no sample with it. The line gives the rows that the gaps leave out and the rows that the network trains on. The line counts the rows that are neither held out nor trained on. Gaps that meet, that reach into another held-out block or that reach the end of the rows therefore leave out fewer rows than two gaps for each block. Each training places its blocks anew, so each training writes its own line.
+
+**`nmi.Spikes(duration=...) ends the signal ... at ...`** A record of spike times with `duration` ends at that time. The windows of the call lie inside the stretch that every signal covers, so they read no spike after the end. The line gives the spikes that the windows leave out. A window that starts before the end can reach beyond it, and the spikes that such a window holds are not counted.
+
+**`The signals cover different stretches of time`** The windows of a call lie in the stretch of time that every signal covers, from the latest start to the earliest end ([USING.md](USING.md#one-grid-for-every-signal)). The line gives that stretch and, for each signal, the samples or the spikes outside it that no window reads.
 
 **`The held-out MI is evaluated on all ... rows in ... blocks of at most ... rows at every epoch, averaged`** The held-out subset (`Evaluation(test_eval_rows=...)`) is larger than `Evaluation(max_eval_rows=...)`, the largest number of rows that one evaluation may use. At every epoch, each block is evaluated on its own and the values are averaged, weighted by block size. The precision is then that of all the rows, while the InfoNCE ceiling is that of one block. Every epoch costs one evaluation per block. Raising `max_eval_rows` evaluates in fewer, larger blocks, at a memory cost that grows with the square of the block size.
 

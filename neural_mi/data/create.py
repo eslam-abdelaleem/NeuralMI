@@ -13,9 +13,11 @@ import numpy as np
 
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, record_without_window,
                                  refuse_spike_times, report_dropped, resolve_streams, signal_entry,
-                                 warn_spikes_at_window_start, window_without_signal)
+                                 say_unread_samples, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
+                                 window_without_signal)
 from neural_mi.data.arrays import placed
 from neural_mi.data.check import refuse_values_that_are_not_finite
+from neural_mi.defaults import default_of
 from neural_mi.devices import check_device, storage_device
 from neural_mi.repeats import groups_repeats
 
@@ -112,10 +114,11 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
                         'w': nmi.Categorical(labels, timestamps=pos_t)}, window_size=1.0)
 
     Every signal lands on one grid, and a window survives only where all of them have data. The rows are those of
-    the row plan of an estimate (:class:`~neural_mi.data.plan.RowPlan`). Signals on a regular clock that start
-    together are cut by sample number. Every other set of signals is placed on one grid in time. A call that shifts
-    its windows (``use_random_window_offset=True``, the default) keeps one step at the end of the recording for the shifts, so
-    its plan can hold one window less.
+    the row plan of an estimate (:class:`~neural_mi.data.plan.RowPlan`) with the default of every group. Signals on
+    a regular clock that start together are cut by sample number. Every other set of signals is placed on one grid
+    in time. The default call moves its windows (``use_random_window_offset=True``), so its plan keeps one step at
+    the end of the recording for the offsets. A call with other settings of its rows can build other rows, such as
+    one window more under ``Training(use_random_window_offset=False)``.
 
     Parameters
     ----------
@@ -165,16 +168,20 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
         entries[name] = entry
     if window and not any(entry[2] is not None for entry in entries.values()):
         raise window_without_signal()
+    # The rows of a call with the default of every group. A windowed estimate moves its windows by default. The
+    # grid of a quantity over time keeps every window and moves none.
     return _prepared_rows(entries, validate_windows=validate_windows, device=device, data_device=data_device,
                           where=lambda name: (f"nmi.{type(signals[name]).__name__}() of {name!r}"
-                                              if hasattr(signals[name], 'kind') else f"the window of {name!r}"))
+                                              if hasattr(signals[name], 'kind') else f"the window of {name!r}"),
+                          shift=validate_windows and bool(default_of('use_random_window_offset')))
 
 
-def _prepared_rows(entries, *, validate_windows=True, device=None, data_device='cpu', where=None) -> 'PreparedRows':
+def _prepared_rows(entries, *, validate_windows=True, device=None, data_device='cpu', where=None,
+                   shift: bool = False) -> 'PreparedRows':
     """The rows of the streams ``entries``, each ``(data, clock, processor, settings)``, on one row plan: what
     create_dataset does once it has read the signals. The rows of a quantity over time are built the same way
     from the records of the call (:func:`prepared_rows`), whose settings are resolved already, so they are not
-    resolved again."""
+    resolved again. ``shift`` says that the windows move each epoch, so that the plan keeps one step at its end."""
     records = all(isinstance(entry, Stream) for entry in entries.values())
     if len(entries) > 1:
         check_clocks(OrderedDict((name, (s.data, s.time, s.processor, s.params)) for name, s in entries.items())
@@ -182,10 +189,12 @@ def _prepared_rows(entries, *, validate_windows=True, device=None, data_device='
     streams = (OrderedDict(entries) if records
                else resolve_streams(entries, where=where or (lambda name: f"the settings of {name!r}")))
     refuse_values_that_are_not_finite(streams)
-    plan = RowPlan(streams, keep_every_window=not validate_windows)
+    plan = RowPlan(streams, shift=shift, keep_every_window=not validate_windows)
     prepared = PreparedRows(plan, device=device, data_device=data_device)
     report_dropped(plan.rows())
     warn_spikes_at_window_start(plan)
+    warn_spikes_beyond_the_cap(plan)
+    say_unread_samples(plan)
     return prepared
 
 

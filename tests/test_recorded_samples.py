@@ -291,7 +291,8 @@ class TestALabelWindowHoldsTheSamplesOfAContinuousWindow:
         # The starts of the windows lie a rounding error after most of the stamps that they stand for.
         t = np.arange(3000) * 0.01
         rows, samples, labels = self._rows(t, t[3:], 0.01, numbers=np.arange(3, 3000))
-        assert rows.n_windows_retained == 2997
+        # 2997 windows, less the last step that a default call keeps for the offset of the windows.
+        assert rows.n_windows_retained == 2996
         assert np.all(labels[:, 0] == samples[:, 0] % 50)
 
     @pytest.mark.parametrize('share', [0.0, 0.001, 0.01, 0.05])
@@ -299,7 +300,8 @@ class TestALabelWindowHoldsTheSamplesOfAContinuousWindow:
         t = np.arange(2000) * 0.01
         stamps = t + np.random.default_rng(0).normal(0, share * 0.01, len(t)) if share else t
         rows, samples, labels = self._rows(stamps, stamps, 0.05)
-        assert rows.n_windows_retained == 400 and np.all(labels == samples % 50)
+        # 400 windows, less the last step that a default call keeps for the offset of the windows.
+        assert rows.n_windows_retained == 399 and np.all(labels == samples % 50)
 
     def test_labels_on_a_clock_three_tenths_of_a_period_late_keep_their_samples(self):
         t = np.arange(2000) * 0.01

@@ -62,6 +62,7 @@ from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular
 from neural_mi.data.processors.categorical import ENCODINGS, READINGS, category_width, warn_if_encoding_is_wide
 from neural_mi.data.processors.continuous import (KINDS, ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
                                                   interpolation_reach)
+from neural_mi.data.processors.spikes import spike_population_extent
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
 from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, attach,
                                      prep_shift_side, stream_spec)
@@ -601,6 +602,44 @@ class RowPlan:
         state['_rows'] = None
         return state
 
+    def _unread(self, starts=None) -> Optional[Dict[str, Any]]:
+        """The samples of each stream that no window reads because the streams cover different stretches of time,
+        or because the spikes of a stream go on after its ``duration``. The windows read the stretch that every
+        stream covers, from the latest start to the earliest end (:func:`_sample_times`). ``starts`` are the starts
+        of the windows of the grid in time at lag 0. A window of spike times can read beyond the stretch, so a
+        sample that a window reaches, a moved window included, is not counted. Without ``starts`` the windows lie
+        inside the stretch, as the windows cut by sample number do. Returns the stretch and, for each stream,
+        ``(outside the stretch, after its duration, all samples, the word for its samples)``. A chunk of a plan,
+        rows built already and streams that mix a clock with none give None. The engine reports the counts once
+        for a call (:func:`say_unread_samples`)."""
+        if self._times is not None or self._periods is not None:
+            return None
+        timed = [s.processor == 'spike' or s.time is not None or s.params.get('sample_rate') is not None
+                 for s in self.streams.values()]
+        if any(timed) and not all(timed):
+            return None
+        times = OrderedDict((name, _sample_times(s)) for name, s in self.streams.items())
+        if any(not len(t[0]) for t in times.values()):
+            return None
+        start = max(t[1][0] for t in times.values())
+        end = min(t[1][1] for t in times.values())
+        counts = OrderedDict()
+        for name, (at, _, word, half) in times.items():
+            low, high = start, end
+            if starts is not None and len(starts):
+                lag = float(self.streams[name].lag)
+                low = min(low, float(starts[0]) + lag)
+                high = max(high, float(starts[-1]) + self.window + (self.step if self.shift else 0.0) + lag)
+            tolerance = half if half else float(edge_tolerance(self.window or 1.0, high))
+            after = int(np.sum(at >= high - tolerance))
+            beyond_duration = 0
+            duration = self.streams[name].params.get('duration') if word == 'spikes' else None
+            if duration is not None and len(at) and float(np.max(at)) > float(duration):
+                beyond_duration = int(np.sum(at >= max(float(duration), high) - tolerance))
+            outside = int(np.sum(at < low - tolerance)) + after - beyond_duration
+            counts[name] = (outside, beyond_duration, int(len(at)), word)
+        return {'stretch': (float(start), float(end)), 'streams': counts}
+
     def _rows_given(self) -> Dict[str, Any]:
         windows = OrderedDict()
         for name, s in self.streams.items():
@@ -664,7 +703,7 @@ class RowPlan:
                 'origin': origin, 'spans': {name: spec['window_size'] * spec['period']
                                             for name, spec in specs.items()},
                 'retention': (n, n, 1.0), 'shifter': shifter if self.shift else None, 'widths': widths,
-                'firsts': firsts,
+                'firsts': firsts, 'unread': self._unread(),
                 'lags': OrderedDict((name, _lag_read(self.streams[name].lag, spec['period'], offsets[name]))
                                     for name, spec in specs.items())}
 
@@ -676,6 +715,7 @@ class RowPlan:
                                                      keep_every_window=self.keep_every_window))
                                for name in datasets)
         lags = OrderedDict((name, float(s.lag)) for name, s in self.streams.items())
+        unread = None
         if self._times is not None:
             times, origin = self._times, (float(self._times[0]) if len(self._times) else None)
         else:
@@ -715,6 +755,7 @@ class RowPlan:
                     f"stretch of time that every signal covers starts at {max(origin, lower):.6g} and is shorter than "
                     f"one window"
                     + (" plus the step that the shift of the rows leaves at its end." if self.shift else "."))
+            unread = self._unread(times)
         attach(datasets, managers, times, lags)
         periods = [ds.period for ds in datasets.values() if getattr(ds, 'period', None)]
         read, notes = OrderedDict(), OrderedDict()
@@ -760,6 +801,9 @@ class RowPlan:
         # offset 0, before any shift moves them (warn_spikes_at_window_start).
         at_start = OrderedDict((name, ds.spikes_at_window_start()) for name, ds in datasets.items()
                                if hasattr(ds, 'spikes_at_window_start'))
+        # The spikes that max_spikes_per_window drops from the same rows (warn_spikes_beyond_the_cap).
+        capped = OrderedDict((name, ds.spikes_beyond_the_cap()) for name, ds in datasets.items()
+                             if hasattr(ds, 'spikes_beyond_the_cap') and ds.spikes_beyond_the_cap() is not None)
         shifter = (GridShifter(datasets, managers, times, windows, self.step, lags, offsets=self.offsets())
                    if self.shift else None)
         # A grid that keeps every window marks the windows of a stream that have no sample of their own
@@ -785,7 +829,8 @@ class RowPlan:
         widths = OrderedDict((name, ds.width()) for name, ds in datasets.items() if hasattr(ds, 'width'))
         return {'windows': windows, 'times': times, 'origin': origin, 'clocks': clocks, 'widths': widths,
                 'spans': {name: float(self.window) for name in datasets}, 'lags': read,
-                'retention': retention, 'drop': drop, 'at_start': at_start, 'shifter': shifter,
+                'retention': retention, 'drop': drop, 'at_start': at_start, 'capped': capped, 'unread': unread,
+                'shifter': shifter,
                 'missing': missing, 'created': created,
                 'periods': OrderedDict((name, datasets[name].period) for name in marked),
                 'outside': OrderedDict((name, datasets[name].outside & missing[name]) for name in missing),
@@ -1388,9 +1433,82 @@ def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows
         logger.info(f"{drop_message(retention, drops, unit, over_time)}")
 
 
+def _sample_times(stream: Stream) -> Tuple[np.ndarray, Tuple[float, float], str, float]:
+    """The time of each sample of a stream, the stretch of time that the stream covers, the word for its samples
+    and half its period. Spike times cover the stretch from the first spike to ``duration`` or to the last spike
+    (:func:`neural_mi.data.processors.spikes.spike_population_extent`). Their period is 0. A stream on a clock
+    covers the stretch from its first sample to the end of the period of its last sample, as its dataset does
+    (``SampledStream.get_temporal_extent``)."""
+    if stream.processor == 'spike':
+        trains = [np.asarray(train, dtype=float).ravel() for train in stream.data]
+        times = np.concatenate(trains) if trains else np.zeros(0)
+        return times, spike_population_extent(trains, stream.params.get('duration')), 'spikes', 0.0
+    stamps, period = sample_clock(len(stream.data), stream.time, stream.params.get('sample_rate'))
+    if not len(stamps):
+        return stamps, (0.0, 0.0), 'samples', 0.5 * period
+    return stamps, (float(stamps[0]), float(stamps[-1]) + period), 'samples', 0.5 * period
+
+
+def warn_lengths_without_clock(lengths: Dict[str, int]) -> None:
+    """Warn that the signals without a clock ``lengths`` (their names and their numbers of samples) differ in
+    length. The call reads them on one clock from their first samples. Two signals of different length can also
+    come from different sample rates, and the call cannot know which of the two holds."""
+    if len(set(lengths.values())) < 2:
+        return
+    shortest = min(lengths.values())
+    names = listed_as([signal_name(name) for name in lengths])
+    counts = listed_as([f"{signal_name(name)} has {n} {'sample' if n == 1 else 'samples'}" if i == 0 else
+                        f"{signal_name(name)} has {n}" for i, (name, n) in enumerate(lengths.items())])
+    lost = listed_as([f"the last {n - shortest} samples of {signal_name(name)}" for name, n in lengths.items()
+                      if n > shortest])
+    warnings.warn(f"The signals {names} have no clock and differ in length. {counts}. The "
+                  f"call reads them on one clock from their first samples, so it leaves out {lost}. Signals of "
+                  f"different length can have different sample rates. A record with its rate, as in "
+                  f"nmi.Continuous(data, sample_rate=...), puts each signal on a clock of its own.", UserWarning,
+                  stacklevel=user_stacklevel())
+
+
+def say_unread_samples(plan: 'RowPlan') -> None:
+    """Say once for a call which samples no window reads (:meth:`RowPlan._unread`). Signals without a clock that
+    differ in length warn (:func:`warn_lengths_without_clock`), because the call cannot know whether they have
+    different sample rates. Otherwise a line of the log gives the spikes after the ``duration`` of a record and the
+    samples outside the stretch that every signal covers."""
+    unread = plan.rows().get('unread')
+    if not unread:
+        return
+    clockless = [name for name, s in plan.streams.items()
+                 if s.processor != 'spike' and s.time is None and s.params.get('sample_rate') is None]
+    if clockless and len(clockless) == len(plan.streams):
+        warn_lengths_without_clock(OrderedDict((name, len(plan.streams[name].data)) for name in clockless))
+        return
+    start, end = unread['stretch']
+    for name, (_, after, total, _) in unread['streams'].items():
+        if after:
+            duration = plan.streams[name].params['duration']
+            logger.info(f"nmi.Spikes(duration={duration:g}) ends the signal {signal_name(name)} at {duration:g}. The "
+                        f"windows leave out {after} of its {total} spikes, because these come after that time.")
+    outside = [f"{outside} of the {total} {word} of {signal_name(name)}"
+               for name, (outside, _, total, word) in unread['streams'].items() if outside]
+    if outside:
+        logger.info(f"The signals cover different stretches of time. The windows read the stretch from {start:.6g} "
+                    f"to {end:.6g} that every signal covers, so they leave out {listed_as(outside)}.")
+
+
 def _stamps(stream: Stream) -> np.ndarray:
     """A regular stream's time vector, as its processor reads it."""
     return sample_clock(len(stream.data), stream.time, stream.params.get('sample_rate'))[0]
+
+
+def warn_spikes_beyond_the_cap(plan: 'RowPlan') -> None:
+    """Warn about each stream of spike times whose fullest window needs more slots than
+    ``max_spikes_per_window`` keeps, with the count of the spikes that the cap drops. The count reads the rows at
+    offset 0, on which the estimate is measured. A call plans its rows once and warns there."""
+    for name, (dropped, held, needed, kept) in (plan.rows().get('capped') or {}).items():
+        share = f" ({dropped / held:.1%})" if held else ""
+        warnings.warn(
+            f"The fullest window of the signal {signal_name(name)} needs {needed} slots, more than the {kept} that "
+            f"nmi.Spikes(max_spikes_per_window={kept}) keeps. The cap drops {dropped} of the {held} spikes in the "
+            f"windows of the signal{share}.", UserWarning, stacklevel=user_stacklevel())
 
 
 def warn_spikes_at_window_start(plan: 'RowPlan') -> None:

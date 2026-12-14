@@ -136,8 +136,10 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
                     gap_idx.add(s + blk_len + g - 1)
         excluded = np.array(sorted(gap_idx), dtype=int)
         train_idx = np.setdiff1d(np.arange(n), np.union1d(test_idx, excluded))
-        logger.debug(f"The blocked split leaves out {len(excluded)} rows, {gap_size} on each side of every held-out "
-                     f"block.")
+        # The call says how many rows the gaps leave out of the training. A gap can reach into another held-out block,
+        # so the count is of the rows that are neither held out nor trained on.
+        logger.info(f"The gaps of the blocked split leave out {n - len(test_idx) - len(train_idx)} of the {n} rows, "
+                    f"{gap_size} on each side of every held-out block. The network trains on {len(train_idx)} rows.")
     else:
         train_idx = np.setdiff1d(np.arange(n), test_idx)
     if len(train_idx) == 0:

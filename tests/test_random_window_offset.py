@@ -14,7 +14,7 @@ import pytest
 from neural_mi.data.plan import check_window
 
 from neural_mi.data.grid import WindowManager, resolve_step_size, samples_in
-from neural_mi.data.plan import resolve_stream
+from neural_mi.data.plan import RowPlan, resolve_stream
 from neural_mi.data.processors import CategoricalWindowDataset, SpikeWindowDataset
 from neural_mi.data.processors.categorical import encode_categories, relabel_categorical_data
 from neural_mi.data.shifters import BundleShifter, WindowShifter
@@ -88,7 +88,8 @@ def test_a_step_fraction_steps_by_its_share_of_the_window():
     ramp = np.arange(64, dtype=np.float32)[:, None]
     params = {'window_size': 8, 'step_fraction': 0.25}
     built = create_dataset(ramp, **params)
-    plan = RowPlan(OrderedDict(x=resolve_stream(ramp, None, 'continuous', params)))
+    # The plan of a default call. Such a call keeps one step at its end for the offset of the windows.
+    plan = RowPlan(OrderedDict(x=resolve_stream(ramp, None, 'continuous', params)), shift=True)
     starts = [float(v) for v in np.asarray(built.x_data)[:, 0, 0]]
     assert starts[:4] == [0.0, 2.0, 4.0, 6.0]
     assert [float(v) for v in plan.rows()['windows']['x'][:, 0, 0]] == starts
@@ -338,7 +339,11 @@ class TestContinuousReslicePathMatchesTheGrid:
         from neural_mi.data import create_dataset
         T = 400
         ramp = np.arange(T, dtype=np.float32)[:, None]
-        eager = create_dataset(nmi.Continuous(ramp), window_size=window_size, step_size=step_size).x_data
+        # The unmoved plan. create_dataset builds the rows of a default call. Such a call keeps one step for the
+        # offsets.
+        eager = RowPlan(OrderedDict(x=resolve_stream(ramp, None, 'continuous', {'window_size': window_size,
+                                                                                  'step_size': step_size}))
+                        ).rows()['windows']['x']
         resliced = WindowShifter(torch.as_tensor(ramp), window_size, step_size).windows_at(0)
         n = resliced.shape[0]
         assert n <= eager.shape[0]

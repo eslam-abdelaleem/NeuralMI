@@ -396,6 +396,8 @@ result = nmi.conditional_mi(nmi.Spikes(spikes, bin_size=0.1),
                             window_size=1.0)
 ```
 
+The grid leaves out the samples of a signal outside the stretch that every signal covers. A line of the log gives their number for each signal. The spikes of a record after its `duration` lie outside that stretch too. A window of spike times can reach beyond the end of the stretch, and the line does not count the spikes that such a window holds. Two signals without a clock count their samples. When they differ in length, the call reads them on one clock from their first samples to the end of the shortest signal. The call cannot know whether one recording is shorter or whether the signals have different sample rates, so it warns and names `sample_rate`. A quantity over time reads its plain arrays in the same way.
+
 Each signal has its own description, so two signals of one kind are each written out, as in `nmi.Continuous(x, sample_rate=1000)` and `nmi.Continuous(y, sample_rate=1000)`. Every setting is resolved once for the whole call, from the records and the defaults (`data.plan.resolve_streams`). A record refuses a setting that its kind does not have when it is built.
 
 Rows passed in already built (a 3-D array) have no raw series to cut. They cannot share a call with a signal that the window cuts, because they have no time axis to align windows against. Every signal is therefore either cut by the window of the call or passed already built. When some signals need cutting, the row plan of the call builds the rows of every signal on one grid. Rows built in advance must also match every other signal row for row. Signals whose counts differ are refused rather than cut to the shorter one. The grid has one window and one step, those of the call. `nmi.custom_quantity` places a signal at its own offsets, before the window of X or across it ([Quantities without a named function](#quantities-without-a-named-function)).
@@ -530,7 +532,7 @@ built.stream('direction').data                 # (n_windows, 1, width)
 built.n_windows_retained, built.retained_window_fraction
 ```
 
-`create_dataset(x, y, window_size=...)` builds two signals named `x` and `y`. The result gives the windows of every signal as `stream(name).data` and those of the first two signals as `x_data` and `y_data`. `window_times` holds the start of each window. A call that shifts its windows (`use_random_window_offset=True`, the default) keeps one step at the end of the recording for the shifts, so it can read one window less. `built.plan.build()` gives the dataset that the `Trainer` trains on, from the two signals named `x` and `y`.
+`create_dataset(x, y, window_size=...)` builds two signals named `x` and `y`. The result gives the windows of every signal as `stream(name).data` and those of the first two signals as `x_data` and `y_data`. `window_times` holds the start of each window. The rows are those of a call with the default of every group. Such a call moves its windows (`use_random_window_offset=True`), so its plan keeps one step at the end of the recording for the offsets. A call with other settings of its rows can read other windows, such as one window more under `Training(use_random_window_offset=False)`. `built.plan.build()` gives the dataset that the `Trainer` trains on, from the two signals named `x` and `y`.
 
 ### Generators with a known answer
 

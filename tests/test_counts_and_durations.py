@@ -135,8 +135,8 @@ class TestAFractionThatBecomesACount:
                                  min_coverage_fraction=0.07)
         signal = nmi.Continuous(np.random.default_rng(0).normal(size=(6000, 1)), timestamps=k / 100.0)
         rows = nmi.data.create_dataset(signal, labels, window_size=1.0)
-        assert rows.n_windows_retained == rows.n_windows_built == 59
-        with pytest.raises(ValueError, match=r"has labels in fewer than 8 of the 100 slots of 59 of them "
+        assert rows.n_windows_retained == rows.n_windows_built == 58
+        with pytest.raises(ValueError, match=r"has labels in fewer than 8 of the 100 slots of 58 of them "
                                              r"\(min_coverage_fraction=0\.08\)"):
             nmi.data.create_dataset(signal, nmi.Categorical((k[stamped] % 2).astype(int), timestamps=k[stamped] / 100.0,
                                                             min_coverage_fraction=0.08), window_size=1.0)

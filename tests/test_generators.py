@@ -106,8 +106,10 @@ class TestSpikePair:
         d = create_dataset(nmi.Spikes(x), nmi.Spikes(y), window_size=w)
         starts = np.asarray(d.window_times)
         assert np.allclose(starts % w, 0.0, atol=1e-9), "grid must align to the window size"
-        assert len(d) == n_windows, (
-            f"expected {n_windows} windows, got {len(d)}; a misaligned "
+        # create_dataset builds the rows of a default call. Such a call keeps the last step for the offset of the
+        # windows.
+        assert len(d) == n_windows - 1, (
+            f"expected {n_windows - 1} windows, got {len(d)}; a misaligned "
             f"grid silently drops windows and changes the estimand")
 
     @pytest.mark.parametrize('kwargs,match', [
