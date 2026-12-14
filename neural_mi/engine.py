@@ -208,6 +208,14 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
         if 'w_processor_params' in processors and 'w' in streams and streams['w'].processor is not None:
             streams['w'] = replace(streams['w'], params={**streams['w'].params,
                                                          **_accepted(fixed, processors['w_processor_params'])})
+        if call.quantity.offsets is not None:
+            # A function over time reads one row for each time step, the shortest step of its signals. A part reads
+            # the step from its own settings, so a bin_size or a sample_rate of the grid sets its rows.
+            steps = [_time_step(s.processor, s.params.get('bin_size'), s.params.get('sample_rate'), s.time)
+                     for s in streams.values() if s.processor is not None]
+            if steps and None not in steps:
+                streams = OrderedDict((name, replace(s, params={**s.params, 'window_size': min(steps)})
+                                       if s.processor is not None else s) for name, s in streams.items())
         # A setting the preparation reads is the part's own, as in a separate call.
         settings.update(split_preparation(fixed)[0])
         # A window of the quantity takes the part's value.
@@ -361,11 +369,18 @@ def _where_described(name: str, signal, kind) -> str:
 def _step_of(record) -> Optional[float]:
     """The time step of a record of a signal: the bin of a spike signal, or one sample of a continuous signal, in
     the unit of its clock. None for spikes without a bin."""
-    if record.kind == 'spike':
-        return record.bin_size
-    if record.sample_rate is not None:
-        return 1.0 / record.sample_rate
-    clock = clock_of(record)
+    return _time_step(record.kind, getattr(record, 'bin_size', None), getattr(record, 'sample_rate', None),
+                      clock_of(record))
+
+
+def _time_step(kind: str, bin_size: Optional[float], sample_rate: Optional[float], clock) -> Optional[float]:
+    """The time step of a signal of a function over time from its kind and its settings: the bin of a spike signal,
+    or one sample of a continuous signal, in the unit of its clock. None for spikes without a bin."""
+    if kind == 'spike':
+        return bin_size
+    if sample_rate is not None:
+        return 1.0 / sample_rate
+    clock = None if clock is None else np.asarray(clock, dtype=float).ravel()
     if clock is not None and len(clock) > 1:
         return float(np.median(np.diff(clock)))
     return 1.0
@@ -425,11 +440,15 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
                                  f"one row for each time step. A categorical signal spends the last axis of its rows "
                                  f"on its categories, so a function over time cannot read it.")
             check_record(record, _where_described(name, record, kind))
-            if _step_of(record) is None:
+            step = _step_of(record)
+            if step is None and (grid or {}).get('bin_size'):
+                # The grid gives the bin. Each part of the preparation loop reads its own (_run_preparation_grid).
+                step = list(grid['bin_size'])[0]
+            if step is None:
                 raise ValueError(f"The signal `{argument}` is a nmi.Spikes() signal without bin_size. A function over "
                                  f"time reads one row for each time step. The step of a spike signal is its bin_size. "
                                  f"Pass nmi.Spikes(data, bin_size=...).")
-            steps[name] = _step_of(record)
+            steps[name] = step
         cut = {'window_size': min(steps.values())} if steps else {}
     else:
         cut = dict(window)

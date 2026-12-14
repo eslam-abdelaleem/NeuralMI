@@ -71,7 +71,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | Parameter | Default | Meaning |
 |--|--|----|
 | `data` | required | A list with one array of spike times (in seconds) for each neuron. |
-| `bin_size` | `None` | Bin each window into counts of this width (in seconds). A spike on the edge between two bins, up to a millionth of a bin, counts in the bin that starts there. When unset, each window contains the spike times themselves. A function over time reads one row for each bin, so it needs a `bin_size`. |
+| `bin_size` | `None` | Bin each window into counts of this width (in seconds). A spike on the edge between two bins, up to a millionth of a bin, counts in the bin that starts there. When unset, each window contains the spike times themselves. A function over time reads one row for each bin, so it needs a `bin_size`. A grid over `bin_size` can give it. Each configuration of the grid then reads the rows of its own bin. |
 | `convert_counts_to_rates` | `False` | Read only with `bin_size`. Divide the counts by the bin width to give rates. This is off by default, so a count enters as a count. As a rate, one spike becomes 100 in 10 ms bins and 1,000 in 1 ms bins. The networks handle such scales poorly unless the encoders scale their input, as `Model(use_input_scaling=True)` does by default. |
 | `max_spikes_per_window` | `None` | Read only without `bin_size`. Maximum number of spike-time slots per window. Spikes beyond it are dropped. |
 | `padding_value` | `0.0` | Read only without `bin_size`. Value of an empty spike-time slot. By default a spike at the start of its window, up to a millionth of the window, is stored as this value too, so the estimate reads it as no spike. |

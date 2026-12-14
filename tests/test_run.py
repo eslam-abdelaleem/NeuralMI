@@ -454,3 +454,46 @@ class TestEqualizeRowsCountsTheRowsOfEveryKindOfCall:
                                           estimator=self.GAUSSIAN, show_progress=False, verbose=True)
         assert self._rows(result) == [396, 396]
         assert any('every point of the grid keeps its first 396 rows' in r.getMessage() for r in caplog.records)
+
+
+class TestAFunctionOverTimeReadsItsStepFromTheGrid:
+    """A function over time reads one row for each time step: the bin of a spike signal or one sample of a
+    continuous signal. A grid over bin_size or sample_rate gives each configuration the step of its own value, so
+    each configuration computes what a separate call with its settings computes."""
+
+    GAUSSIAN = nmi.Estimator('gaussian')
+
+    @staticmethod
+    def _spikes(**settings):
+        rng = np.random.default_rng(2)
+        trains = [[np.sort(rng.uniform(0, 4.2, 168))] for _ in range(2)]
+        return [nmi.Spikes(train, drop_empty_windows=False, duration=4.2, **settings) for train in trains]
+
+    @staticmethod
+    def _rows(result):
+        return [int(result.details[cid].get('n_samples') or 0) for cid in sorted(result.details)]
+
+    @pytest.mark.parametrize('in_the_records', [True, False])
+    def test_a_grid_over_bin_size_gives_the_rows_and_the_estimate_of_one_call_for_each_value(self, in_the_records):
+        separate = []
+        for size in (0.01, 0.02):
+            source, target = self._spikes(bin_size=size)
+            separate.append(nmi.transfer_entropy(source=source, target=target, history_window=1,
+                                                 estimator=self.GAUSSIAN, show_progress=False, verbose=False))
+        source, target = self._spikes(**({'bin_size': 0.01} if in_the_records else {}))
+        grid = nmi.transfer_entropy(source=source, target=target, history_window=1, sweep_grid={'bin_size': [0.01, 0.02]},
+                                    estimator=self.GAUSSIAN, show_progress=False, verbose=False)
+        assert self._rows(grid) == [self._rows(one)[0] for one in separate]
+        assert grid.repeats['estimate'].tolist() == pytest.approx([one.estimate for one in separate], rel=1e-9)
+
+    def test_a_grid_over_sample_rate_gives_the_rows_of_one_call_for_each_value(self):
+        rng = np.random.default_rng(3)
+        x, y = rng.standard_normal((400, 1)), rng.standard_normal((400, 1))
+        grid = nmi.transfer_entropy(source=nmi.Continuous(x), target=nmi.Continuous(y), history_window=2,
+                                    sweep_grid={'sample_rate': [100.0, 50.0]}, estimator=self.GAUSSIAN,
+                                    show_progress=False, verbose=False)
+        separate = [nmi.transfer_entropy(source=nmi.Continuous(x, sample_rate=rate), target=nmi.Continuous(y, sample_rate=rate),
+                                         history_window=2, estimator=self.GAUSSIAN, show_progress=False, verbose=False)
+                    for rate in (100.0, 50.0)]
+        assert self._rows(grid) == [self._rows(one)[0] for one in separate]
+        assert grid.repeats['estimate'].tolist() == pytest.approx([one.estimate for one in separate], rel=1e-9)
