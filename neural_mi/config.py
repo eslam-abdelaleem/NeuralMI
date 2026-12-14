@@ -25,10 +25,10 @@ Design notes
 """
 import functools
 from dataclasses import dataclass, fields
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from neural_mi.defaults import default_of
-from neural_mi.places import ESTIMATORS, class_place, estimator_place, refuse, register_class
+from neural_mi.places import ESTIMATOR_OPTIONS, class_place, estimator_place, name_error, register_class
 
 __all__ = [
     "Model", "Training", "Split", "Estimator", "Output", "Preprocessing",
@@ -36,42 +36,41 @@ __all__ = [
     "check_form",
 ]
 
-_UNSET = None
+def _refuse_unknown_keywords(cls) -> Tuple[str, ...]:
+    """Wrap the constructor that ``dataclass`` writes for ``cls``, so that a keyword that the class does not have
+    stops the call with the message of the rule on a name that a place does not have
+    (:func:`neural_mi.places.name_error`). The message says where the library has the name. Returns the names of
+    the fields."""
+    written = cls.__init__
+    names = tuple(f.name for f in fields(cls))
 
-def _non_none(obj: Any) -> Dict[str, Any]:
-    """Return the dataclass's set (non-None) fields."""
-    out: Dict[str, Any] = {}
-    for f in fields(obj):
-        val = getattr(obj, f.name)
-        if val is _UNSET:
-            continue
-        out[f.name] = val
-    return out
+    @functools.wraps(written)
+    def __init__(self, *args, **kwargs):
+        for name in kwargs:
+            if name not in names:
+                raise name_error(class_place(cls.__name__), name)
+        written(self, *args, **kwargs)
+
+    cls.__init__ = __init__
+    return names
 
 
 def _group(keyword: str):
-    """The constructor that every group and every step shares, around the one that ``dataclass`` writes.
-
-    A keyword that the class does not have stops the call with the message of the rule on a name that a place does
-    not have (:func:`neural_mi.places.refuse`). The message says where the library has the name. The decorator also
-    registers the class as a place of that rule, with ``keyword``, the argument of a call that takes an object of
-    the class.
-    """
+    """The constructor that every group and every step shares (:func:`_refuse_unknown_keywords`). The decorator also
+    registers the class as a place of the rule on a name, with ``keyword``, the argument of a call that takes an
+    object of the class."""
     def decorate(cls):
-        written = cls.__init__
-        settings = tuple(f.name for f in fields(cls))
-
-        @functools.wraps(written)
-        def __init__(self, *args, **kwargs):
-            for name in kwargs:
-                if name not in settings:
-                    raise refuse(class_place(cls.__name__), name)
-            written(self, *args, **kwargs)
-
-        cls.__init__ = __init__
-        register_class(cls.__name__, settings, keyword)
+        register_class(cls.__name__, _refuse_unknown_keywords(cls), keyword)
         return cls
     return decorate
+
+
+class _Group:
+    """What the groups of settings and the steps share: the settings that are set."""
+
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names."""
+        return {f.name: getattr(self, f.name) for f in fields(self) if getattr(self, f.name) is not None}
 
 
 # ---------------------------------------------------------------------------
@@ -80,7 +79,7 @@ def _group(keyword: str):
 
 @_group('model')
 @dataclass
-class Model:
+class Model(_Group):
     """Model architecture: embedding network + critic."""
     encoder: Optional[str] = None          # a name of models.embeddings.ENCODERS
     embedding_dim: Optional[int] = None
@@ -131,14 +130,10 @@ class Model:
     decoder_output_activation_x: Optional[str] = None
     decoder_output_activation_y: Optional[str] = None
 
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names."""
-        return _non_none(self)
-
 
 @_group('training')
 @dataclass
-class Training:
+class Training(_Group):
     """The optimisation loop: epochs, optimizer, scheduler, the offsets of the windows and the augmentations."""
     max_epochs: Optional[int] = None
     learning_rate: Optional[float] = None
@@ -160,14 +155,10 @@ class Training:
     augmentation_params_y: Optional[Dict[str, Any]] = None
     dataset_device: Optional[str] = None
 
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names."""
-        return _non_none(self)
-
 
 @_group('evaluation')
 @dataclass
-class Evaluation:
+class Evaluation(_Group):
     """How the estimate is read from a training run and checked: the rows that an evaluation scores, the epoch that
     the held-out curve gives and the warnings about the run (neural_mi/training/epochs.py and trainer.py)."""
     max_eval_rows: Optional[int] = None
@@ -198,14 +189,10 @@ class Evaluation:
     # A call that keeps a smaller share of its windows than this warns about the windows that it dropped.
     warn_retained_window_fraction_below: Optional[float] = None
 
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names."""
-        return _non_none(self)
-
 
 @_group('split')
 @dataclass
-class Split:
+class Split(_Group):
     """Train/test splitting strategy."""
     split_method: Optional[str] = None             # 'blocked'|'random'
     train_fraction: Optional[float] = None
@@ -214,10 +201,6 @@ class Split:
     train_indices: Optional[Any] = None
     test_indices: Optional[Any] = None
 
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names."""
-        return _non_none(self)
-
 
 class Estimator:
     """The estimator of mutual information, chosen by its name, with the options of that estimator as keywords.
@@ -225,23 +208,17 @@ class Estimator:
     ``nmi.Estimator('ksg', n_neighbors=8)`` selects KSG with eight neighbours. Without a name the estimator is
     ``'infonce'``. A bound (``'infonce'``, ``'smile'``, ``'tuba'``, ``'nwj'``) is the objective on which the critic is
     trained. KSG (``'ksg'``) and the Gaussian estimator (``'gaussian'``) read the information from the rows and train
-    nothing. Each estimator has options of its own:
-
-    - ``'infonce'``, ``'tuba'`` and ``'nwj'``: none.
-    - ``'smile'``: ``clip``.
-    - ``'ksg'``: ``n_neighbors``, ``gaussianize``, ``exclusion_window`` and ``warn_tied_fraction_above``.
-    - ``'gaussian'``: ``ridge_fraction`` and ``warn_rows_per_dimension_below``.
-
-    An option that the named estimator does not have stops the call. reference/PARAMETERS.md gives the default and
-    the meaning of each option.
+    nothing. Each estimator has options of its own, the arguments of its function. An option that the named
+    estimator does not have stops the call. reference/PARAMETERS.md gives the default and the meaning of each
+    option. The options of each estimator are listed below.
     """
 
     def __init__(self, name: Optional[str] = None, **options: Any):
         chosen = name if name is not None else default_of('estimator')
-        if chosen in ESTIMATORS:
+        if chosen in ESTIMATOR_OPTIONS:
             for option in options:
-                if option not in ESTIMATORS[chosen]:
-                    raise refuse(estimator_place(chosen), option)
+                if option not in ESTIMATOR_OPTIONS[chosen]:
+                    raise name_error(estimator_place(chosen), option)
         self.name = name
         self.options = dict(options)
 
@@ -265,7 +242,7 @@ register_class('Estimator', ('name',), 'estimator')
 
 @_group('output')
 @dataclass
-class Output:
+class Output(_Group):
     """Result units, spectral tracking, embedding returns, the training curve and the saved networks."""
     units: Optional[str] = None                    # 'bits'|'nats'
     track_embedding_spectrum: Optional[bool] = None  # per-epoch participation_ratio_eig/participation_ratio_singular/spectrum
@@ -278,14 +255,10 @@ class Output:
     track_train_mi: Optional[Union[bool, float, int, str]] = None   # True | 'full' | 1.0 | frac | count
     save_best_model_path: Optional[str] = None
 
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names."""
-        return _non_none(self)
-
 
 @_group('preprocessing')
 @dataclass
-class Preprocessing:
+class Preprocessing(_Group):
     """Transforms of each continuous stream before rows are built from it, made only when asked.
 
     ``channel_transform`` acts across a stream's channels: ``'std'``, ``'zca'``, ``'pca'`` or ``'copula'``, each
@@ -309,10 +282,6 @@ class Preprocessing:
     warn_heavy_tail_above: Optional[float] = None
     warn_constant_fraction_above: Optional[float] = None
 
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names."""
-        return _non_none(self)
-
 
 # ---------------------------------------------------------------------------
 # The configs of the two checks of an estimate: the rigorous correction and the permutation test
@@ -320,7 +289,7 @@ class Preprocessing:
 
 @_group('rigorous')
 @dataclass
-class Rigorous:
+class Rigorous(_Group):
     """The settings of the rigorous correction, which extrapolates each repeat to infinite data. A call asks for
     it with ``rigorous=Rigorous(...)``, or with ``rigorous=True`` for the defaults, in every analysis that accepts
     it (``analysis.modes.MODES``)."""
@@ -335,14 +304,10 @@ class Rigorous:
     # The rows of a chunk below which the ladder warns. None derives the line from the batch and the split.
     warn_chunk_rows_below: Optional[int] = None
 
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names."""
-        return _non_none(self)
-
 
 @_group('permutation')
 @dataclass
-class Permutation:
+class Permutation(_Group):
     """The settings of the permutation test, which compares every row of the result with a null built by rerunning
     the call with X moved in time. A call asks for it with ``permutation=Permutation(...)``, or with
     ``permutation=True`` for the defaults (``defaults.PERMUTATION_SETTINGS``)."""
@@ -351,34 +316,17 @@ class Permutation:
     min_shift_fraction: Optional[float] = None
     warn_permutations_below: Optional[int] = None
 
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names."""
-        return _non_none(self)
-
 
 # ---------------------------------------------------------------------------
 # The signals of a call
 # ---------------------------------------------------------------------------
 
 def _signal(kind: str):
-    """The constructor that the three classes of a signal share, around the one that ``dataclass`` writes.
-
-    A keyword that the class does not have stops the call with the message of the rule on a name that a place does
-    not have (:func:`neural_mi.places.refuse`). The decorator registers the class as a place of that rule with its
-    settings, and it records the kind of signal that the class describes (``kind``, the processor that reads it).
-    """
+    """The constructor that the three classes of a signal share (:func:`_refuse_unknown_keywords`). The decorator
+    registers the class as a place of the rule on a name with its settings, the fields after the data. It records
+    the kind of signal that the class describes (``kind``, the processor that reads it)."""
     def decorate(cls):
-        written = cls.__init__
-        names = tuple(f.name for f in fields(cls))
-
-        @functools.wraps(written)
-        def __init__(self, *args, **kwargs):
-            for name in kwargs:
-                if name not in names:
-                    raise refuse(class_place(cls.__name__), name)
-            written(self, *args, **kwargs)
-
-        cls.__init__ = __init__
+        names = _refuse_unknown_keywords(cls)
         cls.kind = kind
         register_class(cls.__name__, names[1:], None)
         return cls

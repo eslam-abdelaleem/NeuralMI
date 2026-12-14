@@ -34,11 +34,11 @@ import torch.nn as nn
 import torch.nn.functional as F
 import math
 import warnings
-from typing import Optional
+from typing import Optional, Tuple
 
 from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
-from neural_mi.models.embeddings import _resolve_activation
+from neural_mi.models.embeddings import _resolve_activation, _xavier, check_heads
 from neural_mi.models.embeddings import LRUBlock
 
 
@@ -62,8 +62,13 @@ class BaseDecoder(nn.Module):
 
     Subclasses implement ``forward(z) -> (batch, n_channels, window_size)``.
     """
-    def __init__(self):
+    def __init__(self, n_channels: Optional[int] = None, window_size: Optional[int] = None,
+                 output_activation: str = default_of('decoder_output_activation_x')):
+        """Store what the forward pass of a decoder reads: the channels and the window of the input that it
+        reconstructs and the activation of its output (:func:`_get_output_activation`)."""
         super().__init__()
+        self.n_channels, self.window_size = n_channels, window_size
+        self._act = _get_output_activation(output_activation)
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
         """Reconstruct the input from embedding ``z``.
@@ -81,11 +86,60 @@ class BaseDecoder(nn.Module):
         raise NotImplementedError
 
     def _init_weights(self):
-        for m in self.modules():
-            if isinstance(m, (nn.Linear, nn.Conv1d, nn.ConvTranspose1d, nn.Conv2d)):
-                nn.init.xavier_uniform_(m.weight)
-                if m.bias is not None:
-                    nn.init.zeros_(m.bias)
+        _xavier(self, (nn.Linear, nn.Conv1d, nn.ConvTranspose1d, nn.Conv2d))
+
+
+def _base_size(size: int, n_layers: int, least: int) -> int:
+    """The size of the small feature map that an upsampling decoder starts from: ``size`` halved for each layer
+    after the first, and at least ``least``."""
+    return max(least, size // (2 ** max(1, n_layers - 1)))
+
+
+def _expansion(embedding_dim: int, hidden_dim: int, n_positions: int, act: type) -> nn.Sequential:
+    """Two linear layers that expand the embedding to a feature map of ``hidden_dim`` channels at ``n_positions``
+    positions."""
+    return nn.Sequential(
+        nn.Linear(embedding_dim, hidden_dim),
+        act(),
+        nn.Linear(hidden_dim, hidden_dim * n_positions),
+        act(),
+    )
+
+
+def _feature_map(expand: nn.Module, z: torch.Tensor, base: Tuple[int, ...], size: Tuple[int, ...]) -> torch.Tensor:
+    """The embedding ``z`` expanded by ``expand`` to a feature map on the grid ``base`` and stretched to ``size``:
+    linearly along a window, bilinearly over an image."""
+    h = expand(z).view(z.shape[0], -1, *base)
+    return F.interpolate(h, size=size, mode='linear' if len(base) == 1 else 'bilinear', align_corners=False)
+
+
+def _conv_stack(conv: type, hidden_dim: int, n_channels: int, n_layers: int, kernel_size: int,
+                act: type) -> nn.ModuleList:
+    """``n_layers`` convolutions of the kind ``conv`` with 'same' padding and the activation between two of them.
+    Each keeps ``hidden_dim`` channels but the last, which maps to ``n_channels``. An even ``kernel_size`` grows by
+    one, so that the padding centres the kernel."""
+    if kernel_size % 2 == 0:
+        kernel_size = kernel_size + 1
+    pad = kernel_size // 2
+    blocks = []
+    for i in range(n_layers):
+        blocks.append(conv(hidden_dim, hidden_dim if i < n_layers - 1 else n_channels, kernel_size, padding=pad))
+        if i < n_layers - 1:
+            blocks.append(act())
+    return nn.ModuleList(blocks)
+
+
+class _SequenceDecoder(BaseDecoder):
+    """What the sequence decoders share: the embedding projected to the hidden width and repeated at every step
+    of the window, and the output of every step projected to the channels."""
+
+    def _repeated(self, z: torch.Tensor) -> torch.Tensor:
+        """``(B, W, hidden)``: the projected embedding at every step of the window."""
+        return self.input_proj(z).unsqueeze(1).expand(-1, self.window_size, -1)
+
+    def _output(self, h: torch.Tensor) -> torch.Tensor:
+        """``(B, C, W)``: the output of every step projected to the channels, with the activation of the output."""
+        return self._act(self.output_proj(h).permute(0, 2, 1))
 
 
 class PairDecoder(BaseDecoder):
@@ -117,10 +171,7 @@ class MLPDecoder(BaseDecoder):
         output_activation: str = default_of('decoder_output_activation_x'),
         activation: str = default_of('activation'),
     ):
-        super().__init__()
-        self.n_channels = n_channels
-        self.window_size = window_size
-        self._act = _get_output_activation(output_activation)
+        super().__init__(n_channels, window_size, output_activation)
         output_dim = n_channels * window_size
         act = _resolve_activation(activation)
 
@@ -156,52 +207,33 @@ class CNN1DDecoder(BaseDecoder):
         output_activation: str = default_of('decoder_output_activation_x'),
         activation: str = default_of('activation'),
     ):
-        super().__init__()
-        self.n_channels = n_channels
-        self.window_size = window_size
-        self._act = _get_output_activation(output_activation)
+        super().__init__(n_channels, window_size, output_activation)
         act = _resolve_activation(activation)
-        if kernel_size % 2 == 0:
-            kernel_size = kernel_size + 1  # ensure odd for same padding
-
         # Start from a small spatial dimension; expand in two stages.
-        self._base_len = max(4, window_size // (2 ** max(1, n_layers - 1)))
-        self.expand_linear = nn.Sequential(
-            nn.Linear(embedding_dim, hidden_dim),
-            act(),
-            nn.Linear(hidden_dim, hidden_dim * self._base_len),
-            act(),
-        )
-
-        pad = kernel_size // 2
-        conv_blocks = []
-        for i in range(n_layers):
-            in_ch = hidden_dim
-            out_ch = hidden_dim if i < n_layers - 1 else n_channels
-            conv_blocks.append(nn.Conv1d(in_ch, out_ch, kernel_size, padding=pad))
-            if i < n_layers - 1:
-                conv_blocks.append(act())
-        self.conv_layers = nn.ModuleList(conv_blocks)
+        self._base_len = _base_size(window_size, n_layers, 4)
+        self.expand_linear = _expansion(embedding_dim, hidden_dim, self._base_len, act)
+        self.conv_layers = _conv_stack(nn.Conv1d, hidden_dim, n_channels, n_layers, kernel_size, act)
         self._init_weights()
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
-        B = z.shape[0]
-        h = self.expand_linear(z)                          # (B, hidden * base_len)
-        h = h.view(B, -1, self._base_len)                  # (B, hidden, base_len)
-        # Upsample to target window_size
-        h = F.interpolate(h, size=self.window_size, mode='linear', align_corners=False)
+        h = _feature_map(self.expand_linear, z, (self._base_len,), (self.window_size,))   # (B, hidden, W)
         for layer in self.conv_layers:
             h = layer(h)
         return self._act(h)
 
 
-class GRUDecoder(BaseDecoder):
-    """Sequence decoder for the :class:`~neural_mi.models.embeddings.GRU` encoder.
+class _RecurrentDecoder(_SequenceDecoder):
+    """Sequence decoder for a recurrent encoder (:class:`~neural_mi.models.embeddings.GRU` and
+    :class:`~neural_mi.models.embeddings.LSTM`).
 
     Projects the embedding to a hidden dimension, repeats it as an initial
-    sequence, then runs a GRU to produce outputs at each time step.
+    sequence, then runs a stack of recurrent layers of the kind ``cell`` to
+    produce outputs at each time step.
     """
     reads = ('window_size',)
+    cell = 'gru'
+    _layers = {'gru': nn.GRU, 'lstm': nn.LSTM}
+
     def __init__(
         self,
         embedding_dim: int,
@@ -211,67 +243,35 @@ class GRUDecoder(BaseDecoder):
         n_layers: int = default_of('n_layers'),
         output_activation: str = default_of('decoder_output_activation_x'),
     ):
-        super().__init__()
-        self.n_channels = n_channels
-        self.window_size = window_size
-        self._act = _get_output_activation(output_activation)
+        super().__init__(n_channels, window_size, output_activation)
 
         self.input_proj = nn.Linear(embedding_dim, hidden_dim)
-        self.gru = nn.GRU(
+        # The recurrent layers keep the name of their kind (self.gru or self.lstm), as a saved network names them.
+        setattr(self, self.cell, self._layers[self.cell](
             input_size=hidden_dim,
             hidden_size=hidden_dim,
             num_layers=max(1, n_layers),
             batch_first=True,
-        )
+        ))
         self.output_proj = nn.Linear(hidden_dim, n_channels)
         self._init_weights()
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
-        h = self.input_proj(z)                              # (B, hidden)
-        h = h.unsqueeze(1).expand(-1, self.window_size, -1) # (B, W, hidden)
-        out, _ = self.gru(h)                               # (B, W, hidden)
-        out = self.output_proj(out)                        # (B, W, C)
-        out = out.permute(0, 2, 1)                         # (B, C, W)
-        return self._act(out)
+        out, _ = getattr(self, self.cell)(self._repeated(z))  # (B, W, hidden)
+        return self._output(out)
 
 
-class LSTMDecoder(BaseDecoder):
+class GRUDecoder(_RecurrentDecoder):
+    """Sequence decoder for the :class:`~neural_mi.models.embeddings.GRU` encoder."""
+    cell = 'gru'
+
+
+class LSTMDecoder(_RecurrentDecoder):
     """Sequence decoder for the :class:`~neural_mi.models.embeddings.LSTM` encoder."""
-    reads = ('window_size',)
-    def __init__(
-        self,
-        embedding_dim: int,
-        hidden_dim: int,
-        n_channels: int,
-        window_size: int,
-        n_layers: int = default_of('n_layers'),
-        output_activation: str = default_of('decoder_output_activation_x'),
-    ):
-        super().__init__()
-        self.n_channels = n_channels
-        self.window_size = window_size
-        self._act = _get_output_activation(output_activation)
-
-        self.input_proj = nn.Linear(embedding_dim, hidden_dim)
-        self.lstm = nn.LSTM(
-            input_size=hidden_dim,
-            hidden_size=hidden_dim,
-            num_layers=max(1, n_layers),
-            batch_first=True,
-        )
-        self.output_proj = nn.Linear(hidden_dim, n_channels)
-        self._init_weights()
-
-    def forward(self, z: torch.Tensor) -> torch.Tensor:
-        h = self.input_proj(z)                              # (B, hidden)
-        h = h.unsqueeze(1).expand(-1, self.window_size, -1) # (B, W, hidden)
-        out, _ = self.lstm(h)                              # (B, W, hidden)
-        out = self.output_proj(out)                        # (B, W, C)
-        out = out.permute(0, 2, 1)                         # (B, C, W)
-        return self._act(out)
+    cell = 'lstm'
 
 
-class LRUDecoder(BaseDecoder):
+class LRUDecoder(_SequenceDecoder):
     """Sequence decoder for the :class:`~neural_mi.models.embeddings.LRU`
     encoder. Same shape as :class:`GRUDecoder` (project, repeat, recur,
     project), with the repeated sequence run through the same
@@ -289,10 +289,7 @@ class LRUDecoder(BaseDecoder):
         output_activation: str = default_of('decoder_output_activation_x'),
         dropout: float = default_of('dropout'),
     ):
-        super().__init__()
-        self.n_channels = n_channels
-        self.window_size = window_size
-        self._act = _get_output_activation(output_activation)
+        super().__init__(n_channels, window_size, output_activation)
 
         self.input_proj = nn.Linear(embedding_dim, hidden_dim)
         self.blocks = nn.ModuleList([LRUBlock(hidden_dim, dropout) for _ in range(max(1, n_layers))])
@@ -300,13 +297,10 @@ class LRUDecoder(BaseDecoder):
         self._init_weights()
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
-        h = self.input_proj(z)                              # (B, hidden)
-        h = h.unsqueeze(1).expand(-1, self.window_size, -1) # (B, W, hidden)
+        h = self._repeated(z)
         for block in self.blocks:
             h = block(h)                                    # (B, W, hidden)
-        out = self.output_proj(h)                           # (B, W, C)
-        out = out.permute(0, 2, 1)                          # (B, C, W)
-        return self._act(out)
+        return self._output(h)
 
 
 class TCNDecoder(BaseDecoder):
@@ -329,19 +323,11 @@ class TCNDecoder(BaseDecoder):
         output_activation: str = default_of('decoder_output_activation_x'),
         activation: str = default_of('activation'),
     ):
-        super().__init__()
-        self.n_channels = n_channels
-        self.window_size = window_size
-        self._act = _get_output_activation(output_activation)
+        super().__init__(n_channels, window_size, output_activation)
         act = _resolve_activation(activation)
 
-        self._base_len = max(4, window_size // (2 ** max(1, n_layers - 1)))
-        self.expand_linear = nn.Sequential(
-            nn.Linear(embedding_dim, hidden_dim),
-            act(),
-            nn.Linear(hidden_dim, hidden_dim * self._base_len),
-            act(),
-        )
+        self._base_len = _base_size(window_size, n_layers, 4)
+        self.expand_linear = _expansion(embedding_dim, hidden_dim, self._base_len, act)
 
         # Dilated conv blocks (reverse dilation order for the decoder)
         blocks = []
@@ -366,10 +352,7 @@ class TCNDecoder(BaseDecoder):
         return x
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
-        B = z.shape[0]
-        h = self.expand_linear(z)
-        h = h.view(B, -1, self._base_len)
-        h = F.interpolate(h, size=self.window_size, mode='linear', align_corners=False)
+        h = _feature_map(self.expand_linear, z, (self._base_len,), (self.window_size,))
 
         # Apply dilated conv blocks (remove causal padding so output length = window_size)
         n_layers = sum(1 for m in self.conv_blocks if isinstance(m, nn.Conv1d))
@@ -406,13 +389,9 @@ class TransformerDecoder(BaseDecoder):
         dropout: float = default_of('dropout'),
         activation: str = default_of('activation'),
     ):
-        super().__init__()
-        self.n_channels = n_channels
-        self.window_size = window_size
-        self._act = _get_output_activation(output_activation)
+        super().__init__(n_channels, window_size, output_activation)
 
-        if hidden_dim % n_heads != 0:
-            raise ValueError(f"hidden_dim ({hidden_dim}) must be divisible by n_heads ({n_heads}).")
+        check_heads(hidden_dim, n_heads)
 
         self.memory_proj = nn.Linear(embedding_dim, hidden_dim)
         # Learned position queries (one per time step)
@@ -428,9 +407,7 @@ class TransformerDecoder(BaseDecoder):
         self._init_weights()
 
     def _init_weights(self):
-        for p in self.parameters():
-            if p.dim() > 1:
-                nn.init.xavier_uniform_(p)
+        _xavier(self)
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
         B = z.shape[0]
@@ -462,41 +439,19 @@ class CNN2DDecoder(BaseDecoder):
         output_activation: str = default_of('decoder_output_activation_x'),
         activation: str = default_of('activation'),
     ):
-        super().__init__()
-        self.n_channels = n_channels
+        super().__init__(n_channels, output_activation=output_activation)
         self.height = height
         self.width = width
-        self._act = _get_output_activation(output_activation)
         act = _resolve_activation(activation)
-        if kernel_size % 2 == 0:
-            kernel_size = kernel_size + 1  # ensure odd for same padding
-
         # Start from a small spatial grid; upsample to (height, width) before the conv stack.
-        self._base_h = max(2, height // (2 ** max(1, n_layers - 1)))
-        self._base_w = max(2, width // (2 ** max(1, n_layers - 1)))
-        self.expand_linear = nn.Sequential(
-            nn.Linear(embedding_dim, hidden_dim),
-            act(),
-            nn.Linear(hidden_dim, hidden_dim * self._base_h * self._base_w),
-            act(),
-        )
-
-        pad = kernel_size // 2
-        conv_blocks = []
-        for i in range(n_layers):
-            in_ch = hidden_dim
-            out_ch = hidden_dim if i < n_layers - 1 else n_channels
-            conv_blocks.append(nn.Conv2d(in_ch, out_ch, kernel_size, padding=pad))
-            if i < n_layers - 1:
-                conv_blocks.append(act())
-        self.conv_layers = nn.ModuleList(conv_blocks)
+        self._base_h = _base_size(height, n_layers, 2)
+        self._base_w = _base_size(width, n_layers, 2)
+        self.expand_linear = _expansion(embedding_dim, hidden_dim, self._base_h * self._base_w, act)
+        self.conv_layers = _conv_stack(nn.Conv2d, hidden_dim, n_channels, n_layers, kernel_size, act)
         self._init_weights()
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
-        B = z.shape[0]
-        h = self.expand_linear(z)                                   # (B, hidden*base_h*base_w)
-        h = h.view(B, -1, self._base_h, self._base_w)               # (B, hidden, base_h, base_w)
-        h = F.interpolate(h, size=(self.height, self.width), mode='bilinear', align_corners=False)
+        h = _feature_map(self.expand_linear, z, (self._base_h, self._base_w), (self.height, self.width))
         for layer in self.conv_layers:
             h = layer(h)
         return self._act(h)

@@ -557,10 +557,10 @@ def test_an_embedding_dim_set_on_the_model_is_reported_as_ignored():
 
 
 @pytest.mark.parametrize('settings, match', [
-    (dict(n_restarts=0), 'n_restarts must be a whole number'),
-    (dict(n_channel_splits=0), 'n_channel_splits must be a whole number'),
+    (dict(n_restarts=0), r'n_restarts=0 \(dimensionality\(\)\) must be at least 1'),
+    (dict(n_channel_splits=0), r'n_channel_splits=0 \(dimensionality\(\)\) must be at least 1'),
     (dict(plateau_fraction=1.5), r'plateau_fraction must lie in \(0, 1\]'),
-    (dict(reference_dim=1), "reference_dim must be 'auto' or a whole number of 2"),
+    (dict(reference_dim=1), r'reference_dim=1 \(dimensionality\(\)\) must be at least 2'),
     (dict(reference_dim='large'), "reference_dim must be 'auto' or a whole number of 2"),
     (dict(embedding_dims='all'), "embedding_dims must be 'auto' or a list"),
     (dict(embedding_dims=[0, 2]), 'embedding_dims must hold whole numbers'),

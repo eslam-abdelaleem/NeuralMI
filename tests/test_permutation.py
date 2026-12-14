@@ -292,9 +292,9 @@ class TestSpikePermutationShuffle:
 
     def test_circular_shift_preserves_spike_counts_and_bounds(self):
         from neural_mi.analysis.permutation import _circular_shift_spike_population
-        from neural_mi.data.check import _spike_population_extent
+        from neural_mi.data.processors.spikes import spike_population_extent
         y_data = self._make_population()
-        t_start, t_end = _spike_population_extent(y_data)
+        t_start, t_end = spike_population_extent(y_data)
         for seed in range(30):
             np.random.seed(seed)
             y_perm = _circular_shift_spike_population(y_data, t_start, t_end, MIN_SHIFT)
@@ -305,9 +305,9 @@ class TestSpikePermutationShuffle:
 
     def test_circular_shift_is_not_identity(self):
         from neural_mi.analysis.permutation import _circular_shift_spike_population
-        from neural_mi.data.check import _spike_population_extent
+        from neural_mi.data.processors.spikes import spike_population_extent
         y_data = self._make_population()
-        t_start, t_end = _spike_population_extent(y_data)
+        t_start, t_end = spike_population_extent(y_data)
         np.random.seed(1)
         y_perm = _circular_shift_spike_population(y_data, t_start, t_end, MIN_SHIFT)
         assert any(not np.allclose(orig, new) for orig, new in zip(y_data, y_perm))
@@ -315,9 +315,9 @@ class TestSpikePermutationShuffle:
     def test_block_shuffle_preserves_spike_counts_and_bounds(self):
         """A spike exactly at t_end is kept."""
         from neural_mi.analysis.permutation import _block_shuffle_spike_population
-        from neural_mi.data.check import _spike_population_extent
+        from neural_mi.data.processors.spikes import spike_population_extent
         y_data = self._make_population()
-        t_start, t_end = _spike_population_extent(y_data)
+        t_start, t_end = spike_population_extent(y_data)
         y_data = [np.append(st, t_end) for st in y_data]
         for seed in range(30):
             np.random.seed(seed)
@@ -328,15 +328,15 @@ class TestSpikePermutationShuffle:
                 assert np.all(np.diff(new) >= 0)
 
     def test_spike_population_extent_uses_n_seconds_when_set(self):
-        from neural_mi.data.check import _spike_population_extent
+        from neural_mi.data.processors.spikes import spike_population_extent
         y_data = [np.array([1.0, 2.0]), np.array([3.0])]
-        t_start, t_end = _spike_population_extent(y_data, 100.0)
+        t_start, t_end = spike_population_extent(y_data, 100.0)
         assert (t_start, t_end) == (1.0, 100.0)
 
     def test_spike_population_extent_infers_from_spikes_without_n_seconds(self):
-        from neural_mi.data.check import _spike_population_extent
+        from neural_mi.data.processors.spikes import spike_population_extent
         y_data = [np.array([1.0, 2.0]), np.array([3.0, 4.5])]
-        assert _spike_population_extent(y_data) == (1.0, 4.5)
+        assert spike_population_extent(y_data) == (1.0, 4.5)
 
     def test_an_unknown_shuffle_method_raises(self):
         x, y = np.random.randn(200, 1).astype('float32'), np.random.randn(200, 1).astype('float32')
@@ -443,9 +443,9 @@ class TestTheNullMovesX:
 
     def test_a_spike_shift_stays_away_from_zero(self):
         from neural_mi.analysis.permutation import _circular_shift_spike_population
-        from neural_mi.data.check import _spike_population_extent
+        from neural_mi.data.processors.spikes import spike_population_extent
         spikes = [np.array([0.0, 100.0]), np.array([50.0])]
-        t_start, t_end = _spike_population_extent(spikes)
+        t_start, t_end = spike_population_extent(spikes)
         for seed in range(40):
             np.random.seed(seed)
             moved = _circular_shift_spike_population(spikes, t_start, t_end, MIN_SHIFT)[1][0]

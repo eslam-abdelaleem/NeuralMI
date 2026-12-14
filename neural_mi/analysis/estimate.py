@@ -25,41 +25,48 @@ import torch
 
 from neural_mi.analysis.assemble import convert_record, network_values, single_network_rows
 from neural_mi.analysis.grid import _product, config_lookup, grid_settings, merge_grid_values, split_grid
-from neural_mi.analysis.ladder import fit_ladders, ladder_tables, ladder_tasks, refuse_valueless, rungs_left_out
+from neural_mi.analysis.ladder import (FIT_KEYS, PER_GAMMA_KEYS, fit_ladders, ladder_tables, ladder_tasks,
+                                      refuse_valueless, rungs_left_out)
 from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, error_amplification, combine_results,
                                          directionality_index, rung, warn_combination)
 from neural_mi.analysis.runner import run_tasks
-from neural_mi.data.check import _spike_population_extent
+from neural_mi.data.processors.spikes import spike_population_extent
 from neural_mi.data.arrays import _as_tensor
-from neural_mi.data.plan import RowPlan, Stream, TermRows, drop_note, report_dropped, resolve_stream
+from neural_mi.data.plan import (RowPlan, Stream, TermRows, drop_note, report_dropped, resolve_stream,
+                                 retention_record)
 from neural_mi.data.offsets import one_step_series, plan_by_offsets, spec_geometry
 from neural_mi.data.grid import samples_in
 from neural_mi.data.grid import resolve_step_size
 from neural_mi.data.shifters import safe_n_windows
-from neural_mi.data.processors import stream_kind_of, stream_scaling
+from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import PHASES_KEY, Roles, kept_rows, record_rows, row_geometry
 from neural_mi.data.streams import missing_after, prepare
 from neural_mi.defaults import norm_layer_of, setting
 from neural_mi.estimators import trains_network
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.models.factory import _encoders_scale, encoders_scale
+from neural_mi.models.factory import scaled_inputs
 from neural_mi.transforms import RATE_QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.analysis.task import Task, make_task
 from neural_mi.training.split import held_out_rows, too_few_held_out
-from neural_mi.units import NATS_TO_BITS, mi_report_units
+from neural_mi.units import mi_report_units, units_of
+
+
+def stream_plan(streams: 'OrderedDict[str, Stream]', params: Dict[str, Any]) -> RowPlan:
+    """The plan of the records ``streams`` (:class:`neural_mi.data.plan.Stream`): of streams that each task windows
+    when X has a processor, or of rows built already, of which a task keeps one in every phase when a stride thins
+    them and they shift (``_row_phases``)."""
+    if streams['x'].processor is not None:
+        return RowPlan(streams, shift=setting(params, 'use_random_window_offset'))
+    return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1), row_geometry=row_geometry(params))
 
 
 def pair_plan(x: Stream, y: Optional[Stream], params: Dict[str, Any]) -> RowPlan:
-    """The plan of the records of a pair (:class:`neural_mi.data.plan.Stream`): of two streams that each task
-    windows when X has a processor, or of rows built already, of which a task keeps one in every phase when a
-    stride thins them and they shift (``_row_phases``)."""
+    """The plan of the records of a pair (:func:`stream_plan`)."""
     streams = OrderedDict(x=x)
     if y is not None:
         streams['y'] = y
-    if x.processor is not None:
-        return RowPlan(streams, shift=setting(params, 'use_random_window_offset'))
-    return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1), row_geometry=row_geometry(params))
+    return stream_plan(streams, params)
 
 
 def offsets_of(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = False) -> Dict[str, Any]:
@@ -169,15 +176,6 @@ def report_combination(kind: QuantityKind, combined: Dict[str, Any], params: Dic
 # The estimates of a quantity, plain or with the rigorous correction, and the rows of a quantity defined by time offsets
 # ---------------------------------------------------------------------------
 
-# Repeat-level fit values a rigorous extrapolation reports.
-_FIT_KEYS = (
-    'estimate_error', 'estimate_prediction_error', 'slope', 'is_reliable', 'is_linear',
-    'has_enough_fit_points', 'curvature_coefficient', 'curvature_se', 'curvature_t',
-    'curvature_slope', 'has_large_residual', 'has_high_leverage', 'r_squared',
-    'max_residual', 'leverage', 'n_chunks_used', 'chunk_method',
-    'n_tasks', 'saturated_gammas', 'n_zero_chunks', 'n_unresolved_chunks',
-)
-
 
 def _floor_at_zero(row: Dict[str, Any], key: str) -> bool:
     """Report a negative ``row[key]`` as 0 and keep the measured value as
@@ -263,7 +261,7 @@ def _floor_plain_estimates(rows, part: Part, configs, kind, to_bits: bool) -> No
     ``estimate_raw`` and say so for each value. Every row of such an estimator keeps ``estimate_raw``, as a row of a
     difference does, and its ``train_mi`` stays the measured value. A trained network reports its own floor
     (training.epochs), and a term of a difference and a rung of a ladder keep their measured value."""
-    units = 'bits' if to_bits else 'nats'
+    _, units = units_of(to_bits)
     for row in rows:
         name = {**part.params, **configs[row['config_id']]}.get('estimator')
         name = getattr(name, 'name', name)
@@ -322,8 +320,7 @@ def _retention_of(plan) -> Dict[str, Any]:
     """The share of the windows of the grid that the rows of ``plan`` keep, with the counts behind it, as the
     result of a task reports it (``analysis.task._retention``). A rigorous result reports the rows of the whole
     plan, which its chunks divide."""
-    built, retained, share = plan.rows().get('retention') or (None, None, None)
-    return {'retained_window_fraction': share or 1.0, 'n_windows_built': built, 'n_windows_retained': retained}
+    return retention_record(plan.rows().get('retention'))
 
 
 def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str, Any]:
@@ -371,26 +368,22 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
     return produced
 
 
-# The diagnostics of each value of gamma that a fit gives (rigorous.fit_ladder), which details[config_id] keeps
-# for each repeat: the spread of the chunks and the mean ceiling, in the reported units, and the mean saturation.
-_PER_GAMMA_KEYS = ('per_gamma_train_mi_spread', 'per_gamma_ceiling_mi', 'per_gamma_saturation')
-
 
 def _per_gamma(fit: Dict[str, Any], to_bits: bool) -> Dict[str, Dict[int, float]]:
     """The diagnostics of each value of gamma of one fit, by key and value of gamma. The spread of the training
     values arrives in nats and is converted. The ceiling arrives in the units of the call, as every ceiling of a
     network does, and the saturation has no unit."""
-    scale = NATS_TO_BITS if to_bits else 1.0
+    scale, _ = units_of(to_bits)
     return {key: {int(g): float(v) * (scale if key == 'per_gamma_train_mi_spread' else 1.0)
                   for g, v in (fit.get(key) or {}).items()}
-            for key in _PER_GAMMA_KEYS}
+            for key in PER_GAMMA_KEYS}
 
 
 def _fit_row(fit: Dict[str, Any], to_bits: bool, kind: QuantityKind) -> Dict[str, Any]:
     """One fit as a row. An extrapolated value of a quantity that cannot be negative is reported as 0 when it
     comes out below zero, with the extrapolated value kept as ``estimate_raw``."""
     row = {'estimate': fit.get('mi_corrected')}
-    row.update({k: fit[k] for k in _FIT_KEYS if k in fit})
+    row.update({k: fit[k] for k in FIT_KEYS if k in fit})
     row = convert_record(row, to_bits)
     if not kind.signed:
         _floor_fit(row, 'estimate', 'estimate_error', kind, to_bits)
@@ -411,7 +404,7 @@ def _floor_fit(row: Dict[str, Any], key: str, error_key: str, kind: QuantityKind
     """Report a negative extrapolated ``row[key]`` of a quantity that cannot be negative as 0, and say so."""
     if not _floor_at_zero(row, key):
         return
-    units = 'bits' if to_bits else 'nats'
+    _, units = units_of(to_bits)
     error = row.get(error_key)
     spread = f" ± {error:.4f}" if isinstance(error, (int, float)) and math.isfinite(error) else ""
     warnings.warn(
@@ -465,7 +458,7 @@ def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, both_di
     parameters of the configuration, asks for the log line and the warnings of
     the combination.
     """
-    scale = NATS_TO_BITS if to_bits else 1.0
+    scale, _ = units_of(to_bits)
     n = len(run_ids)
     values, components, failed = _combined(kind, raw, n, scale, report=report)
     if both_directions:
@@ -482,7 +475,8 @@ def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, both_di
         if both_directions:
             row.update({col: vals[i] for col, vals in back_components.items()})
             row['estimate_reverse'] = back_values[i]
-            _floor_at_zero(row, 'estimate_reverse')
+            if not QUANTITIES[kind.reverse].signed:
+                _floor_at_zero(row, 'estimate_reverse')
             failed_terms += back_failed[i]
             row['directionality_index'] = directionality_index(row['estimate'], row['estimate_reverse'])
         row['failed_term'] = ', '.join(failed_terms) if failed_terms else None
@@ -601,7 +595,7 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     report_dropped(rows, setting(params, 'warn_retained_window_fraction_below'), unit='rows', over_time=True)
     _warn_small_sample(n_rows, 'samples', params, rows=dict(rows['windows']),
                                   streams=call.streams, sweep_grid=call.grid,
-                                  encoder_scales=_encoders_scale(params),
+                                  encoder_scales=scaled_inputs(params),
                                   dropped=drop_note(rows, unit='rows'))
     return plan, ctx
 
@@ -624,12 +618,10 @@ def _offset_series(call, where: str):
                              for name, stream in streams.items())
     kinds = {name: stream_kind_of(processors[name], streams[name].params) for name in series}
     params = call.settings
-    reaches = encoders_scale(setting(params, 'use_input_scaling'), params.get('custom_critic'))
     # A row of the grid without a sample of its own is missing. The preprocessing fits on the other rows, and a
     # row that a time transform computes from a missing row is missing too (data.streams.missing_after).
     prepared = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.name in RATE_QUANTITIES,
-                       encoder_scales={name: reaches and stream_scaling(setting(params, 'use_input_scaling'),
-                                                                        kinds[name]) is not None for name in series},
+                       encoder_scales=scaled_inputs(params, scaled_streams(params, kinds)),
                        missing=None if missing is None else missing.rows)
     if missing is not None:
         missing = missing.after_preprocessing(missing_after(series, prepared, missing.rows))
@@ -663,7 +655,7 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
     stream's scale was checked before its rows were built (neural_mi/transforms.py). A categorical
     processor's rows are one-hot vectors, probabilities or the number of the labels of each category in each slot,
     with no unit to remove. `encoder_scales` says for each stream
-    whether the encoders scale its input (:func:`neural_mi.models.factory._encoders_scale`)."""
+    whether the encoders scale its input (:func:`neural_mi.models.factory.scaled_inputs`)."""
     warn_scale_factor_above, check_first_rows = setting(base_params, 'warn_scale_factor_above'), setting(base_params, 'check_first_rows')
     trained = [p for p in grid_settings(base_params, sweep_grid, ('estimator', 'train_fraction',
                                                                    'batch_size'))

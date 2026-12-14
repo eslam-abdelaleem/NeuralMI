@@ -15,25 +15,8 @@ import torch
 from neural_mi.config import SIGNALS
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, setting
 from neural_mi.messages import logger, signal_name, user_stacklevel
-from neural_mi.data.processors import stream_kind_of
+from neural_mi.data.processors import builds_its_rows
 from neural_mi.transforms import ARWhitening, constant_channels, describe
-
-
-def _spike_population_extent(spikes: list, duration: Optional[float] = None) -> Tuple[float, float]:
-    """``(t_start, t_end)`` of a raw spike-time population.
-
-    Follows ``SpikeDataset.get_temporal_extent()``: ``t_start`` is the earliest
-    spike across neurons, and ``t_end`` is ``duration`` when the record of the
-    spikes sets it (a recording can extend past its last spike), otherwise the
-    latest spike across neurons.
-    """
-    valid = [np.asarray(st) for st in spikes if len(st) > 0]
-    t_start = min((st[0] for st in valid), default=0.0)
-    if duration is not None:
-        t_end = float(duration)
-    else:
-        t_end = max((st[-1] for st in valid), default=0.0)
-    return float(t_start), float(t_end)
 
 
 def check_settings(preprocessing) -> Dict[str, Any]:
@@ -140,10 +123,8 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     for name, data in streams.items():
         if data is None:
             continue
-        # A processor whose rows are not continuous builds them itself (data.processors.stream_kind_of). Spike
-        # times passed without a processor count as a spike stream.
         processor = processors.get(name)
-        if stream_kind_of(processor) != 'continuous' or isinstance(data, list):
+        if builds_its_rows(processor, data):
             parts.append(f"{signal_name(name)}: the rows that nmi.{SIGNALS[processor or 'spike'].__name__}() builds")
             continue
         series = np.ndim(data) <= 2

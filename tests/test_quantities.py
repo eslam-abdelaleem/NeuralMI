@@ -15,21 +15,21 @@ import torch
 
 import neural_mi as nmi
 from neural_mi import Model, Training
-from neural_mi.data.offsets import build_rows
+from neural_mi.data.offsets import build_offset_arrays, spec_geometry
 from neural_mi import quantities as _q
 from neural_mi.analysis.quantity import QUANTITIES, _steps
 
 
 def build_past_future(signal, past_len, future_len=1, stride=1):
     """X's past of ``past_len`` steps and its next ``future_len`` steps, through the one builder."""
-    return build_rows({'x': signal}, {'A': _steps('x', -past_len, -1),
-                                      'B': _steps('x', 0, future_len - 1)}, stride=stride)[:2]
+    return build_offset_arrays({'x': signal}, {'A': _steps('x', -past_len, -1),
+                                               'B': _steps('x', 0, future_len - 1)}, stride=stride)[:2]
 
 
 def build_cross_offset(x, y, past_len, future_len=1, stride=1):
     """X's past of ``past_len`` steps and Y's next ``future_len`` steps, through the one builder."""
-    return build_rows({'x': x, 'y': y}, {'A': _steps('x', -past_len, -1),
-                                         'B': _steps('y', 0, future_len - 1)}, stride=stride)[:2]
+    return build_offset_arrays({'x': x, 'y': y}, {'A': _steps('x', -past_len, -1),
+                                                  'B': _steps('y', 0, future_len - 1)}, stride=stride)[:2]
 
 
 # --------------------------------------------------------------------------
@@ -667,17 +667,17 @@ class TestStride:
         y = x + 1000.0
         series = {'x': x, 'y': y}
 
-        x_all, y0, y_past, _ = build_rows(series, QUANTITIES['mi_rate'].offsets(3, 2), stride=stride)
+        x_all, y0, y_past = build_offset_arrays(series, QUANTITIES['mi_rate'].offsets(3, 2), stride=stride)
         for i in range(y0.shape[0]):
             centre = float(y0[i, 0, 0]) - 1000.0
             assert float(x_all[i, 0, 2]) == centre       # centre of the 2 * half_window_x + 1 window
             assert float(y_past[i, 0, -1]) == centre - 1 + 1000.0
 
-        x0, yf, _c, _ = build_rows(series, QUANTITIES['instantaneous_exchange'].offsets(3), stride=stride)
+        x0, yf, _c = build_offset_arrays(series, QUANTITIES['instantaneous_exchange'].offsets(3), stride=stride)
         for i in range(x0.shape[0]):
             assert float(x0[i, 0, 0]) == float(yf[i, 0, 0]) - 1000.0
 
-        a, yf2, _yp, _ = build_rows(series, QUANTITIES['directed_information_rate'].offsets(3), stride=stride)
+        a, yf2, _yp = build_offset_arrays(series, QUANTITIES['directed_information_rate'].offsets(3), stride=stride)
         for i in range(a.shape[0]):
             assert float(a[i, 0, -1]) == float(yf2[i, 0, 0]) - 1000.0
 
@@ -687,7 +687,8 @@ class TestStride:
     def test_the_k_zero_forms_take_the_stride_too(self, spec_of):
         """At history_window=0 the rows used to be every row whatever the stride."""
         x = self._ramp(60)
-        a, b, c, rows = build_rows({'x': x, 'y': x + 1000.0}, spec_of(0), stride=3)
+        a, b, c = build_offset_arrays({'x': x, 'y': x + 1000.0}, spec_of(0), stride=3)
+        rows = spec_geometry(spec_of(0), stride=3)
         assert c is None and a.shape[0] == 20
         assert [float(v) for v in a[:3, 0, -1]] == [0.0, 3.0, 6.0]
         assert (rows.step, rows.span) == (3.0, float(spec_of(0)['A'][-1][1] - spec_of(0)['A'][0][1] + 1))
@@ -835,7 +836,8 @@ def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y)
         warnings.simplefilter('ignore')
         named = call(x, y, **settings)
         from neural_mi.engine import run
-        direct = run(x, y if with_y else None, _quantity=Quantity(name, **parameters), **settings)
+        shared = {p.name: p.default for p in _q.SHARED}
+        direct = run(x, y if with_y else None, _quantity=Quantity(name, **parameters), **{**shared, **settings})
     assert named.view == direct.view
     assert named.repeats['estimate'].tolist() == pytest.approx(direct.repeats['estimate'].tolist(), rel=1e-9)
 

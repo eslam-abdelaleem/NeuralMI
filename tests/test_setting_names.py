@@ -164,7 +164,7 @@ def _settings():
     for cls, (settings, _) in places.CLASSES.items():
         for name in settings:
             found.setdefault(name, []).append(f'nmi.{cls}()')
-    for estimator, options in places.ESTIMATORS.items():
+    for estimator, options in places.ESTIMATOR_OPTIONS.items():
         for name in options:
             found.setdefault(name, []).append(f"the estimator '{estimator}'")
     return {name: where for name, where in found.items() if name not in NOT_SETTINGS}
@@ -208,7 +208,7 @@ def _thresholds():
         for name in settings:
             if name.startswith('warn_'):
                 found.setdefault(name, []).append(('class', cls))
-    for estimator, options in places.ESTIMATORS.items():
+    for estimator, options in places.ESTIMATOR_OPTIONS.items():
         for name in options:
             if name.startswith('warn_'):
                 found.setdefault(name, []).append(('estimator', estimator))

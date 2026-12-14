@@ -11,6 +11,7 @@ from typing import Dict, Optional, Tuple
 
 import numpy as np
 
+from neural_mi.defaults import PROCESSOR_DEFAULTS
 from neural_mi.exceptions import DataShapeError
 
 # A duration within this share of a period of a whole number of periods counts as that number of periods.
@@ -58,7 +59,7 @@ def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None)
     if not len(intervals):
         return stamps, 1.0
     median = float(np.median(intervals))
-    one = intervals[(intervals > 0.5 * median) & (intervals <= (1.5 + _PAUSE_TOLERANCE) * median)]
+    one = intervals[(intervals > 0.5 * median) & (intervals <= (_ONE_MISSING + _PAUSE_TOLERANCE) * median)]
     return stamps, float(one.mean()) if len(one) else median
 
 
@@ -133,9 +134,13 @@ def resolve_step_size(window_size: float, step_size: Optional[float] = None,
 # so that the rounding of a stamp does not decide.
 _PAUSE_TOLERANCE = 1e-6
 
+# One missing sample makes a pause of two periods. A pause longer than this many periods holds a missing sample.
+# A window that gap_factor lets reach across such a pause takes a later sample in place of the missing one.
+_ONE_MISSING = 1.5
+
 # A categorical stream has no gap_factor. A pause longer than this many periods, the default gap_factor of a
 # continuous stream, ends a stretch of its labels.
-_LABEL_GAP = 1.5
+_LABEL_GAP = PROCESSOR_DEFAULTS['continuous']['gap_factor']
 
 
 def stretches(stamps: np.ndarray, period: float, gap_factor: float) -> np.ndarray:
@@ -352,7 +357,7 @@ def stream_period(proc_params, time_vector):
     if rate:
         # The stamps of a stream with a rate decide its route too. A missing sample sends it to the grid in time,
         # whatever gap_factor allows, because only the grid counts the windows that reach across one.
-        return None if np.any(steps > (1.5 + _PAUSE_TOLERANCE) * period) else period
+        return None if np.any(steps > (_ONE_MISSING + _PAUSE_TOLERANCE) * period) else period
     if period <= 0 or not np.all(np.abs(steps - period) <= 1e-6 * period):
         return None
     return period

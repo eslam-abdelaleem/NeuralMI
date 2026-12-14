@@ -13,7 +13,7 @@ import re as _re
 import warnings as _warnings
 from contextlib import contextmanager as _contextmanager
 
-from neural_mi.messages import logger
+from neural_mi.messages import in_worker, logger
 
 
 _NUMBER = _re.compile(r'[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?')
@@ -23,9 +23,6 @@ _repeats = None          # the counts of the call in progress, or None
 
 
 _session = None          # counts shared by the calls of a cell or a block, or None
-
-
-_in_worker = False       # set once a process has run a captured task
 
 
 def _kind(source: str, text: str, each_shown: bool = False) -> tuple:
@@ -111,7 +108,7 @@ def collect_repeats():
     another, or running inside a worker, leaves the counting to the outer one.
     """
     global _repeats
-    if _repeats is not None or _in_worker:
+    if _repeats is not None or in_worker():
         yield
         return
     repeats = _session if _session is not None else _Repeats()
@@ -186,7 +183,7 @@ def grouped_warnings():
                 nmi.mi(x, y, seed=seed)
     """
     global _session
-    if _session is not None or _in_worker:
+    if _session is not None or in_worker():
         yield
         return
     _session = _Repeats()
@@ -203,7 +200,7 @@ class _CellRepeats(_Repeats):
 
 def _start_cell(*_):
     global _session
-    if _session is None and not _in_worker:
+    if _session is None and not in_worker():
         _session = _CellRepeats()
 
 
@@ -232,12 +229,6 @@ def _group_repeats_by_cell(shell=None) -> bool:
     shell.events.register('post_run_cell', _end_cell)
     shell._neural_mi_groups_cells = True
     return True
-
-
-def _enter_worker() -> None:
-    """Mark this process as a worker that runs captured tasks (:class:`neural_mi.parallel.CapturedTask`)."""
-    global _in_worker
-    _in_worker = True
 
 
 _group_repeats_by_cell()

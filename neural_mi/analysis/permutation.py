@@ -34,22 +34,20 @@ import torch
 from neural_mi.defaults import PERMUTATION_SETTINGS, SHUFFLE_METHODS, setting
 from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.grid import _hashable
-from neural_mi.data.check import _spike_population_extent
+from neural_mi.data.processors.spikes import spike_population_extent
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
 from neural_mi.data.grid import samples_in
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import network_seed
+from neural_mi.data.arrays import _is_spike_input
 from neural_mi.data.plan import RowPlan
+from neural_mi.models.io import MODEL_LABELS
 
 
 # ---------------------------------------------------------------------------
 # Shuffles
 # ---------------------------------------------------------------------------
-
-def _is_spike_list(data: Any) -> bool:
-    return isinstance(data, list) and bool(data) and not np.isscalar(data[0])
-
 
 def circular_room(length: int, min_shift: float) -> Tuple[int, int]:
     """The smallest and the largest whole shift that a circular shuffle of ``length`` samples draws: from the share
@@ -64,7 +62,7 @@ def check_circular_room(plan: RowPlan, min_shift: float) -> None:
     trial would then run the observed call again. A spike population moves by a time. A time always lies between
     the bounds, so a spike population has room. ``plan`` is the plan of the call."""
     data = plan.streams['x'].data
-    if _is_spike_list(data):
+    if _is_spike_input(data):
         return
     n = data.shape[0] if hasattr(data, 'shape') else len(data)
     lo, hi = circular_room(n, min_shift)
@@ -207,8 +205,8 @@ def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_s
     """The data of one stream moved: a spike population in time, anything else along its first (time or
     sample) axis. ``settings`` are the settings of the record of the stream, as its processor reads them, or empty
     for a stream without one. ``block_rows`` gives the rows of one block of a block shuffle."""
-    if _is_spike_list(data):
-        t_start, t_end = _spike_population_extent(data, settings.get('duration'))
+    if _is_spike_input(data):
+        t_start, t_end = spike_population_extent(data, settings.get('duration'))
         if shuffle_method == 'block':
             block = settings.get('window_size') or (t_end - t_start) / 10.0
             return _block_shuffle_spike_population(data, t_start, t_end, block)
@@ -271,13 +269,14 @@ def check_permutation_settings(settings: Mapping[str, Any]) -> None:
         if isinstance(value, bool) or not isinstance(value, int) or value < PERMUTATION_SETTINGS[name]['min']:
             raise ValueError(f"Permutation({name}=...) must be a positive integer, got {value!r}.")
     if settings['shuffle_method'] not in SHUFFLE_METHODS:
-        raise ValueError(f"Permutation(shuffle_method=...) must be 'circular' or 'block', got "
+        raise ValueError(f"Permutation(shuffle_method=...) must be {' or '.join(repr(m) for m in SHUFFLE_METHODS)}, got "
                          f"{settings['shuffle_method']!r}.")
-    share = settings['min_shift_fraction']
-    if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0.0 <= share < 0.5:
+    share, least = settings['min_shift_fraction'], PERMUTATION_SETTINGS['min_shift_fraction']['min']
+    # The share lies below 0.5, because a shift is drawn between the share and one minus it.
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not least <= share < 0.5:
         raise ValueError(
-            f"Permutation(min_shift_fraction=...) must be at least 0 and below 0.5, got {share!r}. A circular "
-            f"shift is drawn between that share of the recording and one minus it."
+            f"Permutation(min_shift_fraction=...) must be at least {least:g} and below 0.5, got {share!r}. A "
+            f"circular shift is drawn between that share of the recording and one minus it."
         )
 
 
@@ -299,7 +298,7 @@ def permutation_nulls(produce: Callable[..., Dict[str, Any]], analysis: str, pla
     # A null trial's networks are never saved: they would overwrite the
     # observed networks' files with networks trained on moved data.
     trial_params = {**base_params, 'show_progress': False, 'save_best_model_path': None}
-    trial_params.pop('_model_labels', None)
+    trial_params.pop(MODEL_LABELS, None)
     # A null is drawn for the value of the direction from X to Y only, so a trial trains no reverse direction
     # of transfer entropy.
     trial_ctx = {**ctx, 'both_directions': False, 'reverse': None}

@@ -11,7 +11,8 @@ permutation trial can be sent to a worker process.
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
-from neural_mi.analysis.dimensionality import (_prepare_dimensionality, produce_dimensionality, networks_per_estimate,
+from neural_mi.analysis.dimensionality import (CRITIC as DIMENSIONALITY_CRITIC, _prepare_dimensionality,
+                                               produce_dimensionality, networks_per_estimate,
                                                check_dimensionality_settings, analysis_defaults)
 from neural_mi.analysis.estimate import produce_estimates
 from neural_mi.analysis.grid import split_grid
@@ -107,7 +108,8 @@ MODES: Dict[str, Mode] = {
                                # reference fit (analysis/dimensionality.py, GRID_REACH and the constants after it).
                                'embedding_dims': {'type': (list, tuple, range, str, type(None)), 'default': 'auto'},
                                'n_restarts': {'type': int, 'min': 1, 'default': 4},
-                               'plateau_fraction': {'type': float, 'min': 0.0, 'default': 0.95},
+                               # It lies in (0, 1] (check_dimensionality_settings).
+                               'plateau_fraction': {'type': float, 'default': 0.95},
                                # 'auto' (or None) is 64, fitted again larger when its participation ratio comes
                                # close to that.
                                'reference_dim': {'type': (int, str, type(None)), 'min': 2, 'default': 'auto'},
@@ -132,7 +134,7 @@ MODES: Dict[str, Mode] = {
                                                                            'default': 0.1},
                            },
                            sets_itself={'embedding_dim': "embedding_dims=..."},
-                           reads_critic=True, reads_embeddings=True, critic='hybrid',
+                           reads_critic=True, reads_embeddings=True, critic=DIMENSIONALITY_CRITIC,
                            overrides=analysis_defaults, prepare=_prepare_dimensionality,
                            check=check_dimensionality_settings, figure='dimensionality',
                            summary='dimensionality', own_figure=True, draws_per_config=True,

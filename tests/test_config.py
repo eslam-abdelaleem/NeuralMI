@@ -79,7 +79,7 @@ def test_an_estimator_gives_its_name_and_its_options_as_settings():
 def test_the_help_of_estimator_names_every_estimator_and_every_option():
     """The message for an option that an estimator does not have points to help(nmi.Estimator)."""
     from neural_mi import places
-    for name, options in places.ESTIMATORS.items():
+    for name, options in places.ESTIMATOR_OPTIONS.items():
         assert f"``'{name}'``" in cfg.Estimator.__doc__, name
         for option in options:
             assert f"``{option}``" in cfg.Estimator.__doc__, option

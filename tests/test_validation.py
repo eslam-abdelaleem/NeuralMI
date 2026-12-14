@@ -109,8 +109,8 @@ def test_run_validates_types(small_data):
 
 def test_run_validates_min_values(small_data):
     x, y = small_data
-    with pytest.raises(ValueError, match="Parameter 'batch_size' must be >= 1"):
-        nmi.mi(x, y, training=nmi.Training(max_epochs=1, batch_size=0), n_workers=1)
+    with pytest.raises(ValueError, match="Parameter 'batch_size' must be >= 2"):
+        nmi.mi(x, y, training=nmi.Training(max_epochs=1, batch_size=1), n_workers=1)
 
 
 def test_run_detects_invalid_choice_values(small_data):

@@ -420,7 +420,7 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
                     kinds: Optional[Dict[str, str]] = None, missing: Optional[MissingRows] = None,
                     reach: int = 0) -> RowPlan:
     """The row plan of a quantity at chosen times: the rows of the groups A, B and C of ``spec``
-    (:func:`build_rows`) as the streams ``x``, ``y`` and ``w`` of one plan.
+    (:func:`build_offset_arrays`) as the streams ``x``, ``y`` and ``w`` of one plan.
 
     The plan carries the geometry of the rows. Rows that a stride thins and that shift are built at
     every step, and a term keeps one in every ``stride`` (the plan's ``phases``). ``kinds`` gives the
@@ -430,7 +430,7 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
     interpolation reads beyond a row to its geometry.
     """
     phases = stride if stride > 1 and shift else 1
-    a, b, c, _ = build_rows(series, spec, stride=1 if phases > 1 else stride, missing=missing, phases=phases)
+    a, b, c = build_offset_arrays(series, spec, stride=1 if phases > 1 else stride, missing=missing, phases=phases)
     drop = None
     if missing is not None:
         total = len(next(iter(series.values())))
@@ -449,18 +449,6 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
     if drop is not None:
         plan._retention, plan._drop = drop
     return plan
-
-
-def build_rows(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 1,
-               missing: Optional[MissingRows] = None,
-               phases: int = 1) -> Tuple[Any, Any, Optional[Any], RowGeometry]:
-    """The rows a spec defines on ``series``, and their geometry: the one builder of rows by offset.
-
-    Returns ``(a, b, c, geometry)``, with ``c`` None when the spec has no C
-    group (:func:`build_offset_arrays`, :func:`spec_geometry`).
-    """
-    a, b, c = build_offset_arrays(series, spec, stride=stride, missing=missing, phases=phases)
-    return a, b, c, spec_geometry(spec, stride)
 
 
 def grid_rows(specs):

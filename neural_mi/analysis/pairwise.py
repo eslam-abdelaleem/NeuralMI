@@ -44,9 +44,30 @@ def pair_keys(kind) -> Tuple[str, str]:
     return ('channel_source', 'channel_target') if kind.signals[0] == 'source' else ('channel_x', 'channel_y')
 
 
-def _n_channels_of(data) -> int:
-    """Channel count for any of the three accepted `x_data`/`y_data` shapes."""
-    return len(data) if isinstance(data, list) else data.shape[1]
+def n_channels(data) -> int:
+    """The channels of a stream: the spike trains of a list, or axis 1 of an array of two or more axes."""
+    if data is None:
+        return 0
+    if isinstance(data, list):
+        return len(data)
+    return int(data.shape[1]) if getattr(data, 'ndim', 1) >= 2 else 1
+
+
+def refuse_one_channel(n_x: int) -> None:
+    """Refuse the pairs of the channels of one signal with fewer than two channels."""
+    if n_x < 2:
+        raise ValueError(f"pairwise=True on one signal needs at least 2 channels. X has {n_x}.")
+
+
+def channel_pairs(n_x: int, n_y: Optional[int] = None, *, both_orders: bool = False) -> List[Tuple[int, int]]:
+    """Every pair of channels: each channel of X with each channel of Y when the call has a Y of ``n_y`` channels.
+    Without Y each pair ``(i, j)`` of channels of X with ``i < j`` once, or each pair with ``i != j`` when the two
+    orders of a pair differ (``both_orders``)."""
+    if n_y is not None:
+        return [(i, j) for i in range(n_x) for j in range(n_y)]
+    if both_orders:
+        return [(i, j) for i in range(n_x) for j in range(n_x) if i != j]
+    return [(i, j) for i in range(n_x) for j in range(i + 1, n_x)]
 
 
 def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Optional[List[Tuple[int, int]]] = None,
@@ -83,19 +104,17 @@ def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Op
                 "signals must have one form: both arrays of shape (samples, channels), both rows of shape (samples, "
                 "channels, window) or both lists with one array of spike times for each neuron."
             )
-        shape = (_n_channels_of(x_data), _n_channels_of(y_data))
+        shape = (n_channels(x_data), n_channels(y_data))
         if pairs is None:
-            pairs = [(i, j) for i in range(shape[0]) for j in range(shape[1])]
+            pairs = channel_pairs(*shape)
         logger.info(f"Pairwise MI (cross): estimating {len(pairs)} pairs ({shape[0]} × {shape[1]} channels)...")
     else:
-        n_channels = _n_channels_of(x_data)
-        if n_channels < 2:
-            raise ValueError(f"pairwise=True on one signal needs at least 2 channels. X has {n_channels}.")
-        shape = (n_channels, n_channels)
+        n_x = n_channels(x_data)
+        refuse_one_channel(n_x)
+        shape = (n_x, n_x)
         if pairs is None:
-            pairs = ([(i, j) for i in range(n_channels) for j in range(n_channels) if i != j] if one_signal
-                     else [(i, j) for i in range(n_channels) for j in range(i + 1, n_channels)])
-        logger.info(f"Pairwise MI (self): estimating {len(pairs)} channel pairs across {n_channels} channels...")
+            pairs = channel_pairs(n_x, both_orders=one_signal)
+        logger.info(f"Pairwise MI (self): estimating {len(pairs)} channel pairs across {n_x} channels...")
     # One plan of the whole pair. Each channel pair reads the plan of its two channels.
     whole = pair_plan(x, y if y is not None else x, params)
     plans = []
@@ -130,10 +149,9 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
     shape = (n_x, series['y'].shape[1]) if cross else (n_x, n_x)
     pairs = ctx.get('pairs')
     if pairs is None:
-        pairs = ([(i, j) for i in range(shape[0]) for j in range(shape[1])] if cross
-                 else [(i, j) for i in range(n_x) for j in range(i + 1, n_x)])
-    if not cross and n_x < 2:
-        raise ValueError(f"pairwise=True on one signal needs at least 2 channels. X has {n_x}.")
+        pairs = channel_pairs(*shape) if cross else channel_pairs(n_x)
+    if not cross:
+        refuse_one_channel(n_x)
     both = bool(ctx.get('both_directions'))
     source, target = pair_keys(kind)
     logger.info(f"{kind.label} for {len(pairs)} pairs of channels, each from its first channel to its second"

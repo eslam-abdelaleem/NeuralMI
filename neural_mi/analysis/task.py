@@ -2,7 +2,6 @@
 """
 Contains the core, parallelizable training task function.
 """
-import gc
 import random
 import warnings
 from dataclasses import dataclass, field
@@ -11,10 +10,11 @@ import numpy as np
 from typing import Dict, Any
 
 from neural_mi.analysis.grid import GRID_VALUES_KEY, RESOLVED_SETTINGS
-from neural_mi.devices import get_device
+from neural_mi.devices import free_memory, get_device
 from neural_mi.exceptions import TrainingError, TrainingFailedWarning
 from neural_mi.models.embeddings import encoder_class
 from neural_mi.training.optim import build_optimizer_and_scheduler
+from neural_mi.training.split import held_out_rows
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
 from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
 from neural_mi.estimators import ESTIMATORS, options_in, trains_network
@@ -23,9 +23,9 @@ from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import _EMBEDDING_BATCH, MODEL_LABELS, save_network
 from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_identity
 from neural_mi.data.processors import scaled_streams, side_scaling, stream_kind_of
-from neural_mi.defaults import default_of, setting
+from neural_mi.defaults import default_of, setting, setting_of_y
 from neural_mi.seeds import network_seed, repeat_seed
-from neural_mi.data.plan import TermRows
+from neural_mi.data.plan import TermRows, retention_record
 from neural_mi.models.critics import embeds_each_side, side_embedding_sizes
 from neural_mi.models.decoders import PairDecoder, build_decoder
 from neural_mi.training.trainer import _to_device
@@ -124,8 +124,7 @@ def _retention(dataset) -> Dict[str, Any]:
     """The share of the windows of the grid that the rows of a task keep, with the counts behind it. Rows passed
     in built already, and the rows that a shift moves, drop nothing, so 1.0 is the truthful share when the
     dataset carries none. Every result reports it, a nonparametric estimate included."""
-    built, retained, share = dataset.retention or (None, None, None)
-    return {'retained_window_fraction': share or 1.0, 'n_windows_built': built, 'n_windows_retained': retained}
+    return retention_record(dataset.retention)
 
 
 # The settings that read the critic's embedding of each side.
@@ -150,7 +149,7 @@ def run_training_task(task: Task) -> Dict[str, Any]:
         return {**_reported(params), **_nonparametric(dataset, task), **_retention(dataset), IDENTITY_KEY: rows}
     result = _train(task, dataset, rows, sizes, device, task_seed, shift_seed)
     # The network, its optimiser and its decoders were local to _train, so their memory can be reclaimed now.
-    _free_memory(device)
+    free_memory(device)
     return result
 
 
@@ -173,15 +172,14 @@ def _seed_generators(task: Task):
 def _dataset(task: Task, device):
     """The rows of the task as a dataset, and their identity.
 
-    ``dataset_device='auto'`` keeps the data on the compute device ``device``. Any other value names the device of
-    the data. A term of a quantity selects its streams from the one plan of the quantity, whose rows every term
+    ``dataset_device`` and the compute device ``device`` choose the device of the data
+    (:func:`neural_mi.devices.storage_device`). A term of a quantity selects its streams from the one plan of the quantity, whose rows every term
     shares (neural_mi/data/plan.py). The geometry of the rows goes into the settings (neural_mi/data/rows.py). The
     identity says which rows the task read, so that the terms of a difference can be checked against each other
     once they are all trained (quantity.combine_terms).
     """
     params = task.settings
-    data_device = setting(params, 'dataset_device')
-    dataset = task.rows.dataset(data_device=str(device) if data_device == 'auto' else (data_device or 'cpu'))
+    dataset = task.rows.dataset(data_device=setting(params, 'dataset_device'), device=device)
     if task.rows.plan.geometry() is not None:
         record_rows(params, task.rows.plan.geometry())
     return dataset, row_identity(dataset, params)
@@ -265,7 +263,7 @@ def _train(task: Task, dataset, rows, sizes: Dict[str, Any], device, task_seed, 
     trainer = _trainer(critic, decoder_x, decoder_y, params, device, task_seed, shift_seed)
     if task.time_steps:
         # neural_mi.analysis.runner.choose_device times this network's training steps instead of training it.
-        n_train = int(len(dataset) * setting(params, 'train_fraction'))
+        n_train = len(dataset) - held_out_rows(len(dataset), setting(params, 'train_fraction'))
         return {'seconds_per_step': trainer.seconds_per_step(dataset, params['batch_size']),
                 'steps_per_epoch': -(-n_train // params['batch_size'])}
     try:
@@ -361,8 +359,7 @@ def _decoders(critic, dataset, params: Dict[str, Any], sizes: Dict[str, Any]):
         'x': (setting(params, 'encoder'), _x_custom, setting(params, 'hidden_dim'),
               setting(params, 'n_layers')),
         'y': (_y_model or setting(params, 'encoder'), _y_custom,
-              params.get('hidden_dim_y') or setting(params, 'hidden_dim'),
-              setting(params, 'n_layers') if params.get('n_layers_y') is None else params['n_layers_y']),
+              setting_of_y(params, 'hidden_dim'), setting_of_y(params, 'n_layers')),
     }
 
     def _decoder(side, n_channels, input_dim, activation, embedding_dim, height=None, width=None):
@@ -509,16 +506,3 @@ def _embeddings(model, run, params: Dict[str, Any], device) -> Dict[str, Any]:
     return out
 
 
-def _free_memory(device) -> None:
-    """Return the cached memory of a GPU (cuda or mps) to its allocator and collect garbage, once the objects of a
-    task's network are gone. The data of a task sits on its data device, usually the CPU."""
-    device_type = getattr(device, 'type', 'cpu')
-    if device_type == 'cuda':
-        torch.cuda.synchronize()
-        torch.cuda.empty_cache()
-    elif device_type == 'mps':
-        if hasattr(torch, 'mps') and hasattr(torch.mps, 'synchronize'):
-            torch.mps.synchronize()
-        if hasattr(torch, 'mps') and hasattr(torch.mps, 'empty_cache'):
-            torch.mps.empty_cache()
-    gc.collect()

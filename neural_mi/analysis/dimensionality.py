@@ -22,16 +22,16 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 import numpy as np
 import torch
 
-from neural_mi.analysis.assemble import convert_record, embedding_values, network_values
+from neural_mi.analysis.assemble import convert_record, embedding_values, network_estimate, network_values
 from neural_mi.analysis.estimate import _produced, grid_tasks, pair_plan, stream_records
 from neural_mi.analysis.grid import merge_grid_values, split_grid
-from neural_mi.units import NATS_TO_BITS
+from neural_mi.units import units_of
 from neural_mi.defaults import setting
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.data.rows import warn_if_random_split_leaks
+from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import ENCODERS
 from neural_mi.training.epochs import held_out_falls_short
 from neural_mi.units import mi_report_units
@@ -39,7 +39,7 @@ from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.data.plan import TermRows
 from neural_mi.data.rows import PAIR
 from neural_mi.data.rows import row_geometry
-from neural_mi.training.split import create_blocked_split, create_random_split
+from neural_mi.training.split import split_rows
 from neural_mi.results import next_smaller_fitted
 
 # How the function chooses the sizes that it fits when the call leaves embedding_dims and reference_dim to it
@@ -103,41 +103,18 @@ def _warn_if_near_ceiling(fits: List[Dict[str, Any]], warn_ceiling_fraction_abov
 # Views: the pair of inputs each fit compares
 # ---------------------------------------------------------------------------
 
-def _n_samples_for_shared_split(x_data, y_data, analysis_params: Dict[str, Any]) -> int:
-    """Number of rows the shared train/test split is computed over: the rows of the plan of the pair
-    (:func:`neural_mi.analysis.estimate.pair_plan`), the rows given or those that each fit windows from
-    raw streams."""
-    return len(pair_plan(x_data, y_data, analysis_params))
-
-
-def _get_or_create_shared_split(analysis_params: Dict[str, Any], n_samples: int) -> Tuple[np.ndarray, np.ndarray]:
+def _get_or_create_shared_split(analysis_params: Dict[str, Any], n_samples: int,
+                                shifter=None) -> Tuple[np.ndarray, np.ndarray]:
     """One train/test split shared by every fit of the call.
 
     Every value of ``k`` and every restart then trains on the same training rows
     and is scored on the same held-out set. A fit scores a subset of up to
     ``max_eval_rows`` held-out rows of its own when the set is larger.
-    Explicit ``train_indices``/``test_indices`` are used as given.
-    Otherwise the split comes from the trainer's own splitting code, drawn from
-    the call's seed (neural_mi/seeds.py).
+    The split follows the rule of the trainer (:func:`neural_mi.training.split.split_rows`), with the
+    ``shifter`` of rows that move each epoch, and draws from the call's seed (neural_mi/seeds.py).
     """
-    existing_train = analysis_params.get('train_indices')
-    if existing_train is not None:
-        return existing_train, analysis_params.get('test_indices')
-
-    split_method = setting(analysis_params, 'split_method')
-    train_fraction = setting(analysis_params, 'train_fraction')
-    rows = row_geometry(analysis_params)
-    # The split draws from a generator of the call's seed, as the trainer draws from its own (training/split.py).
     rng = np.random.RandomState(network_seed(setting(analysis_params, 'random_seed'), 0, 'held-out rows'))
-    if split_method == 'random':
-        if rows is not None and rows.overlapping:
-            warn_if_random_split_leaks(rows)
-        return create_random_split(n_samples, train_fraction, rng)
-    n_test_blocks = setting(analysis_params, 'n_test_blocks')
-    gap_fraction = setting(analysis_params, 'split_gap_fraction')
-    geometry = {'span': rows.span, 'step': rows.step} if rows is not None else {}
-    return create_blocked_split(n_samples, train_fraction, n_test_blocks, rng, gap_fraction=gap_fraction,
-                                **geometry)
+    return split_rows(n_samples, analysis_params, rows=row_geometry(analysis_params), shifter=shifter, rng=rng)
 
 
 def _distinct_orders(n_channels: int, n_channel_splits: int, seed, splits_chosen: bool) -> List[np.ndarray]:
@@ -446,14 +423,18 @@ def _run_grid(views, grid: List[int], n_restarts: int, n_workers: int, ratio: fl
 # The analysis
 # ---------------------------------------------------------------------------
 
+# The critic of dimensionality() when the caller names none. Its entry of MODES reads it (Mode.critic).
+CRITIC = 'hybrid'
+
+
 def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dict[str, Any]:
     """The settings that dimensionality() sets itself where the caller left them unset, declared once
     (analysis/modes.py, MODES) and applied wherever a configuration's settings are resolved: by run() for
     the call and here for each point of a grid, whose keys count as set."""
     out = {}
     if 'critic' not in user_set:
-        out['critic'] = 'hybrid'
-    if out.get('critic', params.get('critic')) == 'hybrid' and setting(params, 'norm_layer') == 'auto':
+        out['critic'] = CRITIC
+    if out.get('critic', params.get('critic')) == CRITIC and setting(params, 'norm_layer') == 'auto':
         # Layer norm stops the fits at k = d from stalling. It also divides out
         # each sample's scale. The reading is taken against a plateau measured
         # the same way.
@@ -553,11 +534,13 @@ def run_dimensionality_analysis(
     # The hybrid critic is the default of this analysis. A separable critic works with a
     # warning. run() refuses a critic without an embedding of each side before
     # any work (MODES['dimensionality'].reads_embeddings).
-    if 'critic' in user_set and params.get('critic') == 'separable':
+    # A critic without an MLP head scores a pair by the dot product of the two embeddings (CRITICS).
+    chosen = CRITICS.get(params.get('critic'))
+    if 'critic' in user_set and chosen is not None and not chosen.has_mlp_head:
         warnings.warn(
-            "dimensionality() with critic='separable' overstates the dimension. A "
-            "dot-product critic needs more embedding dimensions than the shared structure has. "
-            "The function defaults to 'hybrid'.",
+            f"dimensionality() with critic={params.get('critic')!r} overstates the dimension. A "
+            f"dot-product critic needs more embedding dimensions than the shared structure has. "
+            f"The function defaults to {CRITIC!r}.",
             UserWarning, stacklevel=user_stacklevel(),
         )
     params.update(analysis_defaults(params, user_set, y_data is not None))
@@ -592,8 +575,10 @@ def run_dimensionality_analysis(
                         splits_chosen=n_channel_splits is not None)
     # One held-out set for every fit of the call.
     first_a, first_b, _ = pairs[0]
-    n_rows = _n_samples_for_shared_split(first_a, first_b if y_data is not None else None, params)
-    train_idx, test_idx = _get_or_create_shared_split(params, n_rows)
+    # The rows of the plan of the first view: the rows given, or those that each fit windows from raw streams.
+    first = pair_plan(first_a, first_b if y_data is not None else None, params)
+    train_idx, test_idx = _get_or_create_shared_split(params, len(first),
+                                                      first.rows().get('shifter') if first.shift else None)
     views = [(i, replace(a, data=_ensure_cpu(a.data)), replace(b, data=_ensure_cpu(b.data)),
               {**p, 'train_indices': train_idx, 'test_indices': test_idx})
              for i, (a, b, p) in enumerate(pairs)]
@@ -799,17 +784,13 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
 
 def check_dimensionality_settings(call) -> None:
     """The counts and the grid, refused where they were passed, and a Y-side encoder reported."""
-    for key in ('n_channel_splits', 'n_restarts'):
-        n = call.analysis_settings.get(key)
-        if n is not None and (not isinstance(n, (int, np.integer))
-                              or isinstance(n, bool) or n < 1):
-            raise ValueError(f"{key} must be a whole number of 1 or more, got {n!r}.")
+    # The type and the minimum of each setting come from its declaration (analysis/modes.py, MODES), and the check of
+    # the record reads them. A fraction of the plateau lies in (0, 1], and reference_dim takes the word 'auto'.
     ratio = call.analysis_settings.get('plateau_fraction')
     if ratio is not None and not (0 < ratio <= 1):
         raise ValueError(f"plateau_fraction must lie in (0, 1], got {ratio!r}.")
     ref = call.analysis_settings.get('reference_dim')
-    if not _is_auto(ref) and (not isinstance(ref, (int, np.integer))
-                              or isinstance(ref, bool) or ref < 2):
+    if isinstance(ref, str) and not _is_auto(ref):
         raise ValueError(f"reference_dim must be 'auto' or a whole number of 2 or more, got {ref!r}.")
     dims = call.analysis_settings.get('embedding_dims')
     if not _is_auto(dims):
@@ -856,7 +837,7 @@ def produce_dimensionality(plan, base_params, grid, *, ctx, to_bits, n_workers):
     dim_kwargs, user_set = ctx['dim_kwargs'], set(ctx['user_set_keys'])
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'repeat_id']
-    scale = NATS_TO_BITS if to_bits else 1.0
+    scale, _ = units_of(to_bits)
     rows, details = [], {}
     for cid, cfg in enumerate(configs):
         params = merge_grid_values(base_params, cfg)
@@ -871,7 +852,7 @@ def produce_dimensionality(plan, base_params, grid, *, ctx, to_bits, n_workers):
             values = convert_record(network_values(f), to_bits)
             rows.append({'config_id': cid, **{c: cfg.get(c) for c in config_keys},
                          'channel_split_id': s, 'embedding_dim': k, 'repeat_id': r,
-                         'estimate': 0.0 if f.get('is_all_negative') else values.get('train_mi'), **values,
+                         'estimate': network_estimate(f, values), **values,
                          # A k whose restarts all failed to train has no value on the curve.
                          'best_restart_mi': best[s].get(k, math.nan) * scale,
                          'mi_running_max': curves[s].get(k, math.nan) * scale})

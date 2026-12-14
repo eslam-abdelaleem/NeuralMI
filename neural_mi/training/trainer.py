@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from neural_mi.data import RowsDataset
 from neural_mi.data.rows import row_geometry
 from neural_mi.defaults import default_of, setting
+from neural_mi.devices import synchronize
 from neural_mi.models.critics import _batch_size_of
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.exceptions import TrainingError
@@ -39,14 +40,6 @@ def _to_device(x, device):
     if isinstance(x, tuple):
         return tuple(t.to(device) for t in x)
     return x.to(device)
-
-
-def _synchronize(device: torch.device) -> None:
-    """Wait for the work queued on a GPU, so that a clock read after it has the work done."""
-    if device.type == 'cuda':
-        torch.cuda.synchronize(device)
-    elif device.type == 'mps':
-        torch.mps.synchronize()
 
 
 def _capped_batch_size(batch_size: int, n_train: int) -> int:
@@ -69,8 +62,6 @@ def _capped_batch_size(batch_size: int, n_train: int) -> int:
             UserWarning, stacklevel=user_stacklevel(),
         )
         batch_size = n_train
-    if batch_size < 2 and n_train > 1:
-        raise ValueError(f"batch_size must be >= 2, got {batch_size}.")
     return batch_size
 
 
@@ -466,12 +457,13 @@ class Trainer:
         verbose = setting(settings, 'verbose')
         show_progress = setting(settings, 'show_progress')
         epoch_selection_method = setting(settings, 'epoch_selection_method')
+        band_within_se = setting(settings, 'band_within_se')
         if epoch_selection_method not in EPOCH_RULES:
             raise ValueError(f"epoch_selection_method={epoch_selection_method!r} is not a recognised value. Use one of {EPOCH_RULES}.")
         nats_to_bits, _ = mi_report_units(output_units=output_units)
         rows = row_geometry(settings)
-        self._rng = (np.random.RandomState(int(self.split_seed) % (2 ** 31)) if self.split_seed is not None
-                     else np.random)
+        # A seed of the library lies below 2**31 already (neural_mi.seeds).
+        self._rng = np.random.RandomState(int(self.split_seed)) if self.split_seed is not None else np.random
 
         # 1. The split and the rows that are evaluated (training/split.py). Both are drawn before anything else
         # draws from the generator of the run. Every epoch therefore scores the same rows, and the terms of a
@@ -508,14 +500,14 @@ class Trainer:
         shift_generator = None
         if self.shift_seed is not None:
             shift_generator = torch.Generator()
-            shift_generator.manual_seed(int(self.shift_seed) % (2 ** 31))
+            shift_generator.manual_seed(int(self.shift_seed))
 
         scaler = self._amp_scaler()
         history, train_history, metrics_tracked, best_mi, no_improve, nan_count = [], [], [], -float('inf'), 0, 0
         # Copies of the network at every epoch that can still turn out to be one that is evaluated (_Checkpoints).
         reach = None if self.custom_smoothing_fn else self._smoothing_reach(curve_smoothing_sigma, curve_median_window)
         states = _Checkpoints(lambda h: self._smooth(h, curve_smoothing_sigma, curve_median_window), reach, curve_median_window,
-                              len(test_rows), setting(settings, 'band_within_se'))
+                              len(test_rows), band_within_se)
         display_progress = show_progress if show_progress is not None else verbose
         epoch_iterator = tqdm(range(max_epochs), desc="Training", leave=False, disable=not display_progress)
 
@@ -583,7 +575,10 @@ class Trainer:
         train_x, train_y = _index_batch(x_source, train_eval), y_source[train_eval, ...]
         reading, best_state = self._read_curve(history, states, reach, settings, (train_x, train_y),
                                                (_index_batch(x_source, test_eval), y_source[test_eval, ...]),
-                                               len(test_rows))
+                                               len(test_rows), smoothing=(curve_smoothing_sigma, curve_median_window),
+                                               max_eval_rows=max_eval_rows, max_epochs=max_epochs,
+                                               epoch_selection_method=epoch_selection_method,
+                                               band_within_se=band_within_se)
         n_train_rows = max(len(train_rows), len(curve_rows) if curve_rows is not None else 0)
         if n_train_rows > max_eval_rows:
             n_blocks, per_block = blocks_of(n_train_rows, max_eval_rows)
@@ -626,35 +621,34 @@ class Trainer:
 
     def _read_curve(self, history: List[float], states: _Checkpoints, reach: Optional[int],
                     settings: Mapping[str, Any], train: Tuple[Any, torch.Tensor], test: Tuple[Any, torch.Tensor],
-                    n_rows: int) -> Tuple[Reading, Dict[str, torch.Tensor]]:
+                    n_rows: int, *, smoothing: Tuple[float, int], max_eval_rows: int, max_epochs: int,
+                    epoch_selection_method: str, band_within_se: float) -> Tuple[Reading, Dict[str, torch.Tensor]]:
         """Read the held-out curve after training and evaluate the networks that the reading names.
 
         ``epoch_selection_method`` picks the epoch read from the smoothed curve (:func:`neural_mi.training.epochs.choose_epoch`).
         The networks at the two ends of the top band (:func:`neural_mi.training.epochs.top_band`) and at the
         conservative epoch (``peak_fraction``) are evaluated on the training rows ``train`` behind the estimate. The
         network of the epoch read is evaluated on ``train`` and on the ``n_rows`` held-out rows ``test`` and stays
-        loaded. Returns the reading and the state of that network.
+        loaded. Returns the reading and the state of that network. :meth:`train` reads the settings that it shares
+        with the loop (``smoothing`` is ``curve_smoothing_sigma`` and ``curve_median_window``). The settings of the
+        reading alone come from ``settings``.
         """
-        curve_smoothing_sigma = setting(settings, 'curve_smoothing_sigma')
-        curve_median_window = setting(settings, 'curve_median_window')
-        max_eval_rows = setting(settings, 'max_eval_rows')
         peak_fraction = setting(settings, 'peak_fraction')
-        max_epochs = setting(settings, 'max_epochs')
         smoothed = np.asarray(self.custom_smoothing_fn(history) if self.custom_smoothing_fn
-                              else self._smooth(history, curve_smoothing_sigma, curve_median_window))
+                              else self._smooth(history, *smoothing))
         if np.isnan(smoothed).all():
             raise TrainingError("Training failed to produce a valid model checkpoint.")
         # Whether training ran to max_epochs (ran_to_limit). A run that stopped earlier had stopped improving, so the
         # messages suggest more epochs only when it did not.
         best_ep, peak_ep, diagnosis = choose_epoch(
-            history, smoothed, setting(settings, 'epoch_selection_method'), reach, ran_to_limit=len(history) == max_epochs,
+            history, smoothed, epoch_selection_method, reach, ran_to_limit=len(history) == max_epochs,
             n_rows=n_rows, top_within_noise=setting(settings, 'top_within_noise'), plateau_start_within_noise=setting(settings, 'plateau_start_within_noise'),
             resolved_above_noise=setting(settings, 'resolved_above_noise'), too_fast_fall_epochs=setting(settings, 'too_fast_fall_epochs'),
             too_fast_fall_noise=setting(settings, 'too_fast_fall_noise'), above_zero_se=setting(settings, 'above_zero_se'),
             still_rising_epochs=setting(settings, 'still_rising_epochs'), still_rising_noise=setting(settings, 'still_rising_noise'))
         # The networks at the band's two ends, read on the same rows before the
         # network reported (epochs.py). The epoch read is evaluated below.
-        band_first, band_last = top_band(smoothed, n_rows, setting(settings, 'band_within_se'))
+        band_first, band_last = top_band(smoothed, n_rows, band_within_se)
         at_band = {}
         for ep in sorted({band_first, band_last} - {best_ep}):
             self.model.load_state_dict(states[ep])
@@ -779,10 +773,10 @@ class Trainer:
         self._train_mode()
         for k in range(n_warmup + n_steps):
             if k == n_warmup:
-                _synchronize(self.device)
+                synchronize(self.device)
                 start = time.perf_counter()
             self._step(dataset, rows[(torch.arange(batch_size) + k * batch_size) % len(rows)], scaler)
-        _synchronize(self.device)
+        synchronize(self.device)
         return (time.perf_counter() - start) / n_steps
 
     @staticmethod

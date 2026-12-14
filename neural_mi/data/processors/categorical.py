@@ -166,11 +166,6 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         self.warn_encoding_width_above = settings['warn_encoding_width_above']
         self.min_coverage_fraction = settings['min_coverage_fraction']
 
-    def _compute_max_samples_per_window(self):
-        """Compute maximum samples that fit in a window."""
-        self.max_samples_per_window = samples_in(
-            self.window_manager.window_size, self.period)
-    
     def move_data_to_windows(self):
         """The windows of the stream, encoded by ``encoding`` (:func:`encode_categories`): one-hot vectors
         or shares of shape ``(n_windows, n_channels, n_categories)``, or the number of the labels of each
@@ -257,7 +252,3 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         max_samples = self.max_samples_per_window
         min_count = max(1, int(np.ceil(self.min_coverage_fraction * max_samples)))
         return self.filled_slots >= min_count
-    
-    def __getitem__(self, idx):
-        """Return one-hot encoded windowed data at index."""
-        return self.data[idx]

@@ -21,7 +21,7 @@ from .analysis.grid import grid_settings, split_grid, split_preparation
 from collections import OrderedDict
 from collections.abc import Mapping
 
-from .data.rows import PHASES_KEY, ROWS_AT_MOST_KEY, kept_rows, record_rows, row_geometry
+from .data.rows import ROWS_AT_MOST_KEY, kept_rows, record_rows
 from neural_mi.analysis.lag import _shift_streams
 from .results import Results
 from .validation import (DataValidator, ENCODER_CHOICES, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
@@ -32,10 +32,10 @@ from .data.streams import prepare as _prepare_streams
 from neural_mi.messages import call_verbosity, logger, signal_words, user_stacklevel
 from neural_mi.repeats import collect_repeats
 from .models.embeddings import ENCODERS
-from .models.factory import _encoders_scale, check_custom_critic, takes_width_list
+from .models.factory import scaled_inputs, check_custom_critic, takes_width_list
 from .models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
 from .data.processors import scaled_streams, stream_kind_of
-from .defaults import (default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, processor_setting,
+from .defaults import (BASE_PARAMS_SCHEMA, default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, processor_setting,
                        resolved as resolved_settings, RIGOROUS_SETTINGS, setting)
 from .analysis.modes import MODES
 from .config import (
@@ -45,18 +45,19 @@ from .config import (
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import networks_of, produce, view_of, named
 from neural_mi.analysis import estimate
-from neural_mi.analysis.estimate import prepare_offsets
-from neural_mi.analysis.pairwise import pair_rows
+from neural_mi.analysis.estimate import prepare_offsets, stream_plan
+from neural_mi.analysis.pairwise import channel_pairs, n_channels, pair_rows
 from neural_mi.analysis.estimate import offsets_of
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room, check_permutation_settings,
                                           permutation_nulls)
 from neural_mi.data.grid import refuse_mixed_streams
-from neural_mi.data.plan import (RowPlan, Stream, resolve_streams, report_dropped, drop_note,
+from neural_mi.data.plan import (Stream, resolve_streams, report_dropped, drop_note,
                                  refuse_spike_times, signal_entry, check_record, check_clocks, clock_of,
-                                 warn_spikes_at_window_start)
+                                 record_without_window, warn_spikes_at_window_start, window_without_signal)
 from neural_mi.estimators import ESTIMATORS, trains_network
-from neural_mi.models.critics import embeds_each_side
+from neural_mi.models.critics import CRITICS, embeds_each_side
+from neural_mi.places import _listed_as
 from neural_mi.transforms import describe as _describe_preprocessing, resolve as _resolve_preprocessing
 
 
@@ -90,26 +91,15 @@ def _preparation_grid(analysis: str, sweep_grid: Optional[dict], streams: dict, 
     return {k: v for k, v in sweep_grid.items() if k in keys}
 
 
-def _n_channels(data) -> int:
-    """The channels of a stream: the spike trains of a list, or axis 1 of an array of two or more axes."""
-    if data is None:
-        return 0
-    if isinstance(data, list):
-        return len(data)
-    return int(data.shape[1]) if getattr(data, 'ndim', 1) >= 2 else 1
-
-
 def _n_pairs(call: 'Call') -> int:
     """The channel pairs of a pairwise call: the pairs it names, or every pair of its channels. A lag gives a
     quantity without a direction a value for each order of a pair of one recording (pairwise.pair_plans)."""
     if call.analysis_settings.get('pairs') is not None:
         return len(call.analysis_settings['pairs'])
-    n_x = _n_channels(call.x_stream().data)
     y_data = call.data('y')
-    if y_data is not None:
-        return n_x * _n_channels(y_data)
     both_orders = 'lag' in (call.grid or {}) and call.quantity.reverse is None
-    return n_x * (n_x - 1) // (1 if both_orders else 2)
+    return len(channel_pairs(n_channels(call.x_stream().data), n_channels(y_data) if y_data is not None else None,
+                             both_orders=both_orders))
 
 
 def _announce_call(call: 'Call', networks: Tuple[int, bool]) -> None:
@@ -447,8 +437,7 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
                              f"window_size sets, so pass window_size=... with it.")
         if records and 'window_size' not in cut:
             name, record = next(iter(records.items()))
-            raise ValueError(f"The rows of the signal `{_argument_of(name, kind)}`, {record!r}, are cut by the window "
-                             f"of the call, and the call has no window_size. Pass window_size=... to the function.")
+            raise record_without_window(f"`{_argument_of(name, kind)}`", record, 'the function')
     described = OrderedDict()
     for name, signal in data_of.items():
         entry = (signal_entry(signal, cut, where=_where_described(name, signal, kind), over_time=over_time)
@@ -459,8 +448,7 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
             refuse_spike_times(_argument_of(name, kind), signal)
     check_clocks(described, lambda name: f"`{_argument_of(name, kind)}`", over_time)
     if window and not over_time and not described:
-        raise ValueError("window_size cuts the rows of a raw signal. Every signal of this call holds rows that are "
-                         "built already, so the window has no signal to cut.")
+        raise window_without_signal()
     channels = {f"channel_names_{name}": records[name].channel_names for name in ('x', 'y')
                 if name in records and records[name].channel_names is not None}
     return described, channels
@@ -555,7 +543,9 @@ def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], se
             pairs.append((widths_y, 'hidden_dim' if own_y is None else 'hidden_dim_y', "the encoder of Y has",
                           'hidden_dim_y', 'n_layers_y', depth_y))
         # An empty list for the head is refused when the head is built.
-        if (critic == 'hybrid' and isinstance(widths_head, list) and widths_head
+        head = CRITICS.get(critic)
+        if (head is not None and head.has_mlp_head and head.embeds_each_side and isinstance(widths_head, list)
+                and widths_head
                 and depth_head not in (None, len(widths_head))):
             pairs.append((widths_head, 'hidden_dim_head', "the head of the hybrid critic has",
                           'hidden_dim_head', 'n_layers_head', depth_head))
@@ -634,29 +624,32 @@ def run(
     _settings: Optional[Dict[str, Any]] = None,
     # The public function that the call called, which a message names. No page documents it.
     _function: Optional[str] = None,
-    preprocessing: Optional[Preprocessing] = None,
-    model: Optional[Model] = None,
-    training: Optional[Training] = None,
-    evaluation: Optional[Evaluation] = None,
-    split: Optional[Split] = None,
-    estimator: Optional[Estimator] = None,
-    output: Optional[Output] = None,
-    sweep_grid: Optional[Dict[str, list]] = None,
-    n_repeats: int = 1,
+    # The shared arguments (quantities.SHARED). Every public function applies their defaults before it calls the
+    # engine, so the engine writes none of them again.
+    preprocessing: Optional[Preprocessing],
+    model: Optional[Model],
+    training: Optional[Training],
+    evaluation: Optional[Evaluation],
+    split: Optional[Split],
+    estimator: Optional[Estimator],
+    output: Optional[Output],
+    sweep_grid: Optional[Dict[str, list]],
+    n_repeats: int,
+    rigorous: Union[bool, Rigorous],
+    equalize_rows: bool,
+    n_workers: int,
+    warn_networks_above: int,
+    seed: Optional[int],
+    verbose: Optional[bool],
+    show_progress: bool,
+    device: Optional[str],
+    permutation: Union[bool, Permutation],
+    # The window of the call, the lag and the pairs, which only some functions take.
     window_size: Optional[float] = None,
     step_size: Optional[float] = None,
     step_fraction: Optional[float] = None,
-    rigorous: Union[bool, Rigorous] = False,
-    lag: Any = 0,
-    equalize_rows: bool = False,
+    lag: Any = None,
     pairwise: Union[bool, List[Tuple[int, int]]] = False,
-    n_workers: int = 1,
-    warn_networks_above: int = 100,
-    seed: Optional[int] = None,
-    verbose: Optional[bool] = None,
-    show_progress: bool = True,
-    device: Optional[str] = None,
-    permutation: Union[bool, Permutation] = False,
 ) -> Results:
     """The engine of every public function of the package.
 
@@ -866,10 +859,10 @@ class Call:
 
 
 def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, evaluation, split,
-                 estimator, output, sweep_grid, correction: Optional[Rigorous], n_workers: int, n_repeats: int = 1,
+                 estimator, output, sweep_grid, correction: Optional[Rigorous], n_workers: int, n_repeats: int,
                  warn_networks_above: int,
                  seed: Optional[int], verbose: Optional[bool], show_progress: bool, device: Optional[str],
-                 permutation: Optional[Permutation], lag: Any = None, equalize_rows: bool = False,
+                 permutation: Optional[Permutation], lag: Any, equalize_rows: bool,
                  pairwise: Any = False, analysis_settings: Optional[Dict[str, Any]] = None,
                  window: Optional[Dict[str, Any]] = None, function: Optional[str] = None) -> Call:
     """The record of a call of :func:`run` (:class:`Call`), built from its arguments.
@@ -917,7 +910,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     if untrained is not None and MODES[analysis].reads_critic:
         raise ValueError(
             f"{named(analysis, function)} reads the embeddings of a trained critic, and estimator='{untrained}' "
-            f"trains none. Use a critic estimator ('infonce' or 'smile')."
+            f"trains none. Use a critic estimator "
+            f"({_listed_as([repr(name) for name in ESTIMATORS if trains_network(name)], 'or')})."
         )
     spec = MODES[analysis]
 
@@ -952,8 +946,10 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     if seed is None:
         seed = int(np.random.randint(2 ** 31))
         logger.info(f"No seed was given: using seed={seed}, recorded in Results.settings['random_seed'].")
-    if not isinstance(warn_networks_above, int) or isinstance(warn_networks_above, bool) or warn_networks_above < 1:
-        raise ValueError(f"warn_networks_above must be an int of at least 1, got {warn_networks_above!r}.")
+    # The bound of warn_networks_above is its entry of the schema.
+    least = BASE_PARAMS_SCHEMA['warn_networks_above']['min']
+    if not isinstance(warn_networks_above, int) or isinstance(warn_networks_above, bool) or warn_networks_above < least:
+        raise ValueError(f"warn_networks_above must be an int of at least {least}, got {warn_networks_above!r}.")
     # The settings of the permutation test, resolved and checked in one place, or None without a test.
     tested = resolved_settings(PERMUTATION_SETTINGS, permutation.settings()) if permutation is not None else None
     if tested is not None:
@@ -1153,7 +1149,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     if not offsets:
         prepared = _prepare_streams(OrderedDict(x=x_data, y=y_data, w=w_data), processor_of, call.preprocessing,
                                     quantity=named(call.analysis, call.function), rate=False,
-                                    encoder_scales=_encoders_scale(settings))
+                                    encoder_scales=scaled_inputs(settings))
         x_data, y_data, w_data = prepared['x'], prepared['y'], prepared['w']
     # Every analysis cuts its rows from one plan of the streams it reads (neural_mi/data/plan.py). Under use_random_window_offset
     # the rows move each epoch, so a call whose rows move leaves the cutting to each training task.
@@ -1178,12 +1174,9 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     if not offsets:
         # One plan of every stream of the call: the streams that a processor windows, or the rows built already.
         # A task keeps one of those rows in every phase when a stride thins them and they shift.
-        if windowed:
-            plan = RowPlan(streams, shift=shifts)
-        else:
-            given = OrderedDict([('x', Stream(x_data))] + ([('w', Stream(w_data))] if reads_w_rows else [])
-                                + ([('y', Stream(y_data))] if y_data is not None else []))
-            plan = RowPlan(given, phases=int(settings.get(PHASES_KEY) or 1), row_geometry=row_geometry(settings))
+        given = OrderedDict([('x', Stream(x_data))] + ([('w', Stream(w_data))] if reads_w_rows else [])
+                            + ([('y', Stream(y_data))] if y_data is not None else []))
+        plan = stream_plan(streams if windowed else given, settings)
         # Every point of a grid keeps as many rows as the point with the fewest (equalize_rows): its first ones.
         cap = settings.get(ROWS_AT_MOST_KEY)
         if cap is not None and len(plan) > cap:
@@ -1204,7 +1197,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
             record_rows(settings, plan.geometry())
         estimate._warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings,
                                       rows=dict(built['windows']), streams=streams, sweep_grid=grid,
-                                      encoder_scales=_encoders_scale(settings), dropped=dropped)
+                                      encoder_scales=scaled_inputs(settings), dropped=dropped)
     estimate._warn_if_shift_windows_dead(settings, shifts or (offsets and int(parameters.get('stride') or 1) > 1),
                                 user_set_keys=call.set_by_caller, offsets=offsets)
 

@@ -81,6 +81,35 @@ def _score_pairs(mlp: nn.Module, a: torch.Tensor, b: torch.Tensor) -> torch.Tens
     return torch.cat(blocks, dim=0)
 
 
+def _score_pairs_in_chunks(net: nn.Module, a: torch.Tensor, b: torch.Tensor, chunk_rows: int,
+                           with_kl: bool = False) -> Tuple[torch.Tensor, torch.Tensor]:
+    """``net([a_i, b_j])`` for every pair, as an ``(n, n)`` matrix, scored ``chunk_rows`` rows of ``a`` at a time, so
+    that the tensor of all the pairs is never built at once. With ``with_kl`` a network that also returns the KL
+    term of a chunk, the mean over its pairs, gives the mean of that term over all the pairs. The variational
+    network of a concat critic is such a network. The KL term is 0 otherwise."""
+    n = a.shape[0]
+    scores = torch.zeros(n, n, device=b.device)
+    total_kl = torch.tensor(0.0, device=b.device)
+    n_kl_chunks = 0
+    b_rows = b.unsqueeze(0)  # (1, N, d), shared view, no copy
+    for start in range(0, n, chunk_rows):
+        end = min(start + chunk_rows, n)
+        n_rows = end - start
+        pairs = torch.cat([a[start:end].unsqueeze(1).expand(-1, n, -1), b_rows.expand(n_rows, -1, -1)],
+                          dim=2).reshape(n_rows * n, -1)
+        out = net(pairs)
+        if isinstance(out, tuple):
+            out, kl = out
+            if with_kl and not isinstance(kl, float):
+                # The KL term of a chunk is the mean over its pairs. Weighting it by their number gives the sum, as
+                # _compute_embeddings_chunked accumulates it.
+                total_kl = total_kl + kl * (n_rows * n)
+                n_kl_chunks += 1
+        scores[start:end] = out.squeeze(-1).view(n_rows, n)
+    kl = total_kl / (n * n) if with_kl and n_kl_chunks > 0 else torch.tensor(0.0, device=b.device)
+    return scores, kl
+
+
 def _slice_batch(x, start: int, end: int):
     """Slice the leading (batch) dimension of x, whether x is a plain
     tensor or a tuple/list of tensors sharing that dimension."""
@@ -166,8 +195,18 @@ class BaseCritic(nn.Module):
     is to produce a score matrix indicating the relationship between pairs of
     samples from two variables, X and Y.
     """
-    def __init__(self):
+    def __init__(self, max_rows_at_once: int = default_of('max_rows_at_once'),
+                 use_variational: bool = default_of('use_variational')):
+        """Store what every critic reads: the pairs that it scores at once in evaluation (``max_rows_at_once``)
+        and whether its embeddings are variational (``use_variational``)."""
         super().__init__()
+        self.max_rows_at_once = max_rows_at_once
+        self.use_variational = use_variational
+
+    def _set_encoders(self, embedding_net_x: nn.Module, embedding_net_y: Optional[nn.Module]) -> None:
+        """The encoder of each side. Y shares the encoder of X when it has none of its own."""
+        self.embedding_net_x = embedding_net_x
+        self.embedding_net_y = embedding_net_y or embedding_net_x
 
     def start_at_zero(self) -> bool:
         """Start every score at exactly zero (``Model(use_zero_start=True)``), and return whether this critic
@@ -270,8 +309,7 @@ class BaseCritic(nn.Module):
                 f"its own, has embeddings to read."
             )
         zx, zy, _ = self._compute_embeddings_chunked(x, y, self.embedding_net_x, self.embedding_net_y,
-                                                     getattr(self, 'max_rows_at_once', 512),
-                                                     getattr(self, 'use_variational', False))
+                                                     self.max_rows_at_once, self.use_variational)
         return zx, zy
 
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
@@ -291,11 +329,8 @@ class SeparableCritic(BaseCritic):
                  embedding_net_y: Optional[nn.Module] = None,
                  max_rows_at_once: int = default_of('max_rows_at_once'),
                  use_variational: bool = default_of('use_variational')):
-        super().__init__()
-        self.embedding_net_x = embedding_net_x
-        self.embedding_net_y = embedding_net_y or embedding_net_x
-        self.max_rows_at_once = max_rows_at_once
-        self.use_variational = use_variational
+        super().__init__(max_rows_at_once, use_variational)
+        self._set_encoders(embedding_net_x, embedding_net_y)
 
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         x_embedded, y_embedded, total_kl_loss = self._compute_embeddings_chunked(
@@ -334,12 +369,9 @@ class HybridCritic(BaseCritic):
                  decision_head: nn.Module,
                  max_rows_at_once: int = default_of('max_rows_at_once'),
                  use_variational: bool = default_of('use_variational')):
-        super().__init__()
-        self.embedding_net_x = embedding_net_x
-        self.embedding_net_y = embedding_net_y or embedding_net_x
+        super().__init__(max_rows_at_once, use_variational)
+        self._set_encoders(embedding_net_x, embedding_net_y)
         self.decision_head = decision_head
-        self.max_rows_at_once = max_rows_at_once
-        self.use_variational = use_variational
 
     def start_at_zero(self) -> bool:
         """The last layer of the decision head starts at zero, so every pair scores zero, and it receives a gradient from the head's layer below."""
@@ -365,20 +397,7 @@ class HybridCritic(BaseCritic):
         # rows do not outnumber max_rows_at_once, else the N pairs of one row. In training the head scores the whole
         # batch at once, as the encoders embed it (_compute_embeddings_chunked).
         chunk_rows = batch_size if self.training else max(1, self.max_rows_at_once // batch_size)
-        scores = torch.zeros(batch_size, batch_size, device=x_embedded.device)
-        y_exp = y_embedded.unsqueeze(0)  # (1, N, d), shared view, no copy
-
-        for start in range(0, batch_size, chunk_rows):
-            end = min(start + chunk_rows, batch_size)
-            n_rows = end - start
-            pairs = torch.cat(
-                [x_embedded[start:end].unsqueeze(1).expand(-1, batch_size, -1),
-                 y_exp.expand(n_rows, -1, -1)],
-                dim=2
-            ).reshape(n_rows * batch_size, -1)
-            scores[start:end] = self.decision_head(pairs).view(n_rows, batch_size)
-
-        return scores, total_kl_loss
+        return _score_pairs_in_chunks(self.decision_head, x_embedded, y_embedded, chunk_rows)[0], total_kl_loss
 
 class ConcatCritic(BaseCritic):
     """A critic that processes raw concatenated input pairs.
@@ -405,10 +424,8 @@ class ConcatCritic(BaseCritic):
                  max_rows_at_once: int = default_of('max_rows_at_once'),
                  use_variational: bool = default_of('use_variational'),
                  scaling: Optional[Tuple[nn.Module, nn.Module]] = None):
-        super().__init__()
+        super().__init__(max_rows_at_once, use_variational)
         self.embedding_net = embedding_net
-        self.max_rows_at_once = max_rows_at_once
-        self.use_variational = use_variational
         # Model(use_input_scaling=True): each side's InputScaling, applied before
         # the pair is formed.
         self.scaling = nn.ModuleList(scaling) if scaling is not None else None
@@ -432,41 +449,7 @@ class ConcatCritic(BaseCritic):
         # N pairs of one row. In training the network scores the whole batch
         # at once, as the encoders embed it (_compute_embeddings_chunked).
         chunk_rows = batch_size if self.training else max(1, self.max_rows_at_once // batch_size)
-        scores = torch.zeros(batch_size, batch_size, device=y.device)
-        total_kl_acc = torch.tensor(0.0, device=y.device)
-        n_pair_chunks = 0
-        y_exp = y_flat.unsqueeze(0)  # (1, N, dy), shared view, no copy
-
-        for start in range(0, batch_size, chunk_rows):
-            end = min(start + chunk_rows, batch_size)
-            n_rows = end - start
-            n_pairs = n_rows * batch_size
-            pairs = torch.cat(
-                [x_flat[start:end].unsqueeze(1).expand(-1, batch_size, -1),
-                 y_exp.expand(n_rows, -1, -1)],
-                dim=2
-            ).reshape(n_pairs, -1)
-            out = self.embedding_net(pairs)
-
-            if isinstance(out, tuple):
-                chunk_scores, kl = out
-                if self.use_variational and not isinstance(kl, float):
-                    # kl is per-sample mean for this pair chunk; weight by n_pairs
-                    # to recover the true KL sum, matching the accumulation in
-                    # _compute_embeddings_chunked.
-                    total_kl_acc = total_kl_acc + kl * n_pairs
-                    n_pair_chunks += 1
-            else:
-                chunk_scores = out
-
-            scores[start:end] = chunk_scores.squeeze(-1).view(n_rows, batch_size)
-
-        if self.use_variational and n_pair_chunks > 0:
-            kl_tensor = total_kl_acc.to(y.device) / (batch_size * batch_size)
-        else:
-            kl_tensor = torch.tensor(0.0, device=y.device)
-
-        return scores, kl_tensor
+        return _score_pairs_in_chunks(self.embedding_net, x_flat, y_flat, chunk_rows, self.use_variational)
 
 # The library's critics by critic, for what each declares (embeds_each_side).
 CRITICS = {'separable': SeparableCritic, 'hybrid': HybridCritic, 'concat': ConcatCritic}

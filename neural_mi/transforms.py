@@ -31,7 +31,7 @@ from scipy.signal import lfilter
 from scipy.stats import norm
 
 from neural_mi.config import SIGNALS
-from neural_mi.data.processors import stream_kind_of
+from neural_mi.data.processors import builds_its_rows
 from neural_mi.messages import user_stacklevel
 
 # The public names of the module: the transforms. The helpers that other modules import are no public names.
@@ -386,10 +386,8 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
     for name, data in streams.items():
         if data is None:
             continue
-        # A processor whose rows are not continuous builds them itself (data.processors.stream_kind_of). Spike
-        # times passed without a processor count as a spike stream.
         processor = processors.get(name)
-        if stream_kind_of(processor) != 'continuous' or isinstance(data, list):
+        if builds_its_rows(processor, data):
             kind = processor or 'spike'
             settings = ("its bin_size and convert_counts_to_rates" if kind == 'spike' else "its encoding_method")
             warnings.warn(

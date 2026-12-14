@@ -97,6 +97,24 @@ def _resolve_activation(name: str) -> type:
     return act_cls
 
 
+def hidden_widths(hidden_dim, n_layers: int) -> List[int]:
+    """The widths of the hidden layers of an encoder: one layer for each width of a list ``hidden_dim``, or
+    ``n_layers`` layers of the width ``hidden_dim``."""
+    return list(hidden_dim) if isinstance(hidden_dim, list) else [hidden_dim] * n_layers
+
+
+def check_heads(hidden_dim: int, n_heads: int) -> None:
+    """Refuse a width of a transformer that its number of heads does not divide."""
+    if hidden_dim % n_heads != 0:
+        raise ValueError(f"hidden_dim ({hidden_dim}) must be divisible by n_heads ({n_heads}).")
+
+
+def _check_odd_kernel(kernel_size: int) -> None:
+    """Refuse an even kernel, which 'same' padding cannot centre on its sample."""
+    if kernel_size % 2 == 0:
+        raise ValueError("kernel_size must be an odd number for 'same' padding.")
+
+
 class BaseEncoder(nn.Module):
     """Abstract base class for embedding models.
 
@@ -302,7 +320,7 @@ class MLP(BaseEncoder):
                 block.append(nn.Dropout(p=dropout))
             return block
 
-        widths = [input_dim, *(hidden_dim if isinstance(hidden_dim, list) else [hidden_dim] * n_layers)]
+        widths = [input_dim, *hidden_widths(hidden_dim, n_layers)]
         self.network = nn.Sequential(*[m for a, b in zip(widths, widths[1:]) for m in _make_hidden_block(a, b)])
         self.output_layer = nn.Linear(widths[-1], embedding_dim, bias=use_bias)
         # The linear path: spectral norm bounds the map, and one number that starts at zero opens it, at a
@@ -320,7 +338,26 @@ class MLP(BaseEncoder):
         out = self.output_layer(self.network(flat))
         return out if self.path is None else out + self.path_scale * self.path(flat)
 
-class CNN1D(BaseEncoder):
+class _Convolutional(BaseEncoder):
+    """What the two convolutional encoders share (:class:`CNN1D` and :class:`CNN2D`): convolutions of the kind
+    ``conv`` feed the final layers, and the last of the final layers gives the embedding."""
+    conv = nn.Conv1d
+
+    def _finish(self, embedding_dim: int, widths: List[int]) -> None:
+        """Record the size of the embedding and the width of the last convolution, and draw the initial weights of
+        the convolutions and of the final layers."""
+        self.embedding_dim = embedding_dim
+        self.hidden_dim = widths[-1]
+        _xavier(self.conv_layers, (self.conv,))
+        _xavier(self.final_layers, (nn.Linear,))
+
+    @property
+    def readout(self) -> Optional[nn.Module]:
+        """The last of the final layers, which gives the embedding."""
+        return self.final_layers[-1]
+
+
+class CNN1D(_Convolutional):
     """A 1D CNN embedding network for sequential data.
 
     This network runs 1D convolutions along the window, then reads their output
@@ -390,11 +427,10 @@ class CNN1D(BaseEncoder):
                 "pooling_method='flatten' reads every position of the window and needs window_size, the window "
                 "length. Pass it, or pooling_method='mean' to average over the window."
             )
-        if kernel_size % 2 == 0:
-            raise ValueError("kernel_size must be an odd number for 'same' padding.")
+        _check_odd_kernel(kernel_size)
 
         activation_fn = _resolve_activation(activation)
-        ch = hidden_dim if isinstance(hidden_dim, list) else [hidden_dim] * n_layers
+        ch = hidden_widths(hidden_dim, n_layers)
 
         layers = []
         for c_in, c_out in zip([input_dim, *ch[:-1]], ch):
@@ -411,15 +447,7 @@ class CNN1D(BaseEncoder):
                      _make_norm(norm_layer, ch[-1], use_bias), activation_fn()),
             nn.Linear(ch[-1], embedding_dim, bias=use_bias)
         )
-        self.embedding_dim = embedding_dim
-        self.hidden_dim = ch[-1]
-        _xavier(self.conv_layers, (nn.Conv1d,))
-        _xavier(self.final_layers, (nn.Linear,))
-
-    @property
-    def readout(self) -> Optional[nn.Module]:
-        """The last of the final layers, which gives the embedding."""
-        return self.final_layers[-1]
+        self._finish(embedding_dim, ch)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.final_layers(self.conv_layers(x))
@@ -701,7 +729,7 @@ class TCN(BaseEncoder):
         """
         super().__init__()
         layers = []
-        num_channels = hidden_dim if isinstance(hidden_dim, list) else [hidden_dim] * n_layers
+        num_channels = hidden_widths(hidden_dim, n_layers)
         for i in range(len(num_channels)):
             dilation_size = 2 ** i
             in_channels = input_dim if i == 0 else num_channels[i-1]
@@ -772,8 +800,7 @@ class Transformer(BaseEncoder):
             (default) adds none.
         """
         super().__init__()
-        if hidden_dim % n_heads != 0:
-            raise ValueError(f"hidden_dim ({hidden_dim}) must be divisible by n_heads ({n_heads}).")
+        check_heads(hidden_dim, n_heads)
         
         self.model_dim = hidden_dim
         self.pos_encoder = Transformer.PositionalEncoding(hidden_dim)
@@ -892,7 +919,7 @@ class DeepSets(BaseEncoder):
         return self.rho(h.flatten(1))
 
 
-class CNN2D(BaseEncoder):
+class CNN2D(_Convolutional):
     """A 2D CNN embedding network for image-like data with shape (N, C, H, W).
 
     Uses Conv2d blocks followed by ``AdaptiveAvgPool2d(1)`` to collapse any
@@ -913,6 +940,7 @@ class CNN2D(BaseEncoder):
     input_style = 'channels'
     settings = frozenset({'kernel_size', 'norm_layer', 'use_bias', 'activation'})
     image_input = True
+    conv = nn.Conv2d
     hidden_dim_list = True
     needs_rectangular_input = True
 
@@ -944,11 +972,10 @@ class CNN2D(BaseEncoder):
             ``None`` (default) adds none.
         """
         super().__init__()
-        if kernel_size % 2 == 0:
-            raise ValueError("kernel_size must be an odd number for 'same' padding.")
+        _check_odd_kernel(kernel_size)
         padding = kernel_size // 2
         activation_fn = _resolve_activation(activation)
-        ch = hidden_dim if isinstance(hidden_dim, list) else [hidden_dim] * n_layers
+        ch = hidden_widths(hidden_dim, n_layers)
 
         layers = []
         for c_in, c_out in zip([input_dim, *ch[:-1]], ch):
@@ -963,15 +990,7 @@ class CNN2D(BaseEncoder):
             *_normed(nn.Linear(ch[-1], ch[-1], bias=use_bias), _make_norm(norm_layer, ch[-1], use_bias), activation_fn()),
             nn.Linear(ch[-1], embedding_dim, bias=use_bias),
         )
-        self.embedding_dim = embedding_dim
-        self.hidden_dim = ch[-1]
-        _xavier(self.conv_layers, (nn.Conv2d,))
-        _xavier(self.final_layers, (nn.Linear,))
-
-    @property
-    def readout(self) -> Optional[nn.Module]:
-        """The last of the final layers, which gives the embedding."""
-        return self.final_layers[-1]
+        self._finish(embedding_dim, ch)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Passes (N, C, H, W) input through conv blocks then the projection head."""

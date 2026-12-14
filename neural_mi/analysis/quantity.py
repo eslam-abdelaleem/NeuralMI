@@ -12,7 +12,7 @@ offsets of its rows. A kind lists its terms (:class:`Term`), the name and symbol
 and summaries show it, and its parameters. A call asks for a kind with a :class:`Quantity`, and
 :func:`resolve_quantity` checks the request against the kind.
 
-The rows of a quantity at chosen times are built from offsets in three groups (``build_rows``). Group A is the
+The rows of a quantity at chosen times are built from offsets in three groups (``build_offset_arrays``). Group A is the
 X side, group B the Y side and group C the conditioning set. The terms of a kind name the streams of a row
 plan, and the groups enter the plan as the streams ``x``, ``y`` and ``w``. A kind whose offsets can give a
 group C declares the terms of conditional MI. With parameters that give no group C it is plain MI of A and B.
@@ -175,7 +175,7 @@ def _steps(name: str, first: int, last: int) -> list:
 def te_spec(history_window: int, future_window: int = 1, *, source: str = 'x',
             target: str = 'y', conditioned_on_w: bool = False) -> Dict[str, Any]:
     """The offsets of transfer entropy from ``source`` to ``target``, as a spec for
-    :func:`neural_mi.data.offsets.build_rows`.
+    :func:`neural_mi.data.offsets.build_offset_arrays`.
 
     A is the source's ``history_window`` steps, the rest of the joint term's X.
     B is the target's next ``future_window`` steps. C is the conditioning

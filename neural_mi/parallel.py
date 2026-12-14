@@ -18,8 +18,7 @@ import warnings as _warnings
 import torch
 import torch.multiprocessing as mp
 
-from neural_mi.messages import _PASS_THROUGH, SIGNAL_WORDS, _file, _worker_log_init, logger
-from neural_mi.repeats import _enter_worker
+from neural_mi.messages import _PASS_THROUGH, SIGNAL_WORDS, _file, _worker_log_init, enter_worker, in_worker, logger
 
 
 _mp_configured = False
@@ -63,24 +62,14 @@ def threads_per_worker(n_processes: int) -> int:
     return max(1, (os.cpu_count() or 1) // n_processes)
 
 
-# Whether this process is a worker of worker_pool. _init_worker sets it.
-_IN_WORKER = False
-
-
-def in_worker() -> bool:
-    """Whether this process is a worker of :func:`worker_pool`."""
-    return _IN_WORKER
-
-
 def process_threads() -> int:
     """The CPU threads that the library gives this process: in a worker of :func:`worker_pool` its share of the
     cores, and in any other process the threads of a call that runs alone, ``threads_per_worker(1)``."""
-    return torch.get_num_threads() if _IN_WORKER else threads_per_worker(1)
+    return torch.get_num_threads() if in_worker() else threads_per_worker(1)
 
 
 def _init_worker(level: int, n_threads: int, words: dict) -> None:
-    global _IN_WORKER
-    _IN_WORKER = True
+    enter_worker()
     _worker_log_init(level)
     torch.set_num_threads(n_threads)
     SIGNAL_WORDS.update(words)
@@ -128,7 +117,6 @@ class CapturedTask:
         self.fn = fn
 
     def __call__(self, task):
-        _enter_worker()
         handler = _ListHandler()
         handlers = logger.handlers[:]
         logger.handlers = [handler]

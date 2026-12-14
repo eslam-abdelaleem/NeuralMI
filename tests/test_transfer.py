@@ -8,14 +8,14 @@ import torch
 import neural_mi as nmi
 from neural_mi import Rigorous
 from neural_mi import Model, Training, Output
-from neural_mi.data.offsets import build_rows
+from neural_mi.data.offsets import build_offset_arrays
 from neural_mi.analysis.quantity import te_spec
 
 
 def _build_te_arrays(x, y, history_window, future_window=1, stride=1):
     """X's and Y's pasts and Y's future as transfer entropy builds them, through the one builder."""
-    joint, y_future, y_past, _ = build_rows({'x': x, 'y': y}, te_spec(history_window, future_window),
-                                            stride=stride)
+    joint, y_future, y_past = build_offset_arrays({'x': x, 'y': y}, te_spec(history_window, future_window),
+                                                  stride=stride)
     n_x = np.shape(x)[1]
     return joint[:, :n_x], y_past, y_future
 
@@ -196,8 +196,7 @@ class TestConditionalTransferEntropy:
         x = np.random.randn(N, 2)
         y = np.random.randn(N, 3)
         w = np.random.randn(N, 1)
-        source, _, conditioning, _ = build_rows({'x': x, 'y': y, 'w': w},
-                                                te_spec(H, conditioned_on_w=True))
+        source, _, conditioning = build_offset_arrays({'x': x, 'y': y, 'w': w}, te_spec(H, conditioned_on_w=True))
         assert source.shape == (N - H, 2, H)
         assert conditioning.shape == (N - H, 3 + 1, H)
         row = 7                                           # its past is the samples [row, row + H)

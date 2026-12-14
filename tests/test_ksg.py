@@ -74,9 +74,9 @@ class TestEstimator:
     def test_the_trees_answer_every_search_outside_a_worker(self, monkeypatch):
         """Outside a worker of the library the trees run on every core and answer every search. In a worker the
         search over all pairs answers above KD_TREE_MAX_DIM dimensions."""
-        from neural_mi import parallel
+        from neural_mi import messages
         assert K._trees_answer(10000)
-        monkeypatch.setattr(parallel, '_IN_WORKER', True)
+        monkeypatch.setattr(messages, '_IN_WORKER', True)
         assert K._trees_answer(K.KD_TREE_MAX_DIM) and not K._trees_answer(K.KD_TREE_MAX_DIM + 1)
 
     def test_values_that_mostly_tie_warn(self):

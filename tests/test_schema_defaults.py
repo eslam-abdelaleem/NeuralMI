@@ -41,10 +41,10 @@ def _signatures():
 
 
 def _public_signature(where, name):
-    """A signature that writes its defaults for the person who calls it. These are run(), the named quantities
-    and the functions of the generators. A parameter of a generator describes the data that it draws and only
-    shares the name of a setting."""
-    return ((where == 'engine.py' and name == 'run') or (where == 'quantities.py' and not name.startswith('_'))
+    """A signature that writes its defaults for the person who calls it. These are the named quantities and the
+    functions of the generators. A parameter of a generator describes the data that it draws and only shares the
+    name of a setting."""
+    return ((where == 'quantities.py' and not name.startswith('_'))
             or (where.startswith('generators/') and not name.startswith('_')))
 
 

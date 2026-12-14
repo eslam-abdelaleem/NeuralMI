@@ -11,9 +11,11 @@ from typing import Optional, Tuple
 
 import numpy as np
 
-from neural_mi.data.plan import (RowPlan, Stream, check_clocks, refuse_spike_times, report_dropped,
-                                 resolve_streams, signal_entry, warn_spikes_at_window_start)
-from neural_mi.data.arrays import storage_device
+from neural_mi.data.plan import (RowPlan, Stream, check_clocks, record_without_window, refuse_spike_times,
+                                 report_dropped, resolve_streams, signal_entry, warn_spikes_at_window_start,
+                                 window_without_signal)
+from neural_mi.data.arrays import placed
+from neural_mi.devices import storage_device
 from neural_mi.repeats import groups_repeats
 
 
@@ -25,12 +27,6 @@ def _width(data):
     if isinstance(data, tuple):
         return tuple(d.shape[-1] for d in data)
     return data.shape[-1]
-
-
-def _moved(data, device):
-    if isinstance(data, tuple):
-        return tuple(d.to(device) for d in data)
-    return data.to(device)
 
 
 class PreparedRows:
@@ -51,7 +47,7 @@ class PreparedRows:
         rows = plan.rows()
         target = storage_device(device, data_device)
         self.plan = plan
-        self._streams = OrderedDict((name, Stream(_moved(window, target), None, None, {}))
+        self._streams = OrderedDict((name, Stream(placed(window, target), None, None, {}))
                                     for name, window in rows['windows'].items())
         self._n = len(rows['times'])
         self.window_times = None if plan.route == 'rows' else np.asarray(rows['times'], dtype=float)
@@ -161,12 +157,10 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
             refuse_spike_times(name, signal)
             entry = (signal, None, None, None)
         elif 'window_size' not in window:
-            raise ValueError(f"The rows of the signal {name!r}, {signal!r}, are cut by the window of the call, and "
-                             f"the call has no window_size. Pass window_size=... to create_dataset.")
+            raise record_without_window(repr(name), signal, 'create_dataset')
         entries[name] = entry
     if window and not any(entry[2] is not None for entry in entries.values()):
-        raise ValueError("window_size cuts the rows of a raw signal. Every signal of this call holds rows that are "
-                         "built already, so the window has no signal to cut.")
+        raise window_without_signal()
     return _prepared_rows(entries, validate_windows=validate_windows, device=device, data_device=data_device,
                           where=lambda name: (f"nmi.{type(signals[name]).__name__}() of {name!r}"
                                               if hasattr(signals[name], 'kind') else f"the window of {name!r}"))

@@ -25,7 +25,6 @@ at least ``GPU_MARGIN`` times faster than the CPU workers together. The choice h
 so that workers do not time a GPU that they all share or choose different devices. The device that the main
 process chooses is logged at the info level, together with the reason for the choice.
 """
-import multiprocessing as mp
 import warnings
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -38,9 +37,10 @@ from tqdm.auto import tqdm
 from neural_mi.analysis.task import Task, run_training_task
 from neural_mi.data.plan import TermRows
 from neural_mi.defaults import default_of, setting
+from neural_mi.devices import accelerator
 from neural_mi.estimators import trains_network
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.parallel import CapturedTask, released, threads_per_worker, worker_pool
+from neural_mi.parallel import CapturedTask, in_worker, released, threads_per_worker, worker_pool
 
 GPU_WORTH_SECONDS = 120.0   # expected CPU training time below which a GPU is not timed
 GPU_MARGIN = 1.5            # the GPU must beat the CPU workers together by this factor
@@ -180,19 +180,10 @@ def _data_nbytes(data) -> int:
     return int(getattr(data, 'nbytes', 0) or 0)
 
 
-def accelerator() -> Optional[str]:
-    """The GPU this machine offers, ``'cuda'`` or ``'mps'``, or None."""
-    if torch.cuda.is_available():
-        return 'cuda'
-    if hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
-        return 'mps'
-    return None
-
-
 def choose_device(tasks: List[Task], n_workers: int) -> str:
     """The device for these training tasks, run ``n_workers`` at a time. The main process logs the device that it
     chooses, with the reason, at the info level."""
-    if mp.parent_process() is not None or not trains_network(tasks[0].settings.get('estimator')):
+    if in_worker() or not trains_network(tasks[0].settings.get('estimator')):
         return 'cpu'                    # a worker, or an estimator that trains nothing
     gpu = accelerator()
     if gpu is None:

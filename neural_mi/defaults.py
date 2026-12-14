@@ -13,7 +13,7 @@ BASE_PARAMS_SCHEMA = {
     # Trainer parameters
     'max_epochs': {'type': int, 'min': 1, 'default': 300},
     'learning_rate': {'type': float, 'min': 0.0, 'default': 5e-4},
-    'batch_size': {'type': int, 'min': 1, 'default': 128},
+    'batch_size': {'type': int, 'min': 2, 'default': 128},
     # Training stops once the smoothed held-out curve has not improved for
     # `patience` epochs, and max_epochs caps a curve that keeps improving. Shifted
     # windows keep the curve rising for longer, and a curve without shifting often
@@ -69,8 +69,8 @@ BASE_PARAMS_SCHEMA = {
     'max_gradient_norm': {'type': (float, type(None)), 'default': None},
     'save_best_model_path': {'type': (str, type(None)), 'default': None},
     'estimator': {'type': str, 'default': 'infonce'},
-    # The options of the estimators, each a key of its own. An estimator reads only its own options
-    # (estimators.options_of): 'smile' the clip, 'ksg' the next four and 'gaussian' the last two.
+    # The options of the estimators, each a key of its own. An estimator reads only its own options, the
+    # arguments of its function (estimators.options_of).
     # A number, or 'none' for no clip.
     'clip': {'type': (float, str), 'min': 0.0, 'default': 5.0},
     'n_neighbors': {'type': int, 'min': 1, 'default': 4},
@@ -405,6 +405,13 @@ def default_of(name: str) -> Any:
 def setting(params: Dict[str, Any], name: str) -> Any:
     """Setting ``name`` from ``params``, or its schema default when ``params`` lacks it."""
     return params[name] if name in params else default_of(name)
+
+
+def setting_of_y(params: Dict[str, Any], name: str) -> Any:
+    """The setting ``name`` of the network of Y: its own setting ``{name}_y`` where it is set, and the setting of X
+    otherwise. A depth of 0 and an empty list of widths are values of their own, so only None means unset."""
+    own = params.get(f'{name}_y')
+    return setting(params, name) if own is None else own
 
 
 # The values of norm_layer that build no norm layer. 'none' turns the norm layer off. 'auto' lets the

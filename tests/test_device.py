@@ -44,10 +44,20 @@ def test_without_a_gpu_nothing_is_timed(timings, monkeypatch):
 
 
 def test_a_worker_never_times(timings, monkeypatch, caplog):
-    monkeypatch.setattr(dev.mp, 'parent_process', lambda: object())
+    from neural_mi import messages
+    monkeypatch.setattr(messages, '_IN_WORKER', True)
     with caplog.at_level('INFO', logger='neural_mi'):
         assert dev.choose_device(_tasks(1), 1) == 'cpu'
     assert 'Training on' not in caplog.text         # the main process reports the device of the call
+
+
+def test_a_process_that_the_user_started_chooses_its_device_as_the_main_process_does(timings, monkeypatch):
+    """Only a worker started by n_workers trains on the CPU without a choice. A call in a process of the user's own
+    pool chooses its device as a call in the main process does."""
+    import multiprocessing
+    monkeypatch.setattr(multiprocessing, 'parent_process', lambda: object())
+    timings.update(cpu=(1e-2, 1000), mps=(2e-3, 1000))
+    assert dev.choose_device(_tasks(1), 1) == 'mps'
 
 
 def test_a_short_call_does_not_time_the_gpu(timings):

@@ -51,7 +51,7 @@ from neural_mi.analysis.quantity import Quantity
 from neural_mi.config import (GROUPS, STEPS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing,
                               Rigorous, Split, Training, check_form)
 from neural_mi.engine import run
-from neural_mi.places import function_place, grid_keys, grid_place, refuse, register_function
+from neural_mi.places import function_place, grid_keys, grid_place, name_error, register_function
 from neural_mi.results import Results
 
 # The functions whose value depends on the order of their two signals. They take the two signals by the required
@@ -60,7 +60,7 @@ DIRECTED = ('transfer_entropy', 'conditional_transfer_entropy', 'directed_inform
             'cross_predictive_information')
 
 # The arguments that hold the signals of a call. They are no argument of the quantity.
-SIGNALS = ('x', 'y', 'w', 'data', 'source', 'target', 'given')
+SIGNAL_ARGUMENTS = ('x', 'y', 'w', 'data', 'source', 'target', 'given')
 
 # The functions of the two measurements that are no MI value: a number of dimensions and a scale. Each runs the
 # analysis of its name (analysis/modes.py, MODES). Their analyses refuse the two checks of an estimate, so they do not
@@ -190,18 +190,27 @@ def _named(function):
     """
     name = function.__name__
     own = [p for p in inspect.signature(function).parameters.values() if p.kind is not p.VAR_KEYWORD]
+    # The arguments of a measurement are the settings of its analysis. Their defaults live in its entry of MODES,
+    # and the signature reads them. A required setting is a required argument.
+    declared = MODES[name].settings if name in MODES else {}
+    own = [p.replace(default=p.empty if declared[p.name].get('required') else declared[p.name].get('default'))
+           if p.name in declared else p for p in own]
     shared = [p for p in SHARED if not (name in MEASUREMENTS and p.name in CHECKS)]
     signature = inspect.signature(function).replace(parameters=own + shared)
     accepted = set(signature.parameters)
     # The signals that the function needs. A function with a direction checks its two signals by name.
-    required = [p.name for p in own if p.name in SIGNALS and p.default is p.empty
+    required = [p.name for p in own if p.name in SIGNAL_ARGUMENTS and p.default is p.empty
                 and not (name in DIRECTED and p.name in ('source', 'target'))]
+
+    # The shared arguments that the function does not take, the two checks of a measurement, reach the engine with
+    # their defaults (SHARED).
+    fixed = {p.name: p.default for p in SHARED if p.name not in signature.parameters}
 
     @functools.wraps(function)
     def checked(*args, **kwargs):
         for keyword in kwargs:
             if keyword not in accepted:
-                raise refuse(function_place(name), keyword)
+                raise name_error(function_place(name), keyword)
         if name in DIRECTED:
             _check_direction(name, signature, args, kwargs)
         bound = signature.bind(*args, **kwargs)
@@ -219,16 +228,16 @@ def _named(function):
         grid = kwargs.get('sweep_grid')
         for key in grid if isinstance(grid, dict) else ():
             if key not in grid_keys(name):
-                raise refuse(grid_place(name), key)
+                raise name_error(grid_place(name), key)
         bound.apply_defaults()
         # The engine names the function of the call in its messages.
-        return function(*bound.args, **bound.kwargs, _function=name)
+        return function(*bound.args, **bound.kwargs, **fixed, _function=name)
 
     checked.__signature__ = signature
     checked.__doc__ = (function.__doc__ or '').rstrip() + '\n' + (
         _HEADING + _SETTINGS_DOC if name in MEASUREMENTS else _SHARED_DOC)
     register_function(name, tuple(signature.parameters),
-                      own=() if name in MEASUREMENTS else tuple(p.name for p in own if p.name not in SIGNALS))
+                      own=() if name in MEASUREMENTS else tuple(p.name for p in own if p.name not in SIGNAL_ARGUMENTS))
     return checked
 
 
@@ -719,11 +728,11 @@ def custom_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int =
 
 @_named
 def dimensionality(x, y=None, *, window_size=None, step_size=None, step_fraction=None,
-                   embedding_dims: Union[list, range, str] = 'auto', n_restarts: int = 4,
-                   plateau_fraction: float = 0.95, reference_dim: Union[int, str] = 'auto',
-                   channel_split_method: str = 'random', n_channel_splits: Optional[int] = None,
-                   temporal_lag: int = 1, first_side_channels: Optional[list] = None, confirm_steps: int = 3,
-                   warn_restart_spread_above: float = 0.1, warn_reference_held_out_shortfall_above: float = 0.1,
+                   embedding_dims: Union[list, range, str], n_restarts: int,
+                   plateau_fraction: float, reference_dim: Union[int, str],
+                   channel_split_method: str, n_channel_splits: Optional[int],
+                   temporal_lag: int, first_side_channels: Optional[list], confirm_steps: int,
+                   warn_restart_spread_above: float, warn_reference_held_out_shortfall_above: float,
                    **call) -> Results:
     r"""The number of embedding dimensions that carry what two views share.
 
@@ -791,9 +800,8 @@ def dimensionality(x, y=None, *, window_size=None, step_size=None, step_fraction
 
 @_named
 def coding_precision(x, y, *, window_size=None, step_size=None, step_fraction=None, corruption_levels: list,
-                     corrupted_signal: str = 'x',
-                     corruption_method: str = 'rounding', n_noise_draws: int = 50,
-                     threshold_fraction: Union[float, list] = 0.9, **call) -> Results:
+                     corrupted_signal: str, corruption_method: str, n_noise_draws: int,
+                     threshold_fraction: Union[float, list], **call) -> Results:
     r"""The corruption level at which the information between two signals falls: the precision of the code.
 
     The function trains one network on the two signals at full precision. It then evaluates the frozen network on

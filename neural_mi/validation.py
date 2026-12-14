@@ -20,10 +20,10 @@ from neural_mi.defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYE
 from neural_mi.estimators import ESTIMATORS, options_of, trains_network
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import estimator_place, grid_place, refuse as refuse_name
+from neural_mi.places import estimator_place, grid_place, name_error
 from neural_mi.models.critics import CRITICS, embeds_each_side
 from neural_mi.models.embeddings import (ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS, TorchvisionEncoder, encoder_class,
-                                         loads_pretrained_weights, unknown_encoder)
+                                         hidden_widths, loads_pretrained_weights, unknown_encoder)
 from neural_mi.models.factory import CRITIC_SETTINGS, MODEL_SETTINGS, _accepts_kwarg, _names, critic_recipe_takes
 from neural_mi.data.rows import ROWS_AT_MOST_KEY
 from neural_mi.models.io import MODEL_LABELS
@@ -233,23 +233,7 @@ class ParameterValidator:
 
         # Validate types and values
         for key, value in bp.items():
-            schema = BASE_PARAMS_SCHEMA[key]
-            # Type check
-            expected_type = schema['type']
-            _check_type(value, expected_type, key, "Parameter")
-
-            # Min value check (skip for non-scalar types like list/dict), and the word of a setting of numbers
-            if 'min' in schema and value is not None and not isinstance(value, (list, dict, str)) and value < schema['min']:
-                raise ValueError(f"Parameter '{key}' must be >= {schema['min']}.")
-            if isinstance(value, str) and key in WORDS and value not in WORDS[key]:
-                raise ValueError(f"Parameter '{key}' takes a number or one of {list(WORDS[key])}, got {value!r}.")
-            if 'max' in schema and value is not None and not isinstance(value, (list, dict, str)) and value > schema['max']:
-                raise ValueError(f"Parameter '{key}' must be <= {schema['max']}.")
-
-            # Allowed values check. If a parameter accepts a class (e.g. a custom
-            # optimizer type), skip the string-based lookup.
-            if key in ALLOWED_VALUES and not isinstance(value, type) and value not in ALLOWED_VALUES[key]:
-                raise ValueError(f"Parameter '{key}' has invalid value '{value}'. Allowed: {ALLOWED_VALUES[key]}")
+            _check_value(key, value, "Parameter")
 
     def _validate_analysis_settings(self):
         """The settings of the analysis against its declaration (``Mode.settings``), the checks of the analysis,
@@ -390,7 +374,7 @@ def _check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model
                 "sweep_grid varies 'units'. That setting fixes the units of the whole "
                 "result. Set Output(units=...) and leave it out of the grid."
             )
-        raise refuse_name(grid_place(function), key)
+        raise name_error(grid_place(function), key)
     # A setting that nothing reads in any configuration of the grid, asked the
     # way the settings warning asks about a fixed one.
     configs = {Model: model or Model(), Training: training or Training(), Output: output or Output(),
@@ -450,11 +434,7 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
     n_default = BASE_PARAMS_SCHEMA['n_layers']['default']
 
     def depth(hidden_dim, n_layers):
-        # A list hidden_dim gives one layer per width, so an empty list gives none. Otherwise n_layers
-        # gives the number.
-        if isinstance(hidden_dim, list):
-            return len(hidden_dim)
-        return n_layers if n_layers is not None else n_default
+        return len(hidden_widths(hidden_dim, n_layers if n_layers is not None else n_default))
 
     def encoder(custom, name):
         return custom if custom is not None else encoder_class(name or 'mlp')
@@ -683,7 +663,10 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         head = [n for n in _HEAD_SETTINGS if n in model_set]
         if set_away(training, 'learning_rate_factor_head'):
             head.append('learning_rate_factor_head')
-        if head and critic != 'hybrid':
+        # The head settings are read by the head that scores the two embeddings (CRITICS, has_mlp_head and
+        # embeds_each_side).
+        spec = CRITICS.get(critic)
+        if head and not (spec is not None and spec.has_mlp_head and spec.embeds_each_side):
             groups.append((head, f"{', '.join(head)} (critic='hybrid' only)"))
         if 'mi_weight' in model_set and not (model.use_variational or False):
             groups.append((['mi_weight'], "mi_weight (use_variational=True only)"))
@@ -761,15 +744,21 @@ def _check_requests(analysis: str, model: Optional[Model], output: Optional[Outp
 
 
 def _check_value(key: str, value: Any, context: str) -> None:
-    """A value of the setting ``key`` against its entry of the schema: its type, its minimum and, for a setting of
-    numbers that also takes a word, the word (``WORDS``)."""
+    """A value of the setting ``key`` against its entry of the schema: its type, its minimum and its maximum, for a
+    setting of numbers that also takes a word the word (``WORDS``), and its allowed values (``ALLOWED_VALUES``). A
+    setting that accepts a class, such as a custom optimiser, skips the lookup of its allowed values."""
     entry = BASE_PARAMS_SCHEMA[key]
     _check_type(value, entry['type'], key, context)
     if isinstance(value, str):
         if key in WORDS and value not in WORDS[key]:
             raise ValueError(f"{context} '{key}' takes a number or one of {list(WORDS[key])}, got {value!r}.")
-    elif 'min' in entry and value is not None and not isinstance(value, (list, dict)) and value < entry['min']:
-        raise ValueError(f"{context} '{key}' must be >= {entry['min']}.")
+    elif value is not None and not isinstance(value, (list, dict)):
+        if 'min' in entry and value < entry['min']:
+            raise ValueError(f"{context} '{key}' must be >= {entry['min']}.")
+        if 'max' in entry and value > entry['max']:
+            raise ValueError(f"{context} '{key}' must be <= {entry['max']}.")
+    if key in ALLOWED_VALUES and not isinstance(value, type) and value not in ALLOWED_VALUES[key]:
+        raise ValueError(f"{context} '{key}' has invalid value '{value}'. Allowed: {ALLOWED_VALUES[key]}")
 
 
 def _check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict[str, Any]]) -> None:
@@ -783,7 +772,7 @@ def _check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict
     for name in names:
         for option in list(estimator.options if estimator is not None else ()) + in_grid:
             if option not in options_of(name):
-                raise refuse_name(estimator_place(name), option)
+                raise name_error(estimator_place(name), option)
     for key in in_grid:
         for value in grid[key]:
             _check_value(key, value, "Parameter")

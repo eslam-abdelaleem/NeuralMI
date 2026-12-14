@@ -93,7 +93,7 @@ def single_network_rows(task_results: List[Dict[str, Any]], sweep_grid: Optional
         cid = find(result)
         rid = result.get('repeat_id', 0) if has_run_id else 0
         values = convert_record(network_values(result), to_bits)
-        mi = 0.0 if result.get('is_all_negative') else values.get('train_mi')
+        mi = network_estimate(result, values)
         row = {'config_id': cid, **{k: result.get(k) for k in config_keys}, 'repeat_id': rid, 'estimate': mi,
                **values}
         rows.append(row)
@@ -101,6 +101,12 @@ def single_network_rows(task_results: List[Dict[str, Any]], sweep_grid: Optional
         if embeddings:
             details[cid].setdefault('embeddings', {})[rid] = embeddings
     return rows, details
+
+
+def network_estimate(task_result: Dict[str, Any], values: Dict[str, Any]) -> Optional[float]:
+    """The estimate of one network: its training-side value ``values['train_mi']``, in the units of ``values``, or
+    0 when its held-out MI never rose above zero (``is_all_negative``)."""
+    return 0.0 if task_result.get('is_all_negative') else values.get('train_mi')
 
 
 def network_values(task_result: Dict[str, Any]) -> Dict[str, Any]:

@@ -31,6 +31,22 @@ from neural_mi.seeds import generator as seed_generator
 from neural_mi.training.split import rows_to_fill_a_batch
 
 
+# The values of a fit that a row of a rigorous result reports for each repeat (estimate._fit_row).
+FIT_KEYS = (
+    'estimate_error', 'estimate_prediction_error', 'slope', 'is_reliable', 'is_linear',
+    'has_enough_fit_points', 'curvature_coefficient', 'curvature_se', 'curvature_t',
+    'curvature_slope', 'has_large_residual', 'has_high_leverage', 'r_squared',
+    'max_residual', 'leverage', 'n_chunks_used', 'chunk_method',
+    'n_tasks', 'saturated_gammas', 'n_zero_chunks', 'n_unresolved_chunks',
+)
+# The diagnostics of each value of gamma that a fit gives, which details[config_id] keeps for each repeat: the
+# spread of the chunks and the mean ceiling, in the reported units, and the mean saturation.
+PER_GAMMA_KEYS = ('per_gamma_train_mi_spread', 'per_gamma_ceiling_mi', 'per_gamma_saturation')
+# The curvature of a fit without a quadratic in gamma.
+_NO_CURVATURE = {'curvature_coefficient': float('nan'), 'curvature_se': float('nan'), 'curvature_t': float('nan'),
+                 'curvature_slope': float('nan')}
+
+
 # ---------------------------------------------------------------------------
 # Internal bias-correction helpers
 # ---------------------------------------------------------------------------
@@ -80,8 +96,7 @@ def _find_linear_region(group: pd.DataFrame, max_fit_curvature_t: float,
     """
     gammas_to_fit = sorted(group['gamma'].unique())
     converged = False
-    fit_stats = {'curvature_coefficient': float('nan'), 'curvature_se': float('nan'),
-                 'curvature_t': float('nan'), 'curvature_slope': float('nan')}
+    fit_stats = dict(_NO_CURVATURE)
     while True:
         # A quadratic in gamma needs at least three distinct gamma values.
         if len(gammas_to_fit) < 3:
@@ -211,10 +226,10 @@ def _unfittable_ladder(kept: pd.DataFrame, where: str, all_zero: bool = False) -
     return {'mi_corrected': value, 'estimate_error': nan, 'estimate_prediction_error': nan, 'slope': nan,
             'is_reliable': False, 'is_linear': False, 'has_enough_fit_points': False,
             'n_chunks_used': gammas, 'has_large_residual': False, 'has_high_leverage': False,
-            'r_squared': nan, 'max_residual': nan, 'leverage': nan}
+            'r_squared': nan, 'max_residual': nan, 'leverage': nan, **_NO_CURVATURE}
 
 
-def _per_gamma(group: pd.DataFrame, left_out: pd.Series) -> str:
+def _left_out_per_gamma(group: pd.DataFrame, left_out: pd.Series) -> str:
     """How many rungs at each gamma ``left_out`` marks, for a message: 'gamma 2: 1 of 2, ...'."""
     per_gamma = left_out.groupby(group['gamma']).agg(['sum', 'count'])
     return ', '.join(f"gamma {int(g)}: {int(r['sum'])} of {int(r['count'])}"
@@ -256,7 +271,7 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
     if zero.any():
         warnings.warn(
             f"{where}{int(zero.sum())} of {len(group)} rungs of the gamma ladder produced "
-            f"nothing and are left out of the fit ({_per_gamma(group, zero)}). A rung produces "
+            f"nothing and are left out of the fit ({_left_out_per_gamma(group, zero)}). A rung produces "
             f"nothing when the networks behind it learned nothing that generalises (it is reported "
             f"as 0), or when a network behind it failed to train or a term of a difference failed on its "
             f"chunk (NaN). runs counts them in "
@@ -266,7 +281,7 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
     if unresolved.any():
         warnings.warn(
             f"{where}{int(unresolved.sum())} of {len(group)} rungs of the gamma ladder did not "
-            f"resolve and are left out of the fit ({_per_gamma(group, unresolved)}). A rung does "
+            f"resolve and are left out of the fit ({_left_out_per_gamma(group, unresolved)}). A rung does "
             f"not resolve when the held-out curve of its network, or of the joint term of a "
             f"difference, does not rise clearly above its own noise, so its value says nothing "
             f"about the dependence. runs counts them in n_unresolved_chunks.",
@@ -708,4 +723,4 @@ def check_rigorous_settings(settings: Mapping[str, Any]) -> None:
         )
     method = settings.get('chunk_method')
     if method is not None and method not in CHUNK_METHODS:
-        raise ValueError(f"chunk_method must be 'blocked' or 'random', got {method!r}.")
+        raise ValueError(f"chunk_method must be {' or '.join(repr(m) for m in CHUNK_METHODS)}, got {method!r}.")

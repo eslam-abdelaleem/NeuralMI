@@ -16,7 +16,43 @@ _OPTIMIZERS = {
     'rmsprop': optim.RMSprop,
     'adagrad': optim.Adagrad,
 }
-_SCHEDULER_NAMES = ('cosine', 'step', 'plateau', 'cosine_warmup')
+
+
+def _cosine(optimizer, max_epochs: int, params: Dict[str, Any]):
+    return _lr_sched.CosineAnnealingLR(optimizer, **{'T_max': max_epochs, **params})
+
+
+def _step(optimizer, max_epochs: int, params: Dict[str, Any]):
+    return _lr_sched.StepLR(optimizer, **{'step_size': max(1, max_epochs // 3), **params})
+
+
+def _plateau(optimizer, max_epochs: int, params: Dict[str, Any]):
+    return _lr_sched.ReduceLROnPlateau(optimizer, **{'mode': 'max', **params})
+
+
+def _cosine_warmup(optimizer, max_epochs: int, params: Dict[str, Any]):
+    warmup_keys = {'start_factor', 'end_factor', 'total_iters'}
+    cosine_keys = {'T_max', 'eta_min'}
+    unknown = set(params) - warmup_keys - cosine_keys
+    if unknown:
+        raise ValueError(
+            f"Unknown scheduler_params {sorted(unknown)} for scheduler 'cosine_warmup'. "
+            f"It takes {sorted(warmup_keys | cosine_keys)}."
+        )
+    warmup = max(1, int(max_epochs * 0.1))
+    warmup_args = {'start_factor': 0.1, 'end_factor': 1.0, 'total_iters': warmup}
+    warmup_args.update({k: v for k, v in params.items() if k in warmup_keys})
+    cosine_args = {'T_max': max(1, max_epochs - warmup_args['total_iters'])}
+    cosine_args.update({k: v for k, v in params.items() if k in cosine_keys})
+    warmup_sched = _lr_sched.LinearLR(optimizer, **warmup_args)
+    cosine_sched = _lr_sched.CosineAnnealingLR(optimizer, **cosine_args)
+    return _lr_sched.SequentialLR(optimizer, schedulers=[warmup_sched, cosine_sched],
+                                  milestones=[warmup_args['total_iters']])
+
+
+# The schedulers by name, each a builder (optimizer, max_epochs, scheduler_params) -> scheduler.
+_SCHEDULERS = {'cosine': _cosine, 'step': _step, 'plateau': _plateau, 'cosine_warmup': _cosine_warmup}
+_SCHEDULER_NAMES = tuple(_SCHEDULERS)
 
 
 def build_optimizer_and_scheduler(
@@ -95,35 +131,12 @@ def build_optimizer_and_scheduler(
         max_epochs = params['max_epochs']
         if isinstance(_sched_val, type):
             scheduler = _sched_val(optimizer, **_sched_params)
-        elif _sched_val == 'cosine':
-            scheduler = _lr_sched.CosineAnnealingLR(optimizer, **{'T_max': max_epochs, **_sched_params})
-        elif _sched_val == 'step':
-            scheduler = _lr_sched.StepLR(optimizer, **{'step_size': max(1, max_epochs // 3), **_sched_params})
-        elif _sched_val == 'plateau':
-            scheduler = _lr_sched.ReduceLROnPlateau(optimizer, **{'mode': 'max', **_sched_params})
-        elif _sched_val == 'cosine_warmup':
-            _warmup_keys = {'start_factor', 'end_factor', 'total_iters'}
-            _cosine_keys = {'T_max', 'eta_min'}
-            _unknown = set(_sched_params) - _warmup_keys - _cosine_keys
-            if _unknown:
-                raise ValueError(
-                    f"Unknown scheduler_params {sorted(_unknown)} for scheduler 'cosine_warmup'. "
-                    f"It takes {sorted(_warmup_keys | _cosine_keys)}."
-                )
-            warmup = max(1, int(max_epochs * 0.1))
-            warmup_args = {'start_factor': 0.1, 'end_factor': 1.0, 'total_iters': warmup}
-            warmup_args.update({k: v for k, v in _sched_params.items() if k in _warmup_keys})
-            cosine_args = {'T_max': max(1, max_epochs - warmup_args['total_iters'])}
-            cosine_args.update({k: v for k, v in _sched_params.items() if k in _cosine_keys})
-            warmup_sched = _lr_sched.LinearLR(optimizer, **warmup_args)
-            cosine_sched = _lr_sched.CosineAnnealingLR(optimizer, **cosine_args)
-            scheduler = _lr_sched.SequentialLR(
-                optimizer, schedulers=[warmup_sched, cosine_sched], milestones=[warmup_args['total_iters']]
-            )
+        elif _sched_val in _SCHEDULERS:
+            scheduler = _SCHEDULERS[_sched_val](optimizer, max_epochs, _sched_params)
         else:
             raise ValueError(
                 f"Unknown scheduler '{_sched_val}'. "
-                f"Supported names: {sorted(_SCHEDULER_NAMES)}. "
+                f"Supported names: {sorted(_SCHEDULERS)}. "
                 f"You can also pass a torch.optim.lr_scheduler class directly."
             )
     return optimizer, scheduler

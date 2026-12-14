@@ -7,13 +7,10 @@ from typing import Optional
 import numpy as np
 import torch
 
-from neural_mi.data.grid import _PAUSE_TOLERANCE, nearest_samples, owned_samples, sample_clock, samples_in, stretches
+from neural_mi.data.grid import (_ONE_MISSING, _PAUSE_TOLERANCE, nearest_samples, owned_samples, sample_clock,
+                                 samples_in, stretches)
 from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
 from neural_mi.messages import user_stacklevel
-
-# One missing sample makes a pause of two periods. A window that gap_factor lets reach across a pause longer
-# than this many periods takes a later sample in place of the missing one.
-_ONE_MISSING = 1.5
 
 # The sinc kernel reaches this many periods to each side of a value.
 SINC_HALF_WIDTH = 16
@@ -188,11 +185,6 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         self.start_distance, self.slipped_windows = 0.0, 0
 
 
-    def _compute_max_samples_per_window(self):
-        """How many samples a window of ``window_size`` holds: every sample stamped inside it
-        (:func:`neural_mi.data.grid.samples_in`)."""
-        self.max_samples_per_window = samples_in(self.window_manager.window_size, self.period)
-
     def window_starts_end(self, window_size: float) -> float:
         """A window starts no later than half a period after the sample from which the stream still holds a full
         window of samples. On a regular clock this is one window before the end of the extent. The end is the same
@@ -247,7 +239,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         self.start_distance = float(np.max(np.abs(self.time_vector[first_at] - starts)[valid])) if valid.any() \
             else 0.0
         if self.gap_factor > _ONE_MISSING:
-            skipped = np.diff(self.time_vector) > (_ONE_MISSING + 1e-6) * self.period
+            skipped = np.diff(self.time_vector) > (_ONE_MISSING + _PAUSE_TOLERANCE) * self.period
             count = np.concatenate([[0], np.cumsum(skipped)])
             self.slipped = valid & (count[last_at] > count[first_at])
         else:
@@ -362,6 +354,3 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         if self.window_manager is None:
             return None
         return self._valid
-
-    def __getitem__(self, idx):
-        return self.data[idx]

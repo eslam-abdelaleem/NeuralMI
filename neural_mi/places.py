@@ -3,7 +3,7 @@
 
 A call writes the names of the library in four kinds of place: an argument of a function, a setting of a group,
 of a step or of a record of a signal, an option of an estimator and a key of a sweep grid. When a place does not
-have a name, the call stops with the ``TypeError`` of :func:`refuse`. Its message has one of three forms.
+have a name, the call stops with the ``TypeError`` of :func:`name_error`. Its message has one of three forms.
 
 1. Another place of the library has the name. The message says which place, with the form to write.
 2. No place has the name, and a name of the library is close to it. The message asks whether that name was meant.
@@ -28,7 +28,7 @@ OWN: Dict[str, Tuple[str, ...]] = {}
 # (None for a record, which a call takes as a signal).
 CLASSES: Dict[str, Tuple[Tuple[str, ...], str]] = {}
 # The options of each estimator.
-ESTIMATORS: Dict[str, Tuple[str, ...]] = {}
+ESTIMATOR_OPTIONS: Dict[str, Tuple[str, ...]] = {}
 # The settings of a group that a grid takes under another name, the name of the schema.
 GRID_NAMES = {'name': 'estimator'}
 
@@ -47,7 +47,7 @@ def register_class(name: str, settings: Sequence[str], keyword: str) -> None:
 
 def register_estimator(name: str, options: Sequence[str]) -> None:
     """Register the estimator ``name`` with its options."""
-    ESTIMATORS[name] = tuple(options)
+    ESTIMATOR_OPTIONS[name] = tuple(options)
 
 
 # The arguments of a function that cuts windows: the window of the call.
@@ -74,7 +74,7 @@ def _taken_elsewhere() -> set:
     """The names that a function, a group, a step, a record of a signal or an estimator has."""
     return ({p for parameters in FUNCTIONS.values() for p in parameters}
             | {s for settings, _ in CLASSES.values() for s in settings}
-            | {o for options in ESTIMATORS.values() for o in options})
+            | {o for options in ESTIMATOR_OPTIONS.values() for o in options})
 
 
 def grid_only() -> Tuple[str, ...]:
@@ -89,7 +89,7 @@ def all_names() -> Tuple[str, ...]:
     return tuple(dict.fromkeys(
         [p for parameters in FUNCTIONS.values() for p in parameters]
         + [s for settings, _ in CLASSES.values() for s in settings]
-        + [o for options in ESTIMATORS.values() for o in options]
+        + [o for options in ESTIMATOR_OPTIONS.values() for o in options]
         + list(grid_only())))
 
 
@@ -99,12 +99,13 @@ def belongs(name: str) -> Dict[str, Tuple[str, ...]]:
     other place has, the grid."""
     return {'functions': tuple(f for f, parameters in FUNCTIONS.items() if name in parameters),
             'classes': tuple(c for c, (settings, _) in CLASSES.items() if name in settings),
-            'estimators': tuple(e for e, options in ESTIMATORS.items() if name in options),
+            'estimators': tuple(e for e, options in ESTIMATOR_OPTIONS.items() if name in options),
             'grid': (name,) if name in grid_only() else ()}
 
 
-def _listed_as(items: Sequence[str]) -> str:
-    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+def _listed_as(items: Sequence[str], word: str = 'and') -> str:
+    """``items`` as a sentence lists them: 'a, b and c', or 'a, b or c' with ``word='or'``."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {word} {items[-1]}"
 
 
 def where(name: str, function: Optional[str] = None) -> str:
@@ -166,7 +167,7 @@ def class_place(cls: str) -> Place:
 
 def estimator_place(estimator: str) -> Place:
     """The options of the estimator ``estimator``."""
-    return Place(f"The estimator {estimator!r} has no option `{{name}}`.", ESTIMATORS[estimator],
+    return Place(f"The estimator {estimator!r} has no option `{{name}}`.", ESTIMATOR_OPTIONS[estimator],
                  "help(nmi.Estimator) lists the options of each estimator.")
 
 
@@ -177,7 +178,7 @@ def grid_place(function: str) -> Place:
                  "reference/PARAMETERS.md lists the settings that a grid can vary.")
 
 
-def refuse(place: Place, name: str) -> TypeError:
+def name_error(place: Place, name: str) -> TypeError:
     """The error for ``name`` in a place that does not have it."""
     start = place.start.format(name=name)
     told = where(name, place.function)

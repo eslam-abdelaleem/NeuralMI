@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 import numpy as np
 from torch.utils.data import Dataset
 
-from neural_mi.data.grid import _fitted_clock, stretches
+from neural_mi.data.grid import _fitted_clock, samples_in, stretches
 
 
 class TemporalWindowDataset(Dataset, ABC):
@@ -51,10 +51,9 @@ class TemporalWindowDataset(Dataset, ABC):
             self.data = self.data[self.window_manager.valid_windows, :, :]
     
     # ------ Size and indexing
-    @abstractmethod
     def __getitem__(self, idx):
-        """Return data at index."""
-        pass
+        """The window at ``idx``."""
+        return self.data[idx]
     
     def __len__(self):
         if self.window_manager:
@@ -91,6 +90,11 @@ class _SampledStream:
         self._stretch = stretches(self.time_vector, self.period, gap_factor)
         self.clock = (np.asarray(stream.clock[1], dtype=float) if stream.clock is not None
                       else _fitted_clock(self.time_vector, self._stretch, self.period))
+
+    def _compute_max_samples_per_window(self):
+        """How many samples a window of ``window_size`` holds: every sample stamped inside it
+        (:func:`neural_mi.data.grid.samples_in`)."""
+        self.max_samples_per_window = samples_in(self.window_manager.window_size, self.period)
 
     def get_temporal_extent(self):
         """From the first sample to the end of the last one's period, where a window that starts on the

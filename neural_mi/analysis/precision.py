@@ -19,7 +19,7 @@ from neural_mi.analysis.assemble import convert_record
 from neural_mi.analysis.estimate import _floor_at_zero, _produced
 from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.models.io import with_model_labels
-from neural_mi.units import NATS_TO_BITS
+from neural_mi.units import units_of
 from neural_mi.analysis.runner import with_device
 from neural_mi.data.plan import RowPlan, TermRows
 from neural_mi.data.rows import PAIR
@@ -350,7 +350,7 @@ def _precision_rows(out, cid, values, to_bits) -> List[Dict[str, Any]]:
 def _precision_details(out, to_bits) -> Dict[str, Any]:
     """The details of one baseline network: its MI and its thresholds, in the reported units."""
     info = dict(out['details'])
-    scale = NATS_TO_BITS if to_bits else 1.0
+    scale, _ = units_of(to_bits)
     for key in ('baseline_mi', 'threshold_mi'):
         if info.get(key) is not None:
             info[key] = info[key] * scale

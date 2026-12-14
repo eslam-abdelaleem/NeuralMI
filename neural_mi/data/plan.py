@@ -41,13 +41,15 @@ import numpy as np
 import torch
 
 from neural_mi.config import SIGNALS
+from neural_mi.defaults import default_of
+from neural_mi.devices import storage_device
 from neural_mi.exceptions import DataShapeError
 
-from neural_mi.places import class_place, refuse
-from neural_mi.data.arrays import float_tensor, placed, storage_device, with_window_axis
+from neural_mi.places import class_place, name_error
+from neural_mi.data.arrays import float_tensor, placed, with_window_axis
 from neural_mi.data.dataset import RowsDataset
-from neural_mi.data.grid import (_PAUSE_TOLERANCE, _WHOLE_TOLERANCE, WindowManager, one_grid, refuse_mixed_streams,
-                                 rows_line_up, sample_clock, samples_in, stream_period)
+from neural_mi.data.grid import (_ONE_MISSING, _PAUSE_TOLERANCE, _WHOLE_TOLERANCE, WindowManager, one_grid,
+                                 refuse_mixed_streams, rows_line_up, sample_clock, samples_in, stream_period)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import check_reading, warn_if_encoding_is_wide
 from neural_mi.data.processors.continuous import (ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
@@ -108,12 +110,10 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
         raise ValueError(f"Unknown processor type: '{processor}'.")
     unknown = sorted(set(params or {}) - set(record.settings))
     if unknown:
-        raise refuse(class_place(SIGNALS[processor].__name__), unknown[0])
+        raise name_error(class_place(SIGNALS[processor].__name__), unknown[0])
     settings = record.resolve(params)
     for key, meaning in _POSITIVE:
-        value = settings.get(key)
-        if value is not None and (not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0):
-            raise ValueError(f"{key} in {where} must be a positive number{meaning}, got {value!r}.")
+        _check_positive(settings.get(key), key, where, meaning)
     if processor == 'continuous':
         check_interpolation(settings['interpolation_method'], settings['gap_factor'])
     if processor == 'categorical':
@@ -121,11 +121,13 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
     return Stream(data, time, processor, settings)
 
 
-def _check_positive(value, name: str, where: str) -> None:
-    """Refuse a bin, a rate or a step of a record that is not a positive number."""
+def _check_positive(value, name: str, where: str, meaning: str = '') -> None:
+    """Refuse a window, a rate, a bin or a step of a stream that is not a positive number. A bool is no number
+    here, as in the check of the settings (``validation._check_type``). ``meaning`` says in the message what the
+    setting is."""
     if value is not None and (isinstance(value, bool) or not isinstance(value, numbers.Real)
                               or not np.isfinite(value) or value <= 0):
-        raise ValueError(f"{name} in {where} must be a positive number, got {value!r}.")
+        raise ValueError(f"{name} in {where} must be a positive number{meaning}, got {value!r}.")
 
 
 def _ragged(data) -> bool:
@@ -284,10 +286,22 @@ def check_clocks(entries, label, over_time: bool = False) -> None:
                   f"alignment can be meaningless. {fix}", UserWarning, stacklevel=user_stacklevel())
 
 
+def window_without_signal() -> ValueError:
+    """The refusal of a window in a call whose signals all hold rows that are built already."""
+    return ValueError("window_size cuts the rows of a raw signal. Every signal of this call holds rows that are "
+                      "built already, so the window has no signal to cut.")
+
+
+def record_without_window(label: str, record, function: str) -> ValueError:
+    """The refusal of a record whose rows the window of the call cuts, in a call without window_size. ``label``
+    names the signal and ``function`` the function that takes the window."""
+    return ValueError(f"The rows of the signal {label}, {record!r}, are cut by the window of the call, and the call "
+                      f"has no window_size. Pass window_size=... to {function}.")
+
+
 def refuse_spike_times(argument: str, data) -> None:
     """Refuse a signal that is a list of arrays with different lengths, because such a list has no rows."""
-    if isinstance(data, (list, tuple)) and len(data) > 1 and all(hasattr(a, '__len__') for a in data) \
-            and len({len(a) for a in data}) > 1:
+    if _ragged(data):
         raise DataShapeError(f"`{argument}` is a list of {len(data)} arrays with different lengths, so it has no rows. "
                              f"If each array contains the spike times of one neuron, pass "
                              f"nmi.Spikes({argument}, bin_size=...).")
@@ -637,10 +651,11 @@ class RowPlan:
     # What a task does with it
     # ------------------------------------------------------------------
 
-    def build(self, roles: Roles = PAIR, data_device: str = 'cpu'):
+    def build(self, roles: Roles = PAIR, data_device: str = 'cpu', device=None):
         """The dataset a term trains on: its roles' rows at offset 0, with a shifter attached when the
         plan shifts. Rows built at every step keep one in every ``phases``, with the shifter that moves
-        the phase. The dataset carries the rows' identity and retention."""
+        the phase. The dataset carries the rows' identity and retention. The rows lie on the device that
+        :func:`neural_mi.devices.storage_device` gives for ``data_device`` and the compute device ``device``."""
         needed = [*roles.x, roles.y]
         if any(name not in self.streams for name in needed):
             raise ValueError(f"A plan builds the dataset of a Trainer from its signals "
@@ -655,8 +670,8 @@ class RowPlan:
             x, y = shifter.windows_at(0)
         elif rows['shifter'] is not None:
             shifter = RoleShifter(rows['shifter'], roles)
-        device = storage_device(None, data_device)
-        return RowsDataset(placed(x, device), placed(y, device), shifter=shifter, identity=self.identity(),
+        stored = storage_device(device, data_device)
+        return RowsDataset(placed(x, stored), placed(y, stored), shifter=shifter, identity=self.identity(),
                            retention=rows['retention'])
 
     def materialize(self) -> 'RowPlan':
@@ -761,8 +776,8 @@ class TermRows:
     plan: RowPlan
     roles: Roles = PAIR
 
-    def dataset(self, data_device: str = 'cpu'):
-        return self.plan.build(self.roles, data_device)
+    def dataset(self, data_device: str = 'cpu', device=None):
+        return self.plan.build(self.roles, data_device, device)
 
 
 # ---------------------------------------------------------------------------
@@ -806,7 +821,7 @@ def _margin(stream: Stream, window: Optional[float] = None) -> int:
     params = stream.params or {}
     margin = SINC_HALF_WIDTH + 1 if params.get('interpolation_method') == 'sinc' else 1
     if (stream.processor == 'continuous' and params.get('interpolation_method') is None and window is not None
-            and (params.get('gap_factor') or 0) > 1.5):
+            and (params.get('gap_factor') or 0) > _ONE_MISSING):
         margin += samples_in(window, sample_clock(len(stream.data), stream.time, params.get('sample_rate'))[1])
     return margin
 
@@ -835,7 +850,7 @@ def _warn_filled(datasets, kept: Optional[np.ndarray] = None) -> None:
         if bridged:
             warnings.warn(
                 f"{bridged} of the {n_rows} kept windows of the signal {signal_name(name)} have more than "
-                f"nmi.Continuous(warn_bridged_fraction_above={ds.warn_bridged_fraction_above:g}) of their values filled across a pause longer than 1.5 periods. "
+                f"nmi.Continuous(warn_bridged_fraction_above={ds.warn_bridged_fraction_above:g}) of their values filled across a pause longer than {_ONE_MISSING:g} periods. "
                 f"{int(np.sum(created[rows] == n))} kept windows hold no recorded value. "
                 f"interpolation_method={ds.interpolation_method!r} fills every pause of up to "
                 f"gap_factor={ds.gap_factor:g} periods. A gap_factor that is shorter than a window keeps "
@@ -1044,6 +1059,14 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
     return ' '.join(parts)
 
 
+def retention_record(retention: Optional[Tuple[int, int, float]]) -> Dict[str, Any]:
+    """The share of the windows of the grid that rows keep, with the counts behind it, from ``retention``, the
+    triple (built, retained, share). Rows passed in built already, and the rows that a shift moves, drop nothing,
+    so 1.0 is the truthful share without a triple."""
+    built, retained, share = retention or (None, None, None)
+    return {'retained_window_fraction': share or 1.0, 'n_windows_built': built, 'n_windows_retained': retained}
+
+
 def drop_note(rows, unit: str = 'windows') -> Optional[str]:
     """The sentence about the dropped windows that the small-sample warning adds, or ``None`` when no window
     was dropped. It names the setting that brings back the windows of each cause (:func:`_remedies`)."""
@@ -1059,9 +1082,8 @@ def drop_note(rows, unit: str = 'windows') -> Optional[str]:
 def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows', over_time: bool = False) -> None:
     """Say once for a call which windows (or rows) it dropped (:func:`drop_message`). ``rows`` are the rows of a
     plan (``RowPlan.rows``). The message is a line of the log, and a warning when the share of the kept
-    windows is below ``threshold`` (``warn_retained_window_fraction_below``, 0.5 by default). A call plans its
-    rows once and
-    reports there."""
+    windows is below ``threshold`` (``warn_retained_window_fraction_below`` and its default). A call plans its
+    rows once and reports there."""
     retention = rows.get('retention')
     if retention is None:
         return
@@ -1069,7 +1091,7 @@ def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows
     if retention[1] == retention[0] and not drops:
         return
     built, retained, share = retention
-    threshold = 0.5 if threshold is None else threshold
+    threshold = default_of('warn_retained_window_fraction_below') if threshold is None else threshold
     if built and share < threshold:
         warnings.warn(f"{built - retained} of {built} {unit} were dropped ({1 - share:.0%}). "
                       f"{drop_details(retention, drops, unit, over_time)} Change the threshold of this "

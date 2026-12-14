@@ -71,7 +71,7 @@ def _settings(cls):
     """The settings of a class: the fields of a dataclass, and the name and the options of every estimator for
     `Estimator`."""
     if cls is cfg.Estimator:
-        return {'name'} | {option for options in places.ESTIMATORS.values() for option in options}
+        return {'name'} | {option for options in places.ESTIMATOR_OPTIONS.values() for option in options}
     return {f.name for f in dataclasses.fields(cls)}
 
 
@@ -340,13 +340,13 @@ def functions_table() -> str:
     """The table of the signals and of the own arguments of each public function, built from the signatures. The
     shared arguments of every function (quantities.SHARED) are listed once beside the table, so the table leaves
     them out."""
-    from neural_mi.quantities import SHARED, SIGNALS
+    from neural_mi.quantities import SHARED, SIGNAL_ARGUMENTS
     shared = {p.name for p in SHARED}
     rows = ['| function | signals | its own arguments |', '|---|---|---|']
     for name in places.FUNCTIONS:
         parameters = inspect.signature(getattr(nmi, name)).parameters
-        signals = [p for p in parameters if p in SIGNALS]
-        own = [p for p in parameters if p not in SIGNALS and p not in shared]
+        signals = [p for p in parameters if p in SIGNAL_ARGUMENTS]
+        own = [p for p in parameters if p not in SIGNAL_ARGUMENTS and p not in shared]
         rows.append(f"| `{name}` | {', '.join(f'`{s}`' for s in signals)} | "
                     f"{', '.join(f'`{o}`' for o in own) or 'none'} |")
     return '\n'.join(rows)

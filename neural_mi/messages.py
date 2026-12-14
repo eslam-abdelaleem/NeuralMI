@@ -164,6 +164,21 @@ def set_verbosity(level: Union[int, str]):
         handler.setLevel(log_level)
 
 
+# Whether this process is a worker of neural_mi.parallel.worker_pool. The initializer of the pool sets it.
+_IN_WORKER = False
+
+
+def enter_worker() -> None:
+    """Mark this process as a worker of :func:`neural_mi.parallel.worker_pool`."""
+    global _IN_WORKER
+    _IN_WORKER = True
+
+
+def in_worker() -> bool:
+    """Whether this process is a worker of :func:`neural_mi.parallel.worker_pool`."""
+    return _IN_WORKER
+
+
 def _worker_log_init(level: int) -> None:
     """Give a worker process the parent's logging level.
 

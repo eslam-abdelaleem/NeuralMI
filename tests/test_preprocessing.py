@@ -27,8 +27,8 @@ _SPIKE_TIMES = {'x': Stream(None, None, 'spike', {})}
 
 def _spike_scales(params):
     from neural_mi.data.processors import scaled_streams, stream_kind_of
-    from neural_mi.models.factory import _encoders_scale
-    return _encoders_scale({**params, '_scaled_streams': scaled_streams(params, {'x': stream_kind_of('spike', {})})})
+    from neural_mi.models.factory import scaled_inputs
+    return scaled_inputs({**params, '_scaled_streams': scaled_streams(params, {'x': stream_kind_of('spike', {})})})
 
 def _ar2(n=4000, seed=0, channels=2):
     """A smooth AR(2) series per channel, its own past predicting most of its variance."""

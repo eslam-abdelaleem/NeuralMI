@@ -1,6 +1,7 @@
 # neural_mi/data/processors/spikes.py
 """The processor of spike times without bins: a window holds the time of each spike since its start."""
 import warnings
+from typing import Optional, Tuple
 
 import numpy as np
 import torch
@@ -40,6 +41,17 @@ def max_events_in_window(event_times: np.ndarray, window_size: float) -> int:
     return max(1, max_count)
 
 
+def spike_population_extent(spikes, duration: Optional[float] = None) -> Tuple[float, float]:
+    """``(t_start, t_end)`` of a population of spike trains: ``t_start`` is the earliest spike of any neuron, and
+    ``t_end`` is ``duration`` when the record of the spikes sets it (a recording can extend past its last spike),
+    otherwise the latest spike of any neuron. A population without a spike starts at 0 and ends at ``duration``,
+    or at 0 without it."""
+    valid = [np.asarray(st) for st in spikes if len(st) > 0]
+    t_start = min((st[0] for st in valid), default=0.0)
+    t_end = float(duration) if duration is not None else max((st[-1] for st in valid), default=0.0)
+    return float(t_start), float(t_end)
+
+
 def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float, cap=None,
                       tolerance: float = 0.0):
     """The spikes of one neuron in each window ``[start, start + window_size)``, as three flat arrays: the
@@ -66,7 +78,34 @@ def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float
     return window, place, np.maximum(since_start, 0.0)
 
 
-class SpikeWindowDataset(TemporalWindowDataset):
+class _SpikeTrains:
+    """What the two datasets of spike times share (:class:`SpikeWindowDataset`, and ``BinnedSpikeDataset`` of
+    binned.py): the sorted trains, the extent of the population and the windows that hold a spike."""
+
+    def _set_trains(self, spike_times) -> None:
+        """One sorted array of spike times for each neuron. A train that is not sorted is sorted, and the log says
+        so."""
+        self.data_orig = [np.array(st) for st in spike_times]
+        for i, st in enumerate(self.data_orig):
+            if len(st) > 1 and not np.all(st[:-1] <= st[1:]):
+                logger.debug(f"{type(self).__name__}: neuron {i} spike times are not sorted. Sorting automatically.")
+                self.data_orig[i] = np.sort(st)
+
+    def get_temporal_extent(self):
+        """``(t_start, t_end)`` of the spikes (:func:`spike_population_extent`). With ``duration`` the extent ends
+        there, so that the windows cover the whole recording when it extends beyond the last spike."""
+        return spike_population_extent(self.data_orig, self._n_seconds)
+
+    def validate_window_coverage(self):
+        """Which windows hold at least one spike (``_windows_with_spikes`` of each dataset). With
+        ``drop_empty_windows=False`` every window is valid, so a silent window survives as data. The documentation
+        of the setting says why that changes the estimand instead of merely relaxing a filter."""
+        if not self.drop_empty_windows:
+            return np.ones(len(self.window_manager.window_times), dtype=bool)
+        return self._windows_with_spikes()
+
+
+class SpikeWindowDataset(_SpikeTrains, TemporalWindowDataset):
     """Dataset for spike train data."""
     
     def __init__(self, stream):
@@ -82,15 +121,8 @@ class SpikeWindowDataset(TemporalWindowDataset):
             of the window. A slot without a spike holds ``padding_value``.
         """
         super().__init__()
-        spike_times, settings = stream.data, stream.params
-        self.data_orig = [np.array(st) for st in spike_times]
-        for i, st in enumerate(self.data_orig):
-            if len(st) > 1 and not np.all(st[:-1] <= st[1:]):
-                logger.debug(
-                    f"SpikeWindowDataset: neuron {i} spike times are not sorted. "
-                    "Sorting automatically."
-                )
-                self.data_orig[i] = np.sort(st)
+        settings = stream.params
+        self._set_trains(stream.data)
         self.drop_empty_windows = settings['drop_empty_windows']
         self.padding_value = settings['padding_value']
         self.drop_bursty_neurons = settings['drop_bursty_neurons']
@@ -148,29 +180,6 @@ class SpikeWindowDataset(TemporalWindowDataset):
                 UserWarning, stacklevel=user_stacklevel()
             )
 
-    def get_temporal_extent(self):
-        """Return (t_start, t_end) of the spike data.
-
-        When ``duration`` was specified at construction, it is used as
-        ``t_end`` instead of the time of the last observed spike, allowing
-        the window manager to cover the full recording even if the recording
-        extends beyond the final spike.
-        """
-        valid_trains = [st for st in self.data_orig if len(st) > 0]
-        if not valid_trains:
-            t_start = 0.0
-        else:
-            t_start = min(st[0] for st in valid_trains)
-
-        if self._n_seconds is not None:
-            t_end = float(self._n_seconds)
-        elif valid_trains:
-            t_end = max(st[-1] for st in valid_trains)
-        else:
-            t_end = 0.0
-
-        return t_start, t_end
-    
     def move_data_to_windows(self):
         """
         Convert spike times into windowed format.
@@ -223,20 +232,10 @@ class SpikeWindowDataset(TemporalWindowDataset):
         all stored spikes. A spike in two overlapping windows counts once for each."""
         return int(self._empty_per_window.sum()), int(self._stored_per_window.sum())
 
-    def validate_window_coverage(self):
-        """Which windows contain at least one spike. Assumes window manager attached.
-
-        With ``drop_empty_windows=False`` every window is reported valid, so a
-        silent window survives as data. See the parameter's documentation for
-        why that changes the estimand instead of merely relaxing a filter.
-        """
-        if not getattr(self, 'drop_empty_windows', True):
-            return np.ones(self.window_manager.window_times.shape, dtype=bool)
+    def _windows_with_spikes(self) -> np.ndarray:
+        """The windows that a spike fell in when the windows were cut (:meth:`move_data_to_windows`)."""
         windows_with_spikes = np.unique(np.concatenate(self._cached_window_inds)) \
             if any(len(w) > 0 for w in self._cached_window_inds) else np.array([], dtype=np.intp)
         valid = np.full(self.window_manager.window_times.shape, False, bool)
         valid[windows_with_spikes] = True
         return valid
-    
-    def __getitem__(self, idx):
-        return self.data[idx]

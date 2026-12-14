@@ -8,7 +8,7 @@ from typing import Dict, Optional
 import numpy as np
 
 from neural_mi.defaults import default_of
-from neural_mi.transforms import ZCA, Standardize
+from neural_mi.transforms import CHANNEL_TRANSFORMS
 
 
 # The values of embedding_whitening_method. 'none' leaves the embeddings as they are.
@@ -21,13 +21,11 @@ def _whiten(z: np.ndarray, whitening: Optional[str]) -> np.ndarray:
     (zero) scale instead of being divided by it. None is the default."""
     if whitening is None:
         whitening = default_of('embedding_whitening_method')
-    if whitening == 'std':
-        return Standardize().fit(z).transform(z)
-    if whitening == 'zca':
-        return ZCA().fit(z).transform(z)
-    if whitening != 'none':
-        raise ValueError(f"Unknown embedding_whitening_method {whitening!r}. Expected 'std', 'zca' or 'none'.")
-    return z
+    if whitening not in WHITENING_METHODS:
+        raise ValueError(f"Unknown embedding_whitening_method {whitening!r}. Expected "
+                         f"{', '.join(repr(m) for m in WHITENING_METHODS[:-1])} or {WHITENING_METHODS[-1]!r}.")
+    # A method of whitening other than 'none' is a channel transform of Preprocessing (CHANNEL_TRANSFORMS).
+    return z if whitening == 'none' else CHANNEL_TRANSFORMS[whitening]().fit(z).transform(z)
 
 
 def cross_covariance_svd(zx, zy, whitening: Optional[str] = default_of('embedding_whitening_method')) -> Dict[str, np.ndarray]:

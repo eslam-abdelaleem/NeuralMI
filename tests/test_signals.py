@@ -211,6 +211,21 @@ def test_a_record_that_a_function_over_time_cannot_read_is_refused_under_its_own
         nmi.active_information_storage(record, history_window=1, **_GAUSSIAN)
 
 
+def test_a_window_a_rate_and_a_bin_take_a_numpy_number_and_refuse_a_bool():
+    """One check reads the window, the rate, the bin and the step of a stream. It reads a NumPy number as the plain
+    number. It refuses a bool, as the check of the settings does."""
+    rate = nmi.mi(nmi.Continuous(_C, sample_rate=100), nmi.Continuous(_C, sample_rate=100), window_size=0.25,
+                  **_GAUSSIAN).estimate
+    assert nmi.mi(nmi.Continuous(_C, sample_rate=np.int64(100)), nmi.Continuous(_C, sample_rate=100),
+                  window_size=np.float32(0.25), **_GAUSSIAN).estimate == rate
+    binned = nmi.mi(nmi.Spikes(_SPIKES, bin_size=0.125), nmi.Spikes(_SPIKES, bin_size=0.125), window_size=1.0,
+                    **_GAUSSIAN).estimate
+    assert nmi.mi(nmi.Spikes(_SPIKES, bin_size=np.float32(0.125)), nmi.Spikes(_SPIKES, bin_size=0.125),
+                  window_size=np.float32(1.0), **_GAUSSIAN).estimate == binned
+    with pytest.raises(ValueError, match="window_size in nmi.Continuous\\(\\) of `x` must be a positive number, got True"):
+        nmi.mi(nmi.Continuous(_C, sample_rate=100), nmi.Continuous(_C, sample_rate=100), window_size=True, **_GAUSSIAN)
+
+
 def test_timestamps_of_one_column_and_data_of_one_channel_read_as_vectors():
     as_column = nmi.active_information_storage(nmi.Continuous(_C[:, 0], timestamps=_T[:, None]), history_window=1,
                                                **_GAUSSIAN).estimate

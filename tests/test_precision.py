@@ -73,8 +73,14 @@ def test_tau_zero_leaves_the_data_unchanged():
 
 
 def test_unknown_method_raises():
-    with pytest.raises(ValueError, match="rounding"):
-        corrupt(torch.rand(3), 0.1, 'jitter')
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((300, 2))
+    with pytest.raises(ValueError, match="corruption_method must be one of .'rounding', 'noise'., got 'jitter'"):
+        nmi.coding_precision(x, x + 0.5 * rng.standard_normal((300, 2)), corruption_levels=[0.5],
+                             corruption_method='jitter', model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                             training=nmi.Training(max_epochs=1, batch_size=64), show_progress=False, seed=0,
+                             device='cpu')
 
 
 def test_empty_value_follows_each_sides_processor():

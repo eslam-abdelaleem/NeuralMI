@@ -10,9 +10,9 @@ from typing import Any, Dict, Optional, Tuple
 
 import torch.nn as nn
 
-from neural_mi.defaults import default_of, norm_layer_of, processor_setting, setting
+from neural_mi.defaults import default_of, norm_layer_of, processor_setting, setting, setting_of_y
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.models.critics import BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
+from neural_mi.models.critics import CRITICS, BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
 from neural_mi.models.embeddings import (ENCODERS, MLP, BranchedEncoder, FrozenEncoder, InputScaling,
                                          TorchvisionEncoder, VariationalWrapper, encoder_class, unknown_encoder)
 
@@ -246,7 +246,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         'max_rows_at_once': max_rows_at_once,
         'use_variational': use_variational,
     }
-    if critic_type == 'concat':
+    if CRITICS[critic_type] is ConcatCritic:
         # The concat critic scores the flattened pair with one MLP and builds no
         # encoder, so it reads none of the encoder settings, which the settings
         # warning names before any work. Its input is the flattened sizes. A
@@ -289,12 +289,8 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     spec_y = {
         'model_type': _y_model or spec_x['model_type'],
         'custom_cls': _y_custom or (None if _y_model else spec_x['custom_cls']),
-        # A depth of 0 and an empty list of widths are values of their own, the linear encoder, so only
-        # None means unset.
-        'hidden_dim': (spec_x['hidden_dim'] if embedding_params.get('hidden_dim_y') is None
-                       else embedding_params['hidden_dim_y']),
-        'n_layers': (spec_x['n_layers'] if embedding_params.get('n_layers_y') is None
-                     else embedding_params['n_layers_y']),
+        'hidden_dim': setting_of_y(embedding_params, 'hidden_dim'),
+        'n_layers': setting_of_y(embedding_params, 'n_layers'),
         'embedding_dim': embedding_params.get('embedding_dim_y') or spec_x['embedding_dim'],
         'use_pretrained_weights': (bool(embedding_params.get('use_pretrained_weights_y')) if _own_y
                                    else spec_x['use_pretrained_weights']),
@@ -314,7 +310,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             )
     if (embedding_params.get('embedding_dim_y') is not None
             and spec_y['embedding_dim'] != spec_x['embedding_dim']
-            and critic_type == 'separable'):
+            and CRITICS[critic_type] is SeparableCritic):
         raise ValueError(
             f"embedding_dim_y={spec_y['embedding_dim']} differs from "
             f"embedding_dim={spec_x['embedding_dim']}. critic='separable' "
@@ -523,9 +519,9 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         )
 
     # --- Critic Assembly ---
-    if critic_type == 'separable':
+    if CRITICS[critic_type] is SeparableCritic:
         return SeparableCritic(embedding_net_x=net_x, embedding_net_y=net_y, **critic_kwargs)
-    elif critic_type == 'hybrid':
+    elif CRITICS[critic_type] is HybridCritic:
         # Hybrid concatenates the two embeddings before scoring, so the head's
         # input is their combined width and the two may differ.
         decision_head_input_dim = spec_x['embedding_dim'] + spec_y['embedding_dim']
@@ -541,8 +537,10 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         return HybridCritic(embedding_net_x=net_x, embedding_net_y=net_y, decision_head=decision_head, **critic_kwargs)
 
 
-def _encoders_scale(base_params: dict) -> Dict[str, bool]:
-    """Whether the encoders this call builds scale the input from each stream: as the call decided for the stream
-    (``_scaled_streams``), when the setting reaches the encoders (models.factory.encoders_scale)."""
+def scaled_inputs(base_params: dict, scaled: Optional[Dict[str, Optional[str]]] = None) -> Dict[str, bool]:
+    """Whether the encoders this call builds scale the input from each stream: as ``scaled`` says for the stream, by
+    default the decision of the call (``_scaled_streams``), when the setting reaches the encoders
+    (:func:`encoders_scale`)."""
     reaches = encoders_scale(setting(base_params, 'use_input_scaling'), base_params.get('custom_critic'))
-    return {name: reaches and mode is not None for name, mode in base_params['_scaled_streams'].items()}
+    decided = base_params['_scaled_streams'] if scaled is None else scaled
+    return {name: reaches and mode is not None for name, mode in decided.items()}

@@ -33,7 +33,8 @@ def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: float = 0.
     tau : float
         The resolution. ``0`` returns `data` unchanged.
     method : {'rounding', 'noise'}
-        How to degrade.
+        How to degrade. ``coding_precision()`` refuses any other method before
+        it calls this function.
     empty_value : float, optional
         The value of an entry that holds no measurement. Defaults to 0.
     generator : torch.Generator, optional
@@ -50,8 +51,6 @@ def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: float = 0.
     torch.Tensor
         A new tensor, or `data` itself when `tau` is 0.
     """
-    if method not in METHODS:
-        raise ValueError(f"Unknown corruption method: {method!r}. Use one of {list(METHODS)}.")
     if tau == 0.0:
         return data
     measured = data - offset

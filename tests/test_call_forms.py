@@ -184,7 +184,7 @@ def test_every_function_lists_the_shared_arguments_in_one_order():
 
 def _every_place():
     return ([places.function_place(f) for f in places.FUNCTIONS] + [places.class_place(c) for c in places.CLASSES]
-            + [places.estimator_place(e) for e in places.ESTIMATORS]
+            + [places.estimator_place(e) for e in places.ESTIMATOR_OPTIONS]
             + [places.grid_place(f) for f in places.FUNCTIONS])
 
 
@@ -198,7 +198,7 @@ def test_one_rule():
             if name in place.has:
                 continue
             cases += 1
-            message = str(places.refuse(place, name))
+            message = str(places.name_error(place, name))
             found = places.belongs(name)
             takers = [f for f in found['functions'] if f != place.function]
             every = re.search(r"It is an argument of every (?:other )?function(?: but ([^.]*))?\.", message)
