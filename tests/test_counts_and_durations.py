@@ -105,7 +105,8 @@ class TestACountIsAWholeNumber:
 
 
 class TestAFractionThatBecomesACount:
-    """The count is the next whole number that honours the fraction, and the call says the count once."""
+    """The labels that keep a categorical window are the next whole number that honours the fraction. The call says
+    the blocks of the split and the bounds of a circular shift once."""
 
     def test_the_layout_of_the_blocks(self):
         """The blocks and the gap that the split uses, which the data check gives."""
