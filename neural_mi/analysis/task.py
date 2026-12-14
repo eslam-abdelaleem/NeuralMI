@@ -22,7 +22,7 @@ from neural_mi.training.trainer import Trainer
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import _EMBEDDING_BATCH, MODEL_LABELS, save_network
 from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_identity
-from neural_mi.data.processors import scaled_streams, side_scaling
+from neural_mi.data.processors import scaled_streams, side_scaling, stream_kind_of
 from neural_mi.defaults import default_of, setting
 from neural_mi.seeds import network_seed, repeat_seed
 from neural_mi.data.plan import TermRows
@@ -316,6 +316,10 @@ def _scale_inputs(task: Task) -> None:
             # Rows built from several series, such as the histories of transfer entropy, scale as the
             # kinds of their groups ask, which the plan carries.
             params['_scaled_streams'] = scaled_streams(params, rows.plan.kinds)
+        elif '_scaled_streams' not in params:
+            # A task that no call prepared reads the records of its plan (data.plan.Stream).
+            params['_scaled_streams'] = scaled_streams(params, {name: stream_kind_of(s.processor, s.params)
+                                                                for name, s in rows.plan.streams.items()})
     else:
         x_streams, y_stream = PAIR.x, PAIR.y
     params['input_scaling_x'], params['input_scaling_y'] = side_scaling(params, x_streams, y_stream)

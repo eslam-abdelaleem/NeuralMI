@@ -20,10 +20,6 @@ BASE_PARAMS_SCHEMA = {
     # tops early and falls.
     'patience': {'type': int, 'min': 0, 'default': 30},
     'units': {'type': str, 'default': 'bits'},
-    # Real-time grids for X and Y, carried so that windowing deferred to the
-    # task layer sees the same grid the eager path gets via create_dataset.
-    'x_time': {'type': (object, type(None))},
-    'y_time': {'type': (object, type(None))},
     'verbose': {'type': bool, 'default': False},
     'show_progress': {'type': bool, 'default': True},
     # The call warns when it trains more networks than this, the runs of a permutation test included.
@@ -168,17 +164,14 @@ BASE_PARAMS_SCHEMA = {
     'use_pretrained_weights_y': {'type': (bool, type(None)), 'default': None},
     'freeze_encoder_y': {'type': (bool, type(None)), 'default': None},
 
-    # Settings that the call passes down to its tasks: how each stream is read, the caller's objects and indices.
-    'processor_type_x': {'type': (str, type(None))},
-    'processor_type_y': {'type': (str, type(None))},
-    'processor_params_x': {'type': (dict, type(None))},
-    'processor_params_y': {'type': (dict, type(None))},
+    # Settings that the call passes down to its tasks: the caller's objects and indices. Each task reads its streams
+    # from the plan of its rows (data.plan.Stream).
     'custom_critic': {'type': (object, type(None))}, # class or function that builds the critic
     'custom_encoder': {'type': (type, type(None))},
     'train_indices': {'type': (object, type(None))}, # numpy array
     'test_indices': {'type': (object, type(None))},
-    'gamma': {'type': (int, float)}, # Rigorous
-    'lag': {'type': int},  # The lag of a task, which the lag analysis sets for each lag. A caller does not set it.
+    # A lag of a grid (lag=[...] or sweep_grid={'lag': [...]}): samples, or seconds for a signal with a clock.
+    'lag': {'type': (int, float)},
     # Reproducibility, used by run() and task.py workers
     'random_seed': {'type': (int, type(None)), 'default': None},
 

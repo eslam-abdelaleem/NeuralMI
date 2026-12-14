@@ -385,17 +385,17 @@ class TestBias:
     consisting entirely of padding contributes nothing.
     """
 
-    @pytest.mark.parametrize('proc_type', ['continuous', 'spike'])
-    def test_default_is_biased_for_every_data_type(self, proc_type):
+    @pytest.mark.parametrize('padding', [None, 0.0])
+    def test_default_is_biased_for_every_data_type(self, padding):
+        # The network reads no processor. The padding of spike times is all that it reads of a stream.
         params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=None,
-                      processor_type_x=proc_type, processor_type_y=proc_type)
+                      **({} if padding is None else {'_padding_values': {'x': padding, 'y': padding}}))
         critic = build_critic('separable', params)
         assert _n_bias(critic) > 0
 
     @pytest.mark.parametrize('explicit', [True, False])
     def test_explicit_value_overrides_the_data_type(self, explicit):
-        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=explicit,
-                      processor_type_x='spike', processor_type_y='spike')
+        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=explicit)
         critic = build_critic('separable', params)
         assert (_n_bias(critic) > 0) is explicit
 
@@ -408,8 +408,7 @@ class TestBias:
         Every parameter is randomised first, so this cannot pass merely because
         biases initialise to zero.
         """
-        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False, encoder=model,
-                      processor_type_x='spike', processor_type_y='spike', **kw)
+        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False, encoder=model, **kw)
         critic = build_critic('separable', params)
         net = critic.embedding_net_x
         torch.manual_seed(0)
@@ -435,16 +434,14 @@ class TestBias:
             def forward(self, x):
                 return self.net(x.view(x.shape[0], -1))
 
-        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False,
-                      processor_type_x='spike', processor_type_y='spike')
+        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False)
         with pytest.warns(UserWarning, match='does not accept a `use_bias` argument'):
             critic = build_critic('separable', params, custom_encoder=Minimal)
         assert isinstance(critic, SeparableCritic)
 
     def test_architecture_that_cannot_preserve_zero_warns(self):
         """Transformer adds a positional encoding, so it cannot honour use_bias=False."""
-        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False, encoder='transformer',
-                      processor_type_x='spike', processor_type_y='spike')
+        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False, encoder='transformer')
         with pytest.warns(UserWarning, match='input-independent additive term'):
             build_critic('separable', params)
 
@@ -454,11 +451,7 @@ class TestDeepSets:
     """`encoder='deepsets'` aggregates over spikes, not slots."""
 
     def _net(self, **overrides):
-        params = dict(DUMMY_EMBEDDING_PARAMS, encoder='deepsets',
-                      n_channels_x=3, n_channels_y=3,
-                      processor_type_x='spike', processor_type_y='spike',
-                      processor_params_x={'window_size': 1.0},
-                      processor_params_y={'window_size': 1.0})
+        params = dict(DUMMY_EMBEDDING_PARAMS, encoder='deepsets', n_channels_x=3, n_channels_y=3)
         params.update(overrides)
         return build_critic('separable', params).embedding_net_x
 
@@ -487,8 +480,8 @@ class TestDeepSets:
         b = a.clone(); b[:, :, 4:] = 0.0    # identical real spikes, all else padding
         assert torch.allclose(net(a), net(b), atol=1e-6)
 
-    def test_sentinel_comes_from_the_processor_params(self):
-        net = self._net(processor_params_x={'window_size': 1.0, 'padding_value': -1.0})
+    def test_sentinel_comes_from_the_padding_of_the_record(self):
+        net = self._net(_padding_values={'x': -1.0, 'y': 0.0})
         assert net.padding_value == -1.0
 
     def test_sentinel_defaults_to_zero(self):
@@ -497,7 +490,7 @@ class TestDeepSets:
     def test_a_nonzero_sentinel_is_actually_excluded(self):
         """With padding_value=-1.0 the padding is not zero, so only an explicit
         mask can keep it out of the sum."""
-        net = self._net(processor_params_x={'window_size': 1.0, 'padding_value': -1.0})
+        net = self._net(_padding_values={'x': -1.0, 'y': 0.0})
         with torch.no_grad():
             for p in net.parameters():
                 p.normal_(0, 0.5)

@@ -15,9 +15,20 @@ import torch
 from scipy.stats import norm, rankdata
 
 import neural_mi as nmi
+from neural_mi.data.plan import Stream
 from neural_mi.data.check import check_streams
 from neural_mi.transforms import ARWhitening, Copula, PCA, Transform, ZCA, Standardize, apply_preprocessing
 
+
+
+# The record of a stream of spike times (data.plan.Stream), and how the encoders scale it as a call decides.
+_SPIKE_TIMES = {'x': Stream(None, None, 'spike', {})}
+
+
+def _spike_scales(params):
+    from neural_mi.data.processors import scaled_streams, stream_kind_of
+    from neural_mi.models.factory import _encoders_scale
+    return _encoders_scale({**params, '_scaled_streams': scaled_streams(params, {'x': stream_kind_of('spike', {})})})
 
 def _ar2(n=4000, seed=0, channels=2):
     """A smooth AR(2) series per channel, its own past predicting most of its variance."""
@@ -301,13 +312,12 @@ class TestTheCheckSettings:
 
     def test_sample_rows(self):
         from neural_mi.analysis.estimate import _report_rows
-        from neural_mi.models.factory import _encoders_scale
         # The first ten rows are a thousand times smaller than the rest.
         rows = {'x': torch.cat([torch.rand(10, 3, 5) * 1e-3, torch.rand(990, 3, 5)])}
         unscaled = {'use_input_scaling': False}
-        scales = _encoders_scale(unscaled, {'x': 'spike'})
-        _, every = _caught(_report_rows, 1000, 'windows', unscaled, rows, {'x': 'spike'}, encoder_scales=scales)
-        _, first = _caught(_report_rows, 1000, 'windows', {'check_first_rows': 10, **unscaled}, rows, {'x': 'spike'},
+        scales = _spike_scales(unscaled)
+        _, every = _caught(_report_rows, 1000, 'windows', unscaled, rows, _SPIKE_TIMES, encoder_scales=scales)
+        _, first = _caught(_report_rows, 1000, 'windows', {'check_first_rows': 10, **unscaled}, rows, _SPIKE_TIMES,
                            encoder_scales=scales)
         assert not any('typical scale' in m for m in every)
         assert any('typical scale' in m and 'Preprocessing(warn_scale_factor_above=10)' in m for m in first)
@@ -412,13 +422,10 @@ class TestEncodersThatScaleTheirInputs:
 
     def test_the_rows_check_leaves_the_scale_to_them(self):
         from neural_mi.analysis.estimate import _report_rows
-        from neural_mi.models.factory import _encoders_scale
         rows = {'x': torch.rand(100, 3, 5) * 1e-3}
         none = {'use_input_scaling': False}
-        _, plain = _caught(_report_rows, 100, 'windows', none, rows, {'x': 'spike'},
-                           encoder_scales=_encoders_scale(none, {'x': 'spike'}))
-        _, scaled = _caught(_report_rows, 100, 'windows', {}, rows, {'x': 'spike'},
-                            encoder_scales=_encoders_scale({}, {'x': 'spike'}))
+        _, plain = _caught(_report_rows, 100, 'windows', none, rows, _SPIKE_TIMES, encoder_scales=_spike_scales(none))
+        _, scaled = _caught(_report_rows, 100, 'windows', {}, rows, _SPIKE_TIMES, encoder_scales=_spike_scales({}))
         assert any('typical scale' in m for m in plain) and not any('typical scale' in m for m in scaled)
 
     def test_a_named_quantity_passes_it_to_its_check(self, monkeypatch):

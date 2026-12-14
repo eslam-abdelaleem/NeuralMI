@@ -75,7 +75,7 @@ ALLOWED_VALUES = {
 
 class DataValidator:
     """Validates the input data for type, shape, and content for two potentially different streams."""
-    def __init__(self, x_data: Any, y_data: Any, processor_type_x: Optional[str], processor_type_y: Optional[str],
+    def __init__(self, x_data: Any, y_data: Any, processor_x: Optional[str], processor_y: Optional[str],
                  lagged: bool = False, names: Tuple[str, str] = ('x', 'y')):
         """
         Parameters
@@ -84,10 +84,10 @@ class DataValidator:
             The data for variable X.
         y_data : Any
             The data for variable Y.
-        processor_type_x : str, optional
-            The processor type for X ('continuous', 'spike', 'categorical').
-        processor_type_y : str, optional
-            The processor type for Y ('continuous', 'spike', 'categorical').
+        processor_x : str, optional
+            The processor of X ('continuous', 'spike', 'categorical').
+        processor_y : str, optional
+            The processor of Y ('continuous', 'spike', 'categorical').
         lagged : bool, optional
             The streams of one lag of a grid, which the library moved in time after it checked the data of the
             call. A spike time may then lie before 0.
@@ -96,7 +96,7 @@ class DataValidator:
         """
         self.x_data, self.y_data = x_data, y_data
         self.names = tuple(names)
-        self.proc_type_x, self.proc_type_y = processor_type_x, processor_type_y
+        self.proc_type_x, self.proc_type_y = processor_x, processor_y
         self.lagged = lagged
 
     def validate(self):
@@ -309,12 +309,12 @@ _CALL_LEVEL_CHECKS = (*CHECK_SETTINGS, 'warn_rows_below', 'warn_retained_window_
 _PROCESSOR_KEYS = frozenset().union(*PROCESSOR_PARAMS_SCHEMA.values())
 
 
-def _stream_processors(reads_w: bool, processor_type_x, processor_type_y, w_processor_type, w_data) -> dict:
-    """Each stream's parameter slot, mapped to the processor that reads it, Y's and W's as the record of the call
-    resolved them (run.resolve_call)."""
-    streams = {'processor_params_x': processor_type_x, 'processor_params_y': processor_type_y}
+def _stream_processors(reads_w: bool, processor_x, processor_y, processor_w, w_data) -> dict:
+    """The processor that reads each stream, by the name of the stream, Y's and W's as the record of the call
+    resolved them (engine.resolve_call)."""
+    streams = {'x': processor_x, 'y': processor_y}
     if reads_w and w_data is not None:
-        streams['w_processor_params'] = w_processor_type
+        streams['w'] = processor_w
     return streams
 
 

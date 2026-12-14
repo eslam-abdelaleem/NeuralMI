@@ -11,13 +11,14 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi.data.offsets import build_offset_arrays, offset_drops, one_step_series, plan_by_offsets
-from neural_mi.data.plan import report_dropped
+from neural_mi.data.plan import report_dropped, resolve_stream
 from neural_mi.data.streams import missing_after
 from neural_mi.transforms import apply_preprocessing
 
 
-def _continuous(data, time, window):
-    return dict(data=data, time=time, processor_type='continuous', processor_params={'window_size': window})
+def _continuous(data, time, window, **settings):
+    """The record of a continuous signal with every setting resolved, as a call hands it on (data.plan.Stream)."""
+    return resolve_stream(data, time, 'continuous', {'window_size': window, **settings})
 
 
 def _ten_holes(n, share, count=10):
@@ -37,7 +38,7 @@ def test_a_recording_on_one_clock_gives_its_samples_up_to_the_last_one():
     y = rng.standard_normal((2000, 1))
     spikes = [np.sort(rng.uniform(0.0, 25.0, 400)) for _ in range(3)]
     series, missing, _ = one_step_series(OrderedDict(
-        x=dict(data=spikes, processor_type='spike', processor_params={'window_size': 0.01, 'bin_size': 0.01}),
+        x=resolve_stream(spikes, None, 'spike', {'window_size': 0.01, 'bin_size': 0.01}),
         y=_continuous(y, t, 0.01)), 'test')
     rows = series['y'].numpy().ravel()
     first = int(np.flatnonzero(np.isclose(y[:, 0].astype(np.float32), rows[0]))[0])
@@ -183,8 +184,7 @@ def test_the_rows_that_linear_keeps_for_a_slower_stream_are_those_of_a_call_with
 
     def kept(**x_params):
         streams = OrderedDict(
-            x=dict(data=x, time=np.arange(n) / rate, processor_type='continuous',
-                   processor_params=dict(window_size=0.01, **x_params)),
+            x=_continuous(x, np.arange(n) / rate, 0.01, **x_params),
             y=_continuous(y, np.arange(2000) / 100.0, 0.01))
         series, missing, _ = one_step_series(streams, 'test')
         dataset = plan_by_offsets(series, spec, stride=stride, shift=stride > 1, missing=missing).build()

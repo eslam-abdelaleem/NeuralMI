@@ -88,7 +88,7 @@ class Model:
     hidden_dim: Optional[Union[int, List[int]]] = None
     n_layers: Optional[int] = None
     # The Y side follows X unless given its own. Unset means "same as X", the
-    # convention processor_type_y already uses. embedding_dim_y needs
+    # convention that a signal Y without settings follows. embedding_dim_y needs
     # critic='hybrid', which concatenates the two embeddings; 'separable'
     # takes their dot product and needs one width.
     encoder_y: Optional[str] = None

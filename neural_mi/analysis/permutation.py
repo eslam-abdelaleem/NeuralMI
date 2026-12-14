@@ -161,7 +161,7 @@ def _window_rows(x: Any, base_params: Dict[str, Any]) -> int:
             # Rows built at every step for shifting are one step apart, not one row step.
             phases = x.phases if x.phases > 1 else int(base_params.get(PHASES_KEY) or 1)
             return RowGeometry(rows.step / phases, rows.span).rows_per_span
-        x, base_params = stream.data, {**base_params, 'processor_params_x': stream.params, 'x_time': stream.time}
+        return _stream_window_rows(stream, base_params)
     rows = row_geometry(base_params)
     if getattr(x, 'ndim', 2) != 2:
         if rows is None:
@@ -169,17 +169,23 @@ def _window_rows(x: Any, base_params: Dict[str, Any]) -> int:
         # Rows built at every step for shifting are one step apart, not one row step.
         phases = int(base_params.get(PHASES_KEY) or 1)
         return RowGeometry(rows.step / phases, rows.span).rows_per_span
-    params = base_params.get('processor_params_x') or {}
+    # No processor windows a raw series: its rows are built from it by offset (transfer entropy), or they are its
+    # samples.
+    return samples_in(rows.span, 1.0) if rows is not None else 1
+
+
+def _stream_window_rows(stream, base_params: Dict[str, Any]) -> int:
+    """The samples of one window of a raw stream that its processor windows: its ``window_size`` converted to
+    samples with the stream's sample rate or clock (:class:`neural_mi.data.plan.Stream`)."""
+    params = stream.params or {}
     window = params.get('window_size')
-    if window is None or base_params.get('processor_type_x') is None:
-        # No processor windows this series later (transfer entropy clears the
-        # processors of the series it prepares): its rows are built from it by offset (transfer
-        # entropy), or they are its samples.
+    if window is None:
+        rows = row_geometry(base_params)
         return samples_in(rows.span, 1.0) if rows is not None else 1
     if params.get('sample_rate'):
         period = 1.0 / float(params['sample_rate'])
-    elif base_params.get('x_time') is not None and len(base_params['x_time']) > 1:
-        period = float(np.median(np.diff(np.asarray(base_params['x_time'], dtype=float))))
+    elif stream.time is not None and len(stream.time) > 1:
+        period = float(np.median(np.diff(np.asarray(stream.time, dtype=float))))
     else:
         period = 1.0
     return samples_in(float(window), period)
@@ -208,24 +214,21 @@ def shift_x(x_data: Any, base_params: Dict[str, Any], shuffle_method: str,
         # X moves inside the quantity's plan, whose grid stays where it is, so
         # every term of the trial reads the same rows as every other.
         stream = x_data.streams['x']
-        side = ({**base_params, 'processor_params_x': stream.params, 'x_time': stream.time}
-                if stream.processor is not None else base_params)
-        return x_data.replace('x', _move_stream(stream.data, side, shuffle_method, min_shift,
-                                                lambda: _window_rows(x_data, base_params)))
+        return x_data.replace('x', _move_stream(stream.data, stream.params if stream.processor is not None else {},
+                                                shuffle_method, min_shift, lambda: _window_rows(x_data, base_params)))
     # The raw series of transfer entropy, which builds its rows itself.
-    return _move_stream(x_data, base_params, shuffle_method, min_shift,
-                        lambda: _window_rows(x_data, base_params))
+    return _move_stream(x_data, {}, shuffle_method, min_shift, lambda: _window_rows(x_data, base_params))
 
 
-def _move_stream(data: Any, params: Dict[str, Any], shuffle_method: str, min_shift: float,
+def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_shift: float,
                  block_rows) -> Any:
     """The data of one stream moved: a spike population in time, anything else along its first (time or
-    sample) axis. ``block_rows`` gives the rows of one block of a block shuffle."""
+    sample) axis. ``settings`` are the settings of the record of the stream, as its processor reads them, or empty
+    for a stream without one. ``block_rows`` gives the rows of one block of a block shuffle."""
     if _is_spike_list(data):
-        t_start, t_end = _spike_population_extent(data, params, 'x')
+        t_start, t_end = _spike_population_extent(data, settings.get('duration'))
         if shuffle_method == 'block':
-            block = ((params.get('processor_params_x') or {}).get('window_size')
-                     or (t_end - t_start) / 10.0)
+            block = settings.get('window_size') or (t_end - t_start) / 10.0
             return _block_shuffle_spike_population(data, t_start, t_end, block)
         return _circular_shift_spike_population(data, t_start, t_end, min_shift)
     n = data.shape[0] if hasattr(data, 'shape') else len(data)

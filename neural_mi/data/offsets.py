@@ -492,9 +492,9 @@ def grid_rows(specs):
     Parameters
     ----------
     specs : mapping
-        ``{name: dict(data=..., time=..., processor_type=..., processor_params=...)}``,
-        in the order the streams should be built. Streams whose data is None
-        are skipped.
+        ``{name: Stream}``, the records of the call (:class:`neural_mi.data.plan.Stream`)
+        in the order the streams should be built. Their settings are resolved
+        already. Streams whose data is None are skipped.
 
     Returns
     -------
@@ -505,10 +505,8 @@ def grid_rows(specs):
         or ``None`` when every row has its sample, and how far an interpolation
         reads beyond a window, in the grid's unit (``RowPlan.reach``).
     """
-    specs = OrderedDict((n, s) for n, s in specs.items() if s.get('data') is not None)
-    built = prepared_rows(OrderedDict((name, (spec['data'], spec.get('time'), spec.get('processor_type'),
-                                              spec.get('processor_params'))) for name, spec in specs.items()),
-                          validate_windows=False)
+    specs = OrderedDict((n, s) for n, s in specs.items() if s.data is not None)
+    built = prepared_rows(specs, validate_windows=False)
     rows = OrderedDict((name, built.stream(name).data) for name in built.stream_names)
     plan_rows = built.plan.rows()
     marks, created = plan_rows.get('missing') or {}, plan_rows.get('created') or {}

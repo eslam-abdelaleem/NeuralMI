@@ -4,6 +4,7 @@ spike. The call warns when more than warn_window_start_spike_fraction_above of t
 stored so, and start_pad_fraction stores every spike a part of the window later."""
 import warnings
 import neural_mi as nmi
+from neural_mi.data.plan import resolve_stream
 
 import numpy as np
 import pytest
@@ -70,7 +71,7 @@ def test_the_corruption_of_padded_windows_is_the_corruption_without_the_pad(meth
                              window_size=10.0).x_data
     padded = create_dataset(nmi.Spikes(spikes, drop_empty_windows=False, start_pad_fraction=0.05),
                             window_size=10.0).x_data
-    pad = _pad({'processor_type_x': 'spike', 'processor_params_x': {**params, 'start_pad_fraction': 0.05}}, 'x')
+    pad = _pad(resolve_stream(spikes, None, 'spike', {**params, 'start_pad_fraction': 0.05}), None)
     assert pad == pytest.approx(0.5)
     got = corrupt(padded, 0.3, method, 0.0, generator=torch.Generator().manual_seed(0), offset=pad)
     expected = corrupt(without, 0.3, method, 0.0, generator=torch.Generator().manual_seed(0))

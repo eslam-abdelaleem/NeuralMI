@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from neural_mi.defaults import PREPARATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA
+from neural_mi.defaults import PREPARATION_SETTINGS
 
 
 def _product(grid: Dict[str, Sequence]) -> List[Dict[str, Any]]:
@@ -78,27 +78,10 @@ def split_preparation(sweep_grid: Optional[Dict[str, Sequence]]
 
 
 def merge_grid_values(base_params: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
-    """One task's parameters: `base_params` with one grid point applied.
-
-    Every grid value lands at the top level. A value whose key is a processor
-    parameter (``window_size``, ``step_size``, ``bin_size``, ...) also lands in
-    ``processor_params_x``/``processor_params_y``, since that is where the
-    processors read it. Only keys the side's processor accepts are copied, so a
-    model setting such as ``embedding_dim`` never reaches a processor. A side
-    with no processor accepts any processor key.
-    """
-    params = {**base_params, **values}
-    # The settings of a call carry Y's processor and settings as the call resolved them
-    # (data.plan.resolve_streams).
-    proc_type_x, proc_type_y = base_params.get('processor_type_x'), base_params.get('processor_type_y')
-    own = {'x': base_params.get('processor_params_x'), 'y': base_params.get('processor_params_y')}
-    all_keys = set().union(*PROCESSOR_PARAMS_SCHEMA.values())
-    for side, proc_type in (('x', proc_type_x), ('y', proc_type_y)):
-        accepted = set(PROCESSOR_PARAMS_SCHEMA.get(proc_type, all_keys if proc_type is None else []))
-        merged = dict(own[side] or {})
-        merged.update({k: v for k, v in values.items() if k in accepted})
-        params[f'processor_params_{side}'] = merged
-    return params
+    """One task's parameters: `base_params` with one grid point applied. Every grid value lands at the top level.
+    A value of a setting of a signal never reaches this point, because the preparation loop gives it to the
+    records of each part (engine._run_preparation_grid)."""
+    return {**base_params, **values}
 
 
 def grid_settings(base_params: dict, sweep_grid: Optional[dict], names) -> List[dict]:

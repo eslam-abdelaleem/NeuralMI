@@ -8,13 +8,11 @@ from neural_mi.analysis.estimate import grid_tasks
 
 class TestSweepMechanics:
     def test_prepare_tasks_proc_sweep(self):
-        # A grid over a processor setting puts it in the settings of both streams, and the task keeps the data.
+        # A grid value lands in the settings of the task, and the task keeps the data. The records of the streams
+        # take a setting of a signal in the preparation loop of the call, before any task (engine._run_preparation_grid).
         x = np.random.randn(100, 5)
-        y = np.random.randn(100, 5)
         tasks = grid_tasks(x, {}, {'window_size': [10]})
-        params = tasks[0].settings
-        assert params['processor_params_x']['window_size'] == 10
-        assert params['processor_params_y']['window_size'] == 10
+        assert tasks[0].settings['window_size'] == 10
         assert tasks[0].rows.shape[0] == 100
 
     def test_prepare_tasks_save_model_path(self):

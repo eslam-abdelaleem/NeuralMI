@@ -88,10 +88,7 @@ class TestSettingsResolvedOnce:
         window = {'window_size': 0.2, 'sample_rate': 100.0}
         streams = resolve_streams(OrderedDict(x=(x, None, 'continuous', window), y=(y, None, 'categorical', window)))
         assert streams['y'].params['sample_rate'] == 100.0
-        params = {'processor_type_x': 'continuous', 'processor_params_x': streams['x'].params,
-                  'processor_type_y': 'categorical', 'processor_params_y': streams['y'].params,
-                  'use_random_window_offset': True}
-        plan = pair_plan(x, y, params)
+        plan = pair_plan(streams['x'], streams['y'], {'use_random_window_offset': True})
         assert plan.streams['y'].params['sample_rate'] == 100.0
         assert plan.rows()['windows']['y'].shape[0] == len(plan)
 
@@ -211,8 +208,8 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
                                y=resolve_stream(x, t + 0.6, 'continuous', params)))
     assert grid.route == 'grid' and len(grid) == int((1200 - window - 0.6) // stride) + 1
     if window == 1:
-        stream = dict(time=None, processor_type='continuous', processor_params={'window_size': 1})
-        series, missing, _ = one_step_series(OrderedDict(x=dict(stream, data=x), y=dict(stream, data=x)), 'test')
+        record = resolve_stream(x, None, 'continuous', {'window_size': 1})
+        series, missing, _ = one_step_series(OrderedDict(x=record, y=record), 'test')
         assert len(series['x']) == 1200 and missing is None
 
 

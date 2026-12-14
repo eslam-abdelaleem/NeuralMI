@@ -293,7 +293,7 @@ class TestSpikePermutationShuffle:
         from neural_mi.analysis.permutation import _circular_shift_spike_population
         from neural_mi.data.check import _spike_population_extent
         y_data = self._make_population()
-        t_start, t_end = _spike_population_extent(y_data, {})
+        t_start, t_end = _spike_population_extent(y_data)
         for seed in range(30):
             np.random.seed(seed)
             y_perm = _circular_shift_spike_population(y_data, t_start, t_end, MIN_SHIFT)
@@ -306,7 +306,7 @@ class TestSpikePermutationShuffle:
         from neural_mi.analysis.permutation import _circular_shift_spike_population
         from neural_mi.data.check import _spike_population_extent
         y_data = self._make_population()
-        t_start, t_end = _spike_population_extent(y_data, {})
+        t_start, t_end = _spike_population_extent(y_data)
         np.random.seed(1)
         y_perm = _circular_shift_spike_population(y_data, t_start, t_end, MIN_SHIFT)
         assert any(not np.allclose(orig, new) for orig, new in zip(y_data, y_perm))
@@ -316,7 +316,7 @@ class TestSpikePermutationShuffle:
         from neural_mi.analysis.permutation import _block_shuffle_spike_population
         from neural_mi.data.check import _spike_population_extent
         y_data = self._make_population()
-        t_start, t_end = _spike_population_extent(y_data, {})
+        t_start, t_end = _spike_population_extent(y_data)
         y_data = [np.append(st, t_end) for st in y_data]
         for seed in range(30):
             np.random.seed(seed)
@@ -329,13 +329,13 @@ class TestSpikePermutationShuffle:
     def test_spike_population_extent_uses_n_seconds_when_set(self):
         from neural_mi.data.check import _spike_population_extent
         y_data = [np.array([1.0, 2.0]), np.array([3.0])]
-        t_start, t_end = _spike_population_extent(y_data, {'processor_params_x': {'duration': 100.0}})
+        t_start, t_end = _spike_population_extent(y_data, 100.0)
         assert (t_start, t_end) == (1.0, 100.0)
 
     def test_spike_population_extent_infers_from_spikes_without_n_seconds(self):
         from neural_mi.data.check import _spike_population_extent
         y_data = [np.array([1.0, 2.0]), np.array([3.0, 4.5])]
-        assert _spike_population_extent(y_data, {}) == (1.0, 4.5)
+        assert _spike_population_extent(y_data) == (1.0, 4.5)
 
     def test_an_unknown_shuffle_method_raises(self):
         x, y = np.random.randn(200, 1).astype('float32'), np.random.randn(200, 1).astype('float32')
@@ -443,7 +443,7 @@ class TestTheNullMovesX:
         from neural_mi.analysis.permutation import _circular_shift_spike_population
         from neural_mi.data.check import _spike_population_extent
         spikes = [np.array([0.0, 100.0]), np.array([50.0])]
-        t_start, t_end = _spike_population_extent(spikes, {})
+        t_start, t_end = _spike_population_extent(spikes)
         for seed in range(40):
             np.random.seed(seed)
             moved = _circular_shift_spike_population(spikes, t_start, t_end, MIN_SHIFT)[1][0]
@@ -451,11 +451,15 @@ class TestTheNullMovesX:
             assert 100.0 * MIN_SHIFT <= delta <= 100.0 * (1 - MIN_SHIFT)
 
     def test_a_block_shuffle_keeps_whole_windows_of_a_raw_series(self):
+        from collections import OrderedDict
         from neural_mi.analysis.permutation import shift_x
+        from neural_mi.data.plan import RowPlan, resolve_stream
         x = np.arange(40, dtype=float)[:, None]
         np.random.seed(3)
-        params = {'processor_type_x': 'continuous', 'processor_params_x': {'window_size': 5}}
-        shuffled = shift_x(x, params, 'block', min_shift=MIN_SHIFT)[:, 0]
+        # A raw series that its processor windows later is a stream of a plan, with its window in its record.
+        record = resolve_stream(x, None, 'continuous', {'window_size': 5})
+        plan = RowPlan(OrderedDict(x=record, y=record))
+        shuffled = shift_x(plan, {}, 'block', min_shift=MIN_SHIFT).streams['x'].data[:, 0]
         blocks = shuffled.reshape(8, 5)
         assert all(np.all(np.diff(b) == 1) and b[0] % 5 == 0 for b in blocks)
         assert not np.array_equal(shuffled, x[:, 0])

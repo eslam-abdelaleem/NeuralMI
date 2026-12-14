@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.analysis.assemble import aggregate
-from neural_mi.analysis.estimate import Part, _streams_of, estimates, offsets_plan, pair_plan
+from neural_mi.analysis.estimate import Part, estimates, offsets_plan, pair_plan, stream_records
 from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.data.plan import RowPlan, Stream, select_channels
@@ -49,21 +49,23 @@ def _n_channels_of(data) -> int:
     return len(data) if isinstance(data, list) else data.shape[1]
 
 
-def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tuple[int, int]]] = None,
+def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Optional[List[Tuple[int, int]]] = None,
                w: Optional[Stream] = None, one_signal: bool = False
                ) -> Tuple[List[Tuple[int, int, RowPlan]], Tuple[int, int], bool]:
     """The plan of every channel pair: one channel of X and one channel of Y, with the stream ``w`` whole.
 
     Without Y the pairs are channels of X, each unique pair ``(i, j)`` with ``i < j`` once. With Y they are every
-    channel of X with every channel of Y. ``pairs`` lists the pairs to estimate instead, in its order. The data
-    of X and Y are raw ``(n_samples, n_channels)`` arrays, rows built already ``(n_samples, n_channels,
-    window_size)`` or lists of spike-time arrays, one per neuron. Returns the plans of the pairs, the shape of
-    the matrix and whether X and Y are two signals.
+    channel of X with every channel of Y. ``pairs`` lists the pairs to estimate instead, in its order. X and Y are
+    the records of the plan of the call (:func:`neural_mi.analysis.estimate.stream_records`). Their data are raw
+    ``(n_samples, n_channels)`` arrays, rows built already ``(n_samples, n_channels, window_size)`` or lists of
+    spike-time arrays, one per neuron. Returns the plans of the pairs, the shape of the matrix and whether X and Y
+    are two signals.
 
     ``one_signal`` marks the pairs of one recording under a lag. Y is then the copy of X that the lag moved, and
     the pairs are the channels of X. A lag makes the two orders of a pair differ, so each pair ``(i, j)`` with
     ``i != j`` is estimated.
     """
+    x_data, y_data = x.data, (y.data if y is not None else None)
     if not (isinstance(x_data, list) or (hasattr(x_data, 'ndim') and x_data.ndim in (2, 3))):
         raise ValueError(
             "pairwise expects X of shape (n_samples, n_channels, window_size), "
@@ -95,7 +97,7 @@ def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tupl
                      else [(i, j) for i in range(n_channels) for j in range(i + 1, n_channels)])
         logger.info(f"Pairwise MI (self): estimating {len(pairs)} channel pairs across {n_channels} channels...")
     # One plan of the whole pair. Each channel pair reads the plan of its two channels.
-    whole = pair_plan(x_data, y_data if y_data is not None else x_data, params)
+    whole = pair_plan(x, y if y is not None else x, params)
     plans = []
     for i, j in pairs:
         streams = OrderedDict(x=select_channels(whole.streams['x'], [i]))
@@ -183,8 +185,8 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
         plans = [(i, j, plan) for i, j, plan, _, _ in offset_plans]
         reverses = {(i, j): reverse for i, j, _, reverse, _ in offset_plans}
     else:
-        x_data, y_data = _streams_of(x, y)
-        plans, shape, cross = pair_plans(x_data, y_data, base_params, ctx.get('pairs'),
+        x_record, y_record = stream_records(x)
+        plans, shape, cross = pair_plans(x_record, y_record, base_params, ctx.get('pairs'),
                                          w=x.streams.get('w') if isinstance(x, RowPlan) else None,
                                          one_signal=bool(ctx.get('one_signal')))
         reverses = {}

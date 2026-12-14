@@ -51,23 +51,19 @@ from neural_mi.units import NATS_TO_BITS, mi_report_units
 
 
 def pair_plan(x, y, params: Dict[str, Any]) -> RowPlan:
-    """The plan of the pair that a producer receives: a plan as it is, raw streams that each task windows
-    with the processors in ``params``, or rows built already, of which a task keeps one in every phase
-    when a stride thins them and they shift (``_row_phases``)."""
+    """The plan of the pair that a producer receives: a plan as it is, the records of two streams that each task
+    windows (:class:`neural_mi.data.plan.Stream` with a processor), or rows built already, of which a task keeps one
+    in every phase when a stride thins them and they shift (``_row_phases``)."""
     if isinstance(x, RowPlan):
         return x
-    if params.get('processor_type_x') is not None and getattr(x, 'ndim', None) != 3:
-        # The settings of a call carry Y's processor and settings as the call resolved them
-        # (data.plan.resolve_streams).
-        streams = OrderedDict(x=resolve_stream(x, params.get('x_time'), params['processor_type_x'],
-                                               params.get('processor_params_x')))
+    if isinstance(x, Stream) and x.processor is not None:
+        streams = OrderedDict(x=x)
         if y is not None:
-            streams['y'] = resolve_stream(y, params.get('y_time'), params.get('processor_type_y'),
-                                          params.get('processor_params_y'))
+            streams['y'] = y
         return RowPlan(streams, shift=setting(params, 'use_random_window_offset'))
-    streams = OrderedDict(x=Stream(x))
+    streams = OrderedDict(x=x if isinstance(x, Stream) else Stream(x))
     if y is not None:
-        streams['y'] = Stream(y)
+        streams['y'] = y if isinstance(y, Stream) else Stream(y)
     return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1), row_geometry=row_geometry(params))
 
 
@@ -559,15 +555,14 @@ def produce_estimates(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worke
     return produced
 
 
-def _streams_of(x, y):
-    """The data of the streams X and Y of a plan: the rows of a plan of rows built already, or the raw
-    streams of a plan that its tasks window. ``x`` and ``y`` that are no plan come as they are."""
-    if not isinstance(x, RowPlan):
-        return x, y
-    if x.route == 'rows':
-        windows = x.rows()['windows']
-        return windows['x'], windows.get('y')
-    return x.streams['x'].data, (x.streams['y'].data if 'y' in x.streams else None)
+def stream_records(plan: RowPlan) -> Tuple[Stream, Optional[Stream]]:
+    """The records of the streams X and Y of a plan (:class:`neural_mi.data.plan.Stream`): the rows of a plan of
+    rows built already, or the raw streams of a plan that its tasks window, with their clocks and settings. A plan
+    without Y gives None for it."""
+    if plan.route == 'rows':
+        windows = plan.rows()['windows']
+        return Stream(windows['x']), (Stream(windows['y']) if windows.get('y') is not None else None)
+    return plan.streams['x'], plan.streams.get('y')
 
 
 def _plan_of(x, y, params) -> RowPlan:
@@ -608,9 +603,6 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     kind, parameters = call.quantity, call.quantity_parameters
     series, kinds, missing, reach, processors = _offset_series(call, where)
     params = call.settings
-    # The rows are built here, so the training tasks read them as given.
-    params['processor_type_x'] = None
-    params['processor_type_y'] = None
     ctx = {'both_directions': bool(parameters.get('both_directions'))}
     if 'pairs' in call.mode_settings:
         # A call of the pairs of channels (the setting `pairs`) builds the rows of each pair by offset from the two
@@ -638,8 +630,8 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     # The rows that read a row of the grid without a sample of its own are dropped, and the call says so once.
     report_dropped(rows, setting(params, 'warn_retained_window_fraction_below'), unit='rows', over_time=True)
     _warn_small_sample(n_rows, 'samples', params, call.mode, rows=dict(rows['windows']),
-                                  processors=processors, sweep_grid=call.grid,
-                                  encoder_scales=_encoders_scale(params, processors),
+                                  streams=call.streams, sweep_grid=call.grid,
+                                  encoder_scales=_encoders_scale(params),
                                   dropped=drop_note(rows, unit='rows'))
     return plan, ctx
 
@@ -654,9 +646,7 @@ def _offset_series(call, where: str):
     processors = {name: stream.processor for name, stream in streams.items()}
     missing, reach = None, 0
     if any(processor is not None for processor in processors.values()):
-        series, missing, reach = one_step_series(OrderedDict(
-            (name, dict(data=stream.data, time=stream.time, processor_type=stream.processor,
-                        processor_params=stream.params)) for name, stream in streams.items()), where)
+        series, missing, reach = one_step_series(OrderedDict(streams), where)
     else:
         # A message names each stream with the word of the call (QuantityKind.signals).
         signal = dict(zip(('x', 'y', 'w'), kind.signals))
@@ -686,37 +676,6 @@ def _listed(values) -> str:
     distinct = list(dict.fromkeys(str(v) for v in values))
     return distinct[0] if len(distinct) == 1 else f"{', '.join(distinct[:-1])} and {distinct[-1]}"
 
-def _deferred_window_count(x_data, base_params: dict, largest_lag: float = 0.0):
-    """``(count, unit)`` of the rows X yields once the tasks have windowed it,
-    or None when X's shape does not say.
-
-    A spike population is counted from its time span, a regular stream from its
-    length, both in the stream's own units (seconds with a clock or a
-    ``sample_rate``, samples otherwise). ``largest_lag`` is taken off the extent,
-    since a lag shortens the stretch where X and Y overlap.
-    """
-    wp = base_params.get('processor_params_x') or {}
-    window = wp.get('window_size')
-    if isinstance(x_data, list):
-        if window is None:
-            return None
-        t_start, t_end = _spike_population_extent(x_data, base_params, 'x')
-        step = resolve_step_size(window, wp.get('step_size'), wp.get('step_fraction'))
-        # A plan that shifts leaves one step at its end (neural_mi/data/plan.py).
-        span = t_end - t_start - largest_lag - (step if base_params.get('use_random_window_offset') else 0.0)
-        return max(0, int((span - window) // step) + 1), 'windows'
-    if getattr(x_data, 'ndim', None) is None:
-        return None
-    if window is None:
-        return max(0, x_data.shape[0] - int(round(largest_lag))), 'samples'
-    if getattr(x_data, 'ndim', None) != 2:
-        return None
-    period = 1.0 / wp['sample_rate'] if wp.get('sample_rate') else 1.0
-    step = samples_in(resolve_step_size(window, wp.get('step_size'), wp.get('step_fraction')), period)
-    n_rows = x_data.shape[0] - int(round(largest_lag / period))
-    return safe_n_windows(max(n_rows, 0), samples_in(window, period), step,
-                          step - 1 if base_params.get('use_random_window_offset') else 0), 'windows'
-
 def _held_out_count(n_rows: int, base_params: dict) -> int:
     """The held-out rows of ``n_rows``: the caller's own test indices when given, otherwise what
     ``train_fraction`` leaves (``split.held_out_rows``, the count the split itself takes)."""
@@ -726,7 +685,7 @@ def _held_out_count(n_rows: int, base_params: dict) -> int:
     return held_out_rows(n_rows, setting(base_params, 'train_fraction'))
 
 def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[dict],
-                 processors: Optional[dict], sweep_grid: Optional[dict] = None,
+                 streams: Optional[dict], sweep_grid: Optional[dict] = None,
                  encoder_scales: Optional[Dict[str, bool]] = None) -> None:
     """The part of the data check that needs the rows: how many reach the estimator, how many are held out,
     and their scale. The held-out rows are counted for every configuration of `sweep_grid`. Rows a spike
@@ -762,10 +721,11 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
         sample = data[:check_first_rows]
         scale = float(np.std(sample.detach().cpu().numpy() if torch.is_tensor(sample) else sample))
         scales.append(f"{name} {scale:.3g}")
-        kind = (processors or {}).get(name)
+        stream = (streams or {}).get(name)
+        kind = stream.processor if stream is not None else None
         if (kind == 'spike' and not 1.0 / warn_scale_factor_above <= scale <= warn_scale_factor_above
                 and not (encoder_scales or {}).get(name, False)):
-            side = base_params.get(f'processor_params_{name}') or {}
+            side = stream.params or {}
             if side.get('bin_size') is not None:
                 held_in = ("They hold spike counts per bin, divided by the bin width when convert_counts_to_rates is "
                            "set, which makes them rates. convert_counts_to_rates=False keeps the counts.")
@@ -783,7 +743,7 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
 
 def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
                        mode: str = 'estimate', rows: Optional[dict] = None,
-                       processors: Optional[dict] = None, sweep_grid: Optional[dict] = None,
+                       streams: Optional[dict] = None, sweep_grid: Optional[dict] = None,
                        encoder_scales: Optional[Dict[str, bool]] = None, dropped: Optional[str] = None) -> None:
     """The warning for a small dataset, whether the caller passed arrays or the
     library windowed the data (``unit`` is 'samples' or 'windows'): too few rows
@@ -795,7 +755,7 @@ def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
     advice reads the settings of every configuration of `sweep_grid`. The warning
     adds ``dropped``, the sentence about the windows that the call dropped
     (:func:`neural_mi.data.plan.drop_note`)."""
-    _report_rows(n_samples, unit, base_params, rows, processors, sweep_grid, encoder_scales)
+    _report_rows(n_samples, unit, base_params, rows, streams, sweep_grid, encoder_scales)
     warn_rows_below = setting(base_params, 'warn_rows_below')
     if not 0 < n_samples < warn_rows_below:
         return

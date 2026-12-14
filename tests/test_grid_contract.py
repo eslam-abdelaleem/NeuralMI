@@ -92,9 +92,8 @@ NONPARAMETRIC_OPTIONS = {'n_neighbors': ('ksg', [4, 2]), 'gaussianize': ('ksg', 
 # Settings that are not a configuration of one call: the data and its shapes, the processors (swept
 # through their own parameters), objects, the split indices, the call's seed and output, and the settings
 # that the grid refuses because they change no estimate.
-NOT_SWEPT = {'x_time', 'y_time', 'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y', 'processor_type_x',
-             'processor_type_y', 'processor_params_x', 'processor_params_y', 'custom_critic',
-             'custom_encoder', 'custom_encoder_y', 'train_indices', 'test_indices', 'gamma', 'lag',
+NOT_SWEPT = {'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y', 'custom_critic',
+             'custom_encoder', 'custom_encoder_y', 'train_indices', 'test_indices', 'lag',
              'verbose', 'show_progress', 'device', 'save_best_model_path', 'use_pretrained_weights',
              'use_pretrained_weights_y',
              'random_seed', 'units', 'warn_chunk_rows_below', 'warn_rows_below', 'warn_networks_above',

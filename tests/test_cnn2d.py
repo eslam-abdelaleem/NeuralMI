@@ -281,8 +281,8 @@ class TestSpatialSplits:
         return torch.randn(n, c, h, w)
 
     def _split(self, x, method, params=None, **kwargs):
-        from neural_mi.analysis.dimensionality import _halves
-        return _halves(x, params or {}, method, 1, **kwargs)
+        from neural_mi.analysis.dimensionality import _data_halves
+        return _data_halves(x, params or {}, method, 1, **kwargs)
 
     def test_horizontal_correct_shapes(self):
         [(a, b, _)] = self._split(self._4d(), 'horizontal')
@@ -320,8 +320,8 @@ class TestSpatialSplits:
 
     def test_first_side_channels_split_4d(self):
         x = self._4d(c=4)
-        from neural_mi.analysis.dimensionality import _halves
-        [(a, b, _)] = _halves(x, {}, 'random', 1, first_side_channels=[0, 3])
+        from neural_mi.analysis.dimensionality import _data_halves
+        [(a, b, _)] = _data_halves(x, {}, "random", 1, first_side_channels=[0, 3])
         assert torch.equal(a, x[:, [0, 3]]) and torch.equal(b, x[:, [1, 2]])
 
     def test_geometric_diagonal_correct_mask(self):

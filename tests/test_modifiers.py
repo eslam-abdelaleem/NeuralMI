@@ -31,16 +31,12 @@ def streams():
     y = (np.roll(x, 2, axis=0) + 0.5 * w + 0.5 * rng.standard_normal((n, 2))).astype(np.float32)
     params = dict(nmi.conditional_mi(x, y, given=w, **_FAST)
                   .settings['base_params'])
-    # The engine hands each stream to the producer under the keys of its reading. A result records the signals of
-    # the call in their place, so the settings of the three streams are resolved here as the engine resolves them.
-    window = resolve_stream(x, None, 'continuous', {'window_size': _FAST['window_size']}).params
-    params.update(processor_type_x='continuous', processor_params_x=window, processor_type_y='continuous',
-                  processor_params_y=window, w_processor_type='continuous', w_processor_params=window)
     return x, w, y, params
 
 
 def _plan(x, w, y, params):
-    window = params['processor_params_x']
+    # The engine hands the producer the plan of the records of the three streams (data.plan.Stream).
+    window = {'window_size': _FAST['window_size']}
     return RowPlan(OrderedDict((name, resolve_stream(data, None, 'continuous', window))
                                for name, data in (('x', x), ('w', w), ('y', y))))
 

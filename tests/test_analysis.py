@@ -3,6 +3,7 @@ import pytest
 import numpy as np
 import pandas as pd
 import neural_mi as nmi
+from neural_mi.data.plan import resolve_stream
 from neural_mi import Model, Training, Split
 import torch
 from unittest.mock import patch
@@ -139,10 +140,6 @@ def test_task_parameter_routing():
     
     # The new parameters we want to test
     params = {
-        'processor_type_x': 'continuous',
-        'processor_type_y': 'continuous',
-        'processor_params_x': {'window_size': 2},  
-        'processor_params_y': {'window_size': 2},
         'critic': 'separable',
         'learning_rate': 0.01,
         'estimator': 'infonce',
@@ -170,7 +167,9 @@ def test_task_parameter_routing():
                                               np.arange(1), None, None)
         
         # Run the task
-        run_training_task(Task(TermRows(pair_plan(x_data, y_data, params), PAIR), params))
+        # X and Y are records that the task windows (data.plan.Stream), with a window of 2 samples.
+        x, y = (resolve_stream(data, None, 'continuous', {'window_size': 2}) for data in (x_data, y_data))
+        run_training_task(Task(TermRows(pair_plan(x, y, params), PAIR), params))
         
         # Verify trainer.train was called exactly once
         assert mock_train.call_count == 1

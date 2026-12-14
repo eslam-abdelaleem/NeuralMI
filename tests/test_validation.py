@@ -12,18 +12,18 @@ def test_param_validator_success():
 
 def test_data_validator_success():
     x = np.random.randn(5, 100)
-    DataValidator(x, x, processor_type_x='continuous', processor_type_y='continuous').validate()
+    DataValidator(x, x, processor_x='continuous', processor_y='continuous').validate()
 
 def test_data_validator_wrong_shape():
     x = np.random.randn(100) # Should be 2D or 3D
     with pytest.raises(DataShapeError):
-        DataValidator(x, x, processor_type_x='continuous', processor_type_y='continuous').validate()
+        DataValidator(x, x, processor_x='continuous', processor_y='continuous').validate()
 
 def test_data_validator_contains_nan():
     x = np.random.randn(5, 100)
     x[2, 5] = np.nan
     with pytest.raises(ValueError, match="contains NaN"):
-        DataValidator(x, x, processor_type_x='continuous', processor_type_y='continuous').validate()
+        DataValidator(x, x, processor_x='continuous', processor_y='continuous').validate()
 
 def test_param_validator_invalid_types():
     with pytest.raises(TypeError):
@@ -45,10 +45,10 @@ def test_a_sweep_without_a_grid_runs_one_estimate():
 
 def test_data_validator_spike_data_errors():
     with pytest.raises(TypeError, match="must be a non-empty list"):
-        DataValidator([], None, processor_type_x="spike", processor_type_y="spike").validate()
+        DataValidator([], None, processor_x="spike", processor_y="spike").validate()
     
     with pytest.raises(TypeError, match="must be a 1D np.ndarray"):
-        DataValidator([np.array([[1],[2]])], None, processor_type_x="spike", processor_type_y="spike").validate()
+        DataValidator([np.array([[1],[2]])], None, processor_x="spike", processor_y="spike").validate()
 
 def test_data_validator_non_numeric_continuous_data():
     x = np.array([['a'], ['b'], ['c']])
@@ -57,7 +57,7 @@ def test_data_validator_non_numeric_continuous_data():
 
 def test_data_validator_categorical_success():
     x = np.random.randint(0, 3, size=(2, 100))
-    DataValidator(x, x, processor_type_x='categorical', processor_type_y='categorical').validate()
+    DataValidator(x, x, processor_x='categorical', processor_y='categorical').validate()
 
 def test_data_validator_categorical_non_integer_passes_validation():
     """Non-integer numeric data for the categorical processor is not a
@@ -65,12 +65,12 @@ def test_data_validator_categorical_non_integer_passes_validation():
     category codes automatically (and warns when it does; see
     tests/test_data_processors.py for that behavior)."""
     x = np.random.rand(2, 100)
-    DataValidator(x, x, processor_type_x='categorical', processor_type_y='categorical').validate()
+    DataValidator(x, x, processor_x='categorical', processor_y='categorical').validate()
 
 def test_data_validator_categorical_rejects_non_numeric():
     x = np.array([['a'] * 100, ['b'] * 100])
     with pytest.raises(TypeError, match="must contain numeric data"):
-        DataValidator(x, x, processor_type_x='categorical', processor_type_y='categorical').validate()
+        DataValidator(x, x, processor_x='categorical', processor_y='categorical').validate()
 
 def test_data_validator_numeric_list_passes_continuous_validation():
     """A plain Python list of numeric values (documented as an accepted
@@ -78,12 +78,12 @@ def test_data_validator_numeric_list_passes_continuous_validation():
     attribute, so the numeric check must convert first rather than access
     data.dtype directly (that raised an unrelated AttributeError)."""
     x = [[float(i)] for i in range(10)]
-    DataValidator(x, x, processor_type_x='continuous', processor_type_y='continuous').validate()
+    DataValidator(x, x, processor_x='continuous', processor_y='continuous').validate()
 
 def test_data_validator_non_numeric_list_raises_clean_type_error():
     x = [['a'], ['b'], ['c']]
     with pytest.raises(TypeError, match="must contain numeric data"):
-        DataValidator(x, x, processor_type_x='continuous', processor_type_y='continuous').validate()
+        DataValidator(x, x, processor_x='continuous', processor_y='continuous').validate()
 
 
 # --- Integration-level validation tests (via nmi.run) ---

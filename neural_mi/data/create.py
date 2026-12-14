@@ -175,10 +175,14 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
 def _prepared_rows(entries, *, validate_windows=True, device=None, data_device='cpu', where=None) -> 'PreparedRows':
     """The rows of the streams ``entries``, each ``(data, clock, processor, settings)``, on one row plan: what
     create_dataset does once it has read the signals. The rows of a quantity over time are built the same way
-    (:func:`prepared_rows`)."""
+    from the records of the call (:func:`prepared_rows`), whose settings are resolved already, so they are not
+    resolved again."""
+    records = all(isinstance(entry, Stream) for entry in entries.values())
     if len(entries) > 1:
-        check_clocks(entries, repr)
-    streams = resolve_streams(entries, where=where or (lambda name: f"the settings of {name!r}"))
+        check_clocks(OrderedDict((name, (s.data, s.time, s.processor, s.params)) for name, s in entries.items())
+                     if records else entries, repr)
+    streams = (OrderedDict(entries) if records
+               else resolve_streams(entries, where=where or (lambda name: f"the settings of {name!r}")))
     plan = RowPlan(streams, keep_every_window=not validate_windows)
     prepared = PreparedRows(plan, device=device, data_device=data_device)
     report_dropped(plan.rows())

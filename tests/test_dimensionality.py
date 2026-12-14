@@ -18,12 +18,16 @@ import neural_mi as nmi
 from neural_mi.analysis import dimensionality as dim
 from neural_mi.analysis.dimensionality import run_dimensionality_analysis as _run_dimensionality_analysis
 from neural_mi.analysis.modes import mode_settings
+from neural_mi.data.plan import Stream
 
 
 def run_dimensionality_analysis(x, params, y_data=None, user_set_keys=None, **given):
-    """The analysis with the settings of the mode resolved from ``given``, as a call resolves them."""
-    return _run_dimensionality_analysis(x, params, y_data=y_data, n_workers=1, user_set_keys=user_set_keys,
-                                        **mode_settings('dimensionality', given))
+    """The analysis with the settings of the mode resolved from ``given``, as a call resolves them. A call hands
+    the analysis the records of its streams (data.plan.Stream), so raw rows become records without a processor."""
+    def record(data):
+        return data if data is None or isinstance(data, Stream) else Stream(data)
+    return _run_dimensionality_analysis(record(x), params, y_data=record(y_data), n_workers=1,
+                                        user_set_keys=user_set_keys, **mode_settings('dimensionality', given))
 from neural_mi.analysis.modes import MODES
 
 # The settings of the function at their defaults, declared in MODES.
@@ -450,7 +454,7 @@ class TestSettings:
 
 class TestHalves:
     def test_random_draws_one_assignment_per_split(self):
-        halves = dim._halves(torch.randn(50, 8), {}, 'random', 4)
+        halves = dim._data_halves(torch.randn(50, 8), {}, 'random', 4)
         assert len(halves) == 4 and all(a.shape == (50, 4) and b.shape == (50, 4) for a, b, _ in halves)
 
     def test_random_splits_divide_the_channels_differently(self, caplog):
@@ -458,37 +462,37 @@ class TestHalves:
         ones: quietly for the default count, with a warning for a count you chose."""
         x = torch.arange(4.).repeat(10, 1)
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            halves = dim._halves(x, {}, 'random', 5)
+            halves = dim._data_halves(x, {}, 'random', 5)
         pairs = {frozenset((frozenset(a[0].tolist()), frozenset(b[0].tolist()))) for a, b, _ in halves}
         assert len(halves) == len(pairs) == 3 and 'only 3 different pairs' in caplog.text
         with pytest.warns(UserWarning, match='only 3 different pairs'):
-            dim._halves(x, {}, 'random', 5, splits_chosen=True)
+            dim._data_halves(x, {}, 'random', 5, splits_chosen=True)
 
     def test_spatial_splits_at_the_midpoint_once(self):
         x = torch.arange(24.).reshape(3, 8)
-        [(a, b, _)] = dim._halves(x, {}, 'spatial', 5)
+        [(a, b, _)] = dim._data_halves(x, {}, 'spatial', 5)
         assert torch.equal(a, x[:, :4]) and torch.equal(b, x[:, 4:])
 
     def test_lagged_pairs_x_with_itself_later(self):
         x = torch.arange(10.).reshape(10, 1).repeat(1, 2)
-        [(a, b, _)] = dim._halves(x, {}, 'lagged', 1, temporal_lag=2)
+        [(a, b, _)] = dim._data_halves(x, {}, 'lagged', 1, temporal_lag=2)
         assert torch.equal(a, x[:-2]) and torch.equal(b, x[2:])
 
     @pytest.mark.parametrize('shape', [(20, 6), (20, 6, 3)])
     def test_first_side_channels_take_the_named_channels_and_the_rest(self, shape):
         x = torch.randn(*shape)
-        [(a, b, _)] = dim._halves(x, {}, 'random', 1, first_side_channels=[0, 2, 4])
+        [(a, b, _)] = dim._data_halves(x, {}, 'random', 1, first_side_channels=[0, 2, 4])
         assert torch.equal(a, x[:, [0, 2, 4], ...]) and torch.equal(b, x[:, [1, 3, 5], ...])
 
     def test_unequal_halves_turn_off_a_shared_encoder_the_user_chose_with_a_warning(self):
         with pytest.warns(UserWarning, match='produced unequal halves'):
-            [(_, _, params)] = dim._halves(torch.randn(20, 5), {'use_shared_encoder': True}, 'random', 1,
+            [(_, _, params)] = dim._data_halves(torch.randn(20, 5), {'use_shared_encoder': True}, 'random', 1,
                                            first_side_channels=[0, 1], shared_chosen=True)
         assert params['use_shared_encoder'] is False
 
     def test_unequal_halves_turn_off_the_modes_shared_encoder_quietly(self, caplog, recwarn):
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            [(_, _, params)] = dim._halves(torch.randn(20, 5), {'use_shared_encoder': True}, 'spatial', 1,
+            [(_, _, params)] = dim._data_halves(torch.randn(20, 5), {'use_shared_encoder': True}, 'spatial', 1,
                                            shared_chosen=False)
         assert params['use_shared_encoder'] is False
         assert 'produced unequal halves' in caplog.text and not recwarn
@@ -497,23 +501,23 @@ class TestHalves:
         ([0, 9], 'must hold channel indices from 0 to 3'), ([0, 1, 2, 3], 'holds every channel'), ([], 'is empty')])
     def test_bad_first_side_channels_are_refused(self, indices, match):
         with pytest.raises(ValueError, match=match):
-            dim._halves(torch.randn(20, 4), {}, 'random', 1, first_side_channels=indices)
+            dim._data_halves(torch.randn(20, 4), {}, 'random', 1, first_side_channels=indices)
 
     def test_image_splits_need_four_dimensional_input(self):
         with pytest.raises(ValueError, match='requires 4-D input'):
-            dim._halves(torch.randn(20, 4), {}, 'horizontal', 1)
+            dim._data_halves(torch.randn(20, 4), {}, 'horizontal', 1)
 
     @pytest.mark.parametrize('method, a_shape, b_shape', [
         ('horizontal', (5, 1, 2, 4), (5, 1, 2, 4)), ('vertical', (5, 1, 4, 2), (5, 1, 4, 2)),
         ('row_interleaved', (5, 1, 2, 4), (5, 1, 2, 4)), ('column_interleaved', (5, 1, 4, 2), (5, 1, 4, 2)),
         ('diagonal', (5, 1, 10), (5, 1, 6)), ('antidiagonal', (5, 1, 10), (5, 1, 6))])
     def test_image_splits_cut_the_picture(self, method, a_shape, b_shape):
-        [(a, b, _)] = dim._halves(torch.randn(5, 1, 4, 4), {}, method, 1)
+        [(a, b, _)] = dim._data_halves(torch.randn(5, 1, 4, 4), {}, method, 1)
         assert tuple(a.shape) == a_shape and tuple(b.shape) == b_shape
 
     def test_triangular_splits_refuse_a_convolutional_encoder(self):
         with pytest.raises(ValueError, match='triangular'):
-            dim._halves(torch.randn(5, 1, 4, 4), {'encoder': 'cnn2d'}, 'diagonal', 1)
+            dim._data_halves(torch.randn(5, 1, 4, 4), {'encoder': 'cnn2d'}, 'diagonal', 1)
 
 
 # ---------------------------------------------------------------------------

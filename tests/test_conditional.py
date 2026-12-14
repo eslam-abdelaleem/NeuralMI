@@ -111,7 +111,7 @@ class TestConditionalMI:
 
 
 class TestConditionalMICategoricalW:
-    """w_processor_type='categorical' as the conditioning variable.
+    """A categorical signal W as the conditioning variable.
 
     The joint term reads the pair (X, W), so W's encoding keeps whatever
     window axis the categorical processor gives it, on a branch of its own,

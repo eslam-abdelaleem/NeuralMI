@@ -35,7 +35,8 @@ from .models.embeddings import ENCODERS
 from .models.factory import _encoders_scale, check_custom_critic, takes_width_list
 from .models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
 from .data.processors import scaled_streams, stream_kind_of
-from .defaults import default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, resolved as resolved_settings, RIGOROUS_SETTINGS, setting
+from .defaults import (default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, processor_setting,
+                       resolved as resolved_settings, RIGOROUS_SETTINGS, setting)
 from .analysis.modes import MODES
 from .config import (
     Model, Training, Evaluation, Split, Estimator, Output, Preprocessing,
@@ -51,7 +52,7 @@ from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, reso
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room, check_permutation_settings,
                                           permutation_nulls)
 from neural_mi.data.grid import refuse_mixed_streams
-from neural_mi.data.plan import (RowPlan, Stream, resolve_stream, resolve_streams, report_dropped, drop_note,
+from neural_mi.data.plan import (RowPlan, Stream, resolve_streams, report_dropped, drop_note,
                                  refuse_spike_times, signal_entry, check_record, check_clocks, clock_of,
                                  warn_spikes_at_window_start)
 from neural_mi.estimators import ESTIMATORS, trains_network
@@ -169,8 +170,7 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     The data are prepared once per combination of these values, and each preparation runs the rest of the grid,
     so that every configuration computes what a separate call with its settings computes. Each part is a copy of
     the record with the values of the part. The parts merge into one result whose configurations follow the full
-    grid. ``processors`` maps the slot of the settings of each stream's processor to that processor
-    (validation._stream_processors).
+    grid. ``processors`` maps the name of each stream to its processor (validation._stream_processors).
     """
     full_grid = dict(call.grid)
     inner = {k: v for k, v in full_grid.items() if k not in prep_grid}
@@ -182,8 +182,9 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
                        pairs_of_one_signal=True)
     if 'lag' in prep_grid:
         # The data of the call are checked before the lags move them in time (DataValidator(lagged=...)).
-        DataValidator(call.x_stream().data, call.data('y'), call.settings.get('processor_type_x'),
-                      call.settings.get('processor_type_y'), names=call.quantity.signals[:2]).validate()
+        DataValidator(call.x_stream().data, call.data('y'), call.x_stream().processor,
+                      call.streams['y'].processor if 'y' in call.streams else None,
+                      names=call.quantity.signals[:2]).validate()
         lagged = _lagged_streams(call, prep_grid['lag'], call.equalize_rows)
     records = []
     for fixed in split_grid(prep_grid)[0]:
@@ -195,20 +196,12 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
         if 'lag' in fixed:
             for name, data in lagged[fixed['lag']].items():
                 streams[name] = replace(streams[name], data=data)
-        # X's processor takes the values of the part that it reads. Y and W arrive with their settings resolved,
-        # X's where they had none, so each adds the values of the part that its processor takes.
-        settings['processor_params_x'] = {**(settings.get('processor_params_x') or {}),
-                                          **_accepted(fixed, processors['processor_params_x'])}
-        if 'x' in streams and streams['x'].processor is not None:
-            streams['x'] = replace(streams['x'], params=settings['processor_params_x'])
-        if 'processor_params_y' in processors and settings.get('processor_params_y') is not None:
-            settings['processor_params_y'] = {**settings['processor_params_y'],
-                                              **_accepted(fixed, processors['processor_params_y'])}
-            if 'y' in streams and streams['y'].processor is not None:
-                streams['y'] = replace(streams['y'], params=settings['processor_params_y'])
-        if 'w_processor_params' in processors and 'w' in streams and streams['w'].processor is not None:
-            streams['w'] = replace(streams['w'], params={**streams['w'].params,
-                                                         **_accepted(fixed, processors['w_processor_params'])})
+        # Each stream that a processor reads takes the values of the part that its processor accepts. Y and W
+        # arrive with their settings resolved, X's where they had none (data.plan.resolve_streams).
+        for name, processor in processors.items():
+            if name in streams and streams[name].processor is not None:
+                streams[name] = replace(streams[name], params={**streams[name].params,
+                                                               **_accepted(fixed, processor)})
         if call.quantity.offsets is not None:
             # A function over time reads one row for each time step, the shortest step of its signals. A part reads
             # the step from its own settings, so a bin_size or a sample_rate of the grid sets its rows.
@@ -231,8 +224,6 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
         records = _equalized(records)
     parts = [(fixed, _run(part)) for fixed, part in records]
     params = dict(parts[0][1].settings)
-    for key in ('processor_params_x', 'processor_params_y'):
-        params[key] = call.settings.get(key)
     params['base_params'] = {**params.get('base_params', {}), **prep_grid}
     return merge_results(parts, full_grid, params)
 
@@ -329,12 +320,6 @@ def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict]):
     several = len(kind.terms) > 1 and (kind.offsets is None or bool(offsets_of(kind, fixed, with_w).get('C')))
     return x_data, y_data, w_data, streams, Quantity(kind.name, **{k: v for k, v in fixed.items() if v is not None}), \
         sweep_grid, several
-
-
-# The keys of the settings that describe a stream, by its name.
-_READING_KEYS = {'x': ('processor_type_x', 'processor_params_x', 'x_time'),
-                 'y': ('processor_type_y', 'processor_params_y', 'y_time'),
-                 'w': ('w_processor_type', 'w_processor_params', 'w_time')}
 
 
 def _signals_record(data_of, resolved, kind) -> Dict[str, Dict[str, Any]]:
@@ -497,11 +482,11 @@ def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, A
     own samples. The items of a spike signal are its neurons, so a spike signal keeps every neuron.
     :func:`_equalized` then gives the rows of every lag one number."""
     named = OrderedDict((name, stream.data) for name, stream in call.streams.items())
-    kind_x = call.settings.get('processor_type_x')
+    kind_x = call.x_stream().processor
     kinds = {name: stream.processor or kind_x for name, stream in call.streams.items()}
-    sample_rate = next((params.get('sample_rate') for params in (call.settings.get('processor_params_x'),
-                                                                  call.settings.get('processor_params_y')) if params
-                        and params.get('sample_rate') is not None), None)
+    sample_rate = next((stream.params.get('sample_rate') for stream in (call.x_stream(), call.streams.get('y'))
+                        if stream is not None and stream.processor is not None and stream.params
+                        and stream.params.get('sample_rate') is not None), None)
     lags = list(lags)
     if sample_rate is not None:
         logger.info(f"Lag units: seconds (sample_rate={sample_rate} Hz). Lag range [{min(lags)}, {max(lags)}]s = "
@@ -1021,8 +1006,6 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     signals = _signals_record(data_of, resolved, kind)
     x_name = 'x' if 'x' in resolved else next(iter(resolved))
     processor_x, processor_y = resolved[x_name].processor, resolved['y'].processor
-    params_x = resolved[x_name].params if processor_x is not None else None
-    params_y = resolved['y'].params if processor_y is not None else None
     processor_w = resolved['w'].processor if 'w' in resolved else None
     if w_data is not None and not reads_w:
         warnings.warn(
@@ -1042,16 +1025,9 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
                             by_offsets=kind.offsets is not None and not _rows_are_the_input(kind, parameters),
                             function=function)
 
-    # A stream that a record or the window of the call describes counts as described by the caller.
-    by_record = {key for name in described for key in _READING_KEYS.get(name, ())
-                 if not key.endswith('_time') or described[name][1] is not None}
-    set_by_caller = (frozenset(settings) | frozenset(by_record) | frozenset(own) | frozenset(fit)
-                     | frozenset(grid or {}))
-    # The tasks read how X and Y are read, the clocks and the run's own settings from the settings.
-    for key, value in (('x_time', resolved[x_name].time), ('y_time', resolved['y'].time),
-                       ('processor_type_x', processor_x), ('processor_params_x', params_x),
-                       ('processor_type_y', processor_y), ('processor_params_y', params_y),
-                       ('verbose', verbose), ('show_progress', show_progress), ('device', device),
+    set_by_caller = frozenset(settings) | frozenset(own) | frozenset(fit) | frozenset(grid or {})
+    # The tasks read the run's own settings from the settings, and every stream from the plan of its rows.
+    for key, value in (('verbose', verbose), ('show_progress', show_progress), ('device', device),
                        ('random_seed', seed)):
         if value is not None:
             settings[key] = value
@@ -1087,8 +1063,8 @@ def _run(call: Call) -> Results:
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
         if call.grid_part is None:
-            processors = _stream_processors('w' in call.quantity.streams_read(), call.settings.get('processor_type_x'),
-                                            call.settings.get('processor_type_y'),
+            processors = _stream_processors('w' in call.quantity.streams_read(), call.x_stream().processor,
+                                            call.streams['y'].processor if 'y' in call.streams else None,
                                             call.streams['w'].processor if 'w' in call.streams else None,
                                             call.data('w'))
             prep_grid = _preparation_grid(call.mode, call.grid, processors,
@@ -1119,15 +1095,11 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     kind, parameters = call.quantity, call.quantity_parameters
     offsets = kind.offsets is not None
     reads_w = 'w' in kind.streams_read()
-    x_stream = call.x_stream()
+    # Every stream of the call as the call resolved it (data.plan.Stream): its data, clock, processor and settings.
+    x_stream, y_stream, w_stream = call.x_stream(), call.streams.get('y'), call.streams.get('w')
     x_data, y_data, w_data = x_stream.data, call.data('y'), call.data('w')
-    x_time = x_stream.time
-    y_time = call.streams['y'].time if 'y' in call.streams else None
-    w_time = call.streams['w'].time if 'w' in call.streams else None
-    processor_type_x, processor_params_x = settings.get('processor_type_x'), settings.get('processor_params_x')
-    processor_type_y, processor_params_y = settings.get('processor_type_y'), settings.get('processor_params_y')
-    w_processor_type = call.streams['w'].processor if 'w' in call.streams else None
-    w_processor_params = call.streams['w'].params if 'w' in call.streams and w_processor_type else None
+    processor_of = {name: (stream.processor if stream is not None else None)
+                    for name, stream in (('x', x_stream), ('y', y_stream), ('w', w_stream))}
 
     # The settings the mode sets itself where the caller left them unset (analysis/modes.py, MODES). A grid key
     # counts as set: each grid point is resolved where it is merged.
@@ -1143,22 +1115,21 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     for params in grid_settings(settings, grid, _LOSS_SETTINGS):
         _announce_loss(params)
 
-    DataValidator(x_data, y_data, processor_type_x, processor_type_y,
+    DataValidator(x_data, y_data, processor_of['x'], processor_of['y'],
                   lagged=bool(call.grid_part and 'lag' in call.grid_part), names=kind.signals[:2]).validate()
     # Checked per side, since the two sides can name different encoders and are read through their own
     # processor. A sequential encoder on Y with a static Y is the same mistake as on X. Every encoder a grid names
     # is checked. A quantity defined by time offsets builds its rows from raw (T, n_channels) series. That is the
     # shape that it expects.
-    sides = [('encoder', setting(params, 'encoder'), 'processor_type_x', x_data)
+    sides = [('encoder', setting(params, 'encoder'), 'x', x_data)
              for params in grid_settings(settings, grid, ('encoder',))]
-    sides += [('encoder_y', params['encoder_y'], 'processor_type_y', y_data)
+    sides += [('encoder_y', params['encoder_y'], 'y', y_data)
               for params in grid_settings(settings, grid, ('encoder_y',))
               if params.get('encoder_y') is not None]
-    for name, encoder, processor_key, side_data in sides:
+    for name, encoder, stream, side_data in sides:
         side_time_dim = hasattr(side_data, 'ndim') and side_data.ndim == 3
-        if (settings.get(processor_key) is None and getattr(ENCODERS.get(str(encoder).lower()), 'needs_time_axis', False)
+        if (processor_of[stream] is None and getattr(ENCODERS.get(str(encoder).lower()), 'needs_time_axis', False)
                 and not side_time_dim and not offsets):
-            stream = processor_key[-1]
             raise ValueError(
                 f"{name}='{encoder}' needs rows with a time axis. The call takes the rows of {stream.upper()} as "
                 f"given, so they have none. Pass window_size=..., so that the window of the call cuts "
@@ -1168,12 +1139,19 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     # How the encoders scale each stream (Model(use_input_scaling=...)), decided once here from the kind of rows each
     # stream gives, before the paths below clear the processor types of rows they build themselves
     # (data.processors.stream_scaling). Without y_data, Y is half of X's channels.
-    scaling_kinds = {
-        'x': stream_kind_of(processor_type_x, processor_params_x),
-        'w': stream_kind_of(w_processor_type, w_processor_params),
-        'y': (stream_kind_of(processor_type_y, processor_params_y) if y_data is not None
-              else stream_kind_of(processor_type_x, processor_params_x))}
+    def kind_of(stream):
+        return stream_kind_of(stream.processor, stream.params if stream.processor else None) if stream is not None \
+            else stream_kind_of(None, None)
+    scaling_kinds = {'x': kind_of(x_stream), 'w': kind_of(w_stream),
+                     'y': kind_of(y_stream) if y_data is not None else kind_of(x_stream)}
     settings['_scaled_streams'] = scaled_streams(settings, scaling_kinds)
+    # The value that pads the spike times of each side, as the record of that side reads it. Y reads X's record
+    # where the call has no Y. A network reads it where it masks padded slots or scales spike times
+    # (models.factory), and a saved network keeps it.
+    y_record = y_stream if y_stream is not None else x_stream
+    settings['_padding_values'] = {
+        side: processor_setting('spike', record.params if record.processor is not None else {}, 'padding_value')
+        for side, record in (('x', x_stream), ('y', y_record))}
     # An estimator that reads the covariance of the rows reads nothing meaningful in padded spike times.
     estimator_spec = ESTIMATORS.get(settings.get('estimator'))
     times = [name for name, kind in scaling_kinds.items() if kind == 'spike_times' and call.data(name) is not None]
@@ -1186,7 +1164,6 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     # The streams as Preprocessing(...) asks, before any rows are built from them, and the data check, which
     # changes nothing (neural_mi/transforms.py). A quantity defined by time offsets takes both on its series,
     # once its streams are on one grid (estimate.prepare_offsets).
-    processor_of = {'x': processor_type_x, 'y': processor_type_y, 'w': w_processor_type}
     if not offsets:
         prepared = _prepare_streams(OrderedDict(x=x_data, y=y_data, w=w_data), processor_of, call.preprocessing,
                                     quantity=named(call.mode, call.function), rate=False, check=True,
@@ -1197,19 +1174,20 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     # Every other call cuts them once, here. Every stream is read by a processor, its own or X's, or arrives as
     # rows built already, and the two cannot share a call.
     reads_w_rows = reads_w and not offsets and w_data is not None
-    kinds = OrderedDict([('x', processor_type_x)] + ([('w', w_processor_type)] if reads_w_rows else [])
-                        + ([('y', processor_type_y)] if y_data is not None else []))
+    kinds = OrderedDict([('x', processor_of['x'])] + ([('w', processor_of['w'])] if reads_w_rows else [])
+                        + ([('y', processor_of['y'])] if y_data is not None else []))
     if not offsets:
         refuse_mixed_streams([n for n, k in kinds.items() if k is None], [n for n, k in kinds.items() if k is not None])
-    windowed = processor_type_x is not None
+    windowed = processor_of['x'] is not None
     shifts = bool(settings.get('use_random_window_offset')) and windowed and not offsets
     streams = OrderedDict()
     if windowed and not offsets:
-        streams['x'] = resolve_stream(x_data, x_time, processor_type_x, processor_params_x)
+        # The records of the call with the data as Preprocessing(...) left them. Their settings are resolved once.
+        streams['x'] = replace(x_stream, data=x_data)
         if reads_w_rows:
-            streams['w'] = resolve_stream(w_data, w_time, w_processor_type, w_processor_params)
+            streams['w'] = replace(w_stream, data=w_data)
         if y_data is not None:
-            streams['y'] = resolve_stream(y_data, y_time, processor_type_y, processor_params_y)
+            streams['y'] = replace(y_stream, data=y_data)
     plan = None
     if not offsets:
         if reads_w and w_data is None:
@@ -1230,7 +1208,6 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
             plan = plan.cut(np.arange(cap))
         if rows_only:
             return len(plan)
-        processors = {name: s.processor for name, s in streams.items()}
         # The rows at offset 0, built here for the count and the data check. Rows that do not shift are kept,
         # and every task reads them. Rows that shift stay unbuilt, and each task builds them in its own
         # process.
@@ -1244,8 +1221,8 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         if plan.geometry() is not None:
             record_rows(settings, plan.geometry())
         estimate._warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings, call.mode,
-                                      rows=dict(built['windows']), processors=processors, sweep_grid=grid,
-                                      encoder_scales=_encoders_scale(settings, processors), dropped=dropped)
+                                      rows=dict(built['windows']), streams=streams, sweep_grid=grid,
+                                      encoder_scales=_encoders_scale(settings), dropped=dropped)
     estimate._warn_if_shift_windows_dead(settings, call.mode, shifts or (offsets and int(parameters.get('stride') or 1) > 1),
                                 user_set_keys=call.set_by_caller, offsets=offsets)
 
@@ -1303,11 +1280,6 @@ def _as_list(value):
     return list(value) if isinstance(value, (range, np.ndarray)) else value
 
 
-# The keys under which the engine hands the resolved streams to the tasks. A result records the signals of the call
-# in their place (_signals_record).
-_STREAM_KEYS = frozenset(key for keys in _READING_KEYS.values() for key in keys)
-
-
 def _params_of(call: Call) -> Dict[str, Any]:
     """The settings recorded on the result: the signals of the call under the arguments that took them
     (``signals``), the window of the call and the resolved settings, with every grid key holding its grid in
@@ -1318,7 +1290,7 @@ def _params_of(call: Call) -> Dict[str, Any]:
     params = {'function': call.function,
               'signals': call.signals,
               **call.window,
-              'base_params': {k: v for k, v in {**settings, **call.grid}.items() if k not in _STREAM_KEYS},
+              'base_params': {**settings, **call.grid},
               'sweep_grid': call.grid or None,
               'units': settings['units'],
               'estimator': settings['estimator'],

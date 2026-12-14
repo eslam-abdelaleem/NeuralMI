@@ -10,14 +10,28 @@ from neural_mi.analysis.modes import mode_settings
 from neural_mi.defaults import base_settings
 
 
-def run_precision_analysis(x, y, params, **given):
-    """The analysis with its settings resolved from ``params`` and ``given``, as a call resolves them."""
-    return precision_module.run_precision_analysis(x, y, base_settings(params), **mode_settings('precision', given))
+def run_precision_analysis(x, y, params, record=None, time=None, **given):
+    """The analysis with its settings resolved from ``params`` and ``given``, as a call resolves them. ``record``
+    gives X and Y the processor and the settings of a record that the call windows (data.plan.Stream), and ``time``
+    their clock. Without it X and Y are rows built already. The empty value and the pad of each side come from the
+    records, as a call reads them (precision.side_padding)."""
+    if record is not None:
+        processor, settings = record
+        x, y = resolve_stream(x, time, processor, settings), resolve_stream(y, time, processor, settings)
+    else:
+        x, y = Stream(x), Stream(y)
+    window = x.params.get('window_size') if x.processor is not None else None
+    padding = {'empty_values': (precision_module._empty_value(x),
+                                precision_module._empty_value(y if y.processor is not None else x)),
+               'pads': (precision_module._pad(x, window), precision_module._pad(y, window))}
+    return precision_module.run_precision_analysis(x, y, base_settings(params), **mode_settings('precision', given),
+                                                   **padding)
 from neural_mi.data.corruption import corrupt
 from neural_mi.data.shifters import WindowShifter
 from neural_mi.training.trainer import Trainer
 import neural_mi.training.split as split_module
 from neural_mi.analysis.estimate import pair_plan
+from neural_mi.data.plan import Stream, resolve_stream
 
 
 def test_rounding_moves_values_to_bin_centres():
@@ -63,15 +77,21 @@ def test_unknown_method_raises():
 
 
 def test_empty_value_follows_each_sides_processor():
+    from types import SimpleNamespace
     empty = precision_module._empty_value
-    spikes = {'processor_type_x': 'spike', 'processor_params_x': {'window_size': 1.0}}
-    assert empty(spikes, 'x') == 0.0
-    assert empty({**spikes, 'processor_params_x': {'padding_value': -1.0}}, 'x') == -1.0
+    trains = [np.array([0.1, 0.4])]
+    def spikes(**settings):
+        return resolve_stream(trains, None, 'spike', {'window_size': 1.0, **settings})
+    assert empty(spikes()) == 0.0
+    assert empty(spikes(padding_value=-1.0)) == -1.0
     # Binned spikes mark an empty bin with zero, whatever padding_value says.
-    assert empty({**spikes, 'processor_params_x': {'bin_size': 0.1, 'padding_value': -1.0}}, 'x') == 0.0
-    # Y reads with X's processor and parameters when it names none.
-    assert empty({**spikes, 'processor_params_x': {'padding_value': -1.0}}, 'y') == -1.0
-    assert empty({'processor_type_x': 'continuous'}, 'x') == 0.0
+    assert empty(spikes(bin_size=0.1, padding_value=-1.0)) == 0.0
+    # Y reads with X's record when it has no processor of its own, and where the call has no Y.
+    x = spikes(padding_value=-1.0)
+    for streams in ({'x': x, 'y': Stream(np.zeros((5, 1)))}, {'x': x}):
+        call = SimpleNamespace(x_stream=lambda: x, streams=streams)
+        assert precision_module.side_padding(call)['empty_values'] == (-1.0, -1.0)
+    assert empty(resolve_stream(np.zeros((5, 1)), None, 'continuous', {'window_size': 1.0})) == 0.0
 
 
 def test_precision_mode_never_corrupts_unused_spike_slots(monkeypatch):
@@ -247,15 +267,11 @@ def test_run_precision_analysis_shift_windows_reaches_reachable_pair():
         'embedding_dim': 4, 'n_layers': 1, 'use_variational': False,
         'encoder': 'mlp', 'max_rows_at_once': 512, 'kernel_size': 3,
         'use_bidirectional': False, 'n_heads': 4,
-        'processor_type_x': 'continuous',
-        'processor_params_x': {'window_size': window_size, 'step_size': window_size},
-        'processor_type_y': 'continuous',
-        'processor_params_y': {'window_size': window_size, 'step_size': window_size},
         'use_random_window_offset': True,
     }
     results = run_precision_analysis(
-        x_data, y_data, base_params, corruption_levels=[0.1, 0.5], corrupted_signal='x',
-        corruption_method='rounding', threshold_fraction=0.9,
+        x_data, y_data, base_params, record=('continuous', {'window_size': window_size, 'step_size': window_size}),
+        corruption_levels=[0.1, 0.5], corrupted_signal='x', corruption_method='rounding', threshold_fraction=0.9,
     )
     assert np.isfinite(results['details']['baseline_mi'])
     assert np.all(np.isfinite(results['dataframe']['train_mi'].values))
@@ -302,15 +318,11 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
         'embedding_dim': 4, 'n_layers': 1, 'use_variational': False,
         'encoder': 'mlp', 'max_rows_at_once': 512, 'kernel_size': 3,
         'use_bidirectional': False, 'n_heads': 4,
-        'processor_type_x': 'continuous',
-        'processor_params_x': {'window_size': window_size, 'step_size': window_size},
-        'processor_type_y': 'continuous',
-        'processor_params_y': {'window_size': window_size, 'step_size': window_size},
         'use_random_window_offset': True,
     }
     run_precision_analysis(
-        x_data, y_data, base_params, corruption_levels=[0.5], corrupted_signal='both',
-        corruption_method='rounding', threshold_fraction=0.9,
+        x_data, y_data, base_params, record=('continuous', {'window_size': window_size, 'step_size': window_size}),
+        corruption_levels=[0.5], corrupted_signal='both', corruption_method='rounding', threshold_fraction=0.9,
     )
 
     assert len(_captured_tau0) == 2, "Expected one tau=0.0 corruption call each for x and y"
@@ -320,7 +332,9 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
     # raw arrays -- deterministic regardless of what shift the live dataset
     # ended training at.
     from neural_mi.data.plan import RowPlan
-    windows = pair_plan(x_data, y_data, base_params).rows()['windows']
+    settings = {'window_size': window_size, 'step_size': window_size}
+    windows = pair_plan(resolve_stream(x_data, None, 'continuous', settings),
+                        resolve_stream(y_data, None, 'continuous', settings), base_params).rows()['windows']
     x0, y0 = windows['x'], windows['y']
 
     torch.testing.assert_close(_captured_tau0[0], x0[train_idx])
@@ -350,15 +364,10 @@ def test_precision_windows_on_the_timestamps_like_every_other_mode(monkeypatch):
     t = np.arange(0, 80, 1 / 25.0)
     x = np.sin(2 * np.pi * 0.3 * t)[:, None]
     y = np.cos(2 * np.pi * 0.3 * t)[:, None]
-    base_params = {
-        'x_time': t, 'y_time': t,
-        'use_random_window_offset': False,
-        'processor_type_x': 'continuous', 'processor_type_y': 'continuous',
-        'processor_params_x': {'window_size': 1.0, 'step_size': 1.0},
-        'processor_params_y': {'window_size': 1.0, 'step_size': 1.0},
-    }
+    base_params = {'use_random_window_offset': False}
     with pytest.raises(Built):
-        run_precision_analysis(x, y, base_params, corruption_levels=[0.1])
+        run_precision_analysis(x, y, base_params, record=('continuous', {'window_size': 1.0, 'step_size': 1.0}),
+                               time=t, corruption_levels=[0.1])
 
     plan = seen['plan']
     windows = plan.rows()['windows']

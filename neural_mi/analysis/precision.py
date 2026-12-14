@@ -11,9 +11,9 @@ measurement, such as unused spike-time slots, are never corrupted.
 import torch
 import numpy as np
 import pandas as pd
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
-from neural_mi.defaults import setting
+from neural_mi.defaults import processor_setting, setting
 from neural_mi.analysis.task import TRAINED_KEY, make_task, run_training_task
 from neural_mi.analysis.assemble import convert_record
 from neural_mi.analysis.estimate import _floor_at_zero, _produced, pair_plan
@@ -29,37 +29,42 @@ import warnings
 from neural_mi.messages import logger, user_stacklevel
 
 
-def _empty_value(base_params: Dict[str, Any], side: str) -> float:
-    """The value of an entry that holds no measurement on one side.
+def _empty_value(stream) -> float:
+    """The value of an entry that holds no measurement in the windows of the record ``stream``
+    (:class:`neural_mi.data.plan.Stream`).
 
     Spike times are windowed into fixed slots padded with ``padding_value``.
     Every other representation (binned spikes, continuous samples with
     zero-padded gaps, unwindowed arrays) marks an empty entry with zero.
     """
-    proc = base_params.get(f'processor_type_{side}')
-    params = base_params.get(f'processor_params_{side}')
-    if side == 'y' and proc is None:
-        proc = base_params.get('processor_type_x')
-        params = params if params is not None else base_params.get('processor_params_x')
-    params = params or {}
-    if proc == 'spike' and params.get('bin_size') is None:
-        return float(params.get('padding_value', 0.0))
+    if stream.processor == 'spike' and stream.params.get('bin_size') is None:
+        return float(processor_setting('spike', stream.params, 'padding_value'))
     return 0.0
 
 
-def _pad(base_params: Dict[str, Any], side: str) -> float:
-    """The pad that a window of spike times adds to every stored time on one side (``start_pad_fraction`` of
-    the window), or 0 for every other representation."""
-    proc, params = base_params.get(f'processor_type_{side}'), base_params.get(f'processor_params_{side}') or {}
-    if proc != 'spike' or params.get('bin_size') is not None:
+def _pad(stream, window: Optional[float]) -> float:
+    """The pad that a window of spike times adds to every stored time (``start_pad_fraction`` of the window), or 0
+    for every other representation. ``window`` is the window of X, for a record that has none of its own."""
+    if stream is None or stream.processor != 'spike' or stream.params.get('bin_size') is not None:
         return 0.0
-    window = params.get('window_size') or (base_params.get('processor_params_x') or {}).get('window_size')
-    return float(params.get('start_pad_fraction') or 0.0) * float(window or 0.0)
+    window = stream.params.get('window_size') or window
+    return float(processor_setting('spike', stream.params, 'start_pad_fraction') or 0.0) * float(window or 0.0)
+
+
+def side_padding(call) -> Dict[str, Tuple[float, float]]:
+    """The value of an empty entry and the pad of the spike times of X and of Y, read from the records of the call
+    (``Call.streams``). Y reads X's record where the call has no Y, and its empty value with X's record when it has
+    no processor of its own."""
+    x = call.x_stream()
+    y = call.streams.get('y') or x
+    window = x.params.get('window_size') if x.processor is not None else None
+    return {'empty_values': (_empty_value(x), _empty_value(y if y.processor is not None else x)),
+            'pads': (_pad(x, window), _pad(y, window))}
 
 def run_precision_analysis(
     x_data: Any, y_data: Any, base_params: Dict[str, Any], *,
     corruption_levels: List[float], corrupted_signal: str, corruption_method: str, n_noise_draws: int,
-    threshold_fraction: Union[float, List[float]],
+    threshold_fraction: Union[float, List[float]], empty_values: Tuple[float, float], pads: Tuple[float, float],
 ) -> Dict[str, Any]:
     """Estimate spike-timing precision via a "Train Once, Evaluate Many" sweep.
 
@@ -170,8 +175,7 @@ def run_precision_analysis(
         raise ValueError(f"corruption_method must be one of {list(METHODS)}, got {corruption_method!r}.")
     # Entries that hold no measurement (unused spike-time slots, empty bins,
     # zero-padded gaps) are never corrupted, so neither method invents activity.
-    empty_x, empty_y = _empty_value(base_params, 'x'), _empty_value(base_params, 'y')
-    pad_x, pad_y = _pad(base_params, 'x'), _pad(base_params, 'y')
+    (empty_x, empty_y), (pad_x, pad_y) = empty_values, pads
     noise = corruption_method == 'noise'
     # The noise comes from the call's seed (neural_mi/seeds.py), not from
     # whatever state the baseline's training left behind.
@@ -360,5 +364,6 @@ def _precision_details(out, to_bits) -> Dict[str, Any]:
 
 
 def _prepare_precision(call) -> Dict[str, Any]:
-    return {'precision_kwargs': dict(call.mode_settings)}
+    """The settings of the mode, with the empty value and the pad of each side from the records of the call."""
+    return {'precision_kwargs': {**call.mode_settings, **side_padding(call)}}
 

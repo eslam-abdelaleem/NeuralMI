@@ -547,3 +547,72 @@ def test_equalize_rows_measures_a_signal_at_another_rate_in_its_own_samples():
                                         estimator=nmi.Estimator('gaussian'), show_progress=False, verbose=False)
         rows[equalize] = [int(result.details[cid]['trainings']['train_eval_rows'].max()) for cid in sorted(result.details)]
     assert rows[True] == [min(rows[False])] * 2
+
+
+class TestEachStreamIsDescribedOnce:
+    """The call describes each signal once, by its record (data.plan.Stream). The settings of the call hold no key of
+    a stream, a grid varies the settings of the records and of the groups, and the arguments of every function are
+    no keys of a grid. The names of the keys that described a stream before are built from their parts below, so
+    that no file names them."""
+
+    EARLIER = ['_'.join(('processor', part, side)) for part in ('type', 'params') for side in ('x', 'y')] + [
+        f"{side}_time" for side in ('x', 'y')]
+
+    @staticmethod
+    def _xy():
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((300, 2))
+        return x, x + rng.standard_normal((300, 2))
+
+    @pytest.mark.parametrize('key', EARLIER + ['gamma'])
+    def test_a_grid_refuses_a_key_that_no_place_has(self, key):
+        x, y = self._xy()
+        with pytest.raises(TypeError, match=rf"sweep_grid of mi\(\) takes no key `{key}`\. No other part of the "
+                                            rf"library has it"):
+            nmi.mi(x, y, window_size=5, sweep_grid={key: [None]}, estimator=nmi.Estimator('gaussian'),
+                   show_progress=False, verbose=False)
+
+    @pytest.mark.parametrize('key', ['verbose', 'show_progress', 'device', 'warn_networks_above'])
+    def test_a_grid_answers_an_argument_of_every_function_as_it_answers_n_workers(self, key):
+        x, y = self._xy()
+        with pytest.raises(TypeError, match=rf"takes no key `{key}`\. It is an argument of every function"):
+            nmi.mi(x, y, sweep_grid={key: [None]}, show_progress=False, verbose=False)
+
+    def test_a_record_suggests_no_key_of_a_grid_for_a_setting_that_it_does_not_have(self):
+        x, _ = self._xy()
+        with pytest.raises(TypeError) as refused:
+            nmi.Continuous(x, time=np.arange(300) / 100.0)
+        assert not any(key in str(refused.value) for key in self.EARLIER)
+
+    def test_a_result_records_no_key_of_a_stream(self):
+        x, y = self._xy()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.mi(x, y, window_size=[2, 4], estimator=nmi.Estimator('gaussian'), show_progress=False,
+                            verbose=False)
+        assert not set(self.EARLIER) & set(result.settings) and not set(self.EARLIER) & set(result.settings['base_params'])
+
+    def test_the_scale_of_each_stream_is_read_from_its_own_record(self):
+        # Counts divided by the bin width are far from unit scale, so the data check describes the rows of each.
+        rng = np.random.default_rng(1)
+        spikes = [nmi.Spikes([np.sort(rng.uniform(0, 30, 3000)) for _ in range(2)], bin_size=0.01,
+                             convert_counts_to_rates=True) for _ in range(3)]
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            nmi.conditional_mi(spikes[0], spikes[1], given=spikes[2], window_size=0.5,
+                               model=nmi.Model(embedding_dim=2, hidden_dim=8, use_input_scaling=False),
+                               training=nmi.Training(max_epochs=2), seed=0, show_progress=False, verbose=False)
+        said = [str(w.message) for w in caught if 'The rows of the spike signal' in str(w.message)]
+        assert said and all('spike counts per bin' in text for text in said)
+        assert not any('spike times within each window' in text for text in said)
+
+    def test_a_function_over_time_resolves_the_settings_of_a_record_once(self):
+        rng = np.random.default_rng(2)
+        a, b = ([np.sort(rng.uniform(0, 20, 400))] for _ in range(2))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            nmi.transfer_entropy(source=nmi.Spikes(a, bin_size=0.1, burst_factor=3.0), target=nmi.Spikes(b, bin_size=0.1),
+                                 history_window=2, estimator=nmi.Estimator('gaussian'), show_progress=False,
+                                 verbose=False)
+        said = [str(w.message) for w in caught if 'burst_factor' in str(w.message)]
+        assert len(said) == 1 and 'raised' not in said[0]

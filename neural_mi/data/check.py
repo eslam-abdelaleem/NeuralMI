@@ -19,17 +19,16 @@ from neural_mi.data.processors import stream_kind_of
 from neural_mi.transforms import ARWhitening, constant_channels, describe
 
 
-def _spike_population_extent(spikes: list, base_params: dict, side: str = 'x') -> Tuple[float, float]:
+def _spike_population_extent(spikes: list, duration: Optional[float] = None) -> Tuple[float, float]:
     """``(t_start, t_end)`` of a raw spike-time population.
 
     Follows ``SpikeDataset.get_temporal_extent()``: ``t_start`` is the earliest
-    spike across neurons, and ``t_end`` is ``processor_params_<side>['duration']``
-    when the caller set it (a recording can extend past its last spike),
-    otherwise the latest spike across neurons.
+    spike across neurons, and ``t_end`` is ``duration`` when the record of the
+    spikes sets it (a recording can extend past its last spike), otherwise the
+    latest spike across neurons.
     """
     valid = [np.asarray(st) for st in spikes if len(st) > 0]
     t_start = min((st[0] for st in valid), default=0.0)
-    duration = (base_params.get(f'processor_params_{side}') or {}).get('duration')
     if duration is not None:
         t_end = float(duration)
     else:

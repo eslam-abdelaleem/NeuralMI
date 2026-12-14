@@ -435,14 +435,13 @@ def test_the_rows_of_every_processor_move():
     a shifter."""
     from neural_mi.data.plan import PAIR, RowPlan
     rng = np.random.default_rng(0)
-    params = {'processor_type_x': 'spike', 'processor_params_x': {'window_size': 0.5}, 'processor_type_y': 'spike',
-              'processor_params_y': {'window_size': 0.5}, 'use_random_window_offset': True}
-    dataset = pair_plan(_spikes(seed=0), _spikes(seed=1), params).build(PAIR)
+    from neural_mi.data.plan import resolve_stream
+    spikes = [resolve_stream(_spikes(seed=seed), None, 'spike', {'window_size': 0.5}) for seed in (0, 1)]
+    dataset = pair_plan(*spikes, {'use_random_window_offset': True}).build(PAIR)
     assert dataset.shifter is not None
-    params = {'processor_type_x': 'continuous', 'processor_params_x': {'window_size': 20},
-              'processor_type_y': 'continuous', 'processor_params_y': {'window_size': 20}, 'use_random_window_offset': False}
     x = rng.standard_normal((3000, 2))
-    assert pair_plan(x, x.copy(), params).build(PAIR).shifter is None
+    series = [resolve_stream(data, None, 'continuous', {'window_size': 20}) for data in (x, x.copy())]
+    assert pair_plan(*series, {'use_random_window_offset': False}).build(PAIR).shifter is None
 
 
 @pytest.mark.parametrize('stream', ['y', 'w'])

@@ -23,7 +23,7 @@ import numpy as np
 import torch
 
 from neural_mi.analysis.assemble import convert_record, embedding_values, network_values
-from neural_mi.analysis.estimate import _produced, _streams_of, grid_tasks, pair_plan
+from neural_mi.analysis.estimate import _produced, grid_tasks, pair_plan, stream_records
 from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.units import NATS_TO_BITS
 from neural_mi.defaults import setting
@@ -176,11 +176,25 @@ def _described(data) -> str:
     return f"{len(data)} spike trains" if isinstance(data, list) else f"the shape {tuple(data.shape)}"
 
 
-def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: str, n_channel_splits: int,
+def _halves(x, params: Dict[str, Any], channel_split_method: str, n_channel_splits: int,
             first_side_channels: Optional[Sequence[int]] = None, temporal_lag: Optional[int] = None,
-            shared_chosen: bool = False,
-            splits_chosen: bool = False) -> List[Tuple[torch.Tensor, torch.Tensor, Dict[str, Any]]]:
-    """The two halves of X for each split, with the parameters that fit them.
+            shared_chosen: bool = False, splits_chosen: bool = False) -> List[Tuple[Any, Any, Dict[str, Any]]]:
+    """The two halves of X for each split as records of the stream X (:class:`neural_mi.data.plan.Stream`), with
+    the parameters that fit them (:func:`_data_halves`). A half keeps the clock, the processor and the settings of
+    X. The lagged split pairs each sample of X with the sample temporal_lag samples later, so both halves keep the
+    times of the first half, and the row of a time pairs the sample of X at that time with the later sample."""
+    pairs = _data_halves(x.data, params, channel_split_method, n_channel_splits, first_side_channels, temporal_lag,
+                         shared_chosen, splits_chosen)
+    lagged = channel_split_method == 'lagged' and first_side_channels is None
+    clock = x.time[:-temporal_lag] if lagged and x.time is not None else x.time
+    return [(replace(x, data=a, time=clock), replace(x, data=b, time=clock), p) for a, b, p in pairs]
+
+
+def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: str, n_channel_splits: int,
+                 first_side_channels: Optional[Sequence[int]] = None, temporal_lag: Optional[int] = None,
+                 shared_chosen: bool = False,
+                 splits_chosen: bool = False) -> List[Tuple[torch.Tensor, torch.Tensor, Dict[str, Any]]]:
+    """The two halves of the data of X for each split, with the parameters that fit them.
 
     A list of ``first_side_channels`` gives one split: those channels against the other ones. Otherwise only
     ``'random'`` draws a new channel assignment per split, and no two of its splits divide the channels the same
@@ -233,11 +247,6 @@ def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: 
                              "samples later. Spike times have no samples, so the lagged split needs a continuous "
                              "signal or rows built already.")
         x_a, x_b = x_data[:-lag, ...], x_data[lag:, ...]
-        clock = params.get('x_time')
-        if clock is not None:
-            # Both halves keep the times of the first half, so that the row of a time pairs the sample of X at that
-            # time with the sample temporal_lag samples later.
-            params = {**params, 'x_time': clock[:-lag], 'y_time': clock[:-lag]}
         logger.info(f"The lagged split at temporal_lag={lag}: {x_a.shape[0]} aligned sample pairs.")
         return [(x_a, x_b, params)]
 
@@ -585,7 +594,7 @@ def run_dimensionality_analysis(
     first_a, first_b, _ = pairs[0]
     n_rows = _n_samples_for_shared_split(first_a, first_b if y_data is not None else None, params)
     train_idx, test_idx = _get_or_create_shared_split(params, n_rows)
-    views = [(i, _ensure_cpu(a), _ensure_cpu(b),
+    views = [(i, replace(a, data=_ensure_cpu(a.data)), replace(b, data=_ensure_cpu(b.data)),
               {**p, 'train_indices': train_idx, 'test_indices': test_idx})
              for i, (a, b, p) in enumerate(pairs)]
     split_ids = [v[0] for v in views]
@@ -843,7 +852,7 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_k
     the best restart (``best_restart_mi``) and the curve (``mi_running_max``), the running
     maximum of the best restarts over increasing dimension.
     """
-    x, y = _streams_of(x, y)
+    x, y = stream_records(x)
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'repeat_id']
     user_set = set(user_set_keys) if user_set_keys is not None else set(base_params)

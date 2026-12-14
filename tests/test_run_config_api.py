@@ -56,8 +56,6 @@ def test_the_signals_and_the_precision_route(capture_engine):
     nmi.coding_precision(nmi.Spikes([[1]], bin_size=0.01), nmi.Spikes([[1]], bin_size=0.01), window_size=0.1,
                          corruption_levels=[0.1, 0.2], corrupted_signal='y')
     call = capture_engine['call']
-    assert call.settings['processor_type_x'] == 'spike'
-    assert call.settings['processor_params_x']['bin_size'] == 0.01
     assert call.streams['x'].processor == 'spike' and call.streams['x'].params['bin_size'] == 0.01
     assert call.mode_settings == {'corruption_levels': [0.1, 0.2], 'corrupted_signal': 'y',
                                   'corruption_method': 'rounding', 'n_noise_draws': 50, 'threshold_fraction': 0.9}
@@ -180,8 +178,7 @@ def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
            training=Training(max_epochs=5), split=Split(split_method='random'), output=Output(units='nats'), window_size=1,
            sweep_grid={'hidden_dim': [4, 8]}, seed=3, show_progress=False)
     call = capture_engine['call']
-    assert call.set_by_caller == {'embedding_dim', 'max_epochs', 'split_method', 'units', 'processor_type_x',
-                                  'processor_params_x', 'processor_type_y', 'processor_params_y', 'hidden_dim'}
+    assert call.set_by_caller == {'embedding_dim', 'max_epochs', 'split_method', 'units', 'hidden_dim'}
     assert call.labels == {'channel_names_x': ['a']}
     nmi.mi([[1]], [[1]], lag=[0, 1])
     assert capture_engine['call'].set_by_caller == {'lag'}

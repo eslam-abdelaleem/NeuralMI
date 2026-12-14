@@ -182,15 +182,9 @@ def scaled_streams(params: Dict[str, Any], kinds: Dict[str, Optional[str]]) -> D
 def side_scaling(params: Dict[str, Any], x_streams=('x',), y_stream: str = 'y'
                  ) -> Tuple[Tuple[Optional[str], ...], Optional[str]]:
     """How a network scales each part of its X input, read from the streams ``x_streams``, and its Y
-    input, read from ``y_stream``: as :func:`neural_mi.engine.run` decided for every stream
-    (``_scaled_streams``), or else as the processors in ``params`` give, Y reading with X's when it has
-    none of its own."""
-    decided = params.get('_scaled_streams')
-    if decided is None:
-        kind_x = stream_kind_of(params.get('processor_type_x'), params.get('processor_params_x'))
-        kind_y = (stream_kind_of(params.get('processor_type_y'), params.get('processor_params_y'))
-                  if params.get('processor_type_y') else kind_x)
-        decided = scaled_streams(params, {'x': kind_x, 'w': kind_x, 'y': kind_y})
+    input, read from ``y_stream``: as the call decided for every stream from its record (``_scaled_streams``,
+    :func:`neural_mi.engine._estimate`). Settings without that decision scale no input."""
+    decided = params.get('_scaled_streams') or {}
 
     def scaling(names) -> Optional[str]:
         # A part built from several streams (a conditioning past of Y and W) is scaled as they are when they

@@ -10,7 +10,6 @@ from typing import Any, Dict, Optional, Tuple
 
 import torch.nn as nn
 
-from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.defaults import default_of, norm_layer_of, processor_setting, setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
@@ -55,7 +54,7 @@ ARCHITECTURE_KEYS = (
     'custom_critic', 'custom_encoder', 'custom_encoder_y', 'hidden_dim_head', 'n_layers_head',
     'use_variational', 'use_shared_encoder', 'max_rows_at_once',
     'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y',
-    'difference_term', 'processor_params_x', 'processor_params_y', 'use_input_scaling',
+    'difference_term', '_padding_values', 'use_input_scaling',
     'freeze_encoder', 'use_pretrained_weights_y', 'freeze_encoder_y',
     'input_scaling_x', 'input_scaling_y', 'warn_first_layer_parameters_above', 'use_zero_start',
 ) + MODEL_SETTINGS
@@ -107,6 +106,13 @@ def _scaling_modes(embedding_params: Dict[str, Any], n_parts_x: int
     return (fx if len(fx) == n_parts_x else fx[:1] * n_parts_x), embedding_params.get('input_scaling_y')
 
 
+def _side_padding(embedding_params: Dict[str, Any], side: str) -> float:
+    """The value that pads the spike times of ``side`` ('x' or 'y'): as the call read it from the record of that
+    side (``_padding_values``), or the default of a spike record."""
+    given = (embedding_params.get('_padding_values') or {}).get(side)
+    return given if given is not None else processor_setting('spike', {}, 'padding_value')
+
+
 def _scaled_input(net: nn.Module, embedding_params: Dict[str, Any], side: str, modes, centre: bool,
                   reads_padding: Optional[float] = None, always: bool = False) -> nn.Module:
     """``net`` behind :class:`InputScaling` for the input of ``side`` ('x' or 'y') under ``modes``
@@ -116,7 +122,7 @@ def _scaled_input(net: nn.Module, embedding_params: Dict[str, Any], side: str, m
     and keeps that value."""
     if not any(modes) and not always:
         return net
-    empty = processor_setting('spike', embedding_params.get(f'processor_params_{side}') or {}, 'padding_value')
+    empty = _side_padding(embedding_params, side)
     if reads_padding is not None:
         modes, empty = tuple('times' if mode else None for mode in modes), reads_padding
     return InputScaling(net, embedding_params[f'n_channels_{side}'], modes, centre=centre, empty=empty)
@@ -264,7 +270,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         return ConcatCritic(embedding_net=concat_net, scaling=scaling, **critic_kwargs)
 
     # X sets the architecture and Y follows it unless given its own, the same
-    # "unset means same as X" convention processor_type_y already uses. Naming
+    # "unset means same as X" convention that a signal Y without settings follows. Naming
     # a built-in for Y drops X's custom class on that side, since the two
     # settings are alternatives and the explicit one wins.
     _y_model = embedding_params.get('encoder_y')
@@ -454,11 +460,9 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # Only an encoder that names it gets it: one that takes **kwargs ignores
     # it, and its input is scaled as its stream asks (_scaled_input). Taken per
     # side, since X and Y can be processed differently.
-    for Model_, kwargs, key in ((Model_x, model_kwargs, 'processor_params_x'),
-                                (Model_y, model_kwargs_y, 'processor_params_y')):
+    for Model_, kwargs, side in ((Model_x, model_kwargs, 'x'), (Model_y, model_kwargs_y, 'y')):
         if _names(Model_, 'padding_value'):
-            params = embedding_params.get(key) or {}
-            kwargs['padding_value'] = processor_setting('spike', params, 'padding_value')
+            kwargs['padding_value'] = _side_padding(embedding_params, side)
 
     def _frozen(net: nn.Module, spec: Dict[str, Any]) -> nn.Module:
         """``net`` kept fixed under a head that trains (FrozenEncoder) when its side asks for it
@@ -540,12 +544,8 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         raise ValueError(f"Unknown critic: {critic_type}")
 
 
-def _encoders_scale(base_params: dict, processors: Optional[dict] = None) -> Dict[str, bool]:
-    """Whether the encoders this call builds scale the input from each stream: as run() decided for the
-    stream, or else as the kind of its processor in ``processors`` gives, when the setting reaches the
-    encoders (models.factory.encoders_scale)."""
+def _encoders_scale(base_params: dict) -> Dict[str, bool]:
+    """Whether the encoders this call builds scale the input from each stream: as the call decided for the stream
+    (``_scaled_streams``), when the setting reaches the encoders (models.factory.encoders_scale)."""
     reaches = encoders_scale(setting(base_params, 'use_input_scaling'), base_params.get('custom_critic'))
-    decided = base_params.get('_scaled_streams') or scaled_streams(
-        base_params, {name: stream_kind_of(kind, base_params.get(f'processor_params_{name}'))
-                      for name, kind in (processors or {}).items()})
-    return {name: reaches and mode is not None for name, mode in decided.items()}
+    return {name: reaches and mode is not None for name, mode in base_params['_scaled_streams'].items()}

@@ -15,6 +15,7 @@ import neural_mi as nmi
 from neural_mi.data.rows import (RowGeometry, describe_rows, offset_rows, record_rows, row_geometry, row_identity,
                                  same_rows, window_rows)
 from neural_mi.analysis.estimate import pair_plan
+from neural_mi.data.plan import resolve_stream
 
 _MODEL = nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1)
 _TRAINING = nmi.Training(max_epochs=2, batch_size=32)
@@ -150,9 +151,9 @@ class TestRigorousChunks:
         assert self._chunker(torch.zeros(10, 1), {}, chunk_method='blocked').mode == 'blocked'
 
     def test_a_recording_each_chunk_windows_cannot_be_permuted(self):
-        params = {'processor_type_x': 'continuous', 'processor_type_y': 'continuous', 'use_random_window_offset': True,
-                  'processor_params_x': {'window_size': 5}}
-        x = torch.zeros(200, 1)
+        # A recording that each chunk windows is the record of a stream with its processor (data.plan.Stream).
+        params = {'use_random_window_offset': True}
+        x = resolve_stream(torch.zeros(200, 1), None, 'continuous', {'window_size': 5})
         assert self._chunker(x, params).mode == 'blocked'
         with pytest.raises(ValueError, match=r"chunk_method='random'\) cannot apply"):
             self._chunker(x, params, chunk_method='random')
@@ -181,13 +182,18 @@ class TestBlockShuffle:
         (torch.zeros(40, 1, 5), {'row_step': 2.0, 'row_span': 5.0}, 3),
         (torch.zeros(40, 1, 5), {}, 1),
         (torch.zeros(400, 1), {'row_step': 1.0, 'row_span': 4.0}, 4),
-        (torch.zeros(400, 1), {'processor_type_x': 'continuous', 'processor_params_x': {'window_size': 10}}, 10),
-        (torch.zeros(400, 1), {'row_step': 1.0, 'row_span': 4.0,
-                               'processor_params_x': {'window_size': 1}}, 4),
+        ('a plan of a raw series with a window of 10 samples', {}, 10),
+        (torch.zeros(400, 1), {'row_step': 1.0, 'row_span': 4.0}, 4),
     ], ids=['offset_rows', 'strided_rows', 'unknown_rows', 'transfer_series', 'series_windowed_later',
             'transfer_series_off_a_grid'])
     def test_a_block_holds_the_rows_one_row_spans(self, x, params, rows):
+        from collections import OrderedDict
         from neural_mi.analysis.permutation import _window_rows
+        from neural_mi.data.plan import RowPlan
+        if isinstance(x, str):
+            # A raw series that its processor windows later is a stream of a plan, with the window in its record.
+            record = resolve_stream(torch.zeros(400, 1), None, 'continuous', {'window_size': 10})
+            x = RowPlan(OrderedDict(x=record, y=record))
         assert _window_rows(x, params) == rows
 
 
@@ -289,9 +295,10 @@ class TestRowIdentity:
     def test_rows_of_a_plan_carry_the_plans_identity(self):
         from neural_mi.data.plan import PAIR, RowPlan
         x, y = _series()
-        params = {'use_random_window_offset': True, 'processor_type_x': 'continuous', 'processor_type_y': 'continuous',
-                  'processor_params_x': {'window_size': 10, 'step_fraction': 0.5}}
-        plan = pair_plan(x, y, params)
+        params = {'use_random_window_offset': True}
+        settings = {'window_size': 10, 'step_fraction': 0.5}
+        plan = pair_plan(resolve_stream(x, None, 'continuous', settings), resolve_stream(y, None, 'continuous', settings),
+                         params)
         dataset = plan.build(PAIR)
         identity = row_identity(dataset, params)
         assert identity == plan.identity()
