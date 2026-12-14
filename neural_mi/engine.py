@@ -35,6 +35,7 @@ from neural_mi.data.grid import refuse_mixed_streams, sample_clock
 from neural_mi.data.plan import (Stream, check_clocks, check_record, clock_of, drop_note, record_without_window,
                                  refuse_spike_times, report_dropped, resolve_streams, signal_entry,
                                  say_unread_samples, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
+                                 warn_unread_record_settings,
                                  window_without_signal)
 from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import ROWS_AT_MOST_KEY, kept_rows, record_rows
@@ -523,6 +524,10 @@ def run(
     _settings: Optional[Dict[str, Any]] = None,
     # The public function that the call called, which a message names. No page documents it.
     _function: Optional[str] = None,
+    # The keywords that the caller wrote, of the public function that the call called. A setting of the analysis that
+    # the caller did not write holds its default, so the call reads from them which ones the caller wrote. No page
+    # documents it.
+    _written: Optional[FrozenSet[str]] = None,
     # The shared arguments (quantities.SHARED). Every public function applies their defaults before it calls the
     # engine, so the engine writes none of them again.
     preprocessing: Optional[Preprocessing],
@@ -669,7 +674,7 @@ def run(
         words = {**words, 'x': 'x', 'y': 'x'}
     with call_verbosity(verbose), collect_repeats(), one_call(), signal_words(words):
         call = resolve_call(
-            x_data, y_data, quantity=_quantity, function=_function, preprocessing=preprocessing,
+            x_data, y_data, quantity=_quantity, function=_function, written=_written, preprocessing=preprocessing,
             model=model, training=training, evaluation=evaluation, split=split, estimator=estimator, output=output,
             sweep_grid=sweep_grid,
             n_repeats=n_repeats,
@@ -768,7 +773,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
                  seed: Optional[int], verbose: Optional[bool], show_progress: bool, device: Optional[str],
                  permutation: Optional[Permutation], lag: Any, equalize_rows: bool,
                  pairwise: Any = False, analysis_settings: Optional[Dict[str, Any]] = None,
-                 window: Optional[Dict[str, Any]] = None, function: Optional[str] = None) -> Call:
+                 window: Optional[Dict[str, Any]] = None, function: Optional[str] = None,
+                 written: Optional[FrozenSet[str]] = None) -> Call:
     """The record of a call of :func:`run` (:class:`Call`), built from its arguments.
 
     Each config is read through ``settings()``. The fields of the shared configs are base settings. The record of a
@@ -933,7 +939,10 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
                             by_offsets=kind.offsets is not None and not _rows_are_the_input(kind, parameters),
                             function=function)
 
-    set_by_caller = frozenset(settings) | frozenset(own) | frozenset(fit) | frozenset(grid or {})
+    # A group holds only the settings that the caller wrote. The settings of the analysis hold their defaults, so
+    # the keywords that the caller wrote tell them apart.
+    set_by_caller = (frozenset(settings) | frozenset(key for key in own if written is None or key in written)
+                     | frozenset(fit) | frozenset(grid or {}))
     # The tasks read the run's own settings from the settings, and every stream from the plan of its rows.
     for key, value in (('verbose', verbose), ('show_progress', show_progress), ('device', device),
                        ('seed', seed)):
@@ -989,6 +998,15 @@ def _run(call: Call) -> Results:
                                              n_terms=len(call.quantity.terms) if call.several_terms else 1,
                                              n_permutations=call.permutation['n_permutations'] if call.permutation
                                              else 0))
+            if call.equalize_rows and len(split_grid(prep_grid)[0]) < 2:
+                warnings.warn("equalize_rows=True has no effect here. The call prepares its rows once, so every "
+                              "configuration reads the same rows. equalize_rows cuts the rows of a call that prepares "
+                              "them for each value of a list of lags or of windows, or of a grid over a setting of the "
+                              "rows.", UserWarning, stacklevel=user_stacklevel())
+            if call.permutation is not None and call.quantity_parameters.get('both_directions'):
+                warnings.warn(f"The permutation test moves {signal_name('x')} and tests the direction from "
+                              f"{signal_name('x')} to {signal_name('y')} only. both_directions=True adds the reverse "
+                              f"direction without a p_value.", UserWarning, stacklevel=user_stacklevel())
             if prep_grid:
                 return _run_preparation_grid(call, prep_grid, processors)
         return _estimate(call)
@@ -1140,6 +1158,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         warn_spikes_at_window_start(plan)
         warn_spikes_beyond_the_cap(plan)
         say_unread_samples(plan)
+        warn_unread_record_settings(plan)
         # The lag that each signal read (data.plan.RowPlan), recorded beside the lag of the call.
         _record_lags(call, settings, plan.rows().get('lags'))
         if not shifts and plan.route != 'rows':

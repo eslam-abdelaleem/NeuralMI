@@ -148,11 +148,11 @@ def test_effective_setting_is_quiet(capture_engine, mode, model):
         FUNCTION[mode]([[1]], [[1]], model=model)
 
 
-def test_setting_spelled_out_at_its_default_is_quiet(capture_engine):
-    import warnings
+def test_setting_spelled_out_at_its_default_counts(capture_engine):
+    """A group holds only the settings that the caller wrote, so a setting written at its default value warns where
+    the call does not read it."""
     from neural_mi.defaults import BASE_PARAMS_SCHEMA
-    with warnings.catch_warnings():
-        warnings.filterwarnings('error', message="These settings have no effect")
+    with pytest.warns(UserWarning, match=r"These settings have no effect.*Model\(kernel_size=\.\.\.\)"):
         nmi.mi([[1]], [[1]], model=Model(kernel_size=BASE_PARAMS_SCHEMA['kernel_size']['default']))
 
 

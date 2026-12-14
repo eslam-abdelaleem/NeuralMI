@@ -71,7 +71,7 @@ class Processor:
     settings: Mapping[str, Any]
     regular_clock: bool
     forms: Tuple[Form, ...]
-    warn: Optional[Callable[[Mapping[str, Any], Any], None]] = None
+    warn: Optional[Callable[[Mapping[str, Any], Any, frozenset], None]] = None
 
     def resolve(self, params: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
         """Every setting of the processor, from ``params`` or from its default."""
@@ -93,14 +93,13 @@ class Processor:
         return tuple(name for name in self.settings if name in others and name not in read)
 
 
-# The spike processor has two forms, and each reads only some of its settings (Processor.unread). A value
-# that differs from the default counts as given by the caller, because engine.run fills in the defaults before the
-# data is built.
-def _warn_spike_stream(s: Mapping[str, Any], time) -> None:
+# The spike processor has two forms, and each reads only some of its settings (Processor.unread). The record of a
+# signal holds the settings that the caller wrote, so a setting written at its default value counts as given.
+def _warn_spike_stream(s: Mapping[str, Any], time, written: frozenset = frozenset()) -> None:
     """Warn about what the spike processor does not read of a stream: the settings that only the other form
-    reads, when they differ from their defaults."""
+    reads, when the caller wrote them in the record (``written``), also at their default value."""
     binned = s['bin_size'] is not None
-    given = [n for n in PROCESSORS['spike'].unread(s) if s[n] != PROCESSOR_DEFAULTS['spike'][n]]
+    given = [n for n in PROCESSORS['spike'].unread(s) if n in written]
     if given:
         names = ', '.join(given)
         verb, pronoun = ('are', 'They') if len(given) > 1 else ('is', 'It')

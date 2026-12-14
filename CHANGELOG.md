@@ -65,6 +65,17 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: a call warns about more settings that it does not read (F-28)
+
+- A setting counts when the caller writes it, also at its default value. A group and a record hold only the settings that the caller wrote. The public function passes on which of its own settings the caller wrote, so the record of a call holds only those (`set_by_caller`). `Model(kernel_size=3)` with the default encoder now warns, as `Model(kernel_size=5)` did. A setting of a spike record written at its default warns as well.
+- A continuous record warns about `gap_factor` where the call reads no pause: a signal without time stamps, and a signal that the call cuts by sample number. It warns about `warn_bridged_fraction_above` without an interpolation (`data.plan.warn_unread_record_settings`).
+- `dimensionality()` with `y` warns about `channel_split_method`, `temporal_lag` and `first_side_channels`. `n_channel_splits` still stops such a call, as the parameters page says.
+- `Split(split_method='random')` warns about `n_test_blocks` and `split_gap_fraction`, and `Training(scheduler_params=...)` without a scheduler warns.
+- `equalize_rows=True` warns when the call prepares its rows once.
+- A permutation test of `transfer_entropy(both_directions=True)` warns that it tests the direction from the source to the target only.
+- Earlier steps had done the rest of the list: an estimator without a network warns about the settings of `Output`, an augmentation refuses a setting that it does not have, and `equalize_rows=2` and `channel_split_method='bogus'` stop with the text of a wrong value.
+- No number changes.
+
 ### Changed: three settings have one name each (F-27)
 
 - The seed is `seed` everywhere: the argument of every function, the entry of the schema, the record of a result (`result.settings['seed']`), the line of the log and the docstrings. `random_seed` is gone.

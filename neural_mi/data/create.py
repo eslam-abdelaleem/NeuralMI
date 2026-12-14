@@ -14,6 +14,7 @@ import numpy as np
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, record_without_window,
                                  refuse_spike_times, report_dropped, resolve_streams, signal_entry,
                                  say_unread_samples, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
+                                 warn_unread_record_settings,
                                  window_without_signal)
 from neural_mi.data.arrays import placed
 from neural_mi.data.check import refuse_values_that_are_not_finite
@@ -197,6 +198,7 @@ def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_dev
     warn_spikes_at_window_start(plan)
     warn_spikes_beyond_the_cap(plan)
     say_unread_samples(plan)
+    warn_unread_record_settings(plan)
     return prepared
 
 

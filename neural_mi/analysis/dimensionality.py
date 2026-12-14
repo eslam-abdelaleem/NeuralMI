@@ -31,7 +31,7 @@ from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
 from neural_mi.messages import logger, signal_name, user_stacklevel
-from neural_mi.places import wrong_value
+from neural_mi.places import listed_as, wrong_value
 from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import ENCODERS
 from neural_mi.training.epochs import held_out_falls_short
@@ -557,6 +557,15 @@ def run_dimensionality_analysis(
             "dimensionality(n_channel_splits=...) counts the random splits of the channels of `x` and applies "
             "without `y`. With `y` every fit compares `x` and `y`. dimensionality(n_restarts=...) sets the repeats."
         )
+    # The other settings of the split of the channels are not read with `y`, and the call says so for each one that
+    # the caller wrote.
+    unread = [name for name in ('channel_split_method', 'temporal_lag', 'first_side_channels')
+              if y_data is not None and name in user_set]
+    if unread:
+        warnings.warn(
+            f"These settings have no effect in this call and are ignored: "
+            f"{listed_as([f'dimensionality({name}=...)' for name in unread])} (with `y` every fit compares `x` and "
+            f"`y` and splits no channels).", UserWarning, stacklevel=user_stacklevel())
     if first_side_channels is not None and channel_split_method != 'random':
         raise ValueError(
             f"dimensionality(first_side_channels=...) gives one division of the channels of `x`. "

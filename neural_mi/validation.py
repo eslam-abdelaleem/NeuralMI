@@ -526,7 +526,7 @@ def _rotation_settings_ignored(output: Optional[Output], chosen: Optional[set] =
         return []
     returned, tracked = bool(output.return_embeddings), bool(output.track_embeddings)
     rotated = bool(output.return_rotated_embeddings)
-    asked = (lambda name: name in chosen) if chosen is not None else (lambda name: bool(getattr(output, name)))
+    asked = (lambda name: name in chosen) if chosen is not None else (lambda name: getattr(output, name) is not None)
     ignored = []
     if asked('return_rotated_embeddings') and not (returned or tracked):
         ignored.append((['return_rotated_embeddings'],
@@ -722,9 +722,9 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
 
     Each group is the settings' names and the text that says why. ``chosen``
     names the settings asked about. ``several_terms`` says that each estimate of
-    the call trains the terms of a quantity of several terms. By default they are the ones the caller set
-    away from their default, so a setting spelled out at its default goes
-    unremarked. The settings warning and the grid check both ask here: a
+    the call trains the terms of a quantity of several terms. By default they are the settings that the caller
+    wrote, also at their default value: a group holds None for a setting that the caller did not write. The
+    settings warning and the grid check both ask here: a
     setting nothing reads is ignored with a warning, and a grid over one is
     refused (:func:`check_grid`). ``windowed`` says that a window of the call cuts its rows. The plan of such a
     call keeps a step at the end of its grid for the offset of the windows (``RowPlan.shift``), so every
@@ -736,10 +736,7 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
             return False
         if chosen is not None:
             return name in chosen
-        value = getattr(cfg, name)
-        if value is None or not np.isscalar(value):
-            return value is not None
-        return value != BASE_PARAMS_SCHEMA.get(name, {}).get('default')
+        return getattr(cfg, name) is not None
 
     groups = []
     if estimator is not None and not trains_network(estimator.name):
@@ -788,10 +785,16 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
     groups += _rotation_settings_ignored(output, chosen)
     if split is not None and (split.train_indices is not None or split.test_indices is not None):
         keys = ('split_method', 'train_fraction', 'n_test_blocks', 'split_gap_fraction')
-        replaced = [key for key in keys if getattr(split, key) not in (None, BASE_PARAMS_SCHEMA[key]['default'])]
+        replaced = [key for key in keys if set_away(split, key)]
         if replaced:
             groups.append((replaced, f"{named_settings(replaced)} (Split(train_indices=...) and "
                                      f"Split(test_indices=...) replace the split)"))
+    elif split is not None and split.split_method == 'random':
+        blocked = [key for key in ('n_test_blocks', 'split_gap_fraction') if set_away(split, key)]
+        if blocked:
+            groups.append((blocked, f"{named_settings(blocked)} (Split(split_method='blocked') only)"))
+    if set_away(training, 'scheduler_params') and training.scheduler is None:
+        groups.append((['scheduler_params'], "Training(scheduler_params=...) (Training(scheduler=...) only)"))
     return groups
 
 
@@ -801,8 +804,8 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
                                evaluation: Optional[Evaluation] = None, windowed: bool = False) -> None:
     """Warn about Model, Training, Output and Split settings that this call would ignore.
 
-    Only values the caller set away from their default count, so a setting
-    that is spelled out at its default does not warn. ``windowed`` says that a window of the call cuts its rows.
+    A setting counts when the caller wrote it, also at its default value. ``windowed`` says that a window of the
+    call cuts its rows.
     """
     groups = _unread_settings(analysis, model, training, output, split, estimator, several_terms=several_terms,
                               evaluation=evaluation, windowed=windowed)

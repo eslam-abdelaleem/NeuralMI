@@ -82,7 +82,9 @@ class Stream:
     categorical stream cut from a longer one. It holds what fixes the width of a row of the longer stream (the
     ``width()`` of its reader), so that a row of the cut is as wide as a row of the longer stream. ``lag`` is how
     much later the windows of the stream start than the windows of the first stream, in the unit of the window. A
-    lag of a call gives it to every stream but X. On rows built already it counts rows.
+    lag of a call gives it to every stream but X. On rows built already it counts rows. ``written`` names the
+    settings that the caller wrote in the record of the signal, so that a warning about a setting that the call does
+    not read asks whether the caller wrote it.
     """
     data: Any
     time: Any = None
@@ -91,6 +93,7 @@ class Stream:
     clock: Optional[Tuple[float, np.ndarray]] = None
     width: Optional[Dict[str, Any]] = None
     lag: float = 0.0
+    written: frozenset = frozenset()
 
 
 def select_channels(stream: Stream, indices) -> Stream:
@@ -148,7 +151,7 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
     settings = {key: read_as(entries.get(key), value) for key, value in record.resolve(params).items()}
     if processor == 'continuous':
         check_interpolation(settings['interpolation_method'], settings['gap_factor'])
-    return Stream(data, time, processor, settings)
+    return Stream(data, time, processor, settings, written=frozenset(params or {}))
 
 
 def _ragged(data) -> bool:
@@ -361,10 +364,10 @@ def resolve_streams(entries, where=None) -> 'OrderedDict[str, Stream]':
     warned = []
     for stream in streams.values():
         record = PROCESSORS.get(stream.processor)
-        key = (stream.processor, stream.params, stream.time is None)
+        key = (stream.processor, stream.params, stream.time is None, stream.written)
         if record is not None and record.warn is not None and key not in warned:
             warned.append(key)
-            record.warn(stream.params, stream.time)
+            record.warn(stream.params, stream.time, stream.written)
     return streams
 
 
@@ -1497,6 +1500,34 @@ def say_unread_samples(plan: 'RowPlan') -> None:
 def _stamps(stream: Stream) -> np.ndarray:
     """A regular stream's time vector, as its processor reads it."""
     return sample_clock(len(stream.data), stream.time, stream.params.get('sample_rate'))[0]
+
+
+def warn_unread_record_settings(plan: 'RowPlan') -> None:
+    """Warn about each setting that the caller wrote in the record of a continuous signal and that the call does not
+    read. ``gap_factor`` sets which pause between two time stamps is a hole. A signal without time stamps has no
+    pause. Neither has a signal that the call cuts by sample number, because the time stamps of every signal then lie
+    on one regular clock. ``warn_bridged_fraction_above`` counts the values that an interpolation fills, so a signal
+    without an interpolation does not read it. A call plans its rows once and warns there."""
+    for name, stream in plan.streams.items():
+        if stream.processor != 'continuous':
+            continue
+        reasons = []
+        if 'gap_factor' in stream.written and stream.time is None:
+            reasons.append(('gap_factor', "gap_factor sets which pause between two time stamps is a hole. The signal "
+                                          "has no time stamps."))
+        elif 'gap_factor' in stream.written and plan.route == 'unfold':
+            reasons.append(('gap_factor', "gap_factor sets which pause between two time stamps is a hole. The call "
+                                          "cuts the windows by sample number, because the time stamps of every signal "
+                                          "lie on one regular clock."))
+        if 'warn_bridged_fraction_above' in stream.written and stream.params.get('interpolation_method') is None:
+            reasons.append(('warn_bridged_fraction_above', "warn_bridged_fraction_above counts the values that an "
+                                                           "interpolation fills. The signal has no interpolation_method."))
+        if reasons:
+            warnings.warn(f"Settings of nmi.Continuous() of the signal {signal_name(name)} given but not used: "
+                          f"{listed_as([setting for setting, _ in reasons])}. "
+                          f"{' '.join(reason for _, reason in reasons)} Remove "
+                          f"{'it' if len(reasons) == 1 else 'them'} from the record.", UserWarning,
+                          stacklevel=user_stacklevel())
 
 
 def warn_spikes_beyond_the_cap(plan: 'RowPlan') -> None:

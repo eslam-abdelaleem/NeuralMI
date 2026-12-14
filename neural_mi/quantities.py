@@ -262,8 +262,9 @@ def _named(function):
             if key not in grid_keys(name):
                 raise name_error(grid_place(name), key)
         bound.apply_defaults()
-        # The engine names the function of the call in its messages.
-        return function(*bound.args, **bound.kwargs, **fixed, _function=name)
+        # The engine names the function of the call in its messages, and it reads from the keywords that the caller
+        # wrote which settings of the analysis the caller wrote.
+        return function(*bound.args, **bound.kwargs, **fixed, _function=name, _written=frozenset(kwargs))
 
     checked.__signature__ = signature
     checked.__doc__ = (function.__doc__ or '').rstrip() + '\n' + (

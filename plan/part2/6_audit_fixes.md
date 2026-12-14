@@ -1636,6 +1636,10 @@ The record of `established/rules_as_checks.py` is the same before and after the 
 
 **Done when.** Each call of the list warns and names the setting.
 
+**As executed.** The faults of the items 3 to 8 reproduced on `6c377c2`. Earlier steps had done the items 1 and 2: an estimator without a network warns about the seven settings of `Output` (F-23, item 1), and an augmentation refuses a setting that it does not have. `equalize_rows=2` and `channel_split_method='bogus'` stop with the one text of a wrong value (F-20). Ruling G-14 settles item 7: the warning asks whether the caller wrote the setting. A group holds `None` for a setting that the caller did not write, so `validation._unread_settings` counts every setting that is not `None`. The warning about the rotation settings counts them in the same way. The record of a signal holds only the settings that the caller wrote, and each stream now carries them (`Stream.written`). The warning of a spike record follows the same rule, because it is a warning about a setting that the call does not read (rule 6 of the audit rules). The public function passes on which of its keywords the caller wrote (`_written`). `Call.set_by_caller` therefore holds the settings of the analysis that the caller wrote and no default. Every other reader of `set_by_caller` reads settings of the groups, so it reads what it read before. A continuous record warns about `gap_factor` where the call reads no pause, and about `warn_bridged_fraction_above` without an interpolation (item 3, `data.plan.warn_unread_record_settings`). The call reads no pause of a signal without time stamps. Neither does it read a pause of a signal that it cuts by sample number, because the time stamps of every signal then lie on one regular clock. `gap_factor=0.5` stops before any work since F-20. `dimensionality()` with `y` warns about `channel_split_method`, `temporal_lag` and `first_side_channels` when the caller wrote them (item 4). `n_channel_splits` keeps its refusal, because `reference/PARAMETERS.md` says of it "A call with `y` refuses it". `Split(split_method='random')` warns about `n_test_blocks` and `split_gap_fraction`, and `Training(scheduler_params=...)` without a scheduler warns (item 5). `equalize_rows=True` warns when the call prepares its rows once (item 6). A permutation test of `transfer_entropy(both_directions=True)` warns that it tests the direction from the source to the target only (item 8). "Permutation tests" of `reference/USING.md` says so as well. `reference/MESSAGES.md` has the new texts. Its sentence on a setting written at its default now says that such a setting counts.
+
+The record of `established/rules_as_checks.py` is the same before and after the step in all 638 calls. The checks give 20 failures, all of F-48. The six scripts print what they printed before, apart from a temporary path and the tag that the unpacked old code cannot see. The snapshot does not change. `tests/test_settings_not_read.py` has 13 new tests. 11 of them fail on the code before the step. The two that pass guard what stays: a continuous record whose settings the call reads. The test of a setting written at its default in `tests/test_call_record.py` follows ruling G-14. `python -m pytest -m "not slow"` gives 3606 passed and 2 skipped. The documentation site builds without a warning.
+
 ---
 
 ### F-29 More messages that say what is not so
@@ -2520,7 +2524,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 - [x] F-25 A count of samples and a duration follow one rule each
 - [x] F-26 The call says which rows it leaves out
 - [x] F-27 Three more settings have two names
-- [ ] F-28 More settings that a call accepts and does not read
+- [x] F-28 More settings that a call accepts and does not read
 - [ ] F-29 More messages that say what is not so
 - [ ] F-30 What the implementing session decided alone
 - [ ] F-31 The smoothing function of the user is a setting of `nmi.Evaluation`
