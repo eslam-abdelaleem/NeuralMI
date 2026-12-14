@@ -10,7 +10,6 @@ from typing import Any, List, Mapping, Optional, Tuple
 
 import numpy as np
 
-from neural_mi.data.grid import whole_at_least, whole_at_most
 from neural_mi.data.rows import RowGeometry
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
@@ -29,18 +28,18 @@ def held_out_rows(n_rows: int, train_fraction: float) -> int:
     that reads the count. The small tolerance keeps a fraction such as 0.9 from
     losing a row to floating point (300 * 0.9 is 270, not 269.99...).
     """
-    return int(n_rows) - whole_at_most(n_rows * train_fraction)
+    return int(n_rows) - int(np.floor(n_rows * train_fraction + 1e-9))
 
 
 def block_layout(n_rows: int, train_fraction: float, n_blocks: int, gap_fraction: float) -> Tuple[int, int, int, int]:
     """How a blocked split lays out its held-out rows: their count, the number of blocks, the rows of a block and
     the rows of the gap on each side of a block. A block that would hold no row is no block, so the blocks are at
-    most the held-out rows. The gap is the next whole number of rows that honours ``gap_fraction`` of a block
-    (:func:`neural_mi.data.grid.whole_at_least`)."""
+    most the held-out rows. The gap is ``gap_fraction`` of a block, rounded to the nearest whole number of rows and to the even
+    number at a half."""
     n_test = held_out_rows(n_rows, train_fraction)
     k = min(int(n_blocks), n_test) if n_test else 0
     block = n_test // k if k else 0
-    return n_test, k, block, whole_at_least(gap_fraction * block) if block else 0
+    return n_test, k, block, int(round(gap_fraction * block)) if block else 0
 
 
 def rows_to_fill_a_batch(batch_size: int, train_fraction: float) -> int:

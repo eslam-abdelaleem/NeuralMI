@@ -228,7 +228,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `split_method` | `'blocked'` | `'blocked'` holds out contiguous stretches, for time series. `'random'` holds out random samples, for independent samples. |
 | `train_fraction` | `0.9` | Fraction of the samples used for training. |
 | `n_test_blocks` | `5` | Number of contiguous test stretches under `'blocked'`. |
-| `split_gap_fraction` | `0.5` | Gap left between training and test stretches as a fraction of a test block. The gap is the next whole number of rows that honours the fraction, so 0.25 of a block of 2 rows is 1 row. The data check gives the blocks and the gap in the log. |
+| `split_gap_fraction` | `0.5` | Gap left between training and test stretches as a fraction of a test block. The gap is that fraction of a block, rounded to the nearest whole number of rows. The data check gives the blocks and the gap in the log. |
 | `train_indices`, `test_indices` | `None` | An explicit split given as two lists. It overrides the settings above. The indices address the rows that the network trains on, so they are refused where those rows are not the ones passed in: with a `lag`, in transfer entropy, with `rigorous=True`, with the lagged split of `dimensionality()`, for records of a signal, for the windows of plain arrays (a window and a step of one sample keep the samples as the rows) and for the rows that a quantity over time builds. |
 
 ## `Estimator`
@@ -289,7 +289,7 @@ These settings are those of the permutation test. A call asks for the test with 
 |--|--|----|
 | `n_permutations` | `25` | The null trials. Each one reruns the whole call. The smallest p-value that the test can report is `1 / (n_permutations + 1)`. It lies below 0.05 from 20 trials on. |
 | `shuffle_method` | `'circular'` | How X is moved. `'circular'` shifts it by one random offset with wrap-around and excludes offsets that lie within `min_shift_fraction` of the length of the recording from zero. `'block'` reorders contiguous blocks that are one window long. |
-| `min_shift_fraction` | `0.1` | The share of the recording's length within which a circular shift counts as too close to zero, in either direction, to break the dependence. It must be at least 0 and below 0.5. A circular shift moves the samples of X by a whole number of samples. Each bound is the next whole number of samples that honours the share, and the log gives the bounds. A call whose X leaves no whole number of samples between the two bounds stops before any work, as 0.499 does on 101 samples. |
+| `min_shift_fraction` | `0.1` | The share of the recording's length within which a circular shift counts as too close to zero, in either direction, to break the dependence. It must be at least 0 and below 0.5. A circular shift moves the samples of X by a whole number of samples. The log gives the bounds. A call whose X leaves no whole number of samples between the two bounds stops before any work, as 0.499 does on 101 samples. |
 | `warn_permutations_below` | `20` | The call warns when a permutation test runs fewer trials than this. |
 
 ## The two measurements

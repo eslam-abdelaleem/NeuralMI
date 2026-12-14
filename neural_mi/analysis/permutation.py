@@ -36,7 +36,7 @@ from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.grid import hashable
 from neural_mi.data.processors.spikes import spike_population_extent
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
-from neural_mi.data.grid import sample_clock, samples_in, whole_at_least, whole_at_most
+from neural_mi.data.grid import sample_clock, samples_in
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import network_seed
@@ -51,11 +51,10 @@ from neural_mi.models.io import MODEL_LABELS
 
 def circular_room(length: int, min_shift: float) -> Tuple[int, int]:
     """The smallest and the largest whole shift that a circular shuffle of ``length`` samples draws: from the share
-    ``min_shift`` of the samples to one minus it, at least 1 and at most ``length - 1``. Each bound is the next whole
-    number that honours its share (:func:`neural_mi.data.grid.whole_at_least`). The range is empty when the first is
-    larger than the second."""
+    ``min_shift`` of the samples to one minus it, at least 1 and at most ``length - 1``. The range is empty when the
+    first is larger than the second."""
     lo, hi = min_shift * length, (1.0 - min_shift) * length
-    return max(1, whole_at_least(lo)), min(int(length) - 1, whole_at_most(hi))
+    return max(1, int(math.ceil(lo))), min(int(length) - 1, int(math.floor(hi)))
 
 
 def check_circular_room(plan: RowPlan, min_shift: float) -> None:

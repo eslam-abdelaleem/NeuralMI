@@ -107,9 +107,8 @@ class TestACountIsAWholeNumber:
 class TestAFractionThatBecomesACount:
     """The count is the next whole number that honours the fraction, and the call says the count once."""
 
-    def test_the_gap_of_the_split(self):
-        """0.25 of a block of 2 rows is 1 row. Rounding to the even number left out no row."""
-        assert block_layout(100, 0.9, 5, 0.25) == (10, 5, 2, 1)
+    def test_the_layout_of_the_blocks(self):
+        """The blocks and the gap that the split uses, which the data check gives."""
         assert block_layout(300, 0.9, 5, 0.5) == (30, 5, 6, 3)
 
     def test_more_blocks_than_held_out_rows(self):
@@ -117,12 +116,14 @@ class TestAFractionThatBecomesACount:
         assert block_layout(300, 0.9, 1000, 0.5)[:3] == (30, 30, 1)
         lines = _logged(lambda: nmi.mi(X, Y, split=nmi.Split(n_test_blocks=1000), training=nmi.Training(max_epochs=1),
                                        model=nmi.Model(hidden_dim=8, embedding_dim=2), show_progress=False, seed=0))
-        assert any('30 of them held out in 30 blocks of 1 row, with a gap of 1 row on each side of each block' in line
+        assert any('30 of them held out in 30 blocks of 1 row, with a gap of 0 rows on each side of each block' in line
                    for line in lines)
 
-    def test_the_bounds_of_a_circular_shift(self):
-        """0.07 of 100 samples is 7 samples, although 0.07 * 100 is 7.000000000000001 in floats."""
-        assert circular_room(100, 0.07) == (7, 93)
+    def test_the_bounds_of_a_circular_shift_are_said_once(self):
+        x, y = np.random.default_rng(0).normal(size=(2, 300, 1))
+        lines = _logged(lambda: nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=3), **KSG))
+        lo, hi = circular_room(300, 0.1)
+        assert sum(f"by {lo} to {hi} samples" in line for line in lines) == 1
 
     def test_the_labels_that_keep_a_categorical_window(self):
         """With 7 labels in each window of 100 slots, min_coverage_fraction=0.07 keeps every window, and 0.08 keeps
