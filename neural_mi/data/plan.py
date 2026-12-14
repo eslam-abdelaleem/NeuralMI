@@ -178,8 +178,35 @@ def check_record(record, where: str) -> None:
                          f"timestamp.")
     if not np.all(np.isfinite(clock)):
         raise ValueError(f"The timestamps of {where} hold a value that is not a finite number.")
-    if n_samples > 1 and not np.all(np.diff(clock) > 0):
-        raise ValueError(f"The timestamps of {where} must increase from each sample to the next.")
+    if n_samples > 1:
+        _check_order(record, clock, where)
+
+
+def _check_order(record, clock: np.ndarray, where: str) -> None:
+    """Refuse timestamps that go back. Labels that are read at their time stamps (``reading_method='timestamps'``)
+    can share a time stamp. Their period, the median interval of their time stamps, must then stay above 0, because
+    a window has one slot for each period. Every other record is read on a clock, which has one sample at each time,
+    so its timestamps must increase."""
+    steps = np.diff(clock)
+    at_stamps = record.kind == 'categorical' and getattr(record, 'reading_method', None) == 'timestamps'
+    if at_stamps:
+        if np.any(steps < 0):
+            raise ValueError(f"The timestamps of {where} must not decrease from one label to the next.")
+        if sample_clock(len(clock), clock, record.sample_rate)[1] <= 0:
+            raise ValueError(
+                f"The period of the labels of {where} is 0, because half or more of the intervals between their "
+                f"time stamps are 0. The period of a signal is the median interval of its time stamps. A window has "
+                f"one slot for each period, so the labels need a period above 0.")
+        return
+    if np.all(steps > 0):
+        return
+    if record.kind == 'categorical' and np.all(steps >= 0):
+        raise ValueError(
+            f"{int(np.sum(steps == 0))} of the {len(clock)} labels of {where} have the time stamp of the label before "
+            f"them. The reading on a clock (reading_method='clock') holds one sample at each time. "
+            f"nmi.Categorical(..., reading_method='timestamps') reads each label at its time stamp, so several "
+            f"labels can share one.")
+    raise ValueError(f"The timestamps of {where} must increase from each sample to the next.")
 
 
 def _column(data):

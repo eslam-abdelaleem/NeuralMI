@@ -31,7 +31,7 @@ Run it with
 
 It takes about 7 seconds.
 
-Output after step F-52 (14 Dec 2026):
+Output after step F-53 (14 Dec 2026):
 
 Part 1 | X at 100 Hz from 0 s, one label every 2 s, window_size=0.5, step_size=2
 the first label +0 s from the first sample of X, exact time stamps | route grid | 98 of 99 windows kept | a held label is stamped +0.00 to +0.00 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
@@ -59,10 +59,10 @@ one label every 0.075 s, window_size=0.05, every third label a billionth of a se
 one label every 0.075 s, window_size=0.05, every third label a billionth of a second earlier | route grid | 533 of 799 windows kept | a held label is stamped -0.55 to -0.05 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
 time stamps in whole milliseconds: one label every 0.3 s from -0.21 s, window_size=0.2 | route grid | 133 of 200 windows kept | a held label is stamped -0.55 to -0.05 windows after the start of its window | 0 labels are held by two windows | warning about dropped windows: no
 Part 3 | two labels with one time stamp under reading_method='timestamps'
-the call | stops: The timestamps of nmi.Categorical() of 'y' must increase from each sample to the next.
+the call | runs and keeps 87 windows
 grid.stamped_samples on the same time stamps | the two labels go into window [27, 27] and slot [1, 1] | every label inside a window is held once: yes
 two spikes with one time stamp, nmi.Spikes([times]) | runs and keeps 119 windows
-two labels on every time stamp | the call stops: The timestamps of nmi.Categorical() of 'y' must increase from each sample to the next. | grid.sample_clock gives a period of 0 s, where the time stamps without their copies give 0.226 s
+two labels on every time stamp | the call stops: The period of the labels of nmi.Categorical() of 'y' is 0, because half or more of the intervals between their time stamps are 0. The period of a signal is the median interval of its time stamps. A window has one slot for each period, so the labels need a period above 0. | grid.sample_clock gives a period of 0 s, where the time stamps without their copies give 0.226 s
 Part 4 | the moved rows: X at 100 Hz from 0 s, one label every 2 s from 0.1 s, window_size=0.5, step_size=2
 exact time stamps | route grid | 98 rows | offset 0.05 s: X moves in 98 rows, the labels stay in every row | offset 0.2 s: X moves in 98 rows, the labels stay in every row | offset 0.5 s: X moves in 0 rows, the labels stay in every row | offset 1.5 s: X moves in 0 rows, the labels stay in every row | offset 1.99 s: X moves in 97 rows, the labels stay in a part of the rows
 a jitter of 0.01 ms | route grid | 98 rows | offset 0.05 s: X moves in 98 rows, the labels stay in every row | offset 0.2 s: X moves in 98 rows, the labels stay in every row | offset 0.5 s: X moves in 0 rows, the labels stay in every row | offset 1.5 s: X moves in 0 rows, the labels stay in every row | offset 1.99 s: X moves in 97 rows, the labels stay in a part of the rows
@@ -84,6 +84,11 @@ one label every 0.075 s, window_size=0.05, every third label 0.45 windows after 
 one label every 0.075 s, window_size=0.05, every third label a billionth of a second earlier | route grid | 799 of 799 windows kept | a held label is stamped -0.55 to +0.45 windows after the start of its window | 266 labels are held by two windows | warning about dropped windows: no
 time stamps in whole milliseconds: one label every 0.3 s from -0.21 s, window_size=0.2 | route grid | 163 of 200 windows kept | a held label is stamped -0.55 to +0.45 windows after the start of its window | 30 labels are held by two windows | warning about dropped windows: no
 exact time stamps | route unfold | 97 rows | offset 0.05 s: X moves in 97 rows, the labels stay in every row | offset 0.2 s: X moves in 97 rows, the labels stay in every row | offset 0.5 s: X moves in 97 rows, the labels stay in every row | offset 1.5 s: X moves in 97 rows, the labels stay in every row | offset 1.99 s: X moves in 97 rows, the labels stay in every row
+
+2 lines of part 3 changed with F-53. After F-52 they printed:
+
+the call | stops: The timestamps of nmi.Categorical() of 'y' must increase from each sample to the next.
+two labels on every time stamp | the call stops: The timestamps of nmi.Categorical() of 'y' must increase from each sample to the next. | grid.sample_clock gives a period of 0 s, where the time stamps without their copies give 0.226 s
 """
 import warnings
 

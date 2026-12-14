@@ -724,3 +724,49 @@ class TestASlowLabelFollowsItsRuleOnEveryRoute:
         stamps = np.arange(10) * 4.0 + 0.45 - 0.5e-6
         window, _, sample = slotted_samples(stamps, np.array([12.0, 13.0]), 1, 4.0, window_size=1.0)
         assert window.tolist() == [1] and sample.tolist() == [3]
+
+
+class TestLabelsThatShareATimeStamp:
+    """Labels that are read at their time stamps can share one, and a slot then counts both. The period of the labels,
+    the median interval of their time stamps, must stay above 0. The reading on a clock holds one sample at each time,
+    so it refuses labels that share a time stamp and names the reading at the time stamps."""
+
+    @staticmethod
+    def _rows(extra_class, encoding='full_trajectory', reading='timestamps'):
+        """X at 100 Hz for 60 s and one label every 0.1 s from 0.05 s, of the classes 0, 1 and 2 in turn. One more
+        label of ``extra_class`` shares the time stamp of the label at 20.05 s, whose class is 2. The window of 0.5 s
+        that starts at 20.05 s has five slots and holds six labels."""
+        stamps = 0.05 + np.arange(550) * 0.1
+        classes = np.arange(550) % 3
+        stamps, classes = np.insert(stamps, 201, stamps[200]), np.insert(classes, 201, extra_class)
+        x = nmi.Continuous(np.random.default_rng(1).normal(size=(6000, 1)), timestamps=np.arange(6000) / 100.0)
+        rows = create_dataset(x, nmi.Categorical(classes, timestamps=stamps, encoding_method=encoding,
+                                                 reading_method=reading), window_size=0.5)
+        starts = np.asarray(rows.window_times)
+        return np.asarray(rows.stream('y').data)[np.argmin(np.abs(starts - stamps[200])), 0, :]
+
+    @pytest.mark.parametrize('encoding, expected', [('majority_vote', [0, 0, 1]), ('probability', [2 / 6, 1 / 6, 3 / 6]),
+                                                    ('full_trajectory', [0, 0, 2, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0])])
+    def test_two_labels_with_one_time_stamp_are_read_under_each_encoding(self, encoding, expected):
+        np.testing.assert_allclose(self._rows(2, encoding), expected, atol=1e-6)
+
+    def test_two_labels_of_two_classes_fill_two_columns_of_one_slot(self):
+        assert self._rows(0).reshape(5, 3)[0].tolist() == [1, 0, 1]
+
+    def test_two_labels_on_every_time_stamp_stop_the_call_with_the_reason(self):
+        stamps = np.repeat(np.sort(np.random.default_rng(1).uniform(0.1, 55, 150)), 2)
+        x = nmi.Continuous(np.zeros((6000, 1)), timestamps=np.arange(6000) / 100.0)
+        with pytest.raises(ValueError, match="The period of the labels of .* is 0, because half or more of the intervals"):
+            create_dataset(x, nmi.Categorical(np.arange(300) % 3, timestamps=stamps, reading_method='timestamps'),
+                           window_size=0.5)
+
+    def test_under_the_clock_two_labels_with_one_time_stamp_stop_the_call_and_name_the_setting(self):
+        with pytest.raises(ValueError, match=r"1 of the 551 labels of .* have the time stamp of the label before them.*"
+                                             r"reading_method='timestamps'"):
+            self._rows(2, reading='clock')
+
+    def test_time_stamps_that_go_back_are_refused_under_the_reading_at_the_time_stamps(self):
+        x = nmi.Continuous(np.zeros((6000, 1)), timestamps=np.arange(6000) / 100.0)
+        with pytest.raises(ValueError, match="must not decrease from one label to the next"):
+            create_dataset(x, nmi.Categorical([0, 1, 2, 0], timestamps=[1.0, 2.0, 1.5, 3.0], reading_method='timestamps'),
+                           window_size=0.5)
