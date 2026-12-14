@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import torch
 
-from neural_mi.analysis.modes import MODES, mode_settings, named, refusal, refuse
+from neural_mi.analysis.modes import MODES, analysis_settings, named, refusal, refuse
 from neural_mi.config import Estimator, Evaluation, Model, Output, Split, Training
 from neural_mi.analysis.ladder import check_rigorous_settings
 from neural_mi.defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PROCESSOR_PARAMS_SCHEMA,
@@ -209,16 +209,16 @@ class ParameterValidator:
     """Checks the record of a call (``run.Call``) and fills its defaults.
 
     :meth:`validate` checks the settings that the caller gave: the base settings against the schema, the settings
-    of each stream's processor, the settings of the mode against its declaration and those of the rigorous
+    of each stream's processor, the settings of the analysis against its declaration and those of the rigorous
     correction. :meth:`apply_defaults` then fills every setting that the caller left unset.
     """
     def __init__(self, call):
-        self.call, self.mode = call, call.mode
+        self.call, self.analysis = call, call.analysis
 
     def validate(self):
         """Runs all parameter validation checks in sequence."""
         self._validate_base()
-        self._validate_mode_settings()
+        self._validate_analysis_settings()
 
     def _validate_base(self):
         # The labels of a network (models.io.MODEL_LABELS) and the rows that a point of an equalized grid keeps
@@ -251,41 +251,40 @@ class ParameterValidator:
             if key in ALLOWED_VALUES and not isinstance(value, type) and value not in ALLOWED_VALUES[key]:
                 raise ValueError(f"Parameter '{key}' has invalid value '{value}'. Allowed: {ALLOWED_VALUES[key]}")
 
-    def _validate_mode_settings(self):
-        """The settings of the mode against its declaration (``Mode.settings``), the mode's own checks, and the
-        settings of the rigorous correction when the call asks for it. A required setting that is missing is
-        refused with the config that takes it."""
-        spec = MODES[self.mode]
-        given, correction = self.call.mode_settings, self.call.rigorous
-        schema = {key: entry for key, entry in spec.settings.items()
-                  if key != 'n_workers' and key != 'rigorous' and key not in RIGOROUS_SETTINGS}
+    def _validate_analysis_settings(self):
+        """The settings of the analysis against its declaration (``Mode.settings``), the checks of the analysis,
+        and the settings of the rigorous correction when the call asks for it. A required setting that is missing
+        is refused with the config that takes it."""
+        spec = MODES[self.analysis]
+        given, correction = self.call.analysis_settings, self.call.rigorous
+        schema = spec.settings
         for key, entry in schema.items():
             if entry.get('required') and given.get(key) is None:
-                raise ValueError(f"{named(self.mode)} needs {key}.")
+                raise ValueError(f"{named(self.analysis)} needs {key}.")
         checked = [(key, value, schema) for key, value in given.items()]
         checked += [(key, value, RIGOROUS_SETTINGS) for key, value in (correction or {}).items()]
         for key, value, declared in checked:
             expected_type = declared.get(key, {}).get('type')
             if value is not None and expected_type:
-                _check_type(value, expected_type, key, f"Argument of {named(self.mode)}")
+                _check_type(value, expected_type, key, f"Argument of {named(self.analysis)}")
         _check_type(self.call.n_workers, int, 'n_workers', "Parameter")
 
-        # The mode's own checks of its settings, which its declaration names.
+        # The checks of the analysis of its settings, which its declaration names.
         if spec.check is not None:
             spec.check(self.call)
         if correction is not None:
             check_rigorous_settings(correction)
 
-        # The minimum a setting declares, for one the mode's own checks leave to it.
+        # The minimum a setting declares, for one that the checks of the analysis leave to it.
         for key, value, declared in checked:
             minimum = declared.get(key, {}).get('min')
             if (minimum is not None and isinstance(value, (int, float)) and not isinstance(value, bool)
                     and value < minimum):
-                raise ValueError(f"{key}={value!r} ({named(self.mode)}) must be at least {minimum}.")
+                raise ValueError(f"{key}={value!r} ({named(self.analysis)}) must be at least {minimum}.")
 
     def apply_defaults(self):
         """Fills every setting that the caller left unset: the base settings from the schema, the settings of
-        the mode from its declaration and those of the correction from ``RIGOROUS_SETTINGS``."""
+        the analysis from its declaration and those of the correction from ``RIGOROUS_SETTINGS``."""
         bp = self.call.settings
         filled = base_settings(bp)
         if bp.get('verbose', BASE_PARAMS_SCHEMA['verbose']['default']):
@@ -293,12 +292,12 @@ class ParameterValidator:
                 if key not in bp:
                     logger.info(f"Parameter '{key}' not specified. Defaulting to {filled[key]}.")
         bp.update(filled)
-        self.call.mode_settings = mode_settings(self.mode, self.call.mode_settings)
+        self.call.analysis_settings = analysis_settings(self.analysis, self.call.analysis_settings)
         if self.call.rigorous is not None:
             self.call.rigorous = rigorous_settings(self.call.rigorous)
 
 
-# The checks of the settings of a call, run before any work. They read the declarations of the modes
+# The checks of the settings of a call, run before any work. They read the declarations of the analyses
 # (MODES) and the settings that the encoders and the critics read (models/factory.py).
 
 # Settings the data check reads once per call, before any configuration or network: a nonparametric
@@ -348,7 +347,7 @@ def _normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
     return grid
 
 
-def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = None,
+def _check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model] = None,
                 training: Optional[Training] = None, output: Optional[Output] = None,
                 split: Optional[Split] = None, estimator: Optional[Estimator] = None,
                 quantity_keys=(), several_terms: bool = False, function: Optional[str] = None,
@@ -356,26 +355,23 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
     """Refuse a sweep_grid that would run configurations that do not differ, before any work.
 
     A grid varies the settings of Model, Training, Evaluation, Split, Estimator and the
-    processors. A mode that trains one network runs no grid. A mode's own
-    settings are read once from its config, so a grid over one of them, or over
-    a name no setting has, would run identical configurations and label them as
-    different. So would a grid over a setting that nothing in the call reads
-    (:func:`_unread_settings`), in every configuration of the grid.
+    processors. A grid over a name that no setting has would run identical
+    configurations and label them as different. So would a grid over a setting
+    that nothing in the call reads (:func:`_unread_settings`), in every
+    configuration of the grid.
     """
     import dataclasses
-    spec = MODES[mode]
+    spec = MODES[analysis]
     if not sweep_grid:
         return
-    refuse(mode, 'grid', 'sweep_grid', function=function)
     if 'repeat_id' in sweep_grid:
-        refuse(mode, 'repeats', 'n_repeats', function=function)
+        refuse(analysis, 'repeats', 'n_repeats', function=function)
     for key, through in spec.sets_itself.items():
         if key in sweep_grid:
             raise ValueError(
-                f"{named(mode)} sets '{key}' itself, through {through}. A sweep_grid over it would "
+                f"{named(analysis)} sets '{key}' itself, through {through}. A sweep_grid over it would "
                 f"be overridden in every configuration. Remove '{key}' from sweep_grid."
             )
-    mode_keys = set(spec.settings) - {'n_workers'}
     for key in sweep_grid or {}:
         # A window of the call's quantity changes its rows, and each value runs a preparation of its own.
         if key == 'repeat_id' or key in _PROCESSOR_KEYS or key in quantity_keys:
@@ -389,13 +385,6 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
         # Model(use_bidirectional=...) for a recurrent encoder.
         if key in BASE_PARAMS_SCHEMA and key != 'units':
             continue
-        if key in mode_keys:
-            raise ValueError(
-                f"{named(mode)} reads '{key}' once for the call. A sweep_grid over it "
-                f"would run every configuration with the same value. Run one call per value "
-                f"or use a named quantity whose own parameter takes a list (such as "
-                f"transfer_entropy(history_window=[...]))."
-            )
         if key == 'units':
             raise ValueError(
                 "sweep_grid varies 'units'. That setting fixes the units of the whole "
@@ -417,7 +406,7 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
         at = {cls: dataclasses.replace(cfg, **{k: v for k, v in point.items() if k in names[cls]})
               for cls, cfg in configs.items()}
         unread = set()
-        for group, text in _unread_settings(mode, at[Model], at[Training], at[Output], split, estimator,
+        for group, text in _unread_settings(analysis, at[Model], at[Training], at[Output], split, estimator,
                                             chosen=set(judged), several_terms=several_terms,
                                             evaluation=at[Evaluation]):
             unread |= set(group)
@@ -443,7 +432,7 @@ _ENCODER_ONLY = ('encoder', 'embedding_dim', 'custom_encoder', 'encoder_y',
                  'freeze_encoder', 'use_pretrained_weights_y', 'freeze_encoder_y')
 
 
-def _unread_model_settings(mode: str, model: Model, chosen: set,
+def _unread_model_settings(analysis: str, model: Model, chosen: set,
                            several_terms: bool = False) -> List[Tuple[List[str], str]]:
     """The Model settings in ``chosen`` that no network this call builds reads, each with where it applies.
 
@@ -457,7 +446,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
     number of layers (``BaseEncoder.reads``), so each network is asked at
     the depth that the call builds it with.
     """
-    critic = model.critic or _default_critic(mode)
+    critic = model.critic or _default_critic(analysis)
     n_default = BASE_PARAMS_SCHEMA['n_layers']['default']
 
     def depth(hidden_dim, n_layers):
@@ -588,7 +577,7 @@ ENCODER_CHOICES = ('estimator', 'critic', 'custom_critic', 'encoder', 'custom_en
                    'freeze_encoder', 'encoder_y', 'custom_encoder_y', 'use_pretrained_weights_y', 'freeze_encoder_y')
 
 
-def check_encoders(params: Dict[str, Any], mode: str) -> None:
+def check_encoders(params: Dict[str, Any], analysis: str) -> None:
     """The encoders of one configuration of a call, checked before any work.
 
     An encoder that neither the library nor torchvision knows stops the call. So does
@@ -602,7 +591,7 @@ def check_encoders(params: Dict[str, Any], mode: str) -> None:
         name = params.get(key)
         if isinstance(name, str) and encoder_class(name) is None:
             raise unknown_encoder(name, key)
-    critic = params.get('critic') or _default_critic(mode)
+    critic = params.get('critic') or _default_critic(analysis)
     if (params.get('custom_critic') is not None or not embeds_each_side(critic)
             or not trains_network(params.get('estimator') or default_of('estimator'))):
         return
@@ -633,12 +622,13 @@ def check_encoders(params: Dict[str, Any], mode: str) -> None:
             )
 
 
-def _default_critic(mode: str) -> str:
-    """The critic a call of ``mode`` builds when it names none: the mode's own, or the schema's default."""
-    return MODES[mode].critic or default_of('critic')
+def _default_critic(analysis: str) -> str:
+    """The critic that a call of ``analysis`` builds when it names none: the critic of the analysis, or the default of
+    the schema."""
+    return MODES[analysis].critic or default_of('critic')
 
 
-def _unread_settings(mode: str, model: Optional[Model], training: Optional[Training],
+def _unread_settings(analysis: str, model: Optional[Model], training: Optional[Training],
                      output: Optional[Output] = None, split: Optional[Split] = None,
                      estimator: Optional[Estimator] = None,
                      chosen: Optional[set] = None, several_terms: bool = False,
@@ -688,8 +678,8 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
             groups.append((['mi_weight'], "mi_weight (use_variational=True only)"))
     else:
         if model is not None:
-            groups += _unread_model_settings(mode, model, model_set, several_terms)
-        critic = (model.critic if model is not None else None) or _default_critic(mode)
+            groups += _unread_model_settings(analysis, model, model_set, several_terms)
+        critic = (model.critic if model is not None else None) or _default_critic(analysis)
         head = [n for n in _HEAD_SETTINGS if n in model_set]
         if set_away(training, 'learning_rate_factor_head'):
             head.append('learning_rate_factor_head')
@@ -700,9 +690,9 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
         decoder = [n for n in _DECODER_SETTINGS if n in model_set]
         if decoder and not (model.use_decoder or False):
             groups.append((decoder, f"{', '.join(decoder)} (use_decoder=True only)"))
-    for key, through in MODES[mode].sets_itself.items():
+    for key, through in MODES[analysis].sets_itself.items():
         if key in model_set:
-            groups.append(([key], f"{key} ({named(mode)} sets it from {through})"))
+            groups.append(([key], f"{key} ({named(analysis)} sets it from {through})"))
     groups += _rotation_settings_ignored(output, chosen)
     if split is not None and (split.train_indices is not None or split.test_indices is not None):
         keys = ('split_method', 'train_fraction', 'n_test_blocks', 'split_gap_fraction')
@@ -712,7 +702,7 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
     return groups
 
 
-def _warn_ineffective_settings(mode: str, model: Optional[Model], training: Optional[Training],
+def _warn_ineffective_settings(analysis: str, model: Optional[Model], training: Optional[Training],
                                output: Optional[Output] = None, split: Optional[Split] = None,
                                estimator: Optional[Estimator] = None, several_terms: bool = False,
                                evaluation: Optional[Evaluation] = None) -> None:
@@ -721,7 +711,7 @@ def _warn_ineffective_settings(mode: str, model: Optional[Model], training: Opti
     Only values the caller set away from their default count, so a setting
     that is spelled out at its default does not warn.
     """
-    groups = _unread_settings(mode, model, training, output, split, estimator, several_terms=several_terms,
+    groups = _unread_settings(analysis, model, training, output, split, estimator, several_terms=several_terms,
                               evaluation=evaluation)
     if groups:
         warnings.warn(
@@ -731,20 +721,20 @@ def _warn_ineffective_settings(mode: str, model: Optional[Model], training: Opti
         )
 
 
-def _check_requests(mode: str, model: Optional[Model], output: Optional[Output], sweep_grid: Optional[dict],
+def _check_requests(analysis: str, model: Optional[Model], output: Optional[Output], sweep_grid: Optional[dict],
                     has_y: bool, permutation: bool, rigorous: bool, several_terms: bool = False,
                     function: Optional[str] = None) -> None:
-    """Refuse, before any work, what the call asks of a mode or critic that cannot give it: the rigorous
+    """Refuse, before any work, what the call asks of an analysis or critic that cannot give it: the rigorous
     correction, a permutation null, returned embeddings, or the embeddings of a critic that has none. What each
-    analysis accepts is its row of analysis/modes.py, ANALYSES."""
-    spec = MODES[mode]
+    analysis accepts is its entry of analysis/modes.py, MODES."""
+    spec = MODES[analysis]
     several = several_terms
     if several:
-        refuse(mode, 'several_terms', 'A quantity of several terms', function=function)
+        refuse(analysis, 'several_terms', 'A quantity of several terms', function=function)
     if rigorous:
-        refuse(mode, 'rigorous', 'The rigorous correction', function=function)
+        refuse(analysis, 'rigorous', 'The rigorous correction', function=function)
     if permutation:
-        refuse(mode, 'permutation', 'permutation=True', function=function,
+        refuse(analysis, 'permutation', 'permutation=True', function=function,
                advice=f"Permutation testing is available for "
                       f"{' and '.join(named(m) for m in MODES if refusal(m, 'permutation') is None)}.")
         if not has_y:
@@ -755,17 +745,17 @@ def _check_requests(mode: str, model: Optional[Model], output: Optional[Output],
     flags = [k for k in ('return_embeddings', 'track_embeddings', 'return_rotated_embeddings',
                          'return_rotation_matrices') if output is not None and getattr(output, k)]
     if flags:
-        refuse(mode, 'embeddings', f"Output({flags[0]}=...)", several_terms=several, rigorous=rigorous,
+        refuse(analysis, 'embeddings', f"Output({flags[0]}=...)", several_terms=several, rigorous=rigorous,
                function=function, advice="Call mi() on the pair whose embeddings you want.")
     if spec.reads_embeddings and (model is None or model.custom_critic is None):
-        critics = {(model.critic if model is not None else None) or _default_critic(mode)}
+        critics = {(model.critic if model is not None else None) or _default_critic(analysis)}
         if 'critic' in (sweep_grid or {}):
             critics |= set(sweep_grid['critic'])
         cannot = sorted(c for c in critics if not embeds_each_side(c))
         if cannot:
             raise ValueError(
-                f"{named(mode, function)} reads the critic's embedding of each side, and critic='{cannot[0]}' "
-                f"gives none: it scores X and Y jointly. Use the default '{_default_critic(mode)}' or "
+                f"{named(analysis, function)} reads the critic's embedding of each side, and critic='{cannot[0]}' "
+                f"gives none: it scores X and Y jointly. Use the default '{_default_critic(analysis)}' or "
                 f"'separable'."
             )
 
@@ -799,7 +789,7 @@ def _check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict
             _check_value(key, value, "Parameter")
 
 
-def _check_custom_split(mode: str, train_indices, test_indices, processed: bool, rigorous: bool, lag,
+def _check_custom_split(analysis: str, train_indices, test_indices, processed: bool, rigorous: bool, lag,
                         by_offsets: bool, function: Optional[str] = None) -> None:
     """Refuse custom split indices wherever they would index the wrong rows.
 
@@ -811,7 +801,7 @@ def _check_custom_split(mode: str, train_indices, test_indices, processed: bool,
             "Split(train_indices=...) and Split(test_indices=...) are used together. "
             "Pass both or neither."
         )
-    reason = refusal(mode, 'custom_split', rigorous=rigorous, by_offsets=by_offsets)
+    reason = refusal(analysis, 'custom_split', rigorous=rigorous, by_offsets=by_offsets)
     if reason is None and lag:
         reason = 'it shifts one half of the data in time by lag'
     if reason is None and processed:
@@ -819,7 +809,7 @@ def _check_custom_split(mode: str, train_indices, test_indices, processed: bool,
     if reason is not None:
         raise ValueError(
             f"Split(train_indices=..., test_indices=...) indexes the rows the network trains on. It is not "
-            f"available for {named(mode, function)}, because {reason}. The indices would then address rows other "
+            f"available for {named(analysis, function)}, because {reason}. The indices would then address rows other "
             f"than the ones you passed. Pass the prepared rows as the data or split with "
             f"Split(split_method=...) and Split(train_fraction=...)."
         )

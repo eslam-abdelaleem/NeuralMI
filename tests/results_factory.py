@@ -2,7 +2,7 @@
 """Results objects in the shape run() returns, for tests of Results and its plots.
 
 Every builder goes through :func:`neural_mi.analysis.assemble.build_results`,
-the function every mode uses, so a test built here exercises the real contract
+the function every analysis uses, so a test built here exercises the real contract
 instead of a hand-written imitation of it. The view of each result is the one
 that run() writes (:func:`neural_mi.analysis.modes.view_of`). A ``quantity``
 that names a kind gives the view its names, as the call of a named quantity
@@ -16,12 +16,12 @@ from neural_mi.analysis.modes import MODES, view_of
 from neural_mi.analysis.quantity import QUANTITIES
 
 
-def make_results(mode, rows, *, config_keys=(), axis_keys=(), details=None, units='bits',
+def make_results(analysis, rows, *, config_keys=(), axis_keys=(), details=None, units='bits',
                  mean_cols=(), first_cols=(), row_scalars=None, rigorous=False, kind=None, **params):
-    # A mode that the registry does not know gives a result that names no figure. ``kind`` names the quantity of
+    # An analysis that the registry does not know gives a result that names no figure. ``kind`` names the quantity of
     # the view. Without it the quantity of the parameters names it, as the call of a named quantity does.
     quantity = QUANTITIES[kind] if kind else QUANTITIES.get(params.get('quantity'))
-    view = view_of(mode, quantity, rigorous) if mode in MODES else {}
+    view = view_of(analysis, quantity, rigorous) if analysis in MODES else {}
     return build_results({'units': units, **params}, rows,
                          config_keys=config_keys, axis_keys=axis_keys, mean_cols=mean_cols,
                          first_cols=first_cols, details=details or {},
@@ -86,7 +86,7 @@ def difference(kind, components, mi, *, n_repeats=1, units='bits', scalars=None,
 def precision(taus=(0.0, 0.5, 1.0), mis=(1.2, 1.1, 0.9), units='bits', **info):
     rows = [{'config_id': 0, 'corruption_level': tau, 'estimate': mi} for tau, mi in zip(taus, mis)]
     details = {0: {'baseline_mi': mis[0], **info}}
-    return make_results('precision', rows, axis_keys=('corruption_level',), details=details, units=units)
+    return make_results('coding_precision', rows, axis_keys=('corruption_level',), details=details, units=units)
 
 
 def pairwise(matrix, units='bits', names=None):

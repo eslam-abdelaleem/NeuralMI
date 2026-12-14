@@ -247,8 +247,6 @@ Every message of a fit begins with the configuration and repeat that the fit is 
 
 None of these messages reports an error. Each means that a setting had no effect, so the run did something other than what was asked.
 
-**`A third stream W was given, but ... does not read it. A quantity of several terms, such as conditional MI, reads it.`** The quantity of the call has one term and reads no third stream. A quantity of several terms reads one: conditional MI, interaction information and conditional transfer entropy.
-
 **`... is a list, so ... one hidden layer for each of its widths and ... not read ...`** A network that takes a list of widths has one hidden layer for each width, so it does not read its depth. The call set a depth that differs from the number of widths in the list of the same network. A call can name three such pairs: `hidden_dim` with `n_layers`, the widths of Y with `n_layers_y` and `hidden_dim_head` with `n_layers_head` (for `critic='hybrid'`). The encoder of Y takes the widths of X where `hidden_dim_y` is unset. The message names the list, the network that takes it and the depth that this network does not read. It ends with the call for that many hidden layers of one width. For example, `hidden_dim=[32]` with `n_layers=3` gives one hidden layer of width 32. The message then names `hidden_dim=32` and `n_layers=3` for three hidden layers of that width. For layers of different widths, pass a list with one width for each layer and no depth.
 
 **`Settings of nmi.Spikes() given but not used: ...`** A record of spikes is read in one of two forms, and each form reads only some of the settings. With `bin_size`, `max_spikes_per_window`, `padding_value`, `drop_bursty_neurons` and `burst_factor` are not read, because the windows hold counts. Without `bin_size`, `convert_counts_to_rates` is not read, because the windows hold spike times. The message names the settings that were given with the other form and says which form reads them. A value that equals its default is not reported.
@@ -274,7 +272,7 @@ None of these messages reports an error. Each means that a setting had no effect
 
 A setting given explicitly at its default value does not count. A `sweep_grid` over a setting that has no effect is refused before any work, because every configuration would train the same networks.
 
-**`use_random_window_offset=True has no effect here: no window cuts the signals`** The rows of the call cannot move, because no window cuts the signals (the rows were passed in already built). Shifting moves the rows that a window cuts from raw signals, in every mode except transfer entropy ([USING.md](USING.md#window-shifting)).
+**`use_random_window_offset=True has no effect here: no window cuts the signals`** The rows of the call cannot move, because no window cuts the signals (the rows were passed in already built). Shifting moves the rows that a window cuts from raw signals, in every call except one of transfer entropy ([USING.md](USING.md#window-shifting)).
 
 **`drop_empty_windows=True in ... has no effect here`** A quantity defined by time offsets keeps every bin of a spike signal, because dropping a bin would put two distant bins next to each other and change what an offset means. Silent stretches stay as silent rows. The warning appears only when a record sets `drop_empty_windows=True`, as in `nmi.Spikes(spikes, bin_size=0.01, drop_empty_windows=True)`.
 

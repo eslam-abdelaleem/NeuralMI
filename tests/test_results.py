@@ -69,7 +69,7 @@ class TestResults:
     # summary()                                                           #
     # ------------------------------------------------------------------ #
 
-    def test_summary_estimate_mode(self, capsys):
+    def test_summary_of_an_estimate(self, capsys):
         rf.estimate(mi=1.2345).summary()
         captured = capsys.readouterr().out
         assert "NeuralMI Results  |  mi" in captured
@@ -428,7 +428,7 @@ class TestNamedQuantityTitle:
         r.summary()
         assert 'quantity' not in capsys.readouterr().out
 
-    def test_the_quantity_of_the_mode_itself_is_not_repeated_in_the_title(self):
+    def test_the_quantity_of_the_analysis_itself_is_not_repeated_in_the_title(self):
         components = {'mi_xw_y': 1.25, 'mi_x_y': 0.6, 'mi_w_y': 0.43}
         r = rf.difference('interaction', components, 0.22, quantity='interaction_information')
         ax = r.plot(show=False)

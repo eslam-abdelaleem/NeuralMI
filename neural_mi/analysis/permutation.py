@@ -1,5 +1,5 @@
 # neural_mi/analysis/permutation.py
-"""Permutation nulls: rerun a mode's producer with X moved in time.
+"""Permutation nulls: rerun the producer of an analysis with X moved in time.
 
 A trial shifts X, the source, once and runs the producer the observed call
 ran. Y, and W where there is one, stay as they are (inside a quantity's row
@@ -240,9 +240,9 @@ def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
 
 
 def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
-    """One permutation trial: the producer of the mode on the data with X moved. Module-level, so that it can run
+    """One permutation trial: the producer of the analysis on the data with X moved. Module-level, so that it can run
     in a worker process."""
-    produce, mode, plan, base_params, grid, ctx, to_bits, seed, shuffle_method, min_shift = args
+    produce, analysis, plan, base_params, grid, ctx, to_bits, seed, shuffle_method, min_shift = args
     np.random.seed(seed)
     moved = shift_x(plan, base_params, shuffle_method, min_shift=min_shift)
     try:
@@ -252,7 +252,7 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
         # intended. The observed call has already raised its own.
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            produced = produce(mode, moved, base_params, grid, ctx=ctx, to_bits=to_bits, n_workers=1)
+            produced = produce(analysis, moved, base_params, grid, ctx=ctx, to_bits=to_bits, n_workers=1)
     except Exception as exc:
         warnings.warn(f"Permutation trial failed: {exc}", UserWarning, stacklevel=user_stacklevel())
         return None
@@ -281,12 +281,12 @@ def check_permutation_settings(settings: Mapping[str, Any]) -> None:
         )
 
 
-def permutation_nulls(produce: Callable[..., Dict[str, Any]], mode: str, plan: RowPlan, base_params: Dict[str, Any],
+def permutation_nulls(produce: Callable[..., Dict[str, Any]], analysis: str, plan: RowPlan, base_params: Dict[str, Any],
                       grid, *, ctx: Dict[str, Any], to_bits: bool, n_permutations: int, n_workers: int,
                       shuffle_method: str,
                       min_shift_fraction: float) -> List[Optional[Dict[tuple, Tuple[float, float]]]]:
     """Run `n_permutations` trials, in parallel across `n_workers`. Each trial runs `produce`, the function that
-    runs the producer of a mode (:func:`neural_mi.analysis.modes.produce`), which the engine hands over.
+    runs the producer of an analysis (:func:`neural_mi.analysis.modes.produce`), which the engine hands over.
 
     Returns one entry per trial: its ``{row key: (mi, estimate_raw)}``, or ``None``
     when the trial failed.
@@ -303,7 +303,7 @@ def permutation_nulls(produce: Callable[..., Dict[str, Any]], mode: str, plan: R
     # A null is drawn for the value of the direction from X to Y only, so a trial trains no reverse direction
     # of transfer entropy.
     trial_ctx = {**ctx, 'both_directions': False, 'reverse': None}
-    args = [(produce, mode, plan, trial_params, grid, trial_ctx, to_bits, seed, shuffle_method,
+    args = [(produce, analysis, plan, trial_params, grid, trial_ctx, to_bits, seed, shuffle_method,
              min_shift_fraction) for seed in seeds]
     show_progress = setting(base_params, 'show_progress')
     logger.info(f"Permutation test: {n_permutations} trials across "

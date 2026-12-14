@@ -6,7 +6,7 @@ import torch
 import pandas as pd
 
 import neural_mi.analysis.precision as precision_module
-from neural_mi.analysis.modes import mode_settings
+from neural_mi.analysis.modes import analysis_settings
 from neural_mi.defaults import base_settings
 
 
@@ -26,7 +26,7 @@ def run_precision_analysis(x, y, params, record=None, time=None, **given):
                'pads': (precision_module._pad(x, window), precision_module._pad(y, window))}
     settings = base_settings(params)
     return precision_module.run_precision_analysis(pair_plan(x, y, settings), settings,
-                                                   **mode_settings('precision', given), **padding)
+                                                   **analysis_settings('coding_precision', given), **padding)
 from neural_mi.data.corruption import corrupt
 from neural_mi.data.shifters import WindowShifter
 from neural_mi.training.trainer import Trainer
@@ -95,7 +95,7 @@ def test_empty_value_follows_each_sides_processor():
     assert empty(resolve_stream(np.zeros((5, 1)), None, 'continuous', {'window_size': 1.0})) == 0.0
 
 
-def test_precision_mode_never_corrupts_unused_spike_slots(monkeypatch):
+def test_coding_precision_never_corrupts_unused_spike_slots(monkeypatch):
     """Every tensor the frozen critic is scored on keeps the unused slots empty."""
     import neural_mi as nmi
     from neural_mi import generators
@@ -132,7 +132,7 @@ def test_threshold_fraction_accepts_a_list():
     assert set(result.get('coding_precision_by_threshold')) == {0.9, 0.5}
 
 
-def test_precision_mode_uses_the_callers_split(monkeypatch):
+def test_coding_precision_uses_the_callers_split(monkeypatch):
     import neural_mi as nmi
     rng = np.random.default_rng(0)
     x = rng.standard_normal((300, 2))
@@ -341,7 +341,7 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
     torch.testing.assert_close(_captured_tau0[0], x0[train_idx])
     torch.testing.assert_close(_captured_tau0[1], y0[train_idx])
 
-def test_precision_windows_on_the_timestamps_like_every_other_mode(monkeypatch):
+def test_precision_windows_on_the_timestamps_like_every_other_analysis(monkeypatch):
     """coding_precision() trains its baseline through the shared training task,
         whose rows come from the pair's plan, windowed on the caller's timestamps
         as in every other mode: a 25 Hz recording with window_size=1.0 gives
@@ -376,7 +376,7 @@ def test_precision_windows_on_the_timestamps_like_every_other_mode(monkeypatch):
     assert len(plan) == 80
 
 
-def test_precision_baseline_trains_with_every_setting_other_modes_honour(monkeypatch):
+def test_precision_baseline_trains_with_every_setting_other_analyses_honour(monkeypatch):
     """The baseline trains through the shared training task, so the settings every
     other mode passes to training reach it: the split's gap, the epoch selection,
     track_train_mi and the decoders."""

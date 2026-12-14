@@ -130,7 +130,7 @@ def _pair():
     ('lag', {'lag': range(-1, 2)}),
     ('dimensionality', {}),
 ])
-def test_every_mode_that_trains_asks_for_a_device(monkeypatch, mode, kwargs):
+def test_every_analysis_that_trains_asks_for_a_device(monkeypatch, mode, kwargs):
     calls, seen = _device_spy(monkeypatch)
     x, y = _pair()
     function = nmi.dimensionality if mode == 'dimensionality' else nmi.mi

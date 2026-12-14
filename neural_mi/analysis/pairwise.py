@@ -165,7 +165,7 @@ def pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str,
 
 
 def produce_pairwise(plan, base_params, grid, *, ctx, to_bits, n_workers):
-    """The procedure of the pairs: the estimate of the call's quantity for every channel pair, plain or with the
+    """The analysis of the pairs: the estimate of the call's quantity for every channel pair, plain or with the
     rigorous correction, for every configuration and repeat (:func:`estimates`). A stream W stays whole in every
     pair.
 
@@ -225,7 +225,7 @@ def produce_pairwise(plan, base_params, grid, *, ctx, to_bits, n_workers):
 
 
 def _prepare_pairwise(call) -> Dict[str, Any]:
-    return {'pairs': call.mode_settings.get('pairs'), 'one_signal': call.pairs_of_one_signal,
+    return {'pairs': call.analysis_settings.get('pairs'), 'one_signal': call.pairs_of_one_signal,
             'channel_names_x': call.labels.get('channel_names_x'),
             'channel_names_y': call.labels.get('channel_names_y')}
 

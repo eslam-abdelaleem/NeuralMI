@@ -63,7 +63,7 @@ def test_the_concat_critic_reports_no_spectrum_of_embeddings_it_does_not_have():
 
 
 @pytest.mark.parametrize('mode', list(MODE_CONFIGS))
-def test_a_grid_over_a_setting_nothing_reads_is_refused_in_every_mode(mode):
+def test_a_grid_over_a_setting_nothing_reads_is_refused_in_every_analysis(mode):
     """mi_weight applies only with use_variational=True. A fixed mi_weight is warned of, and a grid over it,
     which would train the same networks in every configuration, is refused the same way in every mode."""
     analysis = 'estimate' if mode in ('rigorous', 'lag') else mode
@@ -82,7 +82,7 @@ def test_a_grid_runs_when_some_configuration_reads_the_setting():
 
 
 def test_precision_refuses_repeats_and_an_estimate_runs_them():
-    """The table of what each analysis accepts (analysis/modes.py, ANALYSES) refuses with its reason."""
+    """The table of the analyses (analysis/modes.py, MODES) refuses with its reason."""
     with pytest.raises(ValueError, match="because it trains one baseline network for each configuration"):
         nmi.coding_precision(X, Y, corruption_levels=[0.0, 0.01], n_repeats=2, **QUICK)
     assert len(_quietly(X, Y, n_repeats=2, **QUICK).repeats) == 2
@@ -93,7 +93,7 @@ def test_dimensionality_takes_its_repeats_from_its_restarts():
         nmi.dimensionality(X, Y, n_repeats=2, **QUICK)
 
 
-def test_a_grid_over_a_key_the_mode_sets_itself_is_refused():
+def test_a_grid_over_a_key_the_analysis_sets_itself_is_refused():
     with pytest.raises(ValueError, match="sets 'embedding_dim' itself"):
         nmi.dimensionality(X, Y, sweep_grid={'embedding_dim': [1, 2]}, **QUICK)
 

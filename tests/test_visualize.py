@@ -428,7 +428,7 @@ class TestCompareEstimateMode:
         assert [line.get_label() for line in ax.get_lines()] == ['a', 'b']
 
     @patch('matplotlib.pyplot.show')
-    def test_compare_needs_one_swept_key_for_other_modes(self, mock_show):
+    def test_compare_needs_one_swept_key_for_other_analyses(self, mock_show):
         r1, r2 = rf.precision(), rf.precision()
         with pytest.raises(ValueError, match="exactly one swept key"):
             Results.compare([r1, r2], show=False)

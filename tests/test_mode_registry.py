@@ -1,11 +1,9 @@
 # tests/test_mode_registry.py
-"""Each mode is declared once, in analysis/modes.py (MODES), and everything else agrees with it.
+"""Each analysis is declared once, in analysis/modes.py (MODES), and everything else agrees with it.
 
-USING.md's table of what each analysis accepts is checked against ANALYSES,
-run() takes one config per mode that has one, and the engine tests what a mode can
-do by asking its declaration, not by listing modes by name.
-The contract test (tests/test_contract.py) checks each producer against the
-axis its mode declares.
+USING.md's table of what each analysis accepts is checked against MODES, and the engine tests what an analysis
+can do by asking its declaration, not by listing the analyses by name. The contract test (tests/test_contract.py)
+checks each producer against the axis that its analysis declares.
 """
 import ast
 import dataclasses
@@ -16,18 +14,18 @@ import re
 import pytest
 
 import neural_mi as nmi
-from neural_mi.analysis.modes import ANALYSES, MODES, Mode, refusal
+from neural_mi.analysis.modes import MODES, Mode, refusal
 from neural_mi.analysis.pairwise import pair_keys
 from neural_mi.analysis.quantity import QUANTITIES
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
-_COLUMNS = ('several_terms', 'grid', 'repeats', 'rigorous', 'permutation', 'embeddings', 'without_y', 'custom_split')
+_COLUMNS = ('several_terms', 'repeats', 'rigorous', 'permutation', 'embeddings')
 
 
 def _table():
-    """USING.md's rows of what each analysis accepts: {analysis: [modes, cells...]}."""
+    """USING.md's rows of what each analysis accepts: {analysis: [what asks for it, cells...]}."""
     text = (ROOT / 'reference' / 'USING.md').read_text()
     lines = text[text.index('### What each analysis accepts'):].splitlines()
     start = next(i for i, line in enumerate(lines) if line.startswith('| analysis'))
@@ -44,36 +42,33 @@ def _cell(value):
     return 'yes' if value is True else f'refused: {value}'
 
 
-def _asked_by(name, mode):
-    """How a call asks for the procedure of a mode: its function, its argument or the mode."""
-    if mode.function is not None:
-        return f'the function `{mode.function}()`'
-    if mode.argument is not None:
-        return f'the argument `{mode.argument}`'
-    return f'`{name}`'
+def _asked_by(spec):
+    """How a call asks for an analysis: its function, its argument, or every function of a quantity."""
+    if spec.function is not None:
+        return f'the function `{spec.function}()`'
+    if spec.argument is not None:
+        return f'the argument `{spec.argument}`'
+    return 'every function of a quantity'
 
 
 def test_usings_table_of_what_each_analysis_accepts_is_the_table():
-    assert _table() == {
-        name: [', '.join(_asked_by(m, mode) for m, mode in MODES.items() if mode.analysis == name)]
-        + [_cell(getattr(accepts, column)) for column in _COLUMNS]
-        for name, accepts in ANALYSES.items()}
+    assert _table() == {name: [_asked_by(spec)] + [_cell(getattr(spec, column)) for column in _COLUMNS]
+                        for name, spec in MODES.items()}
 
 
-@pytest.mark.parametrize('mode, request_, reason', [
+@pytest.mark.parametrize('analysis, request_, reason', [
     ('dimensionality', 'several_terms', 'it reads the embeddings of one critic'),
-    ('precision', 'several_terms', 'it evaluates one frozen critic'),
+    ('coding_precision', 'several_terms', 'it evaluates one frozen critic'),
     ('dimensionality', 'rigorous', 'no ladder is defined for its curve'),
-    ('precision', 'rigorous', 'no ladder is defined for its curve'),
+    ('coding_precision', 'rigorous', 'no ladder is defined for its curve'),
     ('dimensionality', 'permutation', 'its curve has no null distribution'),
-    ('precision', 'permutation', 'its curve has no null distribution'),
-    ('precision', 'embeddings', 'it trains one baseline network and reports how its MI degrades'),
-    ('precision', 'repeats', 'it trains one baseline network for each configuration'),
+    ('coding_precision', 'permutation', 'its curve has no null distribution'),
+    ('coding_precision', 'embeddings', 'it trains one baseline network and reports how its MI degrades'),
+    ('coding_precision', 'repeats', 'it trains one baseline network for each configuration'),
     ('dimensionality', 'repeats', 'its restarts are its repeats'),
-    ('estimate', 'without_y', 'it estimates the dependence between X and Y'),
 ])
-def test_every_refused_cell_gives_its_reason(mode, request_, reason):
-    assert refusal(mode, request_).startswith(reason)
+def test_every_refused_cell_gives_its_reason(analysis, request_, reason):
+    assert refusal(analysis, request_).startswith(reason)
 
 
 @pytest.mark.parametrize('context, request_, reason', [
@@ -83,18 +78,18 @@ def test_every_refused_cell_gives_its_reason(mode, request_, reason):
 ])
 def test_a_quantity_of_several_terms_and_the_correction_refuse_in_every_analysis(context, request_, reason):
     """In every analysis that accepts the request itself."""
-    for mode in ('estimate', 'pairwise'):
-        if refusal(mode, request_) is None:
-            assert refusal(mode, request_, **context).startswith(reason), mode
+    for analysis in ('estimate', 'pairwise'):
+        if refusal(analysis, request_) is None:
+            assert refusal(analysis, request_, **context).startswith(reason), analysis
 
 
-@pytest.mark.parametrize('name', [name for name, mode in MODES.items() if mode.function is not None])
-def test_the_function_of_a_procedure_takes_its_settings_with_their_defaults(name):
-    """The arguments of dimensionality() and coding_precision() are the settings of their procedure, declared in
+@pytest.mark.parametrize('name', [name for name, spec in MODES.items() if spec.function is not None])
+def test_the_function_of_an_analysis_takes_its_settings_with_their_defaults(name):
+    """The arguments of dimensionality() and coding_precision() are the settings of their analysis, declared in
     MODES, with the defaults of the declaration. A required setting is a required argument."""
-    mode = MODES[name]
-    parameters = inspect.signature(getattr(nmi, mode.function)).parameters
-    declared = {key: entry for key, entry in mode.settings.items() if key != 'n_workers'}
+    spec = MODES[name]
+    parameters = inspect.signature(getattr(nmi, spec.function)).parameters
+    declared = dict(spec.settings)
     assert set(declared) <= set(parameters), name
     for key, entry in declared.items():
         expected = inspect.Parameter.empty if entry.get('required') else entry.get('default')
@@ -103,24 +98,24 @@ def test_the_function_of_a_procedure_takes_its_settings_with_their_defaults(name
 
 @pytest.mark.parametrize('name', list(MODES))
 def test_every_declaration_is_complete(name):
-    mode = MODES[name]
-    assert isinstance(mode, Mode) and callable(mode.produce)
-    if mode.reads_embeddings:
-        assert mode.critic is not None, name
+    spec = MODES[name]
+    assert isinstance(spec, Mode) and callable(spec.produce)
+    if spec.reads_embeddings:
+        assert spec.critic is not None, name
 
 
-def _names_a_mode(node) -> bool:
-    """A literal mode name, or a literal list of them."""
+def _names_an_analysis(node) -> bool:
+    """A literal name of an analysis, or a literal list of them."""
     if isinstance(node, ast.Constant):
         return node.value in MODES
     if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
-        return any(_names_a_mode(e) for e in node.elts)
+        return any(_names_an_analysis(e) for e in node.elts)
     return False
 
 
-def test_no_module_branches_on_a_modes_name():
-    """Nothing in the package compares a mode with a mode's name, and no module keeps a table keyed by
-    mode names outside the registry: each such fact is a field of the mode's declaration."""
+def test_no_module_branches_on_the_name_of_an_analysis():
+    """Nothing in the package compares an analysis with the name of an analysis, and no module keeps a table keyed
+    by the names of the analyses outside the registry: each such fact is a field of the declaration."""
     found = []
     for path in sorted((ROOT / 'neural_mi').rglob('*.py')):
         tree = ast.parse(path.read_text())
@@ -129,17 +124,17 @@ def test_no_module_branches_on_a_modes_name():
             if isinstance(node, ast.Compare):
                 sides = [node.left, *node.comparators]
                 named = [s for s in sides if isinstance(s, (ast.Name, ast.Attribute))
-                         and (s.id if isinstance(s, ast.Name) else s.attr) == 'mode']
-                if named and any(_names_a_mode(s) for s in sides):
+                         and (s.id if isinstance(s, ast.Name) else s.attr) == 'analysis']
+                if named and any(_names_an_analysis(s) for s in sides):
                     found.append(f"{where}:{node.lineno}")
         if where == 'neural_mi/analysis/modes.py':
             continue
         for node in tree.body:
             keys = [k for k in node.value.keys if k is not None] if (
                 isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict)) else []
-            if len(keys) > 1 and all(_names_a_mode(k) for k in keys):
-                found.append(f"{where}:{node.lineno} (a table keyed by mode names)")
-    assert not found, f"branches on a mode's name: {found}"
+            if len(keys) > 1 and all(_names_an_analysis(k) for k in keys):
+                found.append(f"{where}:{node.lineno} (a table keyed by the names of the analyses)")
+    assert not found, f"branches on the name of an analysis: {found}"
 
 
 def test_every_field_is_read_somewhere():
@@ -152,19 +147,19 @@ def test_every_field_is_read_somewhere():
 
 
 def test_every_name_of_a_figure_a_summary_and_an_overlay_has_its_function():
-    """A mode names its figure, its summary and its overlay. The tables of the figures and of the summaries hold
-    a function under each name. The view that a result of the mode carries gives the same names. With the
-    rigorous correction a single estimate draws its ladder. A mode with an axis keeps its figure."""
+    """An analysis names its figure, its summary and its overlay. The tables of the figures and of the summaries
+    hold a function under each name. The view that a result of the analysis carries gives the same names. With the
+    rigorous correction a single estimate draws its ladder. An analysis with an axis keeps its figure."""
     from neural_mi.analysis.modes import view_of
     from neural_mi.results import SUMMARIES
     from neural_mi.visualize.figures import FIGURES, OVERLAYS
-    for name, mode in MODES.items():
-        assert mode.figure in FIGURES, name
-        assert mode.summary is None or mode.summary in SUMMARIES, name
-        assert mode.overlay is None or mode.overlay in OVERLAYS, name
+    for name, spec in MODES.items():
+        assert spec.figure in FIGURES, name
+        assert spec.summary is None or spec.summary in SUMMARIES, name
+        assert spec.overlay is None or spec.overlay in OVERLAYS, name
         view = view_of(name)
-        assert (view['figure'], view['summary'], view['overlay']) == (mode.figure, mode.summary, mode.overlay)
-        expected = pair_keys(QUANTITIES['mi']) if mode.pairs_of_channels else mode.axis
+        assert (view['figure'], view['summary'], view['overlay']) == (spec.figure, spec.summary, spec.overlay)
+        expected = pair_keys(QUANTITIES['mi']) if spec.pairs_of_channels else spec.axis
         assert view['axis'] == list(expected), name
     assert view_of('estimate', rigorous=True)['figure'] == 'extrapolation'
     assert view_of('pairwise', rigorous=True)['figure'] == 'matrix'

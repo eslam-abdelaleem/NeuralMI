@@ -134,7 +134,7 @@ def _fit_errors(result: 'Results', frame) -> bool:
 
 
 def _draw_axis_curve(result: 'Results', ax, panel):
-    """The MI along the mode's axis, as a curve over a swept key. With the rigorous correction the error bars are
+    """The MI along the axis of the analysis, as a curve over a swept key. With the rigorous correction the error bars are
     the half-widths of the fits when each value of the axis has one repeat, and the spread of the repeats
     otherwise."""
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid]

@@ -207,8 +207,8 @@ def _floor_at_zero(row: Dict[str, Any], key: str) -> bool:
 
 def _produced(rows, details, config_keys, *, mean_cols=('test_mi',),
               first_cols=(), row_scalars=None, counted=None) -> Dict[str, Any]:
-    """A producer's rows and how to aggregate them. The axis they run along within each configuration is
-    the mode's own, declared in MODES, which produce() adds. ``counted`` names the columns whose repeats
+    """A producer's rows and how to aggregate them. The axis they run along within each configuration is the
+    axis of the analysis. MODES declares it, and produce() adds it. ``counted`` names the columns whose repeats
     without a value are counted under a key of their own (:func:`neural_mi.analysis.assemble.aggregate`)."""
     return dict(rows=rows, details=details, config_keys=list(config_keys),
                 mean_cols=list(mean_cols), first_cols=list(first_cols),
@@ -532,7 +532,7 @@ def _difference_scalars(kind, rows, both_directions) -> Dict[str, Any]:
 
 
 def produce_estimates(plan, base_params, grid, *, ctx, to_bits, n_workers):
-    """estimate, sweep, rigorous, conditional, interaction and transfer: the estimates of the mode's quantity for
+    """estimate, sweep, rigorous, conditional, interaction and transfer: the estimates of the call's quantity for
     every configuration and repeat, plain or with the rigorous correction (:func:`estimates`). The part is the plan
     of the call, and for transfer entropy with ``both_directions`` the plan of the reverse direction
     (:func:`prepare_offsets`)."""
@@ -589,7 +589,7 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     series, kinds, missing, reach, processors = _offset_series(call, where)
     params = call.settings
     ctx = {'both_directions': bool(parameters.get('both_directions'))}
-    if 'pairs' in call.mode_settings:
+    if 'pairs' in call.analysis_settings:
         # A call of the pairs of channels (the setting `pairs`) builds the rows of each pair by offset from the two
         # channels of the pair (analysis/pairwise.py). The plan holds the series, so that a permutation trial
         # moves the series of X.
@@ -771,7 +771,7 @@ def _warn_small_sample(n_samples: int, unit: str, base_params: dict, rows: Optio
 def _warn_if_shift_windows_dead(base_params: dict, shifts: bool, user_set_keys: set, offsets: bool = False) -> None:
     """Warn when an explicit use_random_window_offset=True cannot take effect on this call.
 
-    Rows a processor cuts from raw streams move in every mode but transfer
+    Rows a processor cuts from raw streams move in every call but one of transfer
     entropy, and rows built by offset move when a stride above one thins them.
     ``shifts`` says whether this call's rows move. Only an explicit setting
     warns (a key in `user_set_keys`, the keys present before defaults were

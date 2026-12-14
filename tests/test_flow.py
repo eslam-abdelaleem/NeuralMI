@@ -324,20 +324,20 @@ def test_mi_rate(gauss, exact):
          exact([('x', s) for s in (-1, 0, 1)], [('y', 0)], past('y')))
 
 
-def test_mode_conditional(gauss, exact):
+def test_conditional_mi(gauss, exact):
     x, y, w, _ = gauss
     r = nmi.conditional_mi(x, y, given=w, **KSG)
     near(val(r), exact([('x', 0)], [('y', 0)], [('w', 0)]))
 
 
-def test_mode_interaction(gauss, exact):
+def test_interaction_information(gauss, exact):
     x, y, w, _ = gauss
     r = nmi.interaction_information(x, y, w, **KSG)
     ex = exact([('x', 0), ('w', 0)], [('y', 0)]) - exact([('x', 0)], [('y', 0)]) - exact([('w', 0)], [('y', 0)])
     near(val(r), ex)
 
 
-def test_mode_lag_follows_the_exact_curve(gauss, exact):
+def test_a_lag_follows_the_exact_curve(gauss, exact):
     x, y, _, _ = gauss
     r = nmi.mi(x, y, lag=[-2, -1, 0, 1, 2], **KSG)
     got = {int(l): float(v) for l, v in zip(r.dataframe['lag'], r.dataframe['estimate_mean'])}
@@ -349,7 +349,7 @@ def test_mode_lag_follows_the_exact_curve(gauss, exact):
     assert fits, f"got {got}"
 
 
-def test_mode_pairwise_map(gauss, exact):
+def test_the_map_of_the_pairs(gauss, exact):
     x, y, w, _ = gauss
     r = nmi.mi(np.hstack([x, y, w]), pairwise=True, **KSG)
     names = ['x', 'y', 'w']

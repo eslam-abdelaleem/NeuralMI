@@ -203,17 +203,17 @@ def test_run_refuses_a_config_it_does_not_take(small_data):
 
 
 def test_a_missing_required_setting_names_its_function():
-    """A setting that a procedure needs and the record of a call leaves out is refused with the function that
+    """A setting that an analysis needs and the record of a call leaves out is refused with the function that
     takes it."""
     with pytest.raises(ValueError, match=r"coding_precision\(\) needs corruption_levels"):
-        ParameterValidator(make_call(mode='precision')).validate()
+        ParameterValidator(make_call(analysis='coding_precision')).validate()
 
 
-def test_the_defaults_of_the_mode_and_of_the_correction_are_filled():
-    """apply_defaults fills the settings of the mode from its declaration and those of the correction from
+def test_the_defaults_of_the_analysis_and_of_the_correction_are_filled():
+    """apply_defaults fills the settings of the analysis from its declaration and those of the correction from
     RIGOROUS_SETTINGS."""
     from neural_mi.defaults import rigorous_settings
-    call = make_call(mode='pairwise', mode_settings={}, rigorous={'min_fit_points': 3})
+    call = make_call(analysis='pairwise', analysis_settings={}, rigorous={'min_fit_points': 3})
     ParameterValidator(call).apply_defaults()
-    assert call.mode_settings == {'pairs': None}
+    assert call.analysis_settings == {'pairs': None}
     assert call.rigorous == rigorous_settings({'min_fit_points': 3})

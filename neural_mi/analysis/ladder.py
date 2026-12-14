@@ -6,7 +6,7 @@ are cut into gamma chunks. The estimate of the quantity on one chunk is a rung. 
 and repeat form its ladder. :func:`ladder` builds the rungs of every configuration and repeat of
 a grid and trains them in one list. :func:`fit_ladder` fits the rungs of one ladder as a line in gamma and
 extrapolates the line to gamma = 0, the limit of infinite data. Each network reports its ``train_mi`` (its
-value on the training rows at the epoch that its held-out curve chose), as in every other mode.
+value on the training rows at the epoch that its held-out curve chose), as in every other analysis.
 """
 import warnings
 from typing import Any, Dict, List, Mapping, Optional, Tuple

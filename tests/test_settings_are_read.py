@@ -113,7 +113,7 @@ def _config_settings():
 
 
 SETTINGS = ([('base', k) for k in BASE_PARAMS_SCHEMA]
-            + [(f'mode {m}', k) for m, mode in MODES.items() for k in mode.settings]
+            + [(f'analysis {name}', k) for name, spec in MODES.items() for k in spec.settings]
             + [(f'processor {p}', k) for p, schema in PROCESSOR_PARAMS_SCHEMA.items()
                for k in schema])
 CONFIG_SETTINGS = _config_settings()
@@ -156,7 +156,7 @@ def _pair(n=300, seed=0):
     return x, (x + rng.standard_normal((n, 2))).astype(np.float32)
 
 
-def test_a_mode_setting_below_its_minimum_is_refused():
+def test_a_setting_of_an_analysis_below_its_minimum_is_refused():
     x, y = _pair()
     with pytest.raises(ValueError, match=r"confirm_steps=0 \(dimensionality\(\)\) must be at least 1"):
         neural_mi.dimensionality(x, y, confirm_steps=0, show_progress=False)

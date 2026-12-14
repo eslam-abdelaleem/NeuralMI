@@ -15,11 +15,11 @@ This page describes how the library is put together and where to change it. You 
 
 ## The path of a call
 
-Every public function goes through one base function, `engine.run()`. A function of a quantity, such as `mi` or `transfer_entropy`, passes the quantity that it estimates (`_quantity`). A function of a measurement, `dimensionality` or `coding_precision`, passes the procedure that it runs (`_procedure`) with its settings. Inside the package a procedure is called a mode, and `MODES` (`neural_mi/analysis/modes.py`) declares each one. One call then follows one path.
+Every public function goes through one base function, `engine.run()`. A function of a quantity, such as `mi` or `transfer_entropy`, passes the quantity that it estimates (`_quantity`). A function of a measurement, `dimensionality` or `coding_precision`, runs the analysis of its name and passes its settings (`_settings`). `MODES` (`neural_mi/analysis/modes.py`) declares each analysis. One call then follows one path.
 
-1. `resolve_call` turns the arguments into one record of the call (`Call`). The record contains the quantity, the mode, the settings with the set of keys that the caller set (`set_by_caller`), the settings of the steps `rigorous` and `permutation`, the grid and the streams.
+1. `resolve_call` turns the arguments into one record of the call (`Call`). The record contains the quantity, the analysis, the settings with the set of keys that the caller set (`set_by_caller`), the settings of the steps `rigorous` and `permutation`, the grid and the streams.
 2. `_run` seeds the call and runs one preparation of the data for each value of a setting that changes the rows (`_run_preparation_grid`). In each preparation, `_estimate` checks the record, fills its defaults and builds one row plan (`RowPlan`). A plan takes the rows as given, lets the processors cut windows or builds the rows by time offset, as the quantity asks. The streams are transformed and checked on the way (`data.streams.prepare`).
-3. The producer of the mode asks for estimates (`modes.produce`). `estimate.estimate_terms` trains every term of a repeat on the rows of the plan. `quantity.combine_results` combines the terms into the value of the quantity.
+3. The producer of the analysis asks for estimates (`modes.produce`). `estimate.estimate_terms` trains every term of a repeat on the rows of the plan. `quantity.combine_results` combines the terms into the value of the quantity.
 4. With `rigorous`, the same function trains on every chunk of the ladder of chunks. `ladder.fit_ladders` then fits each ladder and extrapolates it to infinite data.
 5. Every list of tasks runs through `runner.run_tasks`. No other code chooses the device or opens a pool of workers.
 6. `assemble.build_results` builds the tables of the result. The result records how it is shown (its `view`), so `Results` and the figures need nothing from `neural_mi/analysis/`.
@@ -34,7 +34,7 @@ Each module imports only from its own layer and from the layers below it. `tests
 | 1 Data and figures | `transforms`, `data/`, `visualize/` |
 | 2 Learning core | `estimators/`, `models/`, `training/`, `results` |
 | 3 Estimation | `analysis/`: `task`, `assemble`, `grid`, `permutation`, `ladder`, `runner`, `quantity`, `estimate` |
-| 4 Modes | `analysis/`: `modes`, `lag`, `pairwise`, `dimensionality`, `precision` |
+| 4 Analyses | `analysis/`: `modes`, `lag`, `pairwise`, `dimensionality`, `precision` |
 | 5 Engine | `validation`, `engine` |
 | 6 Front | `quantities`, `generators/` |
 | 7 Public names | `neural_mi/__init__.py` |
@@ -68,11 +68,11 @@ neural_mi/
     permutation.py     the permutation null: the producer run again with X moved in time
     assemble.py        build_results: the records of the repeats into the tables of a result
     grid.py            the grid of a call: its configurations, its repeats and the configuration of a task
-    modes.py           MODES, the declaration of each mode, and ANALYSES, what each analysis accepts
+    modes.py           MODES, the declaration of each analysis and of what it accepts
     lag.py             the shift of a lag: X moved in time against the other streams
     pairwise.py        the MI of every pair of channels
-    dimensionality.py  the procedure of dimensionality()
-    precision.py       the procedure of coding_precision()
+    dimensionality.py  the analysis of dimensionality()
+    precision.py       the analysis of coding_precision()
   data/
     plan.py            RowPlan: every stream that a quantity reads, on one grid
     offsets.py         the one path to the rows of every quantity defined by time offsets
@@ -109,9 +109,9 @@ Each concept has one home. A change of the concept is a change of its home.
 | running a list of tasks | `analysis/runner.py`, `run_tasks` |
 | the ladder of chunks and its fit | `analysis/ladder.py` |
 | a grid over a setting that changes the rows | `engine.py`, `_run_preparation_grid` |
-| what each analysis accepts | `analysis/modes.py`, `ANALYSES` |
+| what each analysis accepts | `analysis/modes.py`, `MODES` |
 | the settings of a call | `engine.py`, `Call` |
-| a default value | `defaults.py`, `BASE_PARAMS_SCHEMA`, and `MODES` for the settings of a mode |
+| a default value | `defaults.py`, `BASE_PARAMS_SCHEMA`, and `MODES` for the settings of an analysis |
 | the names that a user can pass | one table for each kind: `ENCODERS`, `CRITICS`, `ESTIMATORS`, `PROCESSORS` and `QUANTITIES`, with the places of `places.py` |
 | how a result is shown | the `view` that a `Results` object records |
 | the conversion between nats and bits | `units.py` |
@@ -148,7 +148,7 @@ A check or a message that runs once per call reads its settings from every confi
 
 ### The permutation null
 
-A null trial reruns the mode's producer, with X moved in time, through the same `produce()` call as the observed value. The null is therefore built from exactly the rows that the observed value was built from. Moving the source leaves Y and W in place, so Y's history in transfer entropy and the link between Y and W in the conditional quantities are kept. The trials run through `run_tasks`, like every other list of independent work.
+A null trial reruns the producer of the analysis, with X moved in time, through the same `produce()` call as the observed value. The null is therefore built from exactly the rows that the observed value was built from. Moving the source leaves Y and W in place, so Y's history in transfer entropy and the link between Y and W in the conditional quantities are kept. The trials run through `run_tasks`, like every other list of independent work.
 
 ### Parallelism and seeds
 
@@ -188,7 +188,7 @@ The plan contains the rows but not what a task does with them. Each term's task 
 
 ### Rigorous fits in $\gamma$
 
-The ladder trains on chunks of $N/\gamma$ samples. For fixed $N$, the bias $a/N_\text{chunk} = (a/N)\gamma$ is linear in $\gamma$. The fit and the extrapolation to $\gamma = 0$ therefore work in $\gamma$ ([THEORY.md](THEORY.md#correcting-it)). The dependent variable is the training value of each chunk, for the same quantity that every other mode reports.
+The ladder trains on chunks of $N/\gamma$ samples. For fixed $N$, the bias $a/N_\text{chunk} = (a/N)\gamma$ is linear in $\gamma$. The fit and the extrapolation to $\gamma = 0$ therefore work in $\gamma$ ([THEORY.md](THEORY.md#correcting-it)). The dependent variable is the training value of each chunk, for the same quantity that every other analysis reports.
 
 ### Evaluation on clean, unshifted data
 
@@ -229,4 +229,4 @@ A processor turns one kind of stream into rows. Subclass `TemporalWindowDataset`
 
 ### A measurement
 
-A measurement such as `dimensionality()` is a mode with a procedure of its own. Its declaration in `MODES` names its producer, its settings with their types and defaults, the checks of its settings and its figure and summary. `ANALYSES` says what it accepts, with the reason for each request that it refuses. Its function in `neural_mi/quantities.py` passes `_procedure` and `_settings` to `engine.run`. `tests/test_mode_registry.py` checks the declaration against the table of [USING.md](USING.md#what-each-analysis-accepts), and `tests/test_contract.py` runs the mode against the shared shape of `Results`.
+A measurement such as `dimensionality()` runs one analysis, the analysis of its name. Its entry in `MODES` names its producer, its settings with their types and defaults, the checks of its settings, its figure and summary, and what it accepts with the reason for each request that it refuses. Its function in `neural_mi/quantities.py` passes its arguments to `engine.run` as `_settings`. `MEASUREMENTS` of `quantities.py` is read from the table. `tests/test_mode_registry.py` checks the declaration against the table of [USING.md](USING.md#what-each-analysis-accepts). `tests/test_contract.py` runs the analysis against the shared shape of `Results`.

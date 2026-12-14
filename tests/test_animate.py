@@ -408,7 +408,7 @@ class TestPickOneNetwork:
         with pytest.raises(ValueError, match='No network of configuration 0 has channel_y=5'):
             _axis_result('pairwise', {'channel_y': (0, 2)})._one_network(channel_y=5, repeat_id=0)
 
-    def test_an_axis_of_another_mode_is_refused(self):
+    def test_an_axis_of_another_analysis_is_refused(self):
         with pytest.raises(ValueError, match="channel_split_id does not pick a network of this result"):
             _axis_result('pairwise', {'channel_y': (0, 2)})._one_network(channel_split_id=0)
 

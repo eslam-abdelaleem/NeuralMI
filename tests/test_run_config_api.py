@@ -49,7 +49,7 @@ def test_shared_configs_route_to_engine(capture_engine):
     assert settings['units'] == 'nats'
     assert call.seed == 7 and settings['random_seed'] == 7
     assert call.n_workers == 3
-    assert call.mode == 'estimate'
+    assert call.analysis == 'estimate'
 
 
 def test_the_signals_and_the_precision_route(capture_engine):
@@ -57,7 +57,7 @@ def test_the_signals_and_the_precision_route(capture_engine):
                          corruption_levels=[0.1, 0.2], corrupted_signal='y')
     call = capture_engine['call']
     assert call.streams['x'].processor == 'spike' and call.streams['x'].params['bin_size'] == 0.01
-    assert call.mode_settings == {'corruption_levels': [0.1, 0.2], 'corrupted_signal': 'y',
+    assert call.analysis_settings == {'corruption_levels': [0.1, 0.2], 'corrupted_signal': 'y',
                                   'corruption_method': 'rounding', 'n_noise_draws': 50, 'threshold_fraction': 0.9}
 
 

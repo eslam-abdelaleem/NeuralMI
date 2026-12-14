@@ -54,7 +54,7 @@ class TestPairwiseMI:
         assert results.dataframe['estimate_std'].isna().all()
         assert (results.dataframe['n_repeats'] == 1).all()
 
-    def test_pairwise_mode_field(self):
+    def test_a_result_of_the_pairs_draws_their_matrix(self):
         """A pairwise result draws the matrix of its pairs."""
         x = torch.from_numpy(np.random.randn(N, 2).astype(np.float32))
         results = nmi.mi(x, pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1)

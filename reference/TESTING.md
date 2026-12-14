@@ -41,7 +41,7 @@ Three tests check what a change must keep, whatever it is about: the numbers of 
 
 ### The snapshot of small calls
 
-`tests/test_characterisation.py` runs the 66 cases of `tests/characterisation/cases.py` and compares their numbers with `tests/characterisation/snapshot.json`, within a relative tolerance of 1e-6. Each case calls the library once on small synthetic data with a fixed seed, on the CPU and with a few epochs. The cases cover the modes, the functions of the quantities, three estimators, every form of data, the shift of windows, a grid, the rigorous correction, the permutation test, the decoder, the returned embeddings and a pool of two workers. Every case draws its data from its own generator, so its numbers do not depend on the cases that ran before it.
+`tests/test_characterisation.py` runs the 66 cases of `tests/characterisation/cases.py` and compares their numbers with `tests/characterisation/snapshot.json`, within a relative tolerance of 1e-6. Each case calls the library once on small synthetic data with a fixed seed, on the CPU and with a few epochs. The cases cover the analyses, the functions of the quantities, three estimators, every form of data, the shift of windows, a grid, the rigorous correction, the permutation test, the decoder, the returned embeddings and a pool of two workers. Every case draws its data from its own generator, so its numbers do not depend on the cases that ran before it.
 
 A change that only moves or merges code must leave every number as it is. The snapshot stores the numbers of one machine, because training amplifies the rounding differences between machines. The test therefore skips on a machine whose platform or versions of Python, torch or numpy differ from the fingerprint that the snapshot stores. A change that alters a number on purpose writes the snapshot again and lists the cases whose numbers changed in its commit message:
 
@@ -83,11 +83,11 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | file | covers |
 |---|---|
 | `test_call_forms.py` | example calls of the public functions and wrong calls with their messages, on small data. Each example call runs. Each wrong call stops with its message. Every function lists the shared arguments after the arguments of its quantity, in one order and with one default each. The rule on a name that a place does not have is tested on the tables of the package. Every name is written in every place that does not have it. The message must name each place that has the name |
-| `test_contract.py` | every mode with no grid, with repeats, with a configuration grid, with both, with a processor parameter in the grid, and with `rigorous=True` where it exists: each call returns the shared `Results` shape or refuses with a reason. Also embeddings kept per repeat, and the `n_workers` warning |
+| `test_contract.py` | every analysis and every quantity of several terms with no grid, with repeats, with a configuration grid, with both, with a processor parameter in the grid, and with `rigorous=True` where it exists: each call returns the shared `Results` shape or refuses with a reason. Also embeddings kept per repeat, and the `n_workers` warning |
 | `test_docs_drift.py` | the table of what each function accepts in `reference/USING.md` against the signatures (`python -m tests.test_docs_drift` writes it again), `reference/PARAMETERS.md` against every field and default of the configs and of the records of a signal and against the arguments of `mi()`, `dimensionality()` and `coding_precision()`, and `reference/MESSAGES.md` against every message the package emits, in both directions. It also checks that no message is logged as a warning (a warning is a `warnings.warn`) and that `docs/source/api_reference.rst` documents every name of `neural_mi.__all__` |
 | `test_settings_are_read.py` | every declared setting and every config field reaches code that reads it. A setting that is accepted and then ignored fails. |
-| `test_schema_defaults.py` | every default below `engine.run()` comes from the schema. No fallback of a `.get` writes a default a second time. Below the public signatures, a parameter named after a setting of the schema or of a mode defaults to `None` or to `default_of()`. A saved network carries every setting that its build uses, so `extract_embeddings` rebuilds it as it was trained |
-| `results_factory.py` | not a test: builds `Results` objects of any mode through the same `build_results` every mode uses, for the tests of `Results` and its plots |
+| `test_schema_defaults.py` | every default below `engine.run()` comes from the schema. No fallback of a `.get` writes a default a second time. Below the public signatures, a parameter named after a setting of the schema or of an analysis defaults to `None` or to `default_of()`. A saved network carries every setting that its build uses, so `extract_embeddings` rebuilds it as it was trained |
+| `results_factory.py` | not a test: builds `Results` objects of any analysis through the same `build_results` every analysis uses, for the tests of `Results` and its plots |
 | `call_factory.py` | not a test: builds records of a call (`engine.Call`) with chosen fields, for the tests of the checks that read a record |
 | `plan_factory.py` | not a test: builds the plan of rows of arrays (`data.plan.RowPlan`) as a call builds it, and cuts a dataset into windows as a plan cuts it, for the tests that call a part of the library below `run()` |
 
@@ -97,14 +97,14 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 |---|---|
 | `test_estimators.py` | the InfoNCE and SMILE bound functions, accuracy on known-MI data, SMILE's `clip` through the full pipeline |
 | `test_gaussian_estimator.py` | the Gaussian estimator: one channel against $-\frac{1}{2}\log(1-r^2)$, the chain rule of its conditional form, MI, conditional MI and transfer entropy against `LatentGaussian.exact`, a list of lags, a grid that runs it beside a trained estimator, the refusal of too few rows, the warnings about few rows and spike times, and the copula transform on a signal with a heavy tail |
-| `test_ksg.py` | KSG and its conditional form: agreement with scikit-learn, accuracy on Gaussian data, invariance under monotone transforms, the k-d tree and brute-force paths, the time window, the warning about tied values and its `warn_tied_fraction_above`, the modes through `engine.run()`, and the refusal of fewer rows than the neighbours need. A plain estimate below zero: reported as 0 with its measured value and a warning, null values of a permutation test that are not below zero, a term of a difference that keeps its measured value, and a grid of a network and KSG that keeps the numbers of the network |
+| `test_ksg.py` | KSG and its conditional form: agreement with scikit-learn, accuracy on Gaussian data, invariance under monotone transforms, the k-d tree and brute-force paths, the time window, the warning about tied values and its `warn_tied_fraction_above`, the analyses through `engine.run()`, and the refusal of fewer rows than the neighbours need. A plain estimate below zero: reported as 0 with its measured value and a warning, null values of a permutation test that are not below zero, a term of a difference that keeps its measured value, and a grid of a network and KSG that keeps the numbers of the network |
 
 ### Known answers
 
 | file | covers |
 |---|---|
 | `test_known_answers.py` | known answers the correctness fixes were found against, each with a tolerance that fails on the error its fix removed: the rate of a smooth process after whitening, an estimate unchanged across units under channel preprocessing, a W that starts late giving no conditional information, a W window unlike X's refused by `engine.run()` and placed by `custom_quantity`, a step longer than the window, and a rigorous ladder on a starved sample that is not reliable |
-| `test_flow.py` | the flow check through the public calls. Two routes to one quantity give one number for the same seed (estimate and sweep, windows of one sample, a window of several samples, `lag` at 0, a grid over `window_size`, pairwise, bits and nats, the transfer entropy functions and `conditional_mi` against `custom_quantity`, a list of `history_window`, save and load). Each named function and mode gives its known answer with KSG against `LatentGaussian.exact`. The quantities that must be zero are close to zero. The raw terms of transfer entropy match term by term, and a list of lags peaks at +3 when Y follows X by 3 rows |
+| `test_flow.py` | the flow check through the public calls. Two routes to one quantity give one number for the same seed (estimate and sweep, windows of one sample, a window of several samples, `lag` at 0, a grid over `window_size`, pairwise, bits and nats, the transfer entropy functions and `conditional_mi` against `custom_quantity`, a list of `history_window`, save and load). Each named function and analysis gives its known answer with KSG against `LatentGaussian.exact`. The quantities that must be zero are close to zero. The raw terms of transfer entropy match term by term, and a list of lags peaks at +3 when Y follows X by 3 rows |
 
 ### Data
 
@@ -141,7 +141,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_decoders.py` | decoder dispatch and the reconstruction-loss path end to end |
 | `test_hidden_dim_list.py` | a list for `hidden_dim` is refused by the encoders and the decoders that take one width, and accepted by the four that take a list |
 | `test_signals.py` | the records of a signal (`nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical`): what a record holds and prints, a wrong value that stops the call and not the record, the rule on a misplaced name, the windows that the window of a call cuts, one record in two calls with two windows, a record without a window, a window with no signal to cut, a list of spike times with different lengths, channel names, and a function over time that reads each signal at its time step. What a result records of its signals: each signal under the argument that took it, with the class of its record and every argument of that class, and the window of the call once. The data layer names a signal with the word of the call, also in a worker of the pool. |
-| `test_shared_encoder.py` | weight identity, parameter count, the concat critic ignoring it with a warning, the dimensionality-mode default |
+| `test_shared_encoder.py` | weight identity, parameter count, the concat critic ignoring it with a warning, the default of `dimensionality()` |
 | `test_torchvision_encoder.py` | a network of torchvision as a value of `encoder`, the switches `use_pretrained_weights` and `freeze_encoder` and their forms for Y, a frozen encoder of the library and of the user, the resizing of images and the messages of these settings |
 | `test_custom_critic.py` | `Model(custom_critic=...)` as a recipe built in every task: each repeat and each term of a difference trains its own, the joint term's pair reaches it, and an object is refused |
 | `test_input_scaling.py` | `Model(use_input_scaling=...)`: `True` by default, each kind of stream scaled as its kind requires (continuous channel by channel, spike counts and spike times by one scale for the stream, categorical left as it is), encoders without biases left uncentred, DeepSets keeping its padding while every encoder that does not name a padding value is scaled as its stream requires, each stream and each side of a shared encoder with statistics of its own, the statistics saved with the network and applied on rebuild, estimates that do not depend on the units, and binned spikes kept as counts |
@@ -164,18 +164,18 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 
 | file | covers |
 |---|---|
-| `test_safety.py` | safety-critical regressions: shape errors, defaults, clamping warnings, the NaN-streak `TrainingError` and its `max_nan_epochs`, a sweep that goes on when one network fails to train, sweep guards, and the mode/option combinations that are defined but easy to leave unexercised |
+| `test_safety.py` | safety-critical regressions: shape errors, defaults, clamping warnings, the NaN-streak `TrainingError` and its `max_nan_epochs`, a sweep that goes on when one network fails to train, sweep guards, and the combinations of an analysis and an option that are defined but easy to leave unexercised |
 | `test_validation.py` | `ParameterValidator` on records of a call and `DataValidator`, plus integration-level checks through the public functions |
 | `test_config.py` | the typed config objects and how they lower into `base_params` |
-| `test_run.py` | mode routing, the continuous processor pipeline, spike-data rigorous end to end, and that every warning points at the caller's line. `equalize_rows`: every pair of a list of lags on two spike signals, one number of rows for every lag of a spike signal beside a continuous signal, and one number of rows for every history window of a pairwise call over time with the count in the log. A signal at twice the rate of X that keeps every row of a list of lags. A function over time with a grid over `bin_size`, with and without a `bin_size` in the records, and with a grid over `sample_rate` gives the rows and the estimate of one call for each value. A grid over `estimator` in `dimensionality()` and `coding_precision()`: the refusal of an estimator that trains no network, and a grid over two critic estimators that runs. Each stream described once: a grid refuses a key that no place has, a grid answers an argument of every function as it answers `n_workers`, a record suggests no key of a grid, a result records no key of a stream, the scale of each stream is read from its own record, and a function over time resolves the settings of a record once |
+| `test_run.py` | the routing of the analyses, the continuous processor pipeline, spike-data rigorous end to end, and that every warning points at the caller's line. `equalize_rows`: every pair of a list of lags on two spike signals, one number of rows for every lag of a spike signal beside a continuous signal, and one number of rows for every history window of a pairwise call over time with the count in the log. A signal at twice the rate of X that keeps every row of a list of lags. A function over time with a grid over `bin_size`, with and without a `bin_size` in the records, and with a grid over `sample_rate` gives the rows and the estimate of one call for each value. A grid over `estimator` in `dimensionality()` and `coding_precision()`: the refusal of an estimator that trains no network, and a grid over two critic estimators that runs. Each stream described once: a grid refuses a key that no place has, a grid answers an argument of every function as it answers `n_workers`, a record suggests no key of a grid, a result records no key of a stream, the scale of each stream is read from its own record, and a function over time resolves the settings of a record once |
 | `test_repeated_messages.py` | repeated warnings and log lines shown once with a count, exact repeats included, one count line per text, across worker processes and at the caller's line, and a warning about a setting shown once with any number of workers |
 | `test_run_config_api.py` | the groups of settings of a call: the record of the call (`resolve_call`) that `engine.run()` builds, with the settings, the streams, the quantity and the keys that the caller gave (`set_by_caller`) |
-| `test_one_reaction.py` | one reaction to each thing that a call cannot do, in every mode: a warning for a setting that nothing uses, and a refusal of a request that the critic cannot serve and of a grid that varies nothing. Also the critics' declaration of whether they embed each side |
+| `test_one_reaction.py` | one reaction to each thing that a call cannot do, in every analysis: a warning for a setting that nothing uses, and a refusal of a request that the critic cannot serve and of a grid that varies nothing. Also the critics' declaration of whether they embed each side |
 | `test_modifiers.py` | the modifiers wherever they have a meaning: the lag of a quantity of several terms (X moves against Y and W), the pair of such a quantity (W stays whole), a ladder for every lag, the number of networks that a call trains with the warning above `warn_networks_above`, and the half-widths of the fits in the figures of a corrected lag or pair |
-| `test_mode_registry.py` | each mode declared once in `MODES`: USING.md's table of what each mode accepts, the arguments and defaults of the function of a procedure against its declaration, the modes that `engine.run()` refuses, every field read somewhere, and no module that compares a mode with a mode's name or keeps a table keyed by them |
-| `test_quantity.py` | each quantity declared once in `QUANTITIES`: the offsets of every quantity at chosen times as its named function built them, the keys, signs and order of the terms, the terms that a figure shows, every mode reading its quantity from the registry, and a request for a quantity checked against its kind |
+| `test_mode_registry.py` | each analysis declared once in `MODES`: USING.md's table of what each analysis accepts, the arguments and defaults of the function of an analysis against its declaration, the requests that each analysis refuses, every field read somewhere, and no module that compares an analysis with the name of an analysis or keeps a table keyed by them |
+| `test_quantity.py` | each quantity declared once in `QUANTITIES`: the offsets of every quantity at chosen times as its named function built them, the keys, signs and order of the terms, the terms that a figure shows, every analysis reading its quantity from the registry, and a request for a quantity checked against its kind |
 | `test_data_check_routes.py` | every route through `engine.run()` reaches the data check: each setting of a processor grid with its own rows, and transfer entropy on every route with its histories |
-| `test_grid_contract.py` | a grid runs every configuration as a separate call with its settings would, for every setting a grid accepts: the same estimate, epoch and diagnosis, including the settings that change the preparation (`use_input_scaling`, `use_random_window_offset`) in an estimate over a grid, a conditional mode and the named quantities |
+| `test_grid_contract.py` | a grid runs every configuration as a separate call with its settings would, for every setting a grid accepts: the same estimate, epoch and diagnosis, including the settings that change the preparation (`use_input_scaling`, `use_random_window_offset`) in an estimate over a grid, a conditional MI and the named quantities |
 
 ### Named quantities
 
@@ -184,13 +184,13 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_quantities.py` | offset shapes, every convenience function, transfer entropy and its conditional form, sweeps, accuracy against the oracle |
 | `test_quantities_sweep.py` | sweeping a quantity's construction parameter, including `mi_rate` over either window |
 
-### Measurements and modes
+### Measurements and analyses
 
 | file | covers |
 |---|---|
 | `test_dimensionality.py` | the grid chosen from the reference fit by the constants of the module, the curve and its reported dimension against curves of known dimension, the early stop and the extension, the median over splits, every warning, the settings and refusals, every split method and `first_side_channels`, and a run through `nmi.dimensionality()` |
 | `test_interaction.py` | interaction information's plumbing and accuracy, and its shift routes across categorical, mixed and spike pairings |
-| `test_permutation.py` | the permutation null: X moved by a circular shift or reordered blocks for windowed rows, raw series and spike times, one null per row, `p_value`, the default trial count and `min_permutations`, and the modes that compute no null. A circular shift without room: the refusal of a share that leaves no whole shift and a call with room |
+| `test_permutation.py` | the permutation null: X moved by a circular shift or reordered blocks for windowed rows, raw series and spike times, one null per row, `p_value`, the default trial count and `min_permutations`, and the analyses that compute no null. A circular shift without room: the refusal of a share that leaves no whole shift and a call with room |
 | `test_conditional.py` | CMI independence and correlation properties, the component details, categorical conditioning variables, spike and mixed streams on one grid |
 | `test_combining_terms.py` | the one rule for terms trained apart: measured, learned nothing or failed, repeats paired by position, terms that used different rows refused, the repeat rows and the rigorous rungs |
 | `test_paired_terms.py` | the terms of a difference split and evaluate the same rows, with or without a seed |
@@ -200,7 +200,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_transfer.py` | transfer entropy in both directions and the directionality index |
 | `test_conditional_transfer_rigorous.py` | conditional MI and transfer entropy through the rigorous path, including unit conversion |
 | `test_amplification_factor.py` | the amplification arithmetic and the warnings that report it |
-| `test_analysis.py` | lag mode across data types, spectral metrics, task routing |
+| `test_analysis.py` | a lag across data types, spectral metrics, task routing |
 | `test_pairwise.py` | self- and cross-pairwise matrices, columns, finiteness. The pairs of transfer entropy: the pairs `(i, j)` with `i < j` from one recording, the other order with `both_directions=True`, and a listed pair that gives the number of the call on its two channels. A lag together with pairs, and the refusal of one signal without `pairwise`. The matrix holds the values of the dataframe for `mi` and for transfer entropy in both directions, each with a repeat that is reported as 0 |
 | `test_precision.py` | the sweep of `coding_precision()` under rounding and noise |
 | `test_workflow_internals.py` | the helpers of the fit: linear-region detection, extrapolation and the fit of one ladder |
@@ -209,7 +209,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 
 | file | covers |
 |---|---|
-| `test_reproducibility.py` | seeded reproducibility in estimate, sweep and rigorous modes, and under parallelism |
+| `test_reproducibility.py` | seeded reproducibility of an estimate, a grid and the rigorous correction, and under parallelism |
 | `test_seeds.py` | every seed from the call's seed, the repeat and the role: a configuration gives the same result alone, in a grid, in any order and in a processor grid, each repeat draws its own seeds and its terms share them, lag seeds alike with and without `repeat_id`, the rungs of both ladders draw apart, and the draws outside a task (the ladder's order, channel splits, corruption noise) do not depend on what was drawn before them |
 | `test_device.py` | the device a call trains on when it names none: a named device kept, no GPU timed without a GPU, in a worker or for a short call, the GPU chosen only when it beats the CPU workers together by the margin, the timing path and the recorded `device` end to end, `lag` and `dimensionality` that choose the device and give the memory warning as a sweep does, and a conditional call and a lag call that each choose the device once |
 | `test_parallel.py` | `run_tasks`: an empty list, the parallel path matching the sequential one, and the rule that only the outermost list with more than one task gets the workers. `worker_pool`: each worker's share of the CPU threads, and a count set through `OMP_NUM_THREADS` kept |
@@ -224,10 +224,10 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 
 | file | covers |
 |---|---|
-| `test_results.py` | `Results` across modes: `get`, `summary`, `plot`, `save`, `load`, `to_dict` and `to_json` |
+| `test_results.py` | `Results` across analyses: `get`, `summary`, `plot`, `save`, `load`, `to_dict` and `to_json` |
 | `test_animate.py` | panel selection, reducer fitting, scatter colouring, and `animate_training` across its panel and label options, including `Results.animate()` |
 | `test_embedding_extraction.py` | `return_embeddings`, shapes, model saving, `extract_embeddings()`, `plot_embeddings()` |
-| `test_visualize.py` | the publication style, sweep curves, the bias-correction fit, per-mode plot dispatch for estimate, dimensionality, conditional, transfer and rigorous, comparison and the reliability annotation |
+| `test_visualize.py` | the publication style, sweep curves, the bias-correction fit, the figure of each analysis and quantity for estimate, dimensionality, conditional, transfer and rigorous, comparison and the reliability annotation |
 
 ---
 
@@ -268,6 +268,6 @@ Most tests train for 2 to 10 epochs on small batches. The accuracy runs that nee
 
 Any test sensitive to initialisation seeds both numpy and torch explicitly. `test_reproducibility.py` checks that contract.
 
-Routing-only tests mock the training engine and check mode dispatch without paying for a fit.
+Routing-only tests mock the training engine and check the routing of the analyses without paying for a fit.
 
 Shared data fixtures are defined at module level or in `conftest.py`. The `gaussian_data` and `raw_gaussian_data` fixtures in `test_run.py` are reused widely. A test of `Results` or of a plot builds its result with `results_factory.py` and trains nothing.

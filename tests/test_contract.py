@@ -40,7 +40,7 @@ def _mode_kwargs(mode, w, rigorous=False):
     return correction | {
         'estimate': {},
         'lag': {},
-        'precision': {'corruption_levels': [0.0, 0.5]},
+        'coding_precision': {'corruption_levels': [0.0, 0.5]},
         'conditional': {},
         'interaction': {},
         'transfer': {},
@@ -87,7 +87,7 @@ REFUSED = {
     ('transfer', 'processor'): r"sweep_grid of transfer_entropy\(\) takes no key `window_size`",
 }
 # precision trains one baseline network for each configuration, and its noise samples are its repeats.
-REFUSED.update({('precision', grid): "one baseline network for each configuration" for grid in ('repeats', 'both')})
+REFUSED.update({('coding_precision', grid): "one baseline network for each configuration" for grid in ('repeats', 'both')})
 # Each mode's axis, as the view of its result names it: the producers must return the same.
 AXIS = {name: view_of(name)['axis'] for name in DECLARED if view_of(name)['axis']}
 
@@ -100,7 +100,7 @@ def _expected_shape(mode, grid_name):
         # The two lags are a key of the grid, before the keys of the call.
         return ['lag'] + list(grid), 2 * len(configs), 1, len(run_ids)
     # dimensionality: one split at embedding_dim 1, 2 and the reference 4.
-    n_axis = {'precision': 2, 'pairwise': 1, 'dimensionality': 3}.get(mode, 1)
+    n_axis = {'coding_precision': 2, 'pairwise': 1, 'dimensionality': 3}.get(mode, 1)
     repeats = 2 if mode == 'dimensionality' else len(run_ids)
     return list(grid), len(configs), n_axis, repeats
 
@@ -174,7 +174,7 @@ def _check(result, mode, grid_name):
 
 @pytest.mark.parametrize('grid_name', list(GRIDS))
 @pytest.mark.parametrize('mode', MODES)
-def test_every_mode_follows_the_contract(mode, grid_name):
+def test_every_analysis_follows_the_contract(mode, grid_name):
     refusal = REFUSED.get((mode, grid_name))
     if refusal is not None:
         with pytest.raises((ValueError, TypeError), match=refusal):
@@ -256,7 +256,7 @@ def test_rigorous_difference_quantities_refuse_embeddings():
 
 
 @pytest.mark.parametrize('mode, n_repeats', [('estimate', 1), ('estimate', 2), ('lag', 1), ('dimensionality', 1)])
-def test_single_network_modes_keep_embeddings_per_repeat(mode, n_repeats):
+def test_single_network_analyses_keep_embeddings_per_repeat(mode, n_repeats):
     x, y, w = _data()
     kwargs = dict(_COMMON, **_mode_kwargs(mode, w))
     kwargs['n_repeats'] = n_repeats

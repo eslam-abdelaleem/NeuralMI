@@ -17,7 +17,7 @@ import torch
 import neural_mi as nmi
 from neural_mi.analysis import dimensionality as dim
 from neural_mi.analysis.dimensionality import run_dimensionality_analysis as _run_dimensionality_analysis
-from neural_mi.analysis.modes import mode_settings
+from neural_mi.analysis.modes import analysis_settings
 from neural_mi.data.plan import Stream
 
 
@@ -28,7 +28,7 @@ def run_dimensionality_analysis(x, params, y_data=None, user_set_keys=None, **gi
         return data if data is None or isinstance(data, Stream) else Stream(data)
     return _run_dimensionality_analysis(record(x), params, y_data=record(y_data), n_workers=1,
                                         user_set_keys=set(params) if user_set_keys is None else user_set_keys,
-                                        **mode_settings('dimensionality', given))
+                                        **analysis_settings('dimensionality', given))
 from neural_mi.analysis.modes import MODES
 
 # The settings of the function at their defaults, declared in MODES.
@@ -369,7 +369,7 @@ class TestThresholds:
 
 
 class TestSettings:
-    def test_the_mode_trains_a_hybrid_critic_to_convergence(self, monkeypatch, xy):
+    def test_the_analysis_trains_a_hybrid_critic_to_convergence(self, monkeypatch, xy):
         fake = FakeFits(saturating_at(2))
         analyse(monkeypatch, fake, *xy, embedding_dims=[1, 2, 3])
         p = fake.params[0]
@@ -491,7 +491,7 @@ class TestHalves:
                                            first_side_channels=[0, 1], shared_chosen=True)
         assert params['use_shared_encoder'] is False
 
-    def test_unequal_halves_turn_off_the_modes_shared_encoder_quietly(self, caplog, recwarn):
+    def test_unequal_halves_turn_off_the_shared_encoder_of_the_analysis_quietly(self, caplog, recwarn):
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             [(_, _, params)] = dim._data_halves(torch.randn(20, 5), {'use_shared_encoder': True}, 'spatial', 1,
                                            shared_chosen=False)
@@ -573,7 +573,7 @@ def test_bad_settings_are_refused_before_any_fit(settings, match):
 
 @pytest.mark.parametrize('asked, match', [({'sweep_grid': {'embedding_dim': [2, 4]}}, 'embedding_dims'),
                                           ({'n_repeats': 2}, 'n_restarts')])
-def test_the_grid_cannot_vary_what_the_mode_varies(asked, match):
+def test_the_grid_cannot_vary_what_the_analysis_varies(asked, match):
     x, y = _data()
     with pytest.raises(ValueError, match=match):
         nmi.dimensionality(x, y, **asked, **SMALL)

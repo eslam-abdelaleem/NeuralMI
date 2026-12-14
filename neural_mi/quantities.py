@@ -16,7 +16,7 @@ The functions split by whether the quantity has a conditioning set:
 * **A combination of three estimates**: :func:`interaction_information`.
 
 Two functions measure something other than an MI value. :func:`dimensionality` reports a number of embedding
-dimensions, and :func:`coding_precision` reports a scale. Their arguments are the settings of their procedure.
+dimensions, and :func:`coding_precision` reports a scale. Their arguments are the settings of their analysis.
 
 Every conditioned quantity and the combination report an ``error_amplification``, because a small difference of
 two large estimates inherits their error magnified. Amplification says how fragile the arithmetic is. Whether the
@@ -46,6 +46,7 @@ from typing import Any, Dict, Optional, Union
 
 import numpy as np
 
+from neural_mi.analysis.modes import MODES
 from neural_mi.analysis.quantity import Quantity
 from neural_mi.config import (GROUPS, STEPS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing,
                               Rigorous, Split, Training, check_form)
@@ -61,10 +62,10 @@ DIRECTED = ('transfer_entropy', 'conditional_transfer_entropy', 'directed_inform
 # The arguments that hold the signals of a call. They are no argument of the quantity.
 SIGNALS = ('x', 'y', 'w', 'data', 'source', 'target', 'given')
 
-# The functions of the two measurements that are no MI value: a number of dimensions and a scale. Their analyses
-# refuse the two checks of an estimate (analysis/modes.py, ANALYSES), so they do not list them. Their own arguments
-# are the settings of their procedure, and none of them is a key of a grid.
-MEASUREMENTS = ('dimensionality', 'coding_precision')
+# The functions of the two measurements that are no MI value: a number of dimensions and a scale. Each runs the
+# analysis of its name (analysis/modes.py, MODES). Their analyses refuse the two checks of an estimate, so they do not
+# list them. Their own arguments are the settings of their analysis, and none of them is a key of a grid.
+MEASUREMENTS = tuple(spec.function for spec in MODES.values() if spec.function is not None)
 
 # The two checks of an estimate.
 CHECKS = ('rigorous', 'permutation')
@@ -795,8 +796,8 @@ def dimensionality(x, y=None, *, window_size=None, step_size=None, step_fraction
                     first_side_channels=first_side_channels, confirm_steps=confirm_steps,
                     warn_restart_spread_above=warn_restart_spread_above,
                     warn_reference_held_out_shortfall_above=warn_reference_held_out_shortfall_above)
-    return run(x, y, _procedure='dimensionality', _settings=settings, window_size=window_size, step_size=step_size,
-               step_fraction=step_fraction, **call)
+    return run(x, y, _settings=settings, window_size=window_size, step_size=step_size, step_fraction=step_fraction,
+               **call)
 
 
 @_named
@@ -838,5 +839,5 @@ def coding_precision(x, y, *, window_size=None, step_size=None, step_fraction=No
     settings = dict(corruption_levels=corruption_levels, corrupted_signal=corrupted_signal,
                     corruption_method=corruption_method, n_noise_draws=n_noise_draws,
                     threshold_fraction=threshold_fraction)
-    return run(x, y, _procedure='precision', _settings=settings, window_size=window_size, step_size=step_size,
-               step_fraction=step_fraction, **call)
+    return run(x, y, _settings=settings, window_size=window_size, step_size=step_size, step_fraction=step_fraction,
+               **call)

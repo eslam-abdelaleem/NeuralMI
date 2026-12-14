@@ -43,7 +43,7 @@ def test_transfer_entropy_rejects_rows_built_already():
         nmi.transfer_entropy(source=x, target=y, history_window=2, model=_MODEL, training=_TRAINING, n_workers=1)
 
 
-def test_transfer_mode_accepts_2d_data():
+def test_transfer_entropy_accepts_2d_data():
     """2-D input to mode='transfer' should proceed (not raise a shape error)."""
     x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=100, dim=3, mi=0.5)
     try:
@@ -354,7 +354,7 @@ def test_saturated_test_trace_warns_and_records_fraction():
 # Ceiling diagnostics for both networks of mode='transfer'
 # ---------------------------------------------------------------------------
 
-def test_transfer_mode_returns_diagnostics_for_both_components():
+def test_transfer_entropy_returns_diagnostics_for_both_components():
     """mode='transfer' must surface test_eval_rows (and the rest of the ceiling
     diagnostics) for BOTH the joint and marginal component estimates -- a
     difference of two separately-trained estimates has two separate ceilings."""

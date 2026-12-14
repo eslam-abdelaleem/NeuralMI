@@ -35,7 +35,7 @@ def raw_gaussian_data():
     # run() expects (time, channels) for continuous data.
     return x_data, y_data
 
-def test_run_estimate_mode_returns_results_with_float(gaussian_data):
+def test_mi_returns_results_with_float(gaussian_data):
     """
     Verifies that mode='estimate' returns a Results object with a float mi_estimate.
     """
@@ -164,7 +164,7 @@ def test_run_with_custom_critic(gaussian_data):
     assert np.isclose(result.estimate, 0.0, atol=1e-6)
 
 @patch('neural_mi.analysis.precision.run_precision_analysis')
-def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_precision, gaussian_data):
+def test_coding_precision_returns_results_with_dataframe_and_estimate(mock_precision, gaussian_data):
     """
     Verifies that coding_precision() routes correctly and formats the Results object.
     """

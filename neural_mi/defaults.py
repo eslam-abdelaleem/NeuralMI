@@ -148,7 +148,7 @@ BASE_PARAMS_SCHEMA = {
     'max_rows_at_once': {'type': int, 'min': 1, 'default': 512}, # Critic chunking
     'dropout': {'type': float, 'min': 0.0, 'default': 0.0},
     # 'auto' is layer normalisation for the hybrid critic of dimensionality()
-    # and none otherwise. Layer norm stops the fits of that mode from stalling. It
+    # and none otherwise. Layer norm stops the fits of that analysis from stalling. It
     # also divides out each sample's overall scale and the information it carries.
     'norm_layer': {'type': (str, type(None)), 'default': 'auto'},
     # Whether embedding layers carry bias terms. Without them the network is
@@ -268,7 +268,7 @@ BASE_PARAMS_SCHEMA = {
 
     # Memory / device layout
     # 'cpu', store dataset tensors on CPU (default; safe for long sweeps).
-    # 'auto', store on the compute device (faster repeated evaluation, e.g. precision mode).
+    # 'auto', store on the compute device (faster repeated evaluation, e.g. coding_precision()).
     # Any explicit device string is also accepted.
     # coding_precision() overrides this to 'auto' unless the user sets it explicitly.
     'dataset_device': {'type': (str, type(None)), 'default': 'cpu'},
@@ -415,14 +415,14 @@ def setting(params: Dict[str, Any], name: str) -> Any:
 
 
 # The values of norm_layer that build no norm layer. 'none' turns the norm layer off. 'auto' lets the
-# library choose, and the choice is none unless a mode sets norm_layer first.
+# library choose, and the choice is none unless an analysis sets norm_layer first.
 NO_NORM_LAYER = ('auto', 'none')
 
 
 def norm_layer_of(params: Dict[str, Any]) -> Optional[str]:
     """The normalisation layer the networks build: ``norm_layer``, with 'auto' and 'none' read as none.
 
-    A mode that wants another reading of 'auto' sets norm_layer before anything is built, as
+    An analysis that wants another reading of 'auto' sets norm_layer before anything is built, as
     dimensionality() does for its hybrid critic."""
     norm = setting(params, 'norm_layer')
     return None if norm in NO_NORM_LAYER else norm

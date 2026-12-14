@@ -1,7 +1,7 @@
 # neural_mi/analysis/runner.py
 """The one function that runs a list of tasks, and the device that the tasks train on.
 
-Every procedure of the library hands its tasks to :func:`run_tasks`. The runner calls ``worker(task)`` for each
+Every analysis of the library hands its tasks to :func:`run_tasks`. The runner calls ``worker(task)`` for each
 task and returns the results in the order of the tasks. With more than one worker and more than one task it
 opens one :func:`neural_mi.parallel.worker_pool`. It raises the warnings and the log messages of each worker in
 the calling process (``CapturedTask`` and ``released``). It shows one progress bar. A list of tasks that runs

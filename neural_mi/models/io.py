@@ -41,7 +41,7 @@ def resolve_model_path(path: Optional[str], name: str) -> Optional[str]:
 
     A directory (an existing one, or a path ending in a separator) becomes
     ``<dir>/neuralmi_<name>_<timestamp>.pt``, numbered when that stem is taken.
-    ``name`` is the quantity of the call, or the mode of a call that names no
+    ``name`` is the quantity of the call, or the analysis of a call that names no
     quantity. A file name is used as given, with ``.pt`` added when it has no
     extension.
     """
@@ -107,7 +107,7 @@ def announce_saving_several(save_path: str) -> None:
 
 
 def saved_paths(raw: Dict[str, Any]) -> list:
-    """The paths of every network saved while producing `raw`, a mode's component dict."""
+    """The paths of every network saved while producing `raw`, the component dict of an analysis."""
     return [record['model_path'] for value in raw.values() if isinstance(value, list)
             for record in value if isinstance(record, dict) and record.get('model_path')]
 

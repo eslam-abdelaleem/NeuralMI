@@ -71,8 +71,8 @@ def run_precision_analysis(
     Trains a single baseline MI estimator at full precision (zero corruption),
     then freezes the network and evaluates it across a grid of corruption levels
     (*tau*).  The precision threshold is defined as the smallest *tau* at which
-    the MI drops below ``threshold_fraction`` × baseline MI. The settings of the mode arrive resolved
-    (:func:`neural_mi.analysis.modes.mode_settings`), with the defaults of :func:`neural_mi.coding_precision`.
+    the MI drops below ``threshold_fraction`` × baseline MI. The settings of the analysis arrive resolved
+    (:func:`neural_mi.analysis.modes.analysis_settings`), with the defaults of :func:`neural_mi.coding_precision`.
 
     Parameters
     ----------
@@ -126,7 +126,7 @@ def run_precision_analysis(
     logger.info("Initializing Precision Analysis...")
 
     # 1. Train the baseline at full precision. It goes through the same task as
-    # every other mode, so every Model, Training and Split setting applies to it,
+    # every other analysis, so every Model, Training and Split setting applies to it,
     # and the task hands back the trainer and the dataset for the sweep below.
     logger.info("Training baseline model at maximum precision...")
     # The settings arrive resolved, as for every analysis.
@@ -301,7 +301,7 @@ def _without_baseline(corruption_levels, threshold_fraction, corruption_method: 
 
 def check_precision_settings(call) -> None:
     """threshold_fraction lies in (0, 1]."""
-    tr = call.mode_settings.get('threshold_fraction')
+    tr = call.analysis_settings.get('threshold_fraction')
     if tr is not None:
         ratios = tr if isinstance(tr, (list, tuple)) else [tr]
         for r in ratios:
@@ -361,6 +361,6 @@ def _precision_details(out, to_bits) -> Dict[str, Any]:
 
 
 def _prepare_precision(call) -> Dict[str, Any]:
-    """The settings of the mode, with the empty value and the pad of each side from the records of the call."""
-    return {'precision_kwargs': {**call.mode_settings, **side_padding(call)}}
+    """The settings of the analysis, with the empty value and the pad of each side from the records of the call."""
+    return {'precision_kwargs': {**call.analysis_settings, **side_padding(call)}}
 

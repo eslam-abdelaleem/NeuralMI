@@ -184,8 +184,8 @@ class Results:
     dataframe : pandas.DataFrame
         One row per configuration and axis value: ``config_id``, the grid keys,
         the axis keys, ``estimate_mean``, ``estimate_std``, ``n_repeats``, ``n_zero_repeats``,
-        ``n_failed_repeats`` and the mode's per-configuration columns. ``estimate_std`` is the
-        spread of repeats of the procedure on the same data and is NaN when
+        ``n_failed_repeats`` and the per-configuration columns of the analysis. ``estimate_std`` is the
+        spread of the repeats on the same data and is NaN when
         there was one repeat. It is never an interval on the population value.
     repeats : pandas.DataFrame
         One row per repeat: ``config_id``, the grid and axis keys, the repeat
@@ -391,7 +391,7 @@ class Results:
         """Everything recorded about one network, flattened into one dict.
 
         Merges that network's row of ``repeats``, its configuration's ``details``
-        and its embeddings. ``repeat_id`` and, in a mode whose axis runs over
+        and its embeddings. ``repeat_id`` and, in an analysis whose axis runs over
         separate networks, the axis values that ``view`` names pick the
         network. A call that matches more than one network is refused with the
         keys to pass.
@@ -433,7 +433,7 @@ class Results:
             row = rows.iloc[0]
             record.update({k: _scalar(row[k]) for k in rows.columns})
             rid = _scalar(row['repeat_id']) if 'repeat_id' in rows.columns else repeat_id
-            # A mode with an axis keeps embeddings per axis value and repeat.
+            # An analysis with an axis keeps embeddings per axis value and repeat.
             axis_keys = [k for k in (self.settings.get('axis_keys') or []) if k in rows.columns]
             key = (*(_scalar(row[k]) for k in axis_keys), rid) if axis_keys else rid
         embeddings = entry.get('embeddings') or {}
@@ -501,8 +501,6 @@ class Results:
 
     def _grouped_keys(self) -> List[str]:
         keys = list(self.settings.get('config_keys') or [])
-        if self.view.get('groups_by_axis'):
-            keys = list(self.view.get('axis') or []) + keys
         return [k for k in keys if self.dataframe is not None and k in self.dataframe.columns]
 
     def plot(self, ax: Optional[plt.Axes] = None, config_id: Optional[int] = None, **kwargs) -> plt.Axes:
@@ -511,7 +509,7 @@ class Results:
         A result over several configurations is drawn as MI against the swept
         keys: a line for one key, a heatmap for two, bars for more (override
         with ``kind='line'|'heatmap'|'bar'``). A single configuration gets its
-        mode's own figure: the training curve for estimate (one bar with the
+        figure of its analysis: the training curve for estimate (one bar with the
         estimate when no network was trained, as with ``estimator='ksg'``),
         the extrapolation for rigorous, the components for the difference
         quantities, the MI against tau for precision, the matrix for pairwise
@@ -524,7 +522,7 @@ class Results:
         ax : matplotlib.axes.Axes, optional
             Axes to draw into; a new figure is created when omitted.
         config_id : int, optional
-            The configuration to draw with its mode's own figure.
+            The configuration to draw with the figure of its analysis.
         **kwargs
             ``show``, ``units``, ``title``, ``figsize``, ``kind``, and anything
             the underlying plot function accepts. A transfer entropy estimated
@@ -537,12 +535,11 @@ class Results:
         n_cfg = len(self.config_ids)
         grouped = self._grouped_keys()
         figure = self.view.get('figure')
-        # A grid of configurations, or a mode's axis drawn like a swept key, is
-        # a curve over the swept keys, except for a figure that is drawn per
+        # A grid of configurations is a curve over the swept keys, except for a figure that is drawn per
         # configuration.
         draw_grouped = (config_id is None and grouped and figure is not None
                         and not self.view.get('draws_per_config')
-                        and (self.view.get('groups_by_axis') or n_cfg > 1))
+                        and n_cfg > 1)
 
         own_figure = bool(self.view.get('own_figure')) and not draw_grouped
         if ax is None and not own_figure:
@@ -591,17 +588,17 @@ class Results:
     @staticmethod
     def compare(results_list: List['Results'], labels: Optional[List[str]] = None,
                 ax: Optional[plt.Axes] = None, **kwargs) -> plt.Axes:
-        """Overlay several results of the same mode on one axis.
+        """Overlay several results of the same analysis on one axis.
 
         Estimate results overlay their training curves; results over one swept
-        key (sweep, lag, or any mode over a one-key grid) overlay their curves;
+        key (sweep, lag, or any analysis over a one-key grid) overlay their curves;
         rigorous results overlay their extrapolations. Every result must hold
         one configuration for the curve and extrapolation overlays.
 
         Parameters
         ----------
         results_list : list of Results
-            Two or more results of the same mode.
+            Two or more results of the same analysis.
         labels : list of str, optional
             Legend labels, ``'Result 0'``, ``'Result 1'``, ... by default.
         ax : matplotlib.axes.Axes, optional

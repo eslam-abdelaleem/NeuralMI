@@ -316,7 +316,7 @@ class Preprocessing:
 
 
 # ---------------------------------------------------------------------------
-# Mode-specific configs (the settings of a mode, of its quantity and of the rigorous correction)
+# The configs of the two checks of an estimate: the rigorous correction and the permutation test
 # ---------------------------------------------------------------------------
 
 @_group('rigorous')
@@ -324,7 +324,7 @@ class Preprocessing:
 class Rigorous:
     """The settings of the rigorous correction, which extrapolates each repeat to infinite data. A call asks for
     it with ``rigorous=Rigorous(...)``, or with ``rigorous=True`` for the defaults, in every analysis that accepts
-    it (``analysis.modes.ANALYSES``)."""
+    it (``analysis.modes.MODES``)."""
     n_chunks: Optional[Any] = None
     max_fit_curvature_t: Optional[float] = None
     min_fit_points: Optional[int] = None

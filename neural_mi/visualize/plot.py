@@ -1,7 +1,7 @@
 # neural_mi/visualize/plot.py
 """Provides plotting functions for visualising analysis results.
 
-This module contains functions to generate plots for different analysis modes,
+This module contains functions to generate plots for different analyses,
 such as hyperparameter sweeps and bias correction fits. These are typically
 called via the `.plot()` method of the `Results` object.
 """

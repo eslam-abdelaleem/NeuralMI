@@ -1,16 +1,16 @@
 # neural_mi/analysis/assemble.py
-"""Turn per-repeat records into the one result shape every mode returns.
+"""Turn per-repeat records into the one result shape every analysis returns.
 
-Every mode runs the same pipeline: expand the configurations, axis values and
+Every analysis runs the same pipeline: expand the configurations, axis values and
 repeats; train each network; combine the networks of a repeat into one value;
 aggregate the repeats. This module holds the two ends of that pipeline that do
-not depend on the mode: enumerating configurations from a ``sweep_grid``, and
+not depend on the analysis: enumerating configurations from a ``sweep_grid``, and
 assembling repeat rows into a :class:`~neural_mi.results.Results`.
 
 A repeat row is a plain dict carrying ``config_id``, the grid keys of its
-configuration, the mode's axis keys (``lag``, ``tau``, ``channel_x``/``channel_y``), a
+configuration, the axis keys of the analysis (``lag``, ``tau``, ``channel_x``/``channel_y``), a
 repeat index (``repeat_id``), the repeat's value of the quantity
-under ``mi``, and whatever per-repeat diagnostics the mode reports.
+under ``mi``, and whatever per-repeat diagnostics the analysis reports.
 """
 import math
 import warnings
@@ -79,7 +79,7 @@ def convert_record(record: Dict[str, Any], to_bits: bool) -> Dict[str, Any]:
 
 def single_network_rows(task_results: List[Dict[str, Any]], sweep_grid: Optional[Dict[str, Sequence]],
                         to_bits: bool):
-    """Repeat rows for modes whose repeat is one trained network.
+    """Repeat rows for analyses whose repeat is one trained network.
 
     Returns ``(rows, details)``. Each row carries the network's
     measurements, with ``mi`` its training-side estimate (0 when its test MI
@@ -264,7 +264,7 @@ def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
         One dict per repeat, each with ``config_id``, the configuration's grid
         keys, the axis keys, a repeat index and ``mi``.
     config_keys, axis_keys : sequence of str
-        The grid keys that vary and the mode's own axis keys. Together with
+        The grid keys that vary and the axis keys of the analysis. Together with
         ``config_id`` they define one ``dataframe`` row.
     mean_cols : iterable of str
         Per-repeat columns averaged into ``<col>_mean`` (component values,
@@ -276,7 +276,7 @@ def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
     row_scalars : dict, optional
         ``{config_id: {column: value}}`` scalars that belong on every
         ``dataframe`` row of a configuration (``error_amplification``,
-        ``estimate_error``). They are computed by the mode,
+        ``estimate_error``). They are computed by the analysis,
         not averaged here, because they are functions of the aggregate.
         A key ``(*axis values, config_id)`` puts them on the row of one
         value of the axis, such as the fit of one lag.

@@ -182,7 +182,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `learning_rate_factor_head` | `None` | Learning-rate multiplier for the hybrid critic's head. |
 | `max_gradient_norm` | `None` | Clip the gradient norm to this value. |
 | `use_mixed_precision` | `'auto'` | Mixed precision: `'auto'` uses it on CUDA only. |
-| `use_random_window_offset` | `True` | At every epoch the windows of the training rows start one offset later. The offset is drawn within one step and is the same for every stream. The rows stay the same rows, the grid leaves one step at its end for the shift, and evaluation uses the unshifted rows. It moves the rows that a processor cuts from raw streams in every mode except transfer entropy. It also moves the rows that a `stride` above one thins out in the quantities built by time offsets. Rows cut by sample number that start one sample apart never move. On a grid in time they move by a fraction of a sample. |
+| `use_random_window_offset` | `True` | At every epoch the windows of the training rows start one offset later. The offset is drawn within one step and is the same for every stream. The rows stay the same rows, the grid leaves one step at its end for the shift, and evaluation uses the unshifted rows. It moves the rows that a processor cuts from raw streams in every call except one of transfer entropy. It also moves the rows that a `stride` above one thins out in the quantities built by time offsets. Rows cut by sample number that start one sample apart never move. On a grid in time they move by a fraction of a sample. |
 | `augmentation_params` | `{}` | Augmentations applied to both X and Y during training (listed in [USING.md](USING.md)). |
 | `augmentation_params_x` | `augmentation_params` | The augmentations of X. `{}` turns them off for X. |
 | `augmentation_params_y` | `augmentation_params` | Y's augmentations. |
@@ -211,7 +211,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `too_fast_fall_noise` | `3.0` | The fall below the level of the top, in noise units, that the `too_fast_fall_epochs` check requires. |
 | `still_rising_epochs` | `20` | When training runs to `max_epochs`, the curve is diagnosed `'still_rising'` if it rose by more than `still_rising_noise` noise units over its last `still_rising_epochs` epochs. |
 | `still_rising_noise` | `3.0` | The rise, in noise units, that `still_rising_epochs` looks for. |
-| `warn_ceiling_fraction_above` | `0.85` | The call warns when a held-out or a training value exceeds this fraction of its InfoNCE ceiling (the logarithm of the number of rows per evaluation). Rigorous mode also warns about rungs above it. |
+| `warn_ceiling_fraction_above` | `0.85` | The call warns when a held-out or a training value exceeds this fraction of its InfoNCE ceiling (the logarithm of the number of rows per evaluation). A call with the rigorous correction also warns about rungs above it. |
 | `saturated_above_ceiling_fraction` | `0.9` | The call warns that epoch selection may be unreliable when the smoothed held-out curve lies above this fraction of its ceiling for more than `warn_saturated_epoch_fraction_above` of its epochs. |
 | `warn_held_out_shortfall_above` | `0.5` | The call warns when the held-out value of the network at the chosen epoch falls short of a positive estimate by more than this share of it and the difference exceeds `above_zero_se` of its standard errors. The check is skipped for a curve diagnosed `'not_resolved'`, because the message for that curve already states both values. |
 | `warn_saturated_epoch_fraction_above` | `0.5` | The share of epochs above `saturated_above_ceiling_fraction` of the ceiling at which the call warns. |
@@ -255,7 +255,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `units` | `'bits'` | `'bits'` or `'nats'`, for every MI value in the result. |
 | `track_embedding_spectrum` | `False` | Record the participation ratios and spectrum every epoch in `repeats` (`embedding_spectrum_history`). Needs a critic that gives an embedding of each side (not `critic='concat'`). |
 | `embedding_whitening_method` | `'std'` | Normalisation of the embeddings before the cross-covariance SVD behind the participation ratios and the rotated embeddings: `'std'`, `'zca'` or `'none'`. `'none'` leaves the embeddings as they are. |
-| `return_embeddings` | `False` | Keep each repeat's embeddings of every window, in `details[config_id]['embeddings']`. Available in the modes where a repeat is one network, with a critic that gives an embedding of each side (not `critic='concat'`). |
+| `return_embeddings` | `False` | Keep each repeat's embeddings of every window, in `details[config_id]['embeddings']`. Available in the analyses where a repeat is one network, with a critic that gives an embedding of each side (not `critic='concat'`). |
 | `track_embeddings` | `False` | Keep embeddings every epoch for `result.animate()`: `True` (512 samples), a count, a fraction or `'full'`. Needs a critic that gives an embedding of each side (not `critic='concat'`). |
 | `return_rotated_embeddings` | `False` | Also keep the embeddings rotated so that dimension 0 has the most shared variance. |
 | `rotate_each_epoch` | `False` | With tracked embeddings, rotate each epoch on its own, not with the best epoch's rotation. |

@@ -17,7 +17,7 @@ judged against. See ``THEORY.md``.
 import math
 import warnings
 from dataclasses import replace
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import torch
@@ -446,7 +446,7 @@ def _run_grid(views, grid: List[int], n_restarts: int, n_workers: int, ratio: fl
 # The analysis
 # ---------------------------------------------------------------------------
 
-def mode_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dict[str, Any]:
+def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dict[str, Any]:
     """The settings that dimensionality() sets itself where the caller left them unset, declared once
     (analysis/modes.py, MODES) and applied wherever a configuration's settings are resolved: by run() for
     the call and here for each point of a grid, whose keys count as set."""
@@ -489,7 +489,7 @@ def run_dimensionality_analysis(
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """The MI against embedding dimension and the smallest dimension that carries it.
 
-    The settings arrive resolved (:func:`neural_mi.analysis.modes.mode_settings`), with the defaults of
+    The settings arrive resolved (:func:`neural_mi.analysis.modes.analysis_settings`), with the defaults of
     :func:`neural_mi.dimensionality`, whose arguments they are.
 
     Parameters
@@ -550,7 +550,7 @@ def run_dimensionality_analysis(
     params = dict(base_params)
     user_set = set(user_set_keys)
 
-    # The hybrid critic is this mode's default. A separable critic works with a
+    # The hybrid critic is the default of this analysis. A separable critic works with a
     # warning. run() refuses a critic without an embedding of each side before
     # any work (MODES['dimensionality'].reads_embeddings).
     if 'critic' in user_set and params.get('critic') == 'separable':
@@ -560,7 +560,7 @@ def run_dimensionality_analysis(
             "The function defaults to 'hybrid'.",
             UserWarning, stacklevel=user_stacklevel(),
         )
-    params.update(mode_defaults(params, user_set, y_data is not None))
+    params.update(analysis_defaults(params, user_set, y_data is not None))
 
     if y_data is not None and n_channel_splits is not None:
         raise ValueError(
@@ -800,18 +800,18 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
 def check_dimensionality_settings(call) -> None:
     """The counts and the grid, refused where they were passed, and a Y-side encoder reported."""
     for key in ('n_channel_splits', 'n_restarts'):
-        n = call.mode_settings.get(key)
+        n = call.analysis_settings.get(key)
         if n is not None and (not isinstance(n, (int, np.integer))
                               or isinstance(n, bool) or n < 1):
             raise ValueError(f"{key} must be a whole number of 1 or more, got {n!r}.")
-    ratio = call.mode_settings.get('plateau_fraction')
+    ratio = call.analysis_settings.get('plateau_fraction')
     if ratio is not None and not (0 < ratio <= 1):
         raise ValueError(f"plateau_fraction must lie in (0, 1], got {ratio!r}.")
-    ref = call.mode_settings.get('reference_dim')
+    ref = call.analysis_settings.get('reference_dim')
     if not _is_auto(ref) and (not isinstance(ref, (int, np.integer))
                               or isinstance(ref, bool) or ref < 2):
         raise ValueError(f"reference_dim must be 'auto' or a whole number of 2 or more, got {ref!r}.")
-    dims = call.mode_settings.get('embedding_dims')
+    dims = call.analysis_settings.get('embedding_dims')
     if not _is_auto(dims):
         if isinstance(dims, str):
             raise ValueError(f"embedding_dims must be 'auto' or a list of whole numbers of 1 or more, got {dims!r}.")
@@ -894,6 +894,18 @@ def produce_dimensionality(plan, base_params, grid, *, ctx, to_bits, n_workers):
                      first_cols=('best_restart_mi', 'mi_running_max'))
 
 
+def networks_per_estimate(settings: Mapping[str, Any]) -> Tuple[int, bool]:
+    """The networks that one estimate of dimensionality() trains, and whether that number is exact: ``n_restarts``
+    networks at the reference dimension and at every value of ``embedding_dims`` of every split. With
+    ``embedding_dims='auto'`` the grid comes from the reference fit, so the number is then a lower bound.
+    ``settings`` are the resolved settings of the analysis (analysis.modes.networks_of)."""
+    dims = settings['embedding_dims']
+    # 'auto' leaves the grid to the reference fit.
+    dims = None if dims is None or isinstance(dims, str) else dims
+    count = settings['n_restarts'] * (1 + (len(dims) if dims is not None else 0)) * (settings['n_channel_splits'] or 1)
+    return count, dims is not None
+
+
 def _prepare_dimensionality(call) -> Dict[str, Any]:
-    return {'dim_kwargs': dict(call.mode_settings), 'user_set_keys': call.set_by_caller}
+    return {'dim_kwargs': dict(call.analysis_settings), 'user_set_keys': call.set_by_caller}
 

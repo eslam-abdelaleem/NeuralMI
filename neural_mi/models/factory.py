@@ -102,7 +102,7 @@ def _scaling_modes(embedding_params: Dict[str, Any], n_parts_x: int
     of :class:`neural_mi.models.embeddings.ChannelScaling`, or None for an input left as it is."""
     fx = embedding_params.get('input_scaling_x')
     fx = tuple(fx) if isinstance(fx, (tuple, list)) else (fx,)
-    # A pair X whose parts were decided as one input (rows a mode built itself) takes that decision for both.
+    # A pair X whose parts were decided as one input (rows that an analysis built itself) takes that decision for both.
     return (fx if len(fx) == n_parts_x else fx[:1] * n_parts_x), embedding_params.get('input_scaling_y')
 
 
