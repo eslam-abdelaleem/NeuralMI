@@ -1,6 +1,6 @@
 # Anatomy of a neural network-based estimator
 
-Here we build a working MI estimator from scratch in a few dozen lines of PyTorch. Read it to see what the library does when you call `run()`.
+Here we build a working MI estimator from scratch in a few dozen lines of PyTorch. Read it to see what the library does when you call a function such as `nmi.mi()`.
 
 [USING.md](USING.md) documents the real API. [THEORY.md](THEORY.md) explains where the bound comes from and why finite samples bias it. Notebook 05 shows how to choose between the estimators and architectures that the library ships.
 
@@ -106,7 +106,7 @@ test_idx, train_idx = order[:n_samples // 10], order[n_samples // 10:]
 
 ### Training while tracing both partitions
 
-Each epoch passes every minibatch of the training partition through the three components and takes one optimiser step on it. After every epoch, the MI is evaluated on each partition, with the whole partition in one score matrix. In a library result, the two curves are `train_mi_history` and `test_mi_history`.
+Each epoch passes every minibatch of the training partition through the three components and takes one optimiser step on it. After every epoch, the MI is evaluated on each partition, with the whole partition in one score matrix. A library result has the held-out curve as `test_mi_history`. `Output(track_train_mi=True)` adds the training curve as `train_mi_history`.
 
 ```python
 embedding_dim, batch_size, max_epochs = 32, 128, 200
@@ -149,7 +149,7 @@ for epoch in range(max_epochs):
 
 ### Taking the number from the two curves
 
-The held-out curve rises to a peak and then falls once the critic starts fitting the training sample itself, while the training curve keeps climbing. The max-test heuristic takes the value of the training curve at the epoch where the held-out curve peaks. [THEORY.md](THEORY.md#the-reported-number) explains why the library reports the training value.
+The held-out curve rises to a peak and then falls once the critic starts fitting the training sample itself, while the training curve keeps climbing. The library takes the value of the training curve at the epoch where the held-out curve peaks. [THEORY.md](THEORY.md#the-reported-number) explains why the library reports the training value.
 
 The raw held-out curve is noisy, so its highest point can be a fluctuation. The library smooths it with a median filter followed by a Gaussian filter (one reasonable choice among several) and takes the peak of the smoothed curve.
 

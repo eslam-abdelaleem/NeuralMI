@@ -23,7 +23,8 @@ the data rather than on the number of channels.
 
 Both sides above are five thousand channels wide and share twenty latent
 dimensions that carry exactly four bits. NeuralMI comes close to the four bits
-with fewer samples than channels. On the same data, KSG stays far below them
+with fewer samples than channels. On the same data, KSG, the estimator from
+nearest neighbours, stays far below them
 and barely changes as the number of samples grows.
 
 Each quantity has a function of its own, such as ``nmi.mi()`` and

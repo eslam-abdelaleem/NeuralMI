@@ -19,7 +19,7 @@ Correlation is the usual way to ask whether two signals are related or not. Howe
 
 Mutual information detects that relationship because it captures linear and nonlinear dependencies alike. With it you can also ask questions that a correlation has no form for: how much a population's past says about its own future, what one area adds about another beyond what that area already predicts of itself, or what a pair of signals carries that neither carries alone.
 
-<img src="docs/source/_static/sample_sweep.png" alt="Estimate against the number of samples at 5000 channels per side: NeuralMI comes close to the exact 4 bits with fewer samples than channels, while KSG stays far below it and barely changes" style="float: right; max-width: 50%; margin-right: 15px; margin-bottom: 10px;">
+<img src="docs/source/_static/sample_sweep.png" alt="Estimate against the number of samples at 5000 channels per side: NeuralMI comes close to the exact 4 bits with fewer samples than channels, while KSG, the estimator from nearest neighbours, stays far below it and barely changes" style="float: right; max-width: 50%; margin-right: 15px; margin-bottom: 10px;">
 
 
 The obstacle to applying information-theoretic measures to large, multimodal neuroscience datasets is the curse of dimensionality. Classical estimators need more samples the more dimensions they are given. Past about ten dimensions, they need more samples than any recording of realistic size contains. Information-theoretic analysis has mostly been limited to a handful of channels for that reason.
@@ -29,7 +29,7 @@ Neural-network-based estimators overcome this by learning a map into a low-dimen
 
 Giving each modality its own encoder also lets spike times, tracked trajectories and trial labels be analysed together on one timeline. Each modality is processed in its own subspace by an encoder with its own inductive bias.
 
-![Three streams on their own clocks, cut into aligned windows](docs/source/_static/alignment.png)
+![Three signals on their own clocks, cut into aligned windows](docs/source/_static/alignment.png)
 
 
 Once estimation is possible at that scale, the whole family of information quantities can be estimated from a single primitive. Every quantity in the library is the same conditional mutual information $I(A;B \mid C)$ under a different choice of inputs and time offsets.

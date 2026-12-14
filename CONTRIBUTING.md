@@ -25,7 +25,7 @@ Run the whole suite with `pytest`. [`TESTING.md`](https://github.com/eslam-abdel
 
 ## Code style
 
-Follow PEP 8, use descriptive names, comment the parts that are genuinely subtle, and keep functions small enough to test one at a time. Public functions have type hints and NumPy-format docstrings. A warning passes `stacklevel=user_stacklevel()` from `neural_mi.logger` so that it names the line in the caller's code that led to it. `tests/test_run.py` fails on a hardcoded level.
+Follow PEP 8, use descriptive names, comment the parts that are genuinely subtle, and keep functions small enough to test one at a time. Public functions have type hints and NumPy-format docstrings. A warning passes `stacklevel=user_stacklevel()` from `neural_mi.messages` so that it names the line in the caller's code that led to it. `tests/test_run.py` fails on a hardcoded level.
 
 ## Pull request process
 

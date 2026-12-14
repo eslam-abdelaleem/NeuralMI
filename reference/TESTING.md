@@ -31,7 +31,7 @@ The long accuracy runs that need real convergence to assert a result are marked 
 
 A test that checks an estimate against an exact value uses the default model and training (the configuration that the documentation describes). A test that checks plumbing (shapes, routing, refusals, messages) uses a small network and a few epochs for speed.
 
-CI runs the suite with the latest release of every dependency on Python 3.11 and 3.12. A second job pins every dependency at the lowest version stated in `pyproject.toml` and runs the suite on Python 3.11, so a change that needs a newer release fails there first.
+CI runs the suite with the latest release of every dependency on Python 3.11, 3.12 and 3.13. A second job pins every dependency at the lowest version stated in `pyproject.toml` and runs the suite on Python 3.11, so a change that needs a newer release fails there first.
 
 ---
 
@@ -89,7 +89,8 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_schema_defaults.py` | every default below `engine.run()` comes from the schema. No fallback of a `.get` writes a default a second time. Below the public signatures, a parameter named after a setting of the schema or of an analysis defaults to `None` or to `default_of()`. A saved network carries every setting that its build uses, so `extract_embeddings` rebuilds it as it was trained |
 | `results_factory.py` | not a test: builds `Results` objects of any analysis through the same `build_results` every analysis uses, for the tests of `Results` and its plots |
 | `call_factory.py` | not a test: builds records of a call (`engine.Call`) with chosen fields, for the tests of the checks that read a record |
-| `plan_factory.py` | not a test: builds the plan of rows of arrays (`data.plan.RowPlan`) as a call builds it, and cuts a dataset into windows as a plan cuts it, for the tests that call a part of the library below `run()` |
+| `plan_factory.py` | not a test: builds the plan of rows of arrays (`data.plan.RowPlan`) as a call builds it, and cuts a dataset into windows as a plan cuts it, for the tests that call a part of the library below `engine.run` |
+| `train_settings.py` | not a test: the settings that `Trainer.train` reads, the defaults of the schema with the values that a test gives, for the tests that drive the trainer itself |
 
 ### Estimators and bounds
 
@@ -190,7 +191,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 |---|---|
 | `test_dimensionality.py` | the grid chosen from the reference fit by the constants of the module, the curve and its reported dimension against curves of known dimension, the early stop and the extension, the median over splits, every warning, the settings and refusals, every split method and `first_side_channels`, and a run through `nmi.dimensionality()` |
 | `test_interaction.py` | interaction information's plumbing and accuracy, and its shift routes across categorical, mixed and spike pairings |
-| `test_permutation.py` | the permutation null: X moved by a circular shift or reordered blocks for windowed rows, raw series and spike times, one null per row, `p_value`, the default trial count and `min_permutations`, and the analyses that compute no null. A circular shift without room: the refusal of a share that leaves no whole shift and a call with room |
+| `test_permutation.py` | the permutation null: X moved by a circular shift or reordered blocks for windowed rows, raw series and spike times, one null per row, `p_value`, the default trial count and `warn_permutations_below`, and the analyses that compute no null. A circular shift without room: the refusal of a share that leaves no whole shift and a call with room |
 | `test_conditional.py` | CMI independence and correlation properties, the component details, categorical conditioning variables, spike and mixed streams on one grid |
 | `test_combining_terms.py` | the one rule for terms trained apart: measured, learned nothing or failed, repeats paired by position, terms that used different rows refused, the repeat rows and the rigorous rungs |
 | `test_paired_terms.py` | the terms of a difference split and evaluate the same rows, with or without a seed |
@@ -200,7 +201,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_transfer.py` | transfer entropy in both directions and the directionality index |
 | `test_conditional_transfer_rigorous.py` | conditional MI and transfer entropy through the rigorous path, including unit conversion |
 | `test_amplification_factor.py` | the amplification arithmetic and the warnings that report it |
-| `test_analysis.py` | a lag across data types, spectral metrics, task routing |
+| `test_analysis.py` | a lag across data types, a known lag recovered from rows given as they are and from windows of one sample, the windows of a lag that a call moves, and the routing of the parameters of a task |
 | `test_pairwise.py` | self- and cross-pairwise matrices, columns, finiteness. The pairs of transfer entropy: the pairs `(i, j)` with `i < j` from one recording, the other order with `both_directions=True`, and a listed pair that gives the number of the call on its two channels. A lag together with pairs, and the refusal of one signal without `pairwise`. The matrix holds the values of the dataframe for `mi` and for transfer entropy in both directions, each with a repeat that is reported as 0 |
 | `test_precision.py` | the sweep of `coding_precision()` under rounding and noise |
 | `test_workflow_internals.py` | the helpers of the fit: linear-region detection, extrapolation and the fit of one ladder |
@@ -209,7 +210,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 
 | file | covers |
 |---|---|
-| `test_reproducibility.py` | seeded reproducibility of an estimate, a grid and the rigorous correction, and under parallelism |
+| `test_reproducibility.py` | seeded reproducibility of an estimate, a grid and the rigorous correction, the same repeats, `dimensionality` and pairs with and without workers, and the flags of cuDNN that a call restores |
 | `test_seeds.py` | every seed from the call's seed, the repeat and the role: a configuration gives the same result alone, in a grid, in any order and in a processor grid, each repeat draws its own seeds and its terms share them, lag seeds alike with and without `repeat_id`, the rungs of both ladders draw apart, and the draws outside a task (the ladder's order, channel splits, corruption noise) do not depend on what was drawn before them |
 | `test_device.py` | the device a call trains on when it names none: a named device kept, no GPU timed without a GPU, in a worker or for a short call, a process that the user started and that chooses as the main process does, the GPU chosen only when it beats the CPU workers together by the margin, the timing path and the recorded `device` end to end, `lag` and `dimensionality` that choose the device and give the memory warning as a sweep does, and a conditional call and a lag call that each choose the device once |
 | `test_parallel.py` | `run_tasks`: an empty list, the parallel path matching the sequential one, and the rule that only the outermost list with more than one task gets the workers. `worker_pool`: each worker's share of the CPU threads, and a count set through `OMP_NUM_THREADS` kept |
@@ -218,7 +219,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 
 | file | covers |
 |---|---|
-| `test_utils.py` | device selection, the filter for tqdm's ipywidgets warning, `build_critic`, the cross-covariance spectrum, participation ratio, effective rank |
+| `test_utils.py` | device selection, the filter for tqdm's ipywidgets warning, `build_critic`, the optimiser and the scheduler, the cross-covariance spectrum, participation ratio, effective rank, the shift of a lag between kinds of signal, the bias of an encoder and DeepSets |
 
 ### Results and visualisation
 
@@ -270,4 +271,4 @@ Any test sensitive to initialisation seeds both numpy and torch explicitly. `tes
 
 Routing-only tests mock the training engine and check the routing of the analyses without paying for a fit.
 
-Shared data fixtures are defined at module level or in `conftest.py`. The `gaussian_data` and `raw_gaussian_data` fixtures in `test_run.py` are reused widely. A test of `Results` or of a plot builds its result with `results_factory.py` and trains nothing.
+Each test file defines its data at module level. `tests/conftest.py` defines no fixture. It gives each worker of the suite one thread. `test_run.py` defines the fixtures `gaussian_data` and `raw_gaussian_data` for its own tests. A test of `Results` or of a plot builds its result with `results_factory.py` and trains nothing.
