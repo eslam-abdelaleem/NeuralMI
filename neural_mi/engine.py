@@ -45,6 +45,7 @@ from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import networks_of, produce, refuse, view_of, named
 from neural_mi.analysis import estimate
 from neural_mi.analysis.estimate import prepare_offsets
+from neural_mi.analysis.pairwise import pair_rows
 from neural_mi.analysis.estimate import offsets_of
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
 from neural_mi.analysis.permutation import attach_nulls, check_permutation_settings, permutation_nulls
@@ -471,8 +472,10 @@ def _rows_are_the_input(kind, parameters) -> bool:
 
 def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, Any]]:
     """The data of the streams of a call with X moved against the other streams by each lag
-    (analysis.lag._shift_streams), by lag and name. With ``equalize`` every lag keeps the first items of each
-    stream, as many as the lag with the fewest has."""
+    (analysis.lag._shift_streams), by lag and name. With ``equalize`` every lag keeps the first samples of each
+    stream of samples, as many as the first stream of samples has in the lag with the fewest. The items of a spike
+    signal are its neurons, so a spike signal keeps every neuron. :func:`_equalized` then gives the rows of every
+    lag one number."""
     named = OrderedDict((name, stream.data) for name, stream in call.streams.items())
     kind_x = call.settings.get('processor_type_x')
     kinds = {name: stream.processor or kind_x for name, stream in call.streams.items()}
@@ -488,9 +491,11 @@ def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, A
     else:
         logger.info("Lag units: samples (no sample_rate provided).")
     shifted = {lag: _shift_streams(named, kinds, lag, sample_rate=sample_rate) for lag in lags}
-    if equalize:
-        least = min(len(streams['x']) for streams in shifted.values())
-        shifted = {lag: {name: data[:least] for name, data in streams.items()} for lag, streams in shifted.items()}
+    sampled = [name for name in named if kinds[name] != 'spike']
+    if equalize and sampled:
+        least = min(len(streams[sampled[0]]) for streams in shifted.values())
+        shifted = {lag: {name: data[:least] if name in sampled else data for name, data in streams.items()}
+                   for lag, streams in shifted.items()}
     return shifted
 
 
@@ -1228,7 +1233,13 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         where = f"{kind.name}()"
         plan, built_ctx = prepare_offsets(call, where)
         cap = settings.get(ROWS_AT_MOST_KEY)
-        if cap is not None and len(plan) > cap:
+        if 'offsets' in built_ctx:
+            # The pairs of channels build their rows afterwards, each from its own two channels, so the rows of the
+            # pairs are counted and cut there (pairwise._offset_pairs). The plan holds the series.
+            built_ctx['rows_at_most'] = cap
+            if rows_only:
+                return pair_rows(plan, kind, settings, {**built_ctx, **(spec.prepare(call) if spec.prepare else {})})
+        elif cap is not None and len(plan) > cap:
             plan = plan.cut(np.arange(cap))
             if built_ctx.get('reverse') is not None:
                 built_ctx['reverse'] = built_ctx['reverse'].cut(np.arange(min(cap, len(built_ctx['reverse']))))

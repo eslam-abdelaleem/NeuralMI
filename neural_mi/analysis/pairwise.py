@@ -111,9 +111,12 @@ def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tupl
 def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any]):
     """The plans of the pairs of a quantity that builds its rows by offset, each from the two channels of its
     pair: channel i of X as X and channel j of Y (or of X, without Y) as Y, with a stream W whole. With
-    ``both_directions`` each pair also has the plan of the reverse direction. Returns the pairs with their plans,
-    the shape of the matrix and whether X and Y are two signals."""
+    ``both_directions`` each pair also has the plan of the reverse direction. ``ctx['rows_at_most']`` cuts the
+    rows of each plan to its first ones, the number that ``equalize_rows`` gives every point of a grid
+    (engine._equalized, :func:`pair_rows`). Returns the pairs with their plans, the shape of the matrix and whether
+    X and Y are two signals."""
     parameters, kinds, missing, reach = ctx['offsets']
+    cap = ctx.get('rows_at_most')
     # The plan holds each series as rows of one step, with a window axis of length 1.
     series = {name: (v[..., 0] if v.ndim == 3 and v.shape[-1] == 1 else v)
               for name, v in series_plan.rows()['windows'].items()}
@@ -142,8 +145,19 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
         plan, built = offsets_plan(pair, kind, parameters, params, pair_kinds, missing=missing, reach=reach)
         reverse = (offsets_plan(pair, QUANTITIES[kind.reverse], parameters, params, pair_kinds, missing=missing,
                                 reach=reach)[0] if both else None)
+        if cap is not None:
+            plan = plan.cut(np.arange(cap)) if len(plan) > cap else plan
+            reverse = reverse.cut(np.arange(cap)) if reverse is not None and len(reverse) > cap else reverse
         plans.append((i, j, plan, reverse, built))
     return plans, shape, cross
+
+
+def pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any]) -> int:
+    """The number of rows of the pair with the fewest, as the pairs of a quantity that builds its rows by offset
+    build them (:func:`_offset_pairs`), the reverse direction included. ``equalize_rows`` counts the rows of a
+    point of a grid with it (engine._equalized)."""
+    plans = _offset_pairs(series_plan, kind, params, {**ctx, 'rows_at_most': None})[0]
+    return min(min(len(plan), len(reverse) if reverse is not None else len(plan)) for _, _, plan, reverse, _ in plans)
 
 
 def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):

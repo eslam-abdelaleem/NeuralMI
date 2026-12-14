@@ -1,3 +1,4 @@
+import logging
 import warnings
 
 import pytest
@@ -397,3 +398,59 @@ def test_equalize_rows_gives_every_point_of_a_window_grid_the_same_rows():
     assert whole.repeats['n_windows_built'].tolist() == [199, 49]
     assert cut.repeats['n_windows_built'].tolist() == [49, 49]
     assert cut.repeats['estimate'].iloc[1] == pytest.approx(whole.repeats['estimate'].iloc[1], rel=1e-9)
+
+
+class TestEqualizeRowsCountsTheRowsOfEveryKindOfCall:
+    """equalize_rows=True gives every point of a grid that changes the rows as many rows as the point with the fewest
+    has. The items of a spike signal are its neurons, so a spike signal keeps every neuron. The pairs of a function
+    over time build their rows from their own two channels, so their rows are counted as the pairs build them."""
+
+    GAUSSIAN = nmi.Estimator('gaussian')
+
+    @staticmethod
+    def _trains(n_neurons, seed):
+        rng = np.random.default_rng(seed)
+        return [np.sort(rng.uniform(0, 20.0, 400)) for _ in range(n_neurons)]
+
+    @staticmethod
+    def _rows(result):
+        """The rows that each configuration of a result estimates on."""
+        counts = []
+        for cid in sorted(result.details):
+            repeats = result.repeats[result.repeats['config_id'] == cid]
+            trainings = result.details[cid].get('trainings')
+            if 'train_eval_rows' in repeats.columns:
+                counts.append(int(repeats['train_eval_rows'].iloc[0]))
+            elif trainings is not None:
+                counts.append(int(trainings['train_eval_rows'].max()))
+            else:
+                counts.append(result.details[cid].get('n_samples'))
+        return counts
+
+    @pytest.mark.parametrize('equalize', [False, True])
+    def test_a_list_of_lags_on_two_spike_signals_keeps_every_pair(self, equalize):
+        result = nmi.mi(nmi.Spikes(self._trains(2, 0), bin_size=0.25), nmi.Spikes(self._trains(3, 1), bin_size=0.25),
+                        pairwise=True, window_size=0.5, lag=[0.0, 0.1], equalize_rows=equalize,
+                        estimator=self.GAUSSIAN, show_progress=False, verbose=False)
+        assert np.shape(result.details[0]['estimate_matrix']) == (2, 3)
+        assert len(result.dataframe[['channel_x', 'channel_y']].drop_duplicates()) == 6
+
+    @pytest.mark.parametrize('spikes_first', [True, False])
+    def test_a_spike_signal_beside_a_continuous_signal_gives_every_lag_the_same_rows(self, spikes_first):
+        spikes = nmi.Spikes(self._trains(2, 0), bin_size=0.25)
+        values = nmi.Continuous(np.random.default_rng(2).standard_normal((400, 1)), sample_rate=20.0)
+        signals = (spikes, values) if spikes_first else (values, spikes)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.mi(*signals, window_size=0.5, lag=[0.0, 0.1], equalize_rows=True, estimator=self.GAUSSIAN,
+                            show_progress=False, verbose=False)
+        rows = self._rows(result)
+        assert len(rows) == 2 and rows[0] == rows[1]
+
+    def test_every_history_window_of_a_pairwise_call_reads_the_same_rows(self, caplog):
+        x = np.random.default_rng(1).standard_normal((400, 3))
+        with caplog.at_level(logging.INFO, logger='neural_mi'):
+            result = nmi.transfer_entropy(x, history_window=[1, 4], pairwise=True, equalize_rows=True,
+                                          estimator=self.GAUSSIAN, show_progress=False, verbose=True)
+        assert self._rows(result) == [396, 396]
+        assert any('every point of the grid keeps its first 396 rows' in r.getMessage() for r in caplog.records)
