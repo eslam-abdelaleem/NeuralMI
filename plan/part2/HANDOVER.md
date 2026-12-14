@@ -646,3 +646,22 @@ At the end of the batch the fast suite gives 3360 passed and 2 skipped. The comm
 For the owner, from this batch:
 - Point 7: the clause of G-01 renames `Mode`, `MODES` and `analysis/modes.py`. Until the owner answers, these three names keep the word "mode". The clause of G-02 gives `conditional_transfer_entropy` entries of its own and names a quantity by its function in messages. Items 2, 3 and 6 of F-08 and the lists `RATE_QUANTITIES` and `DIRECTED` wait with it.
 - F-08, item 8: the summary of an estimate is named `training`, after its figure. Every other entry names its summary after its figure. The step names no word, so the form of the library settled it.
+
+### 14 Dec 2026: the fixes of the audit, batch `dead`
+
+The batch has three steps. Each step is one commit.
+
+1. F-09 (`e61f212`). The code that no public call reached is gone: two functions that only tests called, an entry of a table, five helpers, a table of settings, the exports of two packages, branches that a check before them stops and arguments that nothing read. `custom_smoothing_fn` stays for F-31, as the owner decided. The record does not change.
+2. F-10 (`1bbe075`). Each default, bound, list of names, rule and repeated block of code that the audit listed has one home. Item 19 belongs to F-25. No estimate changes. The record does not change. The snapshot of the seven rigorous cases gains the four columns of the curvature, as item 15 asks. Their values are NaN.
+3. F-11 (`d72acd4`). The report on the rows of a call is the module `analysis/report.py`. Two messages about settings are in `validation.py`. The warnings of the split are in `training/split.py`. The blocks that stay are named in the docstring of their module. 46 names that another module imports lost their underscore. The record does not change.
+
+The checks of `rules_as_checks.py` give 127 failures before and after the batch. The six scripts of the audit print what they printed before, but for six lines of F-10 that its items name. At the end of the batch the fast suite gives 3358 passed and 2 skipped. The commits are local.
+
+For the owner, from this batch:
+- F-10, item 20: the two checks of the sign of a window, a rate and a bin became one. It reads a NumPy number as the plain number and refuses a bool, as the check of the settings does. `nmi.Continuous(x, sample_rate=np.int64(100))` and `window_size=np.int64(2)` now run. `window_size=True` now stops. F-25, item 3 asks for this behaviour, so it arrives before F-25.
+- F-10, item 24: `reference/USING.md` says that a worker started by `n_workers` trains on the CPU. The runner asked whether the process has a parent. Every child process has one. A call in a process that the user started now chooses its device as the main process does.
+- F-10, item 20: with a permutation, a list of 2-D arrays as X stopped with an error of NumPy. It now gives a null of NaN, as its estimate is NaN. An empty population of binned spikes with `duration` now ends at `duration`, as the other spike dataset does.
+- F-10: five points keep two forms. `analysis_defaults` runs for the call and again for each configuration, because one run would change the record of the call or a grid over the critic (item 2). The task still decides the scaling of the groups of a plan by offsets (item 11). The three aggregations of repeats compute different things (item 13). The validation and the engine keep their own form of the rule of Y (item 17). The trainer keeps `np.random.RandomState`, because a NumPy `Generator` draws other numbers (item 27).
+- A fault that no step names: the same rows passed as an array and as a list of rows (`x.tolist()`) get different nulls under a permutation. With `shuffle_method='block'` the null of the list is empty. The permutation decides from the form of the data whether X is a spike population, where the plan reads the kind of the stream. A fix changes numbers, so it waits.
+- F-11, item 4: `data/plan.py` keeps the checks of the records and the messages about dropped windows, as the step allows. Its docstring names them. A move into two modules is possible without a cycle of imports.
+- F-11, item 1: the new module is `analysis/report.py`. Its name is one word for its job, as the names of the other modules of `analysis/` are.
