@@ -33,7 +33,7 @@ def windowed(dataset, window_size, t_start, t_end, step_size=None):
     grid of starts to its datasets in the same way (data.shifters.attach). The step is one window unless
     ``step_size`` is given."""
     manager = WindowManager(window_size, step_size=step_size)
-    attach({'stream': dataset}, manager, np.arange(t_start, t_end, manager.resolve_step()))
+    attach({'stream': dataset}, {'stream': manager}, np.arange(t_start, t_end, manager.resolve_step()))
     return dataset
 
 

@@ -38,6 +38,7 @@ why (:func:`drop_message`, :func:`drop_details`, :func:`drop_note` and :func:`re
 filled values, labels off their clock and spikes at the start of a window.
 """
 import hashlib
+import math
 import warnings
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
@@ -51,11 +52,12 @@ from neural_mi.defaults import PROCESSOR_SETTINGS, default_of
 from neural_mi.devices import storage_device
 from neural_mi.exceptions import DataShapeError
 
-from neural_mi.places import check_value, class_place, name_error, setting_place, wrong_value
+from neural_mi.places import check_value, class_place, listed_as, name_error, setting_place, wrong_value
 from neural_mi.data.arrays import float_tensor, placed, with_window_axis
 from neural_mi.data.dataset import RowsDataset
-from neural_mi.data.grid import (ONE_MISSING, WHOLE_TOLERANCE, WindowManager, edge_tolerance, one_grid,
-                                 refuse_mixed_streams, rows_line_up, sample_clock, samples_in, stream_period)
+from neural_mi.data.grid import (ONE_MISSING, WHOLE_TOLERANCE, WindowManager, edge_tolerance, nearest_index,
+                                 one_grid, refuse_mixed_streams, rows_line_up, sample_clock, samples_in,
+                                 stream_period, whole_number)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import ENCODINGS, READINGS, category_width, warn_if_encoding_is_wide
 from neural_mi.data.processors.continuous import (KINDS, ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
@@ -77,7 +79,9 @@ class Stream:
     holds the samples that the same window of the longer stream holds. A categorical stream that is read at its time
     stamps has no fitted clock, so its ``clock`` holds the period and ``None``. ``width`` is set for a spike or
     categorical stream cut from a longer one. It holds what fixes the width of a row of the longer stream (the
-    ``width()`` of its reader), so that a row of the cut is as wide as a row of the longer stream.
+    ``width()`` of its reader), so that a row of the cut is as wide as a row of the longer stream. ``lag`` is how
+    much later the windows of the stream start than the windows of the first stream, in the unit of the window. A
+    lag of a call gives it to every stream but X. On rows built already it counts rows.
     """
     data: Any
     time: Any = None
@@ -85,6 +89,7 @@ class Stream:
     params: Dict[str, Any] = field(default_factory=dict)
     clock: Optional[Tuple[float, np.ndarray]] = None
     width: Optional[Dict[str, Any]] = None
+    lag: float = 0.0
 
 
 def select_channels(stream: Stream, indices) -> Stream:
@@ -103,10 +108,6 @@ def select_channels(stream: Stream, indices) -> Stream:
 # The choices of the settings of a record that a registry of the data layer holds. The entries of the settings are
 # in neural_mi.defaults.PROCESSOR_SETTINGS.
 RECORD_CHOICES = {'interpolation_method': (None, *KINDS), 'encoding_method': ENCODINGS, 'reading_method': READINGS}
-
-# The window of a call, the settings of a stream that every processor takes.
-WINDOW_KEYS = ('window_size', 'step_size', 'step_fraction')
-
 
 def check_window(window: Dict[str, Any], place=lambda key: f"{key}=...") -> None:
     """Refuse a value of the window of a call that its entry does not take (``places.check_value``). A value of the
@@ -297,12 +298,12 @@ def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None,
     return None
 
 
-def check_clocks(entries, label, over_time: bool = False) -> None:
+def check_clocks(entries, label, over_time: bool = False, lagged: bool = False) -> None:
     """Compare the clocks of the signals of a call. A clock puts a signal in time, and a signal without one counts
     its samples, so the two cannot share a grid in time. A function over time puts every signal on one such grid,
     so it refuses the pair. A function that cuts windows warns, because its windows may then cover different
     times. ``entries`` are the streams that the signals describe (:func:`signal_entry`), and ``label`` names a
-    signal in a message."""
+    signal in a message. ``lagged`` says that the call has a lag, which counts samples as the window does."""
     clocked = [name for name, (_, clock, kind, settings) in entries.items()
                if kind == 'spike' or clock is not None or (settings or {}).get('sample_rate') is not None]
     plain = [name for name, (_, clock, kind, settings) in entries.items()
@@ -315,8 +316,9 @@ def check_clocks(entries, label, over_time: bool = False) -> None:
         raise ValueError(f"A function over time puts every signal on one grid in time. The signal "
                          f"{label(clocked[0])} has a clock. The signal {label(plain[0])} has none, so its samples "
                          f"have no time on that grid. {fix}")
+    lag = " Its lag counts samples as well." if lagged else ""
     warnings.warn(f"The signal {label(clocked[0])} has a clock. The signal {label(plain[0])} has none, so its window "
-                  f"counts samples. The windows of the two signals may then cover different times, so their "
+                  f"counts samples.{lag} The windows of the two signals may then cover different times, so their "
                   f"alignment can be meaningless. {fix}", UserWarning, stacklevel=user_stacklevel())
 
 
@@ -552,22 +554,50 @@ class RowPlan:
             data = s.data if isinstance(s.data, tuple) else with_window_axis(float_tensor(s.data))
             windows[name] = data
         n = rows_line_up({name: (w[0] if isinstance(w, tuple) else w).shape[0] for name, w in windows.items()})
+        lags = OrderedDict((name, int(s.lag)) for name, s in self.streams.items())
+        if any(lags.values()):
+            # A lag of rows given pairs row i of the first stream with row i + lag of every other stream.
+            _warn_lag_on_windows(self.streams, lags)
+            low = max(0, -min(lags.values()))
+            kept = max(0, min(n - low - lag for lag in lags.values()))
+            if not kept:
+                raise ValueError(_no_rows_at_lag(self.streams, lags, n))
+            windows = OrderedDict((name, _take_rows(w, slice(low + lags[name], low + lags[name] + kept)))
+                                  for name, w in windows.items())
+            n = kept
         return {'windows': windows, 'times': np.arange(n, dtype=float), 'origin': None, 'spans': {},
-                'retention': self._retention, 'drop': self._drop, 'shifter': None}
+                'retention': self._retention, 'drop': self._drop, 'shifter': None,
+                'lags': OrderedDict((name, float(lag)) for name, lag in lags.items())}
 
     def _rows_unfold(self) -> Dict[str, Any]:
-        specs, widths = OrderedDict(), OrderedDict()
+        specs, widths, offsets, notes = OrderedDict(), OrderedDict(), OrderedDict(), OrderedDict()
         for name, s in self.streams.items():
             period = self._period(name)
             raw, encoder = prep_shift_side(s.data, s.processor, s.params, s.width)
             window, step = samples_in(self.window, period), samples_in(self.step, period)
-            _say_samples(name, self.window, self.step, period, step)
+            # A lag moves the windows of a stream to the sample that a start at that time reads.
+            offsets[name] = nearest_index(s.lag / period) if s.lag else 0
+            notes[name] = _samples_note(s, self.window, self.step, period, step_samples=step,
+                                        lag_samples=offsets[name] if s.lag else None)
             if s.processor == 'categorical':
                 widths[name] = category_width(s.data, raw.numpy(), s.width)
                 if s.params.get('encoding_method') == 'full_trajectory':
                     warn_if_encoding_is_wide(widths[name]['n_categories'], window,
                                              s.params['warn_encoding_width_above'])
             specs[name] = stream_spec(raw, window, step, encoder, period)
+        _say_samples(notes)
+        # Row i of a stream starts at its sample offset + i * step. A negative lag leaves the first rows without a
+        # sample in a lagged stream, so every stream starts at the first row that all of them hold.
+        low = max([0] + [math.ceil(-offsets[name] / spec['step_size']) for name, spec in specs.items()])
+        firsts = OrderedDict((name, offsets[name] + low * spec['step_size']) for name, spec in specs.items())
+        for name, spec in specs.items():
+            held = len(spec['raw'])
+            spec['raw'] = spec['raw'][firsts[name]:]
+            if firsts[name] and len(spec['raw']) < spec['window_size']:
+                raise ValueError(
+                    f"The signals hold no window of {self.window:g} with a step of {self.step:g}"
+                    f"{_at_lag({n: st.lag for n, st in self.streams.items()})}. At this lag the windows of "
+                    f"{signal_name(name)} start at its sample {firsts[name]}. The signal holds {held} samples.")
         shifter = BundleShifter(specs, shift=self.shift)
         if shifter.n_windows <= 0:
             raise ValueError(f"The signals hold no window of {self.window} with a step of {self.step}.")
@@ -577,20 +607,27 @@ class RowPlan:
         reference = next(iter(specs.values()))
         step = reference['step_size'] * reference['period']
         n = shifter.n_windows
-        return {'windows': shifter.windows_at(0), 'times': origin + np.arange(n) * step,
+        return {'windows': shifter.windows_at(0), 'times': origin + (low + np.arange(n)) * step,
                 'origin': origin, 'spans': {name: spec['window_size'] * spec['period']
                                             for name, spec in specs.items()},
-                'retention': (n, n, 1.0), 'shifter': shifter if self.shift else None, 'widths': widths}
+                'retention': (n, n, 1.0), 'shifter': shifter if self.shift else None, 'widths': widths,
+                'firsts': firsts,
+                'lags': OrderedDict((name, _lag_read(self.streams[name].lag, spec['period'], offsets[name]))
+                                    for name, spec in specs.items())}
 
     def _rows_grid(self) -> Dict[str, Any]:
         datasets = OrderedDict((name, create_single_dataset(s))
                                for name, s in self.streams.items())
-        manager = WindowManager(self.window, step_size=self.step, keep_every_window=self.keep_every_window)
+        # Each stream reads its windows on a manager of its own, at the starts of the rows plus its lag.
+        managers = OrderedDict((name, WindowManager(self.window, step_size=self.step,
+                                                     keep_every_window=self.keep_every_window))
+                               for name in datasets)
+        lags = OrderedDict((name, float(s.lag)) for name, s in self.streams.items())
         if self._times is not None:
             times, origin = self._times, (float(self._times[0]) if len(self._times) else None)
         else:
-            extents = [ds.get_temporal_extent() for ds in datasets.values()]
-            origin = float(max(e[0] for e in extents))
+            extents = OrderedDict((name, ds.get_temporal_extent()) for name, ds in datasets.items())
+            origin = float(max(e[0] for e in extents.values()))
             # The grid starts on a sample of the first stream that is read on a regular clock, at or after the
             # latest start. A categorical stream that is read at its time stamps is read on no clock.
             sampled = next((ds for ds in datasets.values() if getattr(ds, 'clock', None) is not None), None)
@@ -598,31 +635,46 @@ class RowPlan:
                 stamps = np.asarray(sampled.timestamps, dtype=float)
                 at = int(np.searchsorted(stamps, origin - 1e-9 * abs(sampled.period)))
                 origin = float(stamps[min(at, len(stamps) - 1)])
-            end = float(min(e[1] for e in extents))
-            if origin >= end:
+            # The windows of the plan at lag 0 start at origin + i * step. A lag keeps them and leaves out the windows
+            # that it pushes off the recording of a stream. In the time of the first stream, a stream with a lag
+            # covers its extent less its lag.
+            lower = float(max(e[0] - lags[name] for name, e in extents.items()))
+            end = float(min(e[1] - lags[name] for name, e in extents.items()))
+            if max(origin, lower) >= end:
                 raise ValueError(
-                    f"The signals share no stretch of time. The latest of their starts is {origin:.6g}. The "
-                    f"earliest of their ends is {end:.6g}."
+                    f"The signals share no stretch of time{_at_lag(lags)}. The latest of their starts is "
+                    f"{max(origin, lower):.6g}. The earliest of their ends is {end:.6g}."
                 )
             # As WindowManager.create_windows: every window within each stream's
             # bound (processors.base.SampledStream), with one step left at the end
             # for the shifts.
-            starts_end = float(min(ds.window_starts_end(self.window) for ds in datasets.values()))
+            starts_end = float(min(ds.window_starts_end(self.window) - lags[name] for name, ds in datasets.items()))
             # Each start is origin + i * step, rounded once. np.arange(origin, ..., step) adds a step that is
             # rounded at the origin, so its starts drift: by 4.2e-8 s per window of 0.006 s at 1.7e9 s.
             last = starts_end - (self.step if self.shift else 0.0)
-            times = origin + np.arange(max(0, int(np.ceil((last - origin) / self.step)))) * self.step
+            first = max(0, int(np.ceil((lower - origin) / self.step - 1e-9)))
+            times = origin + np.arange(first, max(first, int(np.ceil((last - origin) / self.step)))) * self.step
             if not len(times):
                 raise ValueError(
-                    f"The signals hold no window of {self.window:g} with a step of {self.step:g}. The stretch of "
-                    f"time that every signal covers starts at {origin:.6g} and is shorter than one window"
+                    f"The signals hold no window of {self.window:g} with a step of {self.step:g}{_at_lag(lags)}. The "
+                    f"stretch of time that every signal covers starts at {max(origin, lower):.6g} and is shorter than "
+                    f"one window"
                     + (" plus the step that the shift of the rows leaves at its end." if self.shift else "."))
-        attach(datasets, manager, times)
+        attach(datasets, managers, times, lags)
         periods = [ds.period for ds in datasets.values() if getattr(ds, 'period', None)]
+        read, notes = OrderedDict(), OrderedDict()
         for name, ds in datasets.items():
-            if getattr(ds, 'period', None):
-                _say_samples(name, self.window, self.step, ds.period, distance=getattr(ds, 'start_distance', None),
-                             fit=_fitting_step(periods))
+            period = getattr(ds, 'period', None)
+            # A stream that is read by its samples reads a lag at the sample that a start at that time reads.
+            # Spike times and a stream read with an interpolation read it as it is.
+            samples = (nearest_index(lags[name] / period) if lags[name] and period and
+                       _reads_samples(self.streams[name]) else None)
+            if period:
+                notes[name] = _samples_note(self.streams[name], self.window, self.step, period,
+                                            distance=getattr(ds, 'start_distance', None), fit=_fitting_step(periods),
+                                            lag_samples=samples)
+            read[name] = _lag_read(lags[name], period, samples) if samples is not None else lags[name]
+        _say_samples(notes)
         retention, drop = None, None
         if self._times is None and not self.keep_every_window:
             valid = OrderedDict((name, ds.validate_window_coverage()) for name, ds in datasets.items())
@@ -636,11 +688,11 @@ class RowPlan:
             times = times[kept]
             # Each processor keeps its own rows and reports what it keeps
             # (a continuous window mostly bridged across a gap, for one).
-            manager.valid_windows = kept
-            for ds in datasets.values():
+            for name, ds in datasets.items():
+                managers[name].valid_windows = kept
                 ds.remove_invalid_windows()
-            manager.window_times, manager.n_windows = times, len(times)
-            manager.valid_windows = np.ones(len(times), dtype=bool)
+                managers[name].window_times, managers[name].n_windows = times + lags[name], len(times)
+                managers[name].valid_windows = np.ones(len(times), dtype=bool)
             windows = OrderedDict((name, ds.data) for name, ds in datasets.items())
         else:
             if self._times is None:
@@ -651,7 +703,7 @@ class RowPlan:
         # offset 0, before any shift moves them (warn_spikes_at_window_start).
         at_start = OrderedDict((name, ds.spikes_at_window_start()) for name, ds in datasets.items()
                                if hasattr(ds, 'spikes_at_window_start'))
-        shifter = GridShifter(datasets, manager, times, windows, self.step) if self.shift else None
+        shifter = GridShifter(datasets, managers, times, windows, self.step, lags) if self.shift else None
         # A grid that keeps every window marks the windows of a stream that have no sample of their own
         # (ContinuousWindowDataset.missing), with the period of that stream, the marks that reach outside the
         # recording, its holes, the interpolation that fills them and the windows that it reads between samples.
@@ -674,7 +726,7 @@ class RowPlan:
         # What fixes the width of a row of each spike and categorical stream. A chunk keeps it (cut).
         widths = OrderedDict((name, ds.width()) for name, ds in datasets.items() if hasattr(ds, 'width'))
         return {'windows': windows, 'times': times, 'origin': origin, 'clocks': clocks, 'widths': widths,
-                'spans': {name: float(self.window) for name in datasets},
+                'spans': {name: float(self.window) for name in datasets}, 'lags': read,
                 'retention': retention, 'drop': drop, 'at_start': at_start, 'shifter': shifter,
                 'missing': missing, 'created': created,
                 'periods': OrderedDict((name, datasets[name].period) for name in marked),
@@ -752,9 +804,13 @@ class RowPlan:
             # time, so no stream is left shorter in time than the longest need.
             periods = OrderedDict((name, self._period(name)) for name in self.streams)
             needs = OrderedDict()
+            firsts = self.rows().get('firsts') or {}
             for name, period in periods.items():
                 window, step = samples_in(self.window, period), samples_in(self.step, period)
-                needs[name] = (lo * step, (hi - lo - 1) * step + window + (step - 1 if self.shift else 0))
+                # A chunk starts at the sample of its first row, the lag of the stream included, so its streams
+                # have no lag of their own.
+                needs[name] = (firsts.get(name, 0) + lo * step,
+                               (hi - lo - 1) * step + window + (step - 1 if self.shift else 0))
             longest = max(need * periods[name] for name, (_, need) in needs.items())
             streams = OrderedDict()
             for name, s in self.streams.items():
@@ -765,8 +821,8 @@ class RowPlan:
                                        width=widths.get(name))
             return RowPlan(streams, shift=self.shift, periods=periods)
         clocks = self.rows().get('clocks') or {}
-        streams = OrderedDict((name, replace(_cut_in_time(s, start, end, self.window, clocks.get(name)),
-                                             width=widths.get(name)))
+        streams = OrderedDict((name, replace(_cut_in_time(s, start + s.lag, end + s.lag, self.window,
+                                                          clocks.get(name)), width=widths.get(name)))
                               for name, s in self.streams.items())
         return RowPlan(streams, shift=self.shift, times=times)
 
@@ -780,26 +836,111 @@ class RowPlan:
                        phases=self.phases, kinds=self.kinds)
 
 
-def _say_samples(name: str, window: float, step: float, period: float, step_samples: Optional[int] = None,
-                 distance: Optional[float] = None, fit: Optional[float] = None):
-    """Log that a window or a step is not a whole number of the samples of stream ``name``, with the samples
-    that each window takes. On the unfold route the windows step by ``step_samples`` samples. On the grid
-    route the step stays a duration. A continuous stream then reads the samples nearest to each start, up to
-    ``distance`` away from it, and ``fit`` is the smallest step that is a whole number of samples of every
-    stream. The messages of a call group the repeats of this message."""
-    in_window, in_step = window / period, step / period
-    if np.isclose(in_window, round(in_window)) and np.isclose(in_step, round(in_step)):
+def _samples_note(stream: Stream, window: float, step: float, period: float, step_samples: Optional[int] = None,
+                  distance: Optional[float] = None, fit: Optional[float] = None,
+                  lag_samples: Optional[int] = None) -> Optional[Tuple[str, str, str, str]]:
+    """What :func:`_say_samples` says of a stream whose window, step or lag is no whole number of its samples, or
+    None: the settings, their verb, their sizes in samples and the sentences that follow. A whole number is judged
+    as :func:`samples_in` judges it.
+
+    A window takes every sample inside it (:func:`samples_in`). On the unfold route the windows step by
+    ``step_samples`` samples. On the grid route the step stays a duration. A continuous stream then reads the samples
+    nearest to each start, up to ``distance`` away from it, and ``fit`` is the smallest step that is a whole number
+    of samples of every stream. A stream that is read by its samples reads its lag at the sample that a start at
+    that time reads, ``lag_samples`` of its samples (:func:`nearest_index`). The text names each setting with the
+    value that the caller wrote."""
+    lag = float(stream.lag or 0.0)
+    in_window, in_step, in_lag = window / period, step / period, lag / period
+    odd_window, odd_step = whole_number(in_window) is None, whole_number(in_step) is None
+    odd_lag = lag_samples is not None and whole_number(in_lag) is None
+    if not (odd_window or odd_step or odd_lag):
+        return None
+    written = []
+    if odd_window:
+        written.append((f"window_size={window:g}", in_window))
+    if odd_step and stream.params.get('step_size') is not None:
+        written.append((f"step_size={step:g}", in_step))
+    elif odd_step and stream.params.get('step_fraction') is not None:
+        written.append((f"the step of step_fraction={stream.params['step_fraction']:g}", in_step))
+    if odd_lag:
+        written.append((f"lag={lag:g}", in_lag))
+    settings = listed_as([setting for setting, _ in written])
+    sizes = listed_as([f'{size:g}' for _, size in written])
+    tail = ""
+    if odd_window or odd_step:
+        takes = samples_in(window, period)
+        tail += f" Each window takes {takes} {'sample' if takes == 1 else 'samples'}."
+        if step_samples is not None:
+            tail += f" The windows step by {step_samples} {'sample' if step_samples == 1 else 'samples'}."
+        else:
+            tail += f" The windows start {step:g} apart in time."
+            if distance:
+                tail += f" A window starts up to {distance:g} away from the first sample that it reads."
+            if fit is not None:
+                tail += f" A step that is a multiple of {fit:g} is a whole number of samples of every signal."
+    if odd_lag:
+        unit = 'sample' if abs(lag_samples) == 1 else 'samples'
+        tail += f" The call uses a lag of {lag_samples} {unit}"
+        tail += f" ({_lag_read(lag, period, lag_samples):g})." if period != 1 else "."
+    return settings, 'is' if len(written) == 1 else 'are', sizes, tail
+
+
+def _say_samples(notes) -> None:
+    """Warn that a window, a step or a lag is no whole number of the samples of a stream, with the samples that the
+    call uses (:func:`_samples_note`). ``notes`` holds the text of each stream by its name. One warning names every
+    stream with the same text. The messages of a call group the repeats of this warning."""
+    grouped = OrderedDict()
+    for name, note in notes.items():
+        if note is not None:
+            grouped.setdefault(note, []).append(name)
+    for (settings, verb, sizes, tail), names in grouped.items():
+        signals = listed_as([signal_name(name) for name in names])
+        warnings.warn(f"In samples of the signal{'s' if len(names) > 1 else ''} {signals}, {settings} {verb} "
+                      f"{sizes}.{tail}", UserWarning, stacklevel=user_stacklevel())
+
+
+def _lag_read(lag: float, period: float, samples: int) -> float:
+    """The lag that a stream read by its samples reads: ``samples`` of its periods, or the lag of the call when the lag
+    is that whole number of samples (:func:`whole_number`)."""
+    if whole_number(lag / period) == samples:
+        return float(lag)
+    return float(np.round(samples * period, 12))
+
+
+def _reads_samples(stream: Stream) -> bool:
+    """Whether a stream is read by its samples: a continuous stream without an interpolation or a categorical stream
+    read on a clock. Spike times and a stream read with an interpolation are read at any time."""
+    if stream.processor == 'continuous':
+        return stream.params.get('interpolation_method') is None
+    return stream.processor == 'categorical' and stream.params.get('reading_method') != 'timestamps'
+
+
+def _at_lag(lags) -> str:
+    """The lag of a plan in a message, as `` with lag=0.03``, or nothing at lag 0."""
+    lag = next((value for value in lags.values() if value), None)
+    return f" with lag={lag:g}" if lag is not None else ""
+
+
+def _no_rows_at_lag(streams, lags, n: int) -> str:
+    """The reason why a lag of rows given leaves no row."""
+    first = next(iter(streams))
+    lag = next(value for value in lags.values() if value)
+    others = listed_as([signal_name(name) for name in streams if name != first])
+    return (f"The signals hold no row with lag={lag}. A lag of rows given pairs row i of {signal_name(first)} with "
+            f"row i {'+' if lag > 0 else '-'} {abs(lag)} of {others}. The signals hold {n} rows.")
+
+
+def _warn_lag_on_windows(streams, lags) -> None:
+    """Warn that a lag of rows built already counts windows, as the rows of three axes say (USING.md)."""
+    built = [name for name, s in streams.items() if not isinstance(s.data, tuple) and np.ndim(s.data) >= 3]
+    if not built:
         return
-    if step_samples is not None:
-        moves = f"The windows step by {step_samples} samples."
-    else:
-        moves = f"The windows start {step:g} apart in time."
-        if distance:
-            moves += f" A window starts up to {distance:g} away from the first sample that it reads."
-        if fit is not None:
-            moves += f" A step that is a multiple of {fit:g} is a whole number of samples of every stream."
-    logger.info(f"A window of {window:g} and a step of {step:g} are {in_window:g} and {in_step:g} samples of "
-                f"the signal {signal_name(name)}. Each window takes {samples_in(window, period)} samples. {moves}")
+    lag = next(value for value in lags.values() if value)
+    warnings.warn(
+        f"Lag on rows built already with shape {tuple(np.shape(streams[built[0]].data))}. Axis 0 counts windows. "
+        f"lag={lag} shifts by {lag} windows ({lag} x step_size samples). Pass the recording itself with a window of "
+        f"the call, as in mi(x, y, window_size=..., lag=...), for a lag in samples.",
+        UserWarning, stacklevel=user_stacklevel())
 
 
 def _fitting_step(periods) -> Optional[float]:

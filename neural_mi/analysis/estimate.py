@@ -16,7 +16,7 @@ import inspect
 import math
 import warnings
 from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -79,9 +79,18 @@ def offsets_of(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = Fa
     return kind.offsets(**windows)
 
 
+def lagged_spec(spec: Dict[str, Any], lags: Optional[Dict[str, float]]) -> Dict[str, Any]:
+    """``spec`` with the offsets of each stream that has a lag moved by its lag, in steps of the grid. A lag pairs X at
+    step t with every other stream at step t + lag."""
+    if not lags:
+        return spec
+    return {group: [(name, offset + int(lags.get(name, 0))) for name, offset in entries] if entries else entries
+            for group, entries in spec.items()}
+
+
 def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[str, Any], params: Dict[str, Any],
                  kinds: Optional[Dict[str, str]] = None, missing=None,
-                 reach: int = 0) -> Tuple[RowPlan, Dict[str, Any]]:
+                 reach: int = 0, lags: Optional[Dict[str, float]] = None) -> Tuple[RowPlan, Dict[str, Any]]:
     """The plan of the rows that ``kind`` defines by time offsets on the ``series`` of its streams, and the
     parameters that its tasks read: the second case of the plan of a call, beside :func:`pair_plan`.
 
@@ -92,12 +101,13 @@ def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[st
     drawn each epoch, and the parameters then record these phases as well. ``missing`` marks the rows of
     the series without a sample of their own (:class:`neural_mi.data.offsets.MissingRows`), and a row of the
     quantity that reads one of them is dropped. ``reach`` is the number of rows that an interpolation reads beyond
-    a row, and the geometry of the rows counts them.
+    a row, and the geometry of the rows counts them. ``lags`` moves the offsets of a stream by its lag in steps
+    (:func:`lagged_spec`).
     """
     stride = int(parameters.get('stride') or 1)
     params = dict(params)
     shift = bool(params.get('use_random_window_offset'))
-    spec = offsets_of(kind, parameters, 'w' in series)
+    spec = lagged_spec(offsets_of(kind, parameters, 'w' in series), lags)
     windows = [f"{name}={value}" for name, value in parameters.items() if name.endswith('window') and value is not None]
     plan = plan_by_offsets(series, spec, stride, shift, kinds, missing=missing, reach=reach,
                            set_by=listed_as(windows) if windows else None)
@@ -574,12 +584,14 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     kind, parameters = call.quantity, call.quantity_parameters
     series, kinds, missing, reach, processors = _offset_series(call, where)
     params = call.settings
+    # A lag of a function over time counts the steps of its grid and moves the offsets of every stream but X.
+    lags = {name: s.lag for name, s in call.streams.items() if s.lag}
     ctx = {'both_directions': bool(parameters.get('both_directions'))}
     if 'pairs' in call.analysis_settings:
         # A call of the pairs of channels (the setting `pairs`) builds the rows of each pair by offset from the two
         # channels of the pair (analysis/pairwise.py). The plan holds the series, so that a permutation trial
         # moves the series of X.
-        ctx['offsets'] = (parameters, kinds, missing, reach)
+        ctx['offsets'] = (parameters, kinds, missing, reach, lags)
         logger.info(f"{kind.label}: the rows of each pair of channels are built from its own two channels.")
         return RowPlan(OrderedDict((name, Stream(values)) for name, values in series.items())), ctx
     spec = offsets_of(kind, parameters, 'w' in series)
@@ -590,11 +602,11 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
             warnings.warn(f"At {name}=0, {kind.name}() has nothing to condition on and computes {computes}, with "
                           f"one network instead of a difference of two.", UserWarning, stacklevel=user_stacklevel())
         ctx['quantity'] = QUANTITIES['mi']
-    plan, built = offsets_plan(series, kind, parameters, params, kinds, missing=missing, reach=reach)
+    plan, built = offsets_plan(series, kind, parameters, params, kinds, missing=missing, reach=reach, lags=lags)
     params.update(built)
     if ctx['both_directions']:
         ctx['reverse'] = offsets_plan(series, QUANTITIES[kind.reverse], parameters, params, kinds,
-                                      missing=missing, reach=reach)[0]
+                                      missing=missing, reach=reach, lags=lags)[0]
     rows = plan.rows()
     n_rows = kept_rows(len(plan), params)
     logger.info(f"{kind.label}: {n_rows} valid samples.")
@@ -616,7 +628,9 @@ def _offset_series(call, where: str):
     processors = {name: stream.processor for name, stream in streams.items()}
     missing, reach = None, 0
     if any(processor is not None for processor in processors.values()):
-        series, missing, reach = one_step_series(OrderedDict(streams), where)
+        # The grid of one step reads every stream at its own time. The lag moves the offsets of the rows later.
+        series, missing, reach = one_step_series(OrderedDict((name, replace(stream, lag=0.0))
+                                                             for name, stream in streams.items()), where)
     else:
         # A message names each stream with the word of the call (QuantityKind.signals).
         signal = dict(zip(('x', 'y', 'w'), kind.signals))

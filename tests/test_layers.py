@@ -35,7 +35,7 @@ LAYERS = {
         'training.spectrum', 'training.split', 'training.trainer', 'models.factory', 'models.io', 'results'),
     3: ('analysis', 'analysis.task', 'analysis.assemble', 'analysis.grid', 'analysis.permutation',
         'analysis.ladder', 'analysis.runner', 'analysis.quantity', 'analysis.estimate', 'analysis.report'),
-    4: ('analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality', 'analysis.precision'),
+    4: ('analysis.modes', 'analysis.pairwise', 'analysis.dimensionality', 'analysis.precision'),
     5: ('validation', 'engine'),
     6: ('quantities', 'generators', 'generators.oracle'),
     7: ('neural_mi',),

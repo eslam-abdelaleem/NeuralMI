@@ -266,11 +266,12 @@ class RoleShifter:
 
 class GridShifter:
     """Moves the rows of a plan on a grid in time: every stream windowed again at the rows' starts plus
-    one offset. A row whose moved window fails a stream's rule keeps its unmoved windows in every
-    stream."""
+    one offset, and plus its own lag (``lags``). A row whose moved window fails a stream's rule keeps its unmoved
+    windows in every stream."""
 
-    def __init__(self, datasets, manager, times, base, step):
-        self.datasets, self.manager, self.times, self.base, self.step = datasets, manager, times, base, step
+    def __init__(self, datasets, managers, times, base, step, lags=None):
+        self.datasets, self.managers, self.times, self.base, self.step = datasets, managers, times, base, step
+        self.lags = dict(lags or {})
 
     def random_shift(self, generator: Optional[torch.Generator] = None) -> float:
         draw = (float(torch.rand(1, generator=generator).item()) if generator is not None
@@ -290,7 +291,7 @@ class GridShifter:
         # What windowing the rows reports was reported at offset 0.
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            attach(self.datasets, self.manager, self.times + shift, refit=False)
+            attach(self.datasets, self.managers, self.times + shift, self.lags, refit=False)
         valid = np.ones(len(self.times), dtype=bool)
         moved = OrderedDict()
         for name, ds in self.datasets.items():
@@ -306,17 +307,20 @@ class GridShifter:
         return moved
 
 
-def attach(datasets, manager, times, refit: bool = True) -> None:
-    """Put every dataset on the windows starting at ``times`` and window it."""
-    manager.window_times = np.asarray(times, dtype=float)
-    manager.n_windows = len(manager.window_times)
-    manager.valid_windows = np.ones(manager.n_windows, dtype=bool)
-    # The span the windows cover, which a processor may read to select its
-    # samples (CategoricalWindowDataset).
-    if manager.n_windows:
-        manager.t_start = float(manager.window_times[0])
-        manager.t_end = float(manager.window_times[-1]) + manager.resolve_step()
-    for ds in datasets.values():
+def attach(datasets, managers, times, lags=None, refit: bool = True) -> None:
+    """Put each dataset on the windows that start at ``times`` plus its lag and window it. Each dataset has a manager
+    of its own (``managers``, by the name of the dataset). The lag of a stream (``lags``, 0 without one) moves its
+    windows against the windows of the first stream (:class:`neural_mi.data.plan.Stream`)."""
+    times = np.asarray(times, dtype=float)
+    for name, ds in datasets.items():
+        manager = managers[name]
+        manager.window_times = times + (lags or {}).get(name, 0.0)
+        manager.n_windows = len(times)
+        manager.valid_windows = np.ones(manager.n_windows, dtype=bool)
+        # The span the windows cover, which a processor may read to select its samples (CategoricalWindowDataset).
+        if manager.n_windows:
+            manager.t_start = float(manager.window_times[0])
+            manager.t_end = float(manager.window_times[-1]) + manager.resolve_step()
         if refit:
             ds.set_window_manager(manager)
         ds.move_data_to_windows()

@@ -91,7 +91,7 @@ def check_signal(name: str, data: Any) -> None:
 class DataValidator:
     """Validates the input data for type, shape, and content for two potentially different streams."""
     def __init__(self, x_data: Any, y_data: Any, processor_x: Optional[str], processor_y: Optional[str],
-                 lagged: bool = False, names: Tuple[str, str] = ('x', 'y')):
+                 names: Tuple[str, str] = ('x', 'y')):
         """
         Parameters
         ----------
@@ -103,16 +103,12 @@ class DataValidator:
             The processor of X ('continuous', 'spike', 'categorical').
         processor_y : str, optional
             The processor of Y ('continuous', 'spike', 'categorical').
-        lagged : bool, optional
-            The streams of one lag of a grid, which the library moved in time after it checked the data of the
-            call. A spike time may then lie before 0.
         names : tuple of str, optional
             The names of the two signals in a message, as the function names its arguments.
         """
         self.x_data, self.y_data = x_data, y_data
         self.names = tuple(names)
         self.proc_type_x, self.proc_type_y = processor_x, processor_y
-        self.lagged = lagged
 
     def validate(self):
         """Runs all validation checks in sequence for both data streams."""
@@ -190,7 +186,7 @@ class DataValidator:
         (:func:`neural_mi.data.check.refuse_values_that_are_not_finite`)."""
         if proc_type == 'spike':
             for i, spikes in enumerate(data):
-                if len(spikes) > 0 and not self.lagged and np.any(spikes < 0):
+                if len(spikes) > 0 and np.any(spikes < 0):
                     raise ValueError(f"{name}[{i}] contains negative spike times.")
                 if len(spikes) > 1 and not np.all(spikes[:-1] <= spikes[1:]):
                     logger.info(

@@ -65,6 +65,21 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the lag follows the time settings of its call (F-24)
+
+- A lag pairs the window of X at the time t with the window of every other signal at the time t + lag. The row plan reads the windows of each such signal the lag later, on the clock of that signal (`data.plan.Stream.lag`). The engine cut the arrays by a number of rows before the plan existed. That cut is gone with `analysis/lag.py`.
+- The lag of a call with a window is a time in the unit of the window of each signal. It is in seconds for spike times and for a signal with a `sample_rate`, in the unit of the time stamps for a signal with `timestamps` and in samples for a signal with neither. A signal with time stamps counted its lag in samples before.
+- A signal that is read by its samples starts each window on the sample that a start at the time t + lag reads (`grid.nearest_index`). This is the nearest sample, or the earlier one within a twentieth of a period of the middle. A lag of 2.5 samples reads 2 samples. A lag of 2.6 samples reads 3. Before, a lag without a clock was cut toward zero. A lag with a sample rate went to the even sample at a tie. Spike times and a signal with an interpolation read the lag as it is.
+- Each signal takes the lag on its own clock, also beside a signal of another sample rate and across a pause in its time stamps. Before, every array was cut by the same number of rows at the first sample rate that the engine found. A pause in the time stamps stopped the call.
+- A lag keeps the windows of lag 0 and leaves out the windows that it pushes off the recording of a signal.
+- A call without a window counts its lag in rows. A function over time counts its lag in steps of its grid, also for spike signals and for signals with a sample rate. Both refuse a lag that is no whole number. A float with a whole value counts (`places.check_value` with `whole`).
+- A window, a step or a lag that is no whole number of samples gives one warning (`data.plan._say_samples`). It was a line of the log for the window and the step. The warning names each such setting with the value that the caller wrote, its size in samples and the samples that the call uses. One warning names every signal that reads the settings alike. A whole number is judged as `samples_in` judges it (`grid.whole_number`). The warning that the unit of a lag is ambiguous is gone. The warning about a signal with a clock beside one without says that the lag counts samples for the second.
+- `result.repeats` records the lag that each signal read under `row_lags`, beside the lag of the call. A call without a lag records none.
+- A lag that leaves no window or no row stops the call before any work, with the lag in the reason. So do a lag of NaN or infinity and an empty list of lags. A grid of `dimensionality()` and of `coding_precision()` refuses the key `lag`.
+- The line of the log says what a lag pairs: the windows at t and at t + lag, the rows i and i + lag, or the steps t and t + lag of a function over time.
+- In the pairs of one recording, a message names the copy of X that the lag reads `x`.
+- The numbers change for a lag between two samples, for a lag on signals with time stamps and for signals with different sample rates. A lag of whole samples on signals of one sample rate gives the number of before.
+
 ### Changed: every value is checked before any work (F-20)
 
 - One function, `places.check_value`, checks a value against the entry of its setting. It reads the type, the bounds, the words that the setting takes, its choices and the items of a list. Every number must be finite. A NumPy number counts as the number of Python. `validation.check_values` calls the function at the start of `engine.resolve_call` for the settings of the groups, each value of a grid, the settings of the analysis, of the rigorous correction and of the permutation test, and the arguments of the call. The call then reads each value as a value of Python (`places.plain`). A record of a signal checks its settings where the call first reads it (`data.plan.check_record_settings`). `create_dataset` checks its window and its devices. `ksg_mi`, `ksg_cmi`, `gaussian_mi`, `gaussian_cmi`, `extract_embeddings` and `build_critic` check what they read with the same entries.

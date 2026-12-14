@@ -261,24 +261,29 @@ class TestAWindowContainsEverySampleStampedInsideIt:
                show_progress=False)
         assert widths and set(widths) == {13}
 
-    def test_the_unfold_route_says_how_many_samples_a_window_takes(self, caplog):
+    def test_the_unfold_route_says_how_many_samples_a_window_takes(self):
+        """One warning names both signals, because both read the window alike."""
         _, _, plan = self._plan()
-        with caplog.at_level('INFO', logger='neural_mi'):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
             plan.rows()
-        assert ("A window of 0.5 and a step of 0.5 are 12.5 and 12.5 samples of the signal `x`. Each window "
-                "takes 13 samples. The windows step by 13 samples.") in caplog.text
+        assert [str(w.message) for w in caught] == [
+            "In samples of the signals `x` and `y`, window_size=0.5 is 12.5. Each window takes 13 samples. The "
+            "windows step by 13 samples."]
 
-    def test_the_grid_route_cuts_windows_of_13_samples_and_says_so(self, caplog):
+    def test_the_grid_route_cuts_windows_of_13_samples_and_says_so(self):
         """Two rates put the plan on the grid in time. The 25 Hz stream takes 13 samples in a window, and the
         step stays a duration."""
         plan = _grid_plan(OrderedDict(x=_sampled(25), y=_sampled(100)), window=0.5)
-        with caplog.at_level('INFO', logger='neural_mi'):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
             windows = plan.rows()['windows']
+        said = [str(w.message) for w in caught]
         assert plan.route == 'grid'
         assert windows['x'].shape[-1] == 13 and windows['y'].shape[-1] == 50
-        assert ("A window of 0.5 and a step of 0.5 are 12.5 and 12.5 samples of the signal `x`. Each window "
-                "takes 13 samples. The windows start 0.5 apart in time.") in caplog.text
-        assert "of the signal `y`" not in caplog.text
+        assert len(said) == 1 and said[0].startswith(
+            "In samples of the signal `x`, window_size=0.5 is 12.5. Each window takes 13 samples. The windows start "
+            "0.5 apart in time.")
 
     @pytest.mark.parametrize('shift', [False, True])
     def test_a_chunk_of_k_rows_has_k_rows(self, shift):

@@ -523,8 +523,10 @@ function of `quantities.py` is longer than about 15 lines.
 
 **After the decided form.** `lag` is an argument of four public functions at the end (A-03), and
 a list of lags is a key of the grid. Add `lag` to the keys that change the rows. For each value
-the loop shifts X against the other streams, as `analysis/lag.py` does today, and builds the
-plan. The loop of `analysis/lag.py` then uses this one mechanism, and the mode `'lag'` is a name
+the loop gives the lag to every stream but X and builds the plan. The plan reads each stream on
+its own clock, at the start of each window plus the lag of the stream. Step F-24 of
+`6_audit_fixes.md` put this reading in place of the shift of the arrays of `analysis/lag.py`
+on 14 Dec 2026. The loop of `analysis/lag.py` then uses this one mechanism, and the mode `'lag'` is a name
 for it until A-03. Establish first what `equalize_n` does to the rows of each lag, and keep the
 behaviour of its default. The owner decided on 4 Dec 2026, in the thirteenth answer, that the
 cut becomes an option of every sweep that changes the number of rows. Build it into the loop

@@ -21,7 +21,6 @@ from neural_mi.analysis import estimate, report
 from neural_mi.analysis.assemble import build_results, merge_results
 from neural_mi.analysis.estimate import offsets_of, prepare_offsets, stream_plan
 from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation
-from neural_mi.analysis.lag import cuts_arrays, shift_streams
 from neural_mi.analysis.modes import MODES, named, networks_of, produce, view_of
 from neural_mi.analysis.pairwise import channel_pairs, n_channels, pair_rows
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room,
@@ -46,7 +45,7 @@ from neural_mi.messages import call_verbosity, logger, signal_name, signal_words
 from neural_mi.models.embeddings import ENCODERS, encoder_class
 from neural_mi.models.factory import check_custom_critic
 from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
-from neural_mi.places import listed_as, plain, wrong_value
+from neural_mi.places import check_value, listed_as, plain, wrong_value
 from neural_mi.repeats import collect_repeats
 from neural_mi.results import Results
 from neural_mi.transforms import describe as _describe_preprocessing, resolve as _resolve_preprocessing
@@ -160,18 +159,12 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     """
     full_grid = dict(call.grid)
     inner = {k: v for k, v in full_grid.items() if k not in prep_grid}
-    lagged = {}
     if 'lag' in prep_grid and MODES[call.analysis].pairs_of_channels and 'y' not in call.streams:
         # The pairs of one recording: the lag moves the first channel of each pair against the second, as it moves
         # X against Y in the pairs of two signals. Y is a copy of X that the lag moves.
         call = replace(call, streams=OrderedDict([*call.streams.items(), ('y', call.streams['x'])]),
                        pairs_of_one_signal=True)
-    if 'lag' in prep_grid:
-        # The data of the call are checked before the lags move them in time (DataValidator(lagged=...)).
-        DataValidator(call.x_stream().data, call.data('y'), call.x_stream().processor,
-                      call.streams['y'].processor if 'y' in call.streams else None,
-                      names=call.quantity.signals[:2]).validate()
-        lagged = _lagged_streams(call, prep_grid['lag'], call.equalize_rows)
+    first = 'x' if 'x' in call.streams else next(iter(call.streams))
     records = []
     for fixed in split_grid(prep_grid)[0]:
         settings = dict(call.settings)
@@ -180,8 +173,11 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
         # saved network and a network that fails to train.
         settings[MODEL_LABELS] = {**(settings.get(MODEL_LABELS) or {}), **fixed}
         if 'lag' in fixed:
-            for name, data in lagged[fixed['lag']].items():
-                streams[name] = replace(streams[name], data=data)
+            # The windows of every stream but X start the lag later than the windows of X, each in the unit of its own
+            # window. The row plan reads each stream on its own clock (data.plan.RowPlan).
+            _say_lag_unit(call, fixed['lag'], first)
+            streams = OrderedDict((name, replace(s, lag=0.0 if name == first else float(fixed['lag'])))
+                                  for name, s in streams.items())
         # Each stream that a processor reads takes the values of the part that its processor accepts. Y and W
         # arrive with their settings resolved, X's where they had none (data.plan.resolve_streams).
         for name, processor in processors.items():
@@ -206,8 +202,9 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
                        quantity_parameters=parameters, analysis_settings=dict(call.analysis_settings),
                        rigorous=dict(call.rigorous) if call.rigorous is not None else None)
         records.append((fixed, part))
-    if call.equalize_rows and len(records) > 1:
-        records = _equalized(records)
+    if len(records) > 1 and (call.equalize_rows or 'lag' in prep_grid):
+        # Every part is counted before any work, so that a lag that leaves no row stops the call first.
+        records = _equalized(records, cut=call.equalize_rows)
     parts = [(fixed, _run(part)) for fixed, part in records]
     # The record of the merged result holds the values of the whole grid, as the record of a call without
     # preparation does.
@@ -216,9 +213,10 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     return merge_results(parts, full_grid, params)
 
 
-def _equalized(records):
-    """The parts of a preparation grid, each cut to the rows that the part with the fewest rows has
-    (``equalize_rows=True``). A part keeps its first rows, as a lag does.
+def _equalized(records, cut: bool = True):
+    """The parts of a preparation grid, each counted on the plan of its rows before any work, and with ``cut`` cut to
+    the rows that the part with the fewest rows has (``equalize_rows=True``). A part keeps its first rows. A part
+    whose plan has no row stops the call with the reason of its plan before any part runs.
 
     Each part is counted on the plan of its rows (:func:`_estimate` with ``rows_only``), on a copy of its record.
     The count trains nothing, keeps its messages to itself and leaves the random state as it found it, so the call
@@ -237,6 +235,8 @@ def _equalized(records):
         random.setstate(state[0])
         np.random.set_state(state[1])
         torch.set_rng_state(state[2])
+    if not cut:
+        return records
     least = min(counts)
     logger.info(f"equalize_rows=True: every point of the grid keeps its first {least} rows, as many as the point "
                 f"with the fewest has.")
@@ -263,6 +263,8 @@ def _grid_with_lags(lag, grid: Optional[dict]) -> Optional[dict]:
     and a number other than 0 for that lag, as ``sweep_grid={'lag': [...]}`` does. The two forms of one request
     cannot be given together. A lag is a number of samples, or of seconds with a sample rate. The call checked each
     lag before (validation.check_values)."""
+    if isinstance(lag, (list, tuple, range, np.ndarray)) and not len(lag):
+        raise ValueError("lag is an empty list. It needs one value at least.")
     lags = [plain(value) for value in lag] if isinstance(lag, (list, tuple, range, np.ndarray)) else (
         [] if lag in (None, 0) else [lag])
     if not lags:
@@ -442,7 +444,7 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
             described[name] = entry
         else:
             refuse_spike_times(_argument_of(name, kind), signal)
-    check_clocks(described, lambda name: f"`{_argument_of(name, kind)}`", over_time)
+    check_clocks(described, lambda name: f"`{_argument_of(name, kind)}`", over_time, lagged='lag' in (grid or {}))
     if window and not over_time and not described:
         raise window_without_signal()
     channels = {f"channel_names_{name}": records[name].channel_names for name in ('x', 'y')
@@ -459,34 +461,39 @@ def _rows_are_the_input(kind, parameters) -> bool:
                                                       for _, offset in (group or []))
 
 
-def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, Any]]:
-    """The data of the streams of a call with X moved against the other streams by each lag
-    (analysis.lag.shift_streams), by lag and name. With ``equalize`` each stream of samples keeps, at every lag,
-    as many first samples as it has at the lag with the fewest. A stream at another rate than X is measured in its
-    own samples. The items of a spike signal are its neurons, so a spike signal keeps every neuron.
-    :func:`_equalized` then gives the rows of every lag one number."""
-    named = OrderedDict((name, stream.data) for name, stream in call.streams.items())
-    kind_x = call.x_stream().processor
-    kinds = {name: stream.processor or kind_x for name, stream in call.streams.items()}
-    sample_rate = next((stream.params.get('sample_rate') for stream in (call.x_stream(), call.streams.get('y'))
-                        if stream is not None and stream.processor is not None and stream.params
-                        and stream.params.get('sample_rate') is not None), None)
-    lags = list(lags)
-    if sample_rate is not None:
-        logger.info(f"Lag units: seconds (sample_rate={sample_rate} Hz). Lag range [{min(lags)}, {max(lags)}]s = "
-                    f"[{int(round(min(lags) * sample_rate))}, {int(round(max(lags) * sample_rate))}] samples.")
-    elif not cuts_arrays(kinds):
-        logger.info("Lag units: seconds (the lag moves only spike times).")
+def _check_lag_counts(grid: Optional[dict], over_time: bool, rows_given: bool) -> None:
+    """Refuse a lag that is no whole number where a lag counts: rows given without a window, and the steps of the grid
+    of a function over time. A float with a whole value, such as 2.0, counts (places.check_value)."""
+    if not (over_time or rows_given):
+        return
+    reason = ("A function over time counts its lag in steps of its grid." if over_time else
+              "A call without a window reads its rows as given, so its lag counts rows.")
+    for value in (grid or {}).get('lag', []):
+        check_value("lag=...", {'type': int, 'whole': True, 'reason': reason}, value)
+
+
+def _record_lags(call: 'Call', settings: Dict[str, Any], lags) -> None:
+    """Record the lag that each signal read under ``row_lags``, by the argument that took the signal, beside the
+    lag of the call. A call without a lag records none. A signal read by its samples reads a lag at the sample that
+    a start at that time reads (data.plan.RowPlan)."""
+    if 'lag' in (call.grid_part or {}) and lags:
+        settings['row_lags'] = {_argument_of(name, call.quantity): float(value) for name, value in lags.items()}
+
+
+def _say_lag_unit(call: 'Call', lag, first: str) -> None:
+    """Say in the log what a lag of the call pairs: the windows of the first signal with the windows of every other
+    signal, the rows of rows given, or the steps of the grid of a function over time."""
+    others = listed_as([signal_name(name) for name in call.streams if name != first])
+    later = f"{'+' if lag >= 0 else '-'} {abs(lag):g}"
+    if call.quantity.offsets is not None:
+        text = (f"At lag={lag:g} step t of {signal_name(first)} pairs with step t {later} of {others}. The lag counts "
+                f"steps of the grid of the function.")
+    elif all(s.processor is None for s in call.streams.values()):
+        text = f"At lag={lag:g} row i of {signal_name(first)} pairs with row i {later} of {others}."
     else:
-        logger.info("Lag units: samples (no sample_rate provided).")
-    shifted = {lag: shift_streams(named, kinds, lag, sample_rate=sample_rate) for lag in lags}
-    if equalize:
-        for name in named:
-            if kinds[name] == 'spike':
-                continue
-            least = min(len(streams[name]) for streams in shifted.values())
-            shifted = {lag: {**streams, name: streams[name][:least]} for lag, streams in shifted.items()}
-    return shifted
+        text = (f"At lag={lag:g} the window of {signal_name(first)} at the time t pairs with the window of {others} "
+                f"at the time t {later}. The lag is in the unit of the window of each signal.")
+    logger.info(text)
 
 
 def _accepted(values: dict, processor: Optional[str]) -> dict:
@@ -653,10 +660,11 @@ def run(
     correction = Rigorous() if rigorous is True else (rigorous or None)
     test = Permutation() if permutation is True else (permutation or None)
     # Every message of the call names a signal by the argument that took it, from its first check on. One
-    # recording that holds the pairs of its channels is the argument x of every function.
+    # recording that holds the pairs of its channels is the argument x of every function. Under a lag the call reads
+    # a copy of it as Y (pairs_of_one_signal), and a message names that copy `x` as well.
     words = _words_of(_quantity)
     if y_data is None and pairwise:
-        words = {**words, 'x': 'x'}
+        words = {**words, 'x': 'x', 'y': 'x'}
     with call_verbosity(verbose), collect_repeats(), one_call(), signal_words(words):
         call = resolve_call(
             x_data, y_data, quantity=_quantity, function=_function, preprocessing=preprocessing,
@@ -870,6 +878,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     # A record of a signal (Continuous, Spikes, Categorical) describes its stream, and a plain array that the window
     # of the call cuts is a continuous signal without a clock.
     described, labels = _described_signals(data_of, window, kind, grid)
+    _check_lag_counts(grid, over_time=kind.offsets is not None, rows_given=not described)
     # A quantity defined by time offsets keeps every bin of a spike signal, so a record that asks to drop the silent
     # bins is told that the setting has no effect. A record without the setting keeps the default and stays silent.
     if kind.offsets is not None:
@@ -1007,8 +1016,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     for params in grid_settings(settings, grid, LOSS_SETTINGS):
         announce_loss(params)
 
-    DataValidator(x_data, y_data, processor_of['x'], processor_of['y'],
-                  lagged=bool(call.grid_part and 'lag' in call.grid_part), names=kind.signals[:2]).validate()
+    DataValidator(x_data, y_data, processor_of['x'], processor_of['y'], names=kind.signals[:2]).validate()
     # Checked per side, since the two sides can name different encoders and are read through their own
     # processor. A sequential encoder on Y with a static Y is the same mistake as on X. Every encoder a grid names
     # is checked. A quantity defined by time offsets builds its rows from raw (T, n_channels) series. That is the
@@ -1095,8 +1103,9 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     if not offsets:
         # One plan of every stream of the call: the streams that a processor windows, or the rows built already.
         # A task keeps one of those rows in every phase when a stride thins them and they shift.
-        given = OrderedDict([('x', Stream(x_data))] + ([('w', Stream(w_data))] if reads_w_rows else [])
-                            + ([('y', Stream(y_data))] if y_data is not None else []))
+        lag_of = {name: (call.streams[name].lag if name in call.streams else 0.0) for name in ('y', 'w')}
+        given = OrderedDict([('x', Stream(x_data))] + ([('w', Stream(w_data, lag=lag_of['w']))] if reads_w_rows else [])
+                            + ([('y', Stream(y_data, lag=lag_of['y']))] if y_data is not None else []))
         plan = stream_plan(streams if windowed else given, settings)
         # Every point of a grid keeps as many rows as the point with the fewest (equalize_rows): its first ones.
         cap = settings.get(ROWS_AT_MOST_KEY)
@@ -1111,6 +1120,8 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         report_dropped(plan.rows(), setting(settings, 'warn_retained_window_fraction_below'))
         dropped = drop_note(plan.rows())
         warn_spikes_at_window_start(plan)
+        # The lag that each signal read (data.plan.RowPlan), recorded beside the lag of the call.
+        _record_lags(call, settings, plan.rows().get('lags'))
         if not shifts and plan.route != 'rows':
             plan = plan.materialize()
         built = plan.rows()
@@ -1131,6 +1142,8 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         # The messages about the rows by offset name the function of the quantity.
         where = f"{kind.name}()"
         plan, built_ctx = prepare_offsets(call, where)
+        # A function over time reads its lag as it is, in steps of its grid.
+        _record_lags(call, settings, OrderedDict((name, s.lag) for name, s in call.streams.items()))
         cap = settings.get(ROWS_AT_MOST_KEY)
         if 'offsets' in built_ctx:
             # The pairs of channels build their rows afterwards, each from its own two channels, so the rows of the

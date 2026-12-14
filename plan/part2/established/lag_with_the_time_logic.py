@@ -23,7 +23,10 @@ In the data Y is X three samples later, at 100 Hz. The estimate is about 1.8 whe
 sample of Y three samples later, and about 0 elsewhere.
 
 Run it with `python plan/part2/established/lag_with_the_time_logic.py 2>/dev/null`. It takes about half a
-minute. The lines below are its output of 10 Dec 2026 on commit f2a49a2.
+minute. The lines below are its output of 10 Dec 2026 on commit f2a49a2. Step F-24 changed three lines on 14 Dec
+2026. A1 reads the message of a window in the warnings, because ruling G-30 made it a warning. B5 and B8 pass
+lag=0.03, because a lag on time stamps is in the unit of the stamps since that step. Their lines below show the
+call of 10 Dec 2026 with lag=3, a lag in samples.
 
 A1 | mi(x, y, window_size=2.5, verbose=True) on plain arrays | ran. INFO A window of 2.5 and a step of 2.5 are 2.5 and 2.5 samples of the signal `x`. Each window takes 3 samples. The windows step by 3 samples.
 A1 | the same call without verbose | ran. Lines of the log: 0. Warnings: 0
@@ -133,7 +136,7 @@ def clocks(a, b, stamps_a, stamps_b, window, **more):
 
 # A  What the agreed time settings do today
 r, error, warned, lines = observe(lambda: nmi.mi(x, y, window_size=2.5, **KSG, **QUIET, verbose=True))
-said = [line for line in lines if 'Each window takes' in line]
+said = [line for line in lines + warned if 'Each window takes' in line]
 show('A1', "mi(x, y, window_size=2.5, verbose=True) on plain arrays", error or f"ran. {said[0] if said else 'no line'}")
 r, error, warned, lines = observe(lambda: nmi.mi(x, y, window_size=2.5, **KSG, **QUIET))
 show('A1', "the same call without verbose", error or f"ran. Lines of the log: {len(lines)}. Warnings: {len(warned)}")
@@ -193,8 +196,8 @@ r, error, warned, _ = observe(lambda: clocks(x, y, tp, tp - 0.03, 0.01))
 counted = [m.split('.')[0] for m in warned if 'dropped' in m]
 show('B5', "a pause of 30 s in the time stamps, lag 0.03: the clock of Y moved",
      error or f"{r.dataframe['estimate_mean'][0]:.2f} on {int(r.repeats['n_windows_retained'][0])} windows. The one warning: {counted}")
-show('B5', "the same recording today: mi(Continuous(x, timestamps=t), Continuous(y, timestamps=t), window_size=0.01, lag=3)",
-     estimate(lambda: clocks(x, y, tp, tp, 0.01, lag=3)))
+show('B5', "the same recording today: mi(Continuous(x, timestamps=t), Continuous(y, timestamps=t), window_size=0.01, lag=0.03)",
+     estimate(lambda: clocks(x, y, tp, tp, 0.01, lag=0.03)))
 
 linear = nmi.Continuous(y, timestamps=t - 0.025, interpolation_method='linear')
 today = estimate(lambda: nmi.mi(nmi.Continuous(x, sample_rate=RATE), nmi.Continuous(y, sample_rate=RATE, interpolation_method='linear'),
@@ -212,8 +215,8 @@ show('B7', "the reader of W-13 alone, nearest_samples for the times 10.5, 9.5, 1
 
 label = (base[:N, 0] > 0).astype(int)                             # the label is the sign of X three samples earlier
 moved = estimate(lambda: nmi.mi(nmi.Continuous(x, timestamps=t), nmi.Categorical(label, timestamps=t - 0.03), window_size=0.01, **KSG, **QUIET))
-today = estimate(lambda: nmi.mi(nmi.Continuous(x, timestamps=t), nmi.Categorical(label, timestamps=t), window_size=0.01, lag=3, **KSG, **QUIET))
-show('B8', "a categorical Y, the sign of X three samples earlier: the clock of Y moved by 0.03 s | lag=3 of today", f"{moved} | {today}")
+today = estimate(lambda: nmi.mi(nmi.Continuous(x, timestamps=t), nmi.Categorical(label, timestamps=t), window_size=0.01, lag=0.03, **KSG, **QUIET))
+show('B8', "a categorical Y, the sign of X three samples earlier: the clock of Y moved by 0.03 s | lag=0.03 of today", f"{moved} | {today}")
 
 for sd in (0.0002, 0.001):                                       # jitter in the stamps of both signals
     jx, jy = t + rng.normal(0, sd, N), t + rng.normal(0, sd, N)

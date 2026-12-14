@@ -36,10 +36,19 @@ def samples_in(duration: float, period: float) -> int:
     clock whose stamps jitter, whose period is measured from them (:func:`sample_clock`).
     """
     ratio = duration / period
-    nearest = round(ratio)
-    if nearest >= 1 and abs(ratio - nearest) <= max(WHOLE_TOLERANCE, 1e-9 * nearest):
-        return int(nearest)
+    nearest = whole_number(ratio)
+    if nearest is not None and nearest >= 1:
+        return nearest
     return max(1, math.ceil(ratio))
+
+
+def whole_number(ratio: float) -> Optional[int]:
+    """The whole number that ``ratio`` periods count as, or None. A ratio within a hundredth, or within a relative
+    1e-9, of a whole number counts as that number (:func:`samples_in`)."""
+    nearest = round(ratio)
+    if abs(ratio - nearest) <= max(WHOLE_TOLERANCE, 1e-9 * abs(nearest)):
+        return int(nearest)
+    return None
 
 
 def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None) -> Tuple[np.ndarray, float]:
@@ -193,6 +202,18 @@ def fitted_clock(stamps: np.ndarray, stretch: np.ndarray, period: float) -> np.n
     return first[stretch] + (mean_t[stretch] + slope[stretch] * dk)
 
 
+# A time between two samples reads the earlier one up to this share of a period after it (nearest_samples).
+EARLIER_UP_TO = 0.55
+
+
+def nearest_index(position: float) -> int:
+    """The sample that a time ``position`` periods after sample 0 reads on a regular clock, by the rule of
+    :func:`nearest_samples`: the nearest sample, the earlier one within a twentieth of a period of the middle. A lag
+    of 2.5 samples reads sample 2, and a lag of -2.5 samples reads sample -3."""
+    below = math.floor(position + PAUSE_TOLERANCE)
+    return int(below + (1 if position - below > EARLIER_UP_TO + PAUSE_TOLERANCE else 0))
+
+
 def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch: Optional[np.ndarray] = None,
                     clock: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray]:
     """The sample of a stream that each of ``times`` reads, and whether the time lies on the recording. A
@@ -221,7 +242,7 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretc
     share = np.where(within, (times - clock[left_at]) / np.where(span > 0, span, 1.0), 0.0)
     after_left = ~within & (left >= 0) & (times - clock[left_at] <= (0.55 + PAUSE_TOLERANCE) * period)
     before_right = ~within & (right <= last) & (clock[right_at] - times < 0.45 * period)
-    on_left = np.where(within, share <= 0.55, after_left)
+    on_left = np.where(within, share <= EARLIER_UP_TO, after_left)
     return np.where(on_left, left, right), within | after_left | before_right
 
 

@@ -114,11 +114,12 @@ def test_the_grid_of_spikes_and_a_continuous_stream_starts_on_a_sample():
     assert built.window_times[0] == pytest.approx(0.04)
 
 
-def test_a_step_that_does_not_fit_a_stream_gives_one_line_of_the_log(caplog):
+def test_a_step_that_does_not_fit_a_stream_gives_one_warning():
     x, y = np.arange(1000) / 25.0, np.arange(4000) / 100.0
-    with caplog.at_level(logging.INFO, logger='neural_mi'):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
         create_dataset({'x': nmi.Continuous(np.random.randn(1000, 1), timestamps=x), 'y': nmi.Continuous(np.random.randn(4000, 1), timestamps=y)}, window_size=0.5, step_size=0.25)
-    lines = [r.message for r in caplog.records if "samples of the signal `x`" in r.message]
+    lines = [str(w.message) for w in caught if "In samples of the signal `x`" in str(w.message)]
     assert len(lines) == 1
     assert 'A window starts up to' in lines[0] and 'a multiple of 0.04' in lines[0]
 

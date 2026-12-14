@@ -71,11 +71,13 @@ _ARGUMENTS_OF_THE_CALL = ('verbose', 'show_progress', 'device', 'warn_networks_a
 def grid_keys(function: str) -> Tuple[str, ...]:
     """The keys that a sweep grid of ``function`` takes: a setting of the schema that is no argument of the call, a
     setting of a signal, the window of a function that cuts windows, an argument of the quantity of ``function`` and
-    ``lag``. A key that a call must write elsewhere is refused later, with a message of its own."""
+    ``lag`` for a function that takes a lag. A key that a call must write elsewhere is refused later, with a message
+    of its own."""
     cuts = 'window_size' in FUNCTIONS.get(function, ())
     signals = tuple(name for kind in PROCESSOR_PARAMS_SCHEMA for name in PROCESSOR_PARAMS_SCHEMA[kind]
                     if cuts or name not in WINDOW_KEYS)
-    schema = tuple(key for key in BASE_PARAMS_SCHEMA if key not in _ARGUMENTS_OF_THE_CALL)
+    lags = 'lag' in FUNCTIONS.get(function, ())
+    schema = tuple(key for key in BASE_PARAMS_SCHEMA if key not in _ARGUMENTS_OF_THE_CALL and (lags or key != 'lag'))
     return tuple(dict.fromkeys(schema + signals + OWN.get(function, ())))
 
 
@@ -241,6 +243,9 @@ def _takes(entry: Mapping[str, Any], value: Any, choices: Optional[Sequence[Any]
     """None when ``entry`` takes ``value``, or else the class of the error that refuses it: TypeError for a value
     of a type that the entry does not take, ValueError for a value of the right type outside the entry."""
     value = plain(value)
+    if entry.get('whole') and isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        # A count takes a float with a whole value, such as 2.0.
+        value = int(value)
     if 'kinds' in entry:
         errors = [_takes(kind, value, None) for kind in entry['kinds']]
         return None if None in errors else (TypeError if all(e is TypeError for e in errors) else ValueError)
@@ -279,7 +284,8 @@ def check_value(place: str, entry: Mapping[str, Any], value: Any, choices: Optio
     """The one check of a value against its entry, before any work reads the value.
 
     An entry of :mod:`neural_mi.defaults` gives the types of a setting (``'type'``) and the bounds of a number.
-    ``'min'`` and ``'max'`` take their bound, and ``'above'`` and ``'below'`` do not. ``'words'`` lists the words that a
+    ``'min'`` and ``'max'`` take their bound, and ``'above'`` and ``'below'`` do not. An entry of whole numbers with
+    ``'whole'`` also takes a float with a whole value, such as 2.0. ``'words'`` lists the words that a
     setting of numbers also takes, and ``'choices'`` the values that a setting of choices takes. ``'items'`` is the
     entry of each item of a list, ``'min_items'`` the fewest items and ``'min_different'`` the fewest different items.
     An entry with ``'kinds'`` takes a value that one of its kinds takes. ``'reason'`` says why a bound is where it is,

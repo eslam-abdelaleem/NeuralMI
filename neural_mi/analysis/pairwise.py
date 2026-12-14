@@ -160,7 +160,7 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
     rows of each plan to its first ones, the number that ``equalize_rows`` gives every point of a grid
     (engine._equalized, :func:`pair_rows`). Returns the pairs with their plans, the shape of the matrix and whether
     X and Y are two signals."""
-    parameters, kinds, missing, reach = ctx['offsets']
+    parameters, kinds, missing, reach, lags = ctx['offsets']
     cap = ctx.get('rows_at_most')
     # The plan holds each series as rows of one step, with a window axis of length 1.
     series = {name: (v[..., 0] if v.ndim == 3 and v.shape[-1] == 1 else v)
@@ -187,9 +187,9 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
             pair['w'] = series['w']
         pair_kinds = {name: kinds.get('y' if name == 'y' and cross else ('x' if name == 'y' else name))
                       for name in pair}
-        plan, built = offsets_plan(pair, kind, parameters, params, pair_kinds, missing=missing, reach=reach)
+        plan, built = offsets_plan(pair, kind, parameters, params, pair_kinds, missing=missing, reach=reach, lags=lags)
         reverse = (offsets_plan(pair, QUANTITIES[kind.reverse], parameters, params, pair_kinds, missing=missing,
-                                reach=reach)[0] if both else None)
+                                reach=reach, lags=lags)[0] if both else None)
         if cap is not None:
             plan = plan.cut(np.arange(cap)) if len(plan) > cap else plan
             reverse = reverse.cut(np.arange(cap)) if reverse is not None and len(reverse) > cap else reverse

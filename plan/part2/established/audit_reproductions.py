@@ -8,6 +8,10 @@ state of the library. Run it from the root of the repository:
 
 It takes about 25 seconds on the CPU.
 
+Step F-24 changed two lines on 14 Dec 2026. The line of F-14 about the log of a lag reads the line that says what a
+lag pairs ("At lag=..."). The line of F-24 with a pause passes lag=[0, 0.03], because a lag on time stamps is in the
+unit of the stamps since that step. The output below shows the call of 10 Dec 2026 with lag=[0, 3].
+
 Result on 10 Dec 2026 at commit f2a49a2 (Apple M3 Pro, CPU, the versions of plan/part2/constraints.txt):
 
 F-02 | transfer_entropy(x, history_window=2, pairwise=True, rigorous=Rigorous(n_chunks=[1, 2, 3]), estimator=Estimator('ksg')).plot() | KeyError: 'channel_x'
@@ -317,7 +321,8 @@ _, _, warned, logged = observe(lambda: nmi.mi(nmi.Spikes(spike_trains(6)), nmi.C
                                               training=nmi.Training(max_epochs=2), model=nmi.Model(embedding_dim=2, hidden_dim=8),
                                               seed=0, show_progress=False, verbose=True, device='cpu'), log=True)
 show('F-14', "mi(Spikes(a), Continuous(b), window_size=2.0, lag=1, verbose=True), log lines about the lag",
-     [line for line in logged if 'ag units' in line or 'ixed-modality' in line or 'The lag moves' in line])
+     [line for line in logged if 'ag units' in line or 'ixed-modality' in line or 'The lag moves' in line
+      or line.startswith('At lag=')])
 show('F-14', "the same call", f"warns that the unit of the lag is ambiguous: {any('ambiguous' in m for m in warned)}")
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -446,8 +451,8 @@ show('F-24', "mi(Continuous(x, timestamps=t), Continuous(y, timestamps=t), windo
      estimates_of(lambda: nmi.mi(nmi.Continuous(lx, timestamps=t), nmi.Continuous(ly, timestamps=t), window_size=0.01, lag=[0, 0.03, 3], **KSG, **FAST)))
 tp = t.copy()
 tp[N // 2:] += 30.0
-show('F-24', "the same call with a pause of 30 s in the timestamps and lag=[0, 3]",
-     estimates_of(lambda: nmi.mi(nmi.Continuous(lx, timestamps=tp), nmi.Continuous(ly, timestamps=tp), window_size=0.01, lag=[0, 3], **KSG, **FAST)))
+show('F-24', "the same call with a pause of 30 s in the timestamps and lag=[0, 0.03]",
+     estimates_of(lambda: nmi.mi(nmi.Continuous(lx, timestamps=tp), nmi.Continuous(ly, timestamps=tp), window_size=0.01, lag=[0, 0.03], **KSG, **FAST)))
 base6 = rng.normal(size=(N + 6, 1))
 x6, y6 = base6[6:], base6[:N] + 0.3 * rng.normal(size=(N, 1))
 show('F-24', "mi(Continuous(x, sample_rate=100), Continuous(y_at_50_Hz, sample_rate=50), window_size=0.02, lag=[0.03, 0.06]), where Y is X 0.06 s later",

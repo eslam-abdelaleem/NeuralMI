@@ -34,7 +34,7 @@ NETWORK_KEYS: Tuple[str, ...] = (
     'test_ceiling_fraction', 'train_ceiling_fraction', 'saturated_epoch_fraction',
     'participation_ratio_eig', 'participation_ratio_singular', 'embedding_spectrum', 'decoder_recon_loss',
     'retained_window_fraction', 'n_windows_built', 'n_windows_retained',
-    'row_step', 'row_span', 'model_path', 'device', 'training_error',
+    'row_step', 'row_span', 'row_lags', 'model_path', 'device', 'training_error',
     'test_mi_history', 'train_mi_history', 'embedding_spectrum_history',
 )
 
