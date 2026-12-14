@@ -51,14 +51,40 @@ def _is_spike_list(data: Any) -> bool:
     return isinstance(data, list) and bool(data) and not np.isscalar(data[0])
 
 
+def circular_room(length: int, min_shift: float) -> Tuple[int, int]:
+    """The smallest and the largest whole shift that a circular shuffle of ``length`` samples draws: from the share
+    ``min_shift`` of the samples to one minus it, at least 1 and at most ``length - 1``. The range is empty when the
+    first is larger than the second."""
+    lo, hi = min_shift * length, (1.0 - min_shift) * length
+    return max(1, int(math.ceil(lo))), min(int(length) - 1, int(math.floor(hi)))
+
+
+def check_circular_room(x_data: Any, min_shift: float) -> None:
+    """Refuse a circular shuffle whose X leaves no whole shift between its two bounds (:func:`circular_room`). Every
+    trial would then run the observed call again. A spike population moves by a time, which always lies between its
+    bounds, so it has room. ``x_data`` is the plan of the call or the raw series that :func:`shift_x` moves."""
+    data = x_data.streams['x'].data if isinstance(x_data, RowPlan) else x_data
+    if _is_spike_list(data):
+        return
+    n = data.shape[0] if hasattr(data, 'shape') else len(data)
+    lo, hi = circular_room(n, min_shift)
+    if hi < lo:
+        raise ValueError(
+            f"Permutation(min_shift_fraction={min_shift:g}) leaves no circular shift of the {n} samples of X. A shift "
+            f"is drawn from {min_shift:g} to {1.0 - min_shift:g} of the samples, here from {lo} to {hi} samples. No "
+            f"whole number of samples lies in that range. A smaller min_shift_fraction leaves room for a shift.")
+
+
 def _circular_offset(length: float, integer: bool, min_shift: float) -> float:
     """A random offset in ``[m, length - m]``, with ``m`` the share ``min_shift`` of `length`
-    (``run(min_shift_fraction=...)``): offsets closer to zero, in either direction, are excluded."""
-    lo, hi = min_shift * length, (1.0 - min_shift) * length
+    (``run(min_shift_fraction=...)``): offsets closer to zero, in either direction, are excluded. A whole offset
+    comes from :func:`circular_room`. The call checks the room before any work (:func:`check_circular_room`)."""
     if integer:
-        lo, hi = max(1, int(math.ceil(lo))), min(int(length) - 1, int(math.floor(hi)))
-        return int(np.random.randint(lo, hi + 1)) if hi >= lo else 0
-    return float(np.random.uniform(lo, hi))
+        lo, hi = circular_room(int(length), min_shift)
+        if hi < lo:
+            raise ValueError(f"A circular shift of {int(length)} samples has no room between {lo} and {hi}.")
+        return int(np.random.randint(lo, hi + 1))
+    return float(np.random.uniform(min_shift * length, (1.0 - min_shift) * length))
 
 
 def _circular_shift_spike_population(spikes: list, t_start: float, t_end: float, min_shift: float) -> list:

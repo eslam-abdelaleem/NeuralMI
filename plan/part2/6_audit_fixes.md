@@ -2114,6 +2114,8 @@ A plain estimate of an estimator that trains no network keeps its measured value
 
 **Done when.** The third line of the script that starts with F-46 shows the refusal. Its first two lines stay as they are. `python -m pytest` passes.
 
+**As executed.** The fault reproduced on `63a75f4`. The three lines of `established/separate_audit_reproductions.py` that start with F-46 printed their recorded form. `permutation.circular_room` gives the smallest and the largest whole shift of a number of samples. `permutation.check_circular_room` refuses a circular shuffle whose X leaves an empty range. It reads the samples of X that `shift_x` moves: the stream X of the plan, or the raw series. `engine._estimate` calls it after the plan is built and before the producer runs, so the refusal comes before any training. A spike population moves by a time between the two bounds and always has room, so the check leaves it. `_circular_offset` takes its whole shift from `circular_room` and raises an error for an empty range in place of returning 0. Its draws are the same as before wherever the range has room. The script printed its lines of F-46 only for a call that runs. It now prints the refusal, as its lines of F-43 do. The items of **Done when** hold. The third line shows the refusal: "Permutation(min_shift_fraction=0.499) leaves no circular shift of the 101 samples of X." Its first two lines stay as they are. The field **Pages** names `reference/MESSAGES.md` as well. That page lists every warning and every line of the log. It holds no refusal. F-53 kept its refusals out of it for the same reason. The refusal is in the row of `min_shift_fraction` of `reference/PARAMETERS.md`. The record of `established/rules_as_checks.py` is the same before and after the step in all 638 calls. The checks give 127 failures before and after. The other lines of `established/separate_audit_reproductions.py` and the 117 lines of `established/audit_reproductions.py` print what they printed before. `tests/test_permutation.py` has 2 new tests. The refusal of 0.499 on 101 samples fails on the code before the step. The call with 0.45 runs before and after it. `python -m pytest -m "not slow"` gives 3350 passed and 2 skipped.
+
 ---
 
 ### F-47 The record of a result holds what the call ran
@@ -2422,7 +2424,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 - [x] F-43 A value of a grid gets the refusal of a fixed setting
 - [x] F-44 The matrix of the pairs holds the values of the dataframe
 - [x] F-45 A plain estimate of KSG below zero is reported as 0 (decided on 13 Dec 2026)
-- [ ] F-46 A circular shift without room stops the call
+- [x] F-46 A circular shift without room stops the call
 - [ ] F-47 The record of a result holds what the call ran (with F-16, item 2)
 - [ ] F-48 A call with a list is judged for each value of the list
 - [ ] F-49 The values of a list run in parallel, as the pairs do (decided on 13 Dec 2026, after `streams`)

@@ -515,3 +515,28 @@ def test_a_trial_whose_network_fails_to_train_is_left_out_with_a_warning(monkeyp
                         training=nmi.Training(max_epochs=1, batch_size=64), n_workers=1, show_progress=False, seed=0)
     assert any('Permutation test: 1 of the 3 trials gave no value' in str(w.message) for w in caught)
     assert sum(math.isnan(v) for v in result.details[0]['null_distribution']) == 1
+
+
+class TestACircularShiftWithoutRoomStopsTheCall:
+    """A circular shift is drawn between the share min_shift_fraction of the samples of X and one minus it. When no
+    whole number of samples lies in that range, every trial would run the observed call again, so the call stops
+    before any work and gives the reason."""
+
+    @staticmethod
+    def _data():
+        rng = np.random.default_rng(8)
+        x = rng.standard_normal((101, 1))
+        return x, x + 0.5 * rng.standard_normal((101, 1))
+
+    def test_a_share_that_leaves_no_whole_shift_stops_the_call_with_the_reason(self):
+        x, y = self._data()
+        with pytest.raises(ValueError, match=r"Permutation\(min_shift_fraction=0\.499\) leaves no circular shift of "
+                                             r"the 101 samples of X.*from 51 to 50 samples"):
+            nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=21, min_shift_fraction=0.499),
+                   estimator=nmi.Estimator('gaussian'), seed=0, show_progress=False, verbose=False)
+
+    def test_a_share_with_room_runs(self):
+        x, y = self._data()
+        result = nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=21, min_shift_fraction=0.45),
+                        estimator=nmi.Estimator('gaussian'), seed=0, show_progress=False, verbose=False)
+        assert result.get('p_value') == pytest.approx(1 / 22)

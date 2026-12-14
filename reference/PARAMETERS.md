@@ -289,7 +289,7 @@ These settings are those of the permutation test. A call asks for the test with 
 |--|--|----|
 | `n_permutations` | `25` | The null trials. Each one reruns the whole call. The smallest p-value that the test can report is `1 / (n_permutations + 1)`. It lies below 0.05 from 20 trials on. |
 | `shuffle_method` | `'circular'` | How X is moved. `'circular'` shifts it by one random offset with wrap-around and excludes offsets that lie within `min_shift_fraction` of the length of the recording from zero. `'block'` reorders contiguous blocks that are one window long. |
-| `min_shift_fraction` | `0.1` | The share of the recording's length within which a circular shift counts as too close to zero, in either direction, to break the dependence. It must be at least 0 and below 0.5. |
+| `min_shift_fraction` | `0.1` | The share of the recording's length within which a circular shift counts as too close to zero, in either direction, to break the dependence. It must be at least 0 and below 0.5. A circular shift moves the samples of X by a whole number of samples. A call whose X leaves no whole number of samples between the two bounds stops before any work, as 0.499 does on 101 samples. |
 | `warn_permutations_below` | `20` | The call warns when a permutation test runs fewer trials than this. |
 
 ## The two measurements

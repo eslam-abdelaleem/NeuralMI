@@ -48,7 +48,8 @@ from neural_mi.analysis.estimate import prepare_offsets
 from neural_mi.analysis.pairwise import pair_rows
 from neural_mi.analysis.estimate import offsets_of
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
-from neural_mi.analysis.permutation import attach_nulls, check_permutation_settings, permutation_nulls
+from neural_mi.analysis.permutation import (attach_nulls, check_circular_room, check_permutation_settings,
+                                          permutation_nulls)
 from neural_mi.data.grid import refuse_mixed_streams
 from neural_mi.data.plan import (RowPlan, Stream, resolve_stream, resolve_streams, report_dropped, drop_note,
                                  refuse_spike_times, signal_entry, check_record, check_clocks, clock_of,
@@ -1274,6 +1275,9 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     if spec.prepare is not None:
         ctx.update(spec.prepare(call))
     to_bits = settings['units'] == 'bits'
+    if call.permutation is not None and call.permutation['shuffle_method'] == 'circular':
+        # The shift moves the samples of X in the plan, so its room is known once the plan is built.
+        check_circular_room(plan, call.permutation['min_shift_fraction'])
     produced = produce(call.mode, plan, None, None, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=call.n_workers)
     result = build_results(record, produced['rows'],
                            config_keys=produced['config_keys'],

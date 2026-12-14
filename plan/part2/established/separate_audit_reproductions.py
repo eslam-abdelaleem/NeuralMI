@@ -278,6 +278,9 @@ def f46():
     y = x + 0.5 * rng.standard_normal((101, 1))
     for share in (0.1, 0.45, 0.499):
         out, error, warned, lines = run(lambda: nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=21, min_shift_fraction=share), estimator=GAUSSIAN, seed=0, **QUIET))
+        if error:
+            print(f"F-46 | mi(x, y, permutation=Permutation(n_permutations=21, min_shift_fraction={share})) on 101 rows | {error}")
+            continue
         null = np.asarray(out.details[0]['null_distribution'], dtype=float)
         named = [text for text in warned + lines if 'min_shift_fraction' in text and 'Defaulting' not in text]
         print(f"F-46 | mi(x, y, permutation=Permutation(n_permutations=21, min_shift_fraction={share})) on 101 rows | estimate {out.estimate:.3f} bits | "
