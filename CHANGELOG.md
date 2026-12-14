@@ -65,6 +65,16 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the offset of the windows keeps every signal paired (F-35)
+
+- The offset that a call draws at an epoch (`Training(use_random_window_offset=True)`) is a whole number of the periods of every signal that the call reads by its samples: a continuous signal without an interpolation, a categorical signal on a clock and a plain array that a window cuts. One function gives these offsets for both routes of the plan (`data.plan.RowPlan.offsets`). They are the whole multiples inside one step of the shortest time that is a whole number of every period (`data.grid.common_period`). Each such signal starts its windows a whole number of its own samples later, so every moved row keeps the pairing of its unmoved form. Spike times and a signal with an interpolation follow any time. A call without a signal read by its samples draws any time inside one step, as before.
+- Before, the rows cut by sample number drew whole samples of the first signal. A grid in time drew any time inside one step. Two signals of different sample rates, or two clocks a part of a period apart, then moved apart at most offsets. The offsets do not depend on the order of the signals now.
+- A plan whose only offset is 0 does not move its rows. It keeps no step at its end. The split adds no step to the span of a row. A signal with one sample for each step is such a case. The call reads the rows that it reads with the offset off. A call that sets `use_random_window_offset=True` by name warns there. A default call says it in a line of the log.
+- A call that moves its windows says so in a line of the log, with the offsets that it draws and the setting that turns them off.
+- The warning about a curve that does not rise above its noise names the offset when the training rows moved.
+- "Window shifting" of the guide states the rule and says how to give trials.
+- The numbers change where the offsets change: two sample rates, clocks a part of a period apart, spike times or labels beside a signal read by its samples, and a plan that cannot move its rows.
+
 ### Changed: a count of samples and a duration follow one rule each (F-25)
 
 - A count is a whole number. One check reads every count: the windows and the stride of a quantity over time, `n_repeats`, the offsets of a spec of `custom_quantity`, the settings of whole numbers of the groups, of the records and of the analyses, and the two counts of the transforms. A count takes a float with a whole value, such as 2.0. The call reads it as the whole number (`places.read_as`). A fraction and a bool stop the call with the one text of a wrong value. An offset of -0.5 stopped the call with an error of Python before.

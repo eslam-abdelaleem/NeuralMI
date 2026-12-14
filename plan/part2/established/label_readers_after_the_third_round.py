@@ -31,6 +31,10 @@ Run it with
 
 It takes about 7 seconds.
 
+Step F-35 changed part 4 on 14 Dec 2026. No time inside one step of 2 s but 0 is a whole number of the periods of
+both signals, so the plan does not move these rows since that step. The script gives the plan a shifter to read
+the moved rows, and each line of part 4 says whether the plan moves its rows.
+
 Output after step F-53 (14 Dec 2026):
 
 Part 1 | X at 100 Hz from 0 s, one label every 2 s, window_size=0.5, step_size=2
@@ -240,11 +244,15 @@ def part_4():
             entries = {key: signal_entry(signal, {'window_size': 0.5, 'step_size': 2.0}, where=key) for key, signal in signals.items()}
             check_clocks(entries, repr)
             plan = RowPlan(resolve_streams(entries, where=lambda key: key), shift=True)
+            # Since F-35 no time inside one step of 2 s but 0 is a whole number of the periods of both signals, so
+            # the plan does not move its rows. The script reads the reader at other offsets all the same.
+            moves = plan.shift
+            plan.shift = True
             shifter = plan.rows()['shifter']
         by_samples = plan.route == 'unfold'                      # this route counts an offset in samples of X
         base = shifter.windows_at(0 if by_samples else 0.0)
         first = np.rint(np.asarray(base['x'])[:, 0, 0]).astype(int)
-        text = f"{name} | route {plan.route} | {len(first)} rows"
+        text = f"{name} | route {plan.route} | {len(first)} rows | the plan moves its rows: {'yes' if moves else 'no'}"
         for seconds in (0.05, 0.2, 0.5, 1.5, 1.99):
             moved = shifter.windows_at(int(round(seconds * 100)) if by_samples else seconds)
             moved_first = np.rint(np.asarray(moved['x'])[:, 0, 0]).astype(int)

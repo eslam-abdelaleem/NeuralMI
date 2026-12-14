@@ -236,7 +236,7 @@ class TestInteractionShiftWindows:
                 nmi.Continuous(x), nmi.Continuous(y), nmi.Continuous(w), window_size=window_size,
                 step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset=True) has no effect' in str(w_msg.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
 
     def test_w_equal_to_x_gives_consistent_components_under_shift(self):
@@ -290,7 +290,7 @@ class TestInteractionShiftWindowsRigorous:
                 rigorous=Rigorous(n_chunks=range(1, 4)), window_size=window_size, step_size=window_size,
                 training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False,
                 seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset=True) has no effect' in str(w_msg.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
 
     def test_w_equal_to_x_gives_consistent_components_under_shift_rigorous(self):
@@ -347,7 +347,7 @@ class TestInteractionShiftWindowsCategorical:
                 nmi.Categorical(x), nmi.Continuous(y), nmi.Categorical(w), window_size=window_size,
                 step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset=True) has no effect' in str(w_msg.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.estimate)
 
@@ -397,7 +397,7 @@ class TestInteractionShiftWindowsMixedTypes:
                 nmi.Continuous(x), nmi.Continuous(y), nmi.Categorical(w), window_size=window_size,
                 step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset=True) has no effect' in str(w_msg.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.estimate)
 
@@ -415,7 +415,7 @@ class TestInteractionShiftWindowsMixedTypes:
                 nmi.Categorical(x), nmi.Continuous(y), nmi.Continuous(w), window_size=window_size,
                 step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset=True) has no effect' in str(w_msg.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.estimate)
 
@@ -467,7 +467,7 @@ class TestInteractionShiftingSpikes:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset=True) has no effect' in str(w_msg.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.estimate)
 

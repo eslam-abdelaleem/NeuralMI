@@ -522,8 +522,10 @@ class TestAChunkContainsTheRowsOfItsParent:
 
     @pytest.mark.parametrize('kind', ['labels', 'continuous'])
     def test_the_moved_rows_of_a_chunk_are_the_moved_rows_of_the_whole_plan(self, kind):
-        moving = RowPlan(self._late(kind, 0.44, 0.01).streams, shift=True)
-        for offset in (0.0, 0.004):
+        # A window of 5 samples, so that the plan moves its rows by whole samples of both clocks.
+        moving = RowPlan(self._late(kind, 0.44, 0.05).streams, shift=True)
+        assert moving.shift and len(moving.offsets()) == 5
+        for offset in moving.offsets()[:3]:
             moved = moving.rows()['shifter'].windows_at(offset)['y'].numpy()
             for lo in range(0, len(moved) - 40, 53):
                 chunk = moving.cut(np.arange(lo, lo + 40)).rows()['shifter'].windows_at(offset)['y'].numpy()

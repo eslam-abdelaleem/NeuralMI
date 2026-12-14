@@ -178,7 +178,7 @@ class BundleShifter:
     reads is the caller's job (``pack``).
     """
 
-    def __init__(self, streams, shift=False):
+    def __init__(self, streams, shift=False, offsets=None):
         """
         Parameters
         ----------
@@ -190,6 +190,9 @@ class BundleShifter:
         shift : bool, optional
             Whether the windows will move. Each stream then keeps one step at
             its end for the shift.
+        offsets : list of float, optional
+            The offsets that a shift draws, in the unit of the window: whole periods of every stream
+            (:meth:`neural_mi.data.plan.RowPlan.offsets`). Each is a whole number of samples of every stream.
         """
         streams = OrderedDict(streams)
         if not streams:
@@ -207,6 +210,9 @@ class BundleShifter:
             )
         self.periods = periods
         self.reference = next(iter(self.shifters))
+        # The offsets in the samples of the reference stream (0 alone when the windows cannot move).
+        reference_period = periods[self.reference]
+        self.offsets = [int(round(offset / reference_period)) for offset in (offsets or [0.0])]
         self.n_windows = min(sh.n_windows for sh in self.shifters.values())
         for shifter in self.shifters.values():
             shifter.n_windows = self.n_windows
@@ -222,12 +228,13 @@ class BundleShifter:
         return out
 
     def random_shift(self, generator: torch.Generator = None) -> int:
-        return self.shifters[self.reference].random_shift(generator)
+        """An offset that the plan draws, in the samples of the reference stream."""
+        return self.offsets[int(torch.randint(0, len(self.offsets), (1,), generator=generator).item())]
 
     @property
     def moves(self) -> bool:
-        """Whether a shift can move the windows, drawn in the reference stream's samples."""
-        return self.shifters[self.reference].moves
+        """Whether a shift can move the windows: the plan draws an offset other than 0."""
+        return len(self.offsets) > 1
 
 
 def prep_shift_side(data, proc_type, proc_params, width=None):
@@ -269,21 +276,26 @@ class GridShifter:
     one offset, and plus its own lag (``lags``). A row whose moved window fails a stream's rule keeps its unmoved
     windows in every stream."""
 
-    def __init__(self, datasets, managers, times, base, step, lags=None):
+    def __init__(self, datasets, managers, times, base, step, lags=None, offsets=None):
         self.datasets, self.managers, self.times, self.base, self.step = datasets, managers, times, base, step
         self.lags = dict(lags or {})
+        # The offsets that the plan draws are whole periods of every stream read by its samples. None stands for any
+        # time inside one step (:meth:`neural_mi.data.plan.RowPlan.offsets`).
+        self.offsets = offsets
 
     def random_shift(self, generator: Optional[torch.Generator] = None) -> float:
+        """An offset that the plan draws, or a time inside one step when every time is such an offset."""
+        if self.offsets is not None:
+            return self.offsets[int(torch.randint(0, len(self.offsets), (1,), generator=generator).item())]
         draw = (float(torch.rand(1, generator=generator).item()) if generator is not None
                 else float(np.random.uniform()))
         return draw * self.step
 
     @property
     def moves(self) -> bool:
-        """Whether a shift can move the rows. On a grid in time it can always, by up to one step. A continuous
-        stream reads the samples nearest to the moved start, so a shift of more than half a period moves a
-        window to the next sample, also when the rows are one sample apart."""
-        return self.step > 0
+        """Whether a shift can move the rows: the plan draws an offset other than 0. Every stream then moves by a
+        whole number of its periods, so the rows stay paired."""
+        return self.offsets is None or len(self.offsets) > 1
 
     def windows_at(self, shift: float):
         if not shift:

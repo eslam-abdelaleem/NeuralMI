@@ -182,7 +182,7 @@ def warn_about_curve(diagnosis: str, epoch: int, peak: int, reach: Optional[int]
                      still_rising_noise: float = default_of('still_rising_noise'), still_rising_epochs: int = default_of('still_rising_epochs'),
                      too_fast_fall_noise: float = default_of('too_fast_fall_noise'), too_fast_fall_epochs: int = default_of('too_fast_fall_epochs'),
                      band_within_se: float = default_of('band_within_se'), flat_top_change_fraction: float = default_of('flat_top_change_fraction'),
-                     ran_to_limit: bool = True) -> None:
+                     ran_to_limit: bool = True, moved: bool = False) -> None:
     """Warn when the diagnosis is not 'ok'. The texts differ between networks only in their numbers, so the
     library shows each kind once per call and counts the rest.
     ``held_out`` is the count of held-out rows the curve scores, given when it is smaller than one training
@@ -199,6 +199,10 @@ def warn_about_curve(diagnosis: str, epoch: int, peak: int, reach: Optional[int]
         remedy = ("More data, more epochs or another network may resolve it." if ran_to_limit else
                   f"More data or another network may resolve it. Training stopped before max_epochs={max_epochs} "
                   f"because the curve had stopped improving, so more epochs would not change it.")
+        if moved:
+            remedy += (" The training rows moved by an offset at each epoch (Training(use_random_window_offset=True)). "
+                       "Windows that must keep their place, such as trials without a gap between them, need "
+                       "Training(use_random_window_offset=False).")
         warnings.warn(
             f"The held-out MI curve does not rise clearly above its own noise. Its top lies less than "
             f"Evaluation(resolved_above_noise={resolved_above_noise:g}) times its epoch-to-epoch noise above zero, or less than "
@@ -355,6 +359,8 @@ class EvalRows:
     train_block_size: Optional[int]
     n_held_out: int
     batch_size: int
+    # Whether the training rows moved by an offset at each epoch (Training(use_random_window_offset=True)).
+    moved: bool = False
 
 
 def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str, scale: float,
@@ -500,7 +506,8 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
                          band=(r.band[0], r.band[1], band[0] * scale, band[1] * scale),
                          resolved_above_noise=resolved_above_noise, above_zero_se=above_zero_se, still_rising_noise=still_rising_noise,
                          still_rising_epochs=still_rising_epochs, too_fast_fall_noise=too_fast_fall_noise, too_fast_fall_epochs=too_fast_fall_epochs,
-                         band_within_se=band_within_se, flat_top_change_fraction=flat_top_change_fraction, ran_to_limit=ran_to_limit)
+                         band_within_se=band_within_se, flat_top_change_fraction=flat_top_change_fraction, ran_to_limit=ran_to_limit,
+                         moved=rows.moved)
     train_ceiling_fraction = (final_train_mi * scale / train_ceiling) if train_ceiling else None
     ceiling_side = None
     if log_n_ceiling and final_train_mi > 0:

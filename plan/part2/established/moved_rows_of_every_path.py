@@ -12,9 +12,10 @@ starts at the time of the row plus the offset, and the rows that differ are coun
 compares the distance between the starts of row i of two signals with the same distance in the unmoved rows. A
 difference means that one signal moved against the other.
 
-Each line gives two results. "today" takes the offsets that the plan draws: every whole sample of the first signal
-inside one step for rows cut by sample number (the route 'unfold'), and 200 draws of a time inside one step for a
-grid in time (the route 'grid'). "whole periods of every signal" takes only the offsets that are a whole number of
+Each line gives two results. "the plan" takes the offsets that the plan draws (RowPlan.offsets). A plan that
+draws any time inside one step gets 200 draws of such a time. Before step F-35 the plan drew every whole sample of the
+first signal inside one step for rows cut by sample number (the route 'unfold') and any time inside one step on a grid
+in time (the route 'grid'), and the column was called "today". "whole periods of every signal" takes only the offsets that are a whole number of
 periods of every signal that is read by its samples (ruling G-32). Where the periods do not divide each other, a
 third result takes the whole periods of the slowest signal alone. All three use the shifter of the library as it
 is. A reader on a smaller model checked an earlier form of this script on 11 Dec 2026. It found that rows with an
@@ -26,49 +27,51 @@ different size have different rates, and that the rates should then be specified
 row pairs when they are not, and what the call says.
 
 Run it with `python plan/part2/established/moved_rows_of_every_path.py 2>/dev/null`. It takes about a minute. The
-lines below are its output of 11 Dec 2026 on commit f2a49a2.
+lines below are its output of 14 Dec 2026 after step F-35, where the plan draws the offsets of the column of
+whole periods. A row of spike times that "cannot be read" holds a spike within the tolerance of an edge of its
+window. The library counts such a spike in the window since F-23, item 10. This script does not.
 
 Part 1 | one sample rate, continuous signals
-plain arrays, window_size=10 | route 'unfold' | 199 rows | today: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
-100 Hz and 100 Hz with a sample_rate, window_size=0.1 | route 'unfold' | 199 rows | today: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
-the same time stamps | route 'unfold' | 199 rows | today: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
-Y is 0.3 periods late | route 'unfold' | 199 rows | today: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
-Y starts 3 periods later | route 'grid' | 198 rows | today: 0 of 200 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
-Y starts 3.3 periods later | route 'grid' | 198 rows | today: 57 of 200 offsets move the signals apart, by up to 10.0 ms (1.00 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 10 offsets move the signals apart
-Y starts 3.5 periods later | route 'grid' | 198 rows | today: 107 of 200 offsets move the signals apart, by up to 10.0 ms (1.00 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 10 offsets move the signals apart
-Y starts 3.3 periods later, window of one sample | route 'grid' | 1995 rows | today: 60 of 200 offsets move the signals apart, by up to 10.0 ms (1.00 periods of the slowest signal read by its samples) | whole periods of every signal: the only such offset is 0, so the rows do not move
-the same time stamps with a jitter of 5 % | route 'grid' | 199 rows | today: 0 of 200 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
-time stamps with a jitter of 5 % of their own | route 'grid' | 199 rows | today: 0 of 200 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
-X misses 50 samples | route 'grid' | 194 rows | today: 0 of 200 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
-overlapping windows, window_size=0.1, step_size=0.02 | route 'unfold' | 995 rows | today: 0 of 2 offsets move the signals apart | whole periods of every signal: 0 of 2 offsets move the signals apart
+plain arrays, window_size=10 | route 'unfold' | 199 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+100 Hz and 100 Hz with a sample_rate, window_size=0.1 | route 'unfold' | 199 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+the same time stamps | route 'unfold' | 199 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+Y is 0.3 periods late | route 'unfold' | 199 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+Y starts 3 periods later | route 'grid' | 198 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+Y starts 3.3 periods later | route 'grid' | 198 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+Y starts 3.5 periods later | route 'grid' | 198 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+Y starts 3.3 periods later, window of one sample | route 'grid' | 1995 rows | the plan: the only such offset is 0, so the rows do not move | whole periods of every signal: the only such offset is 0, so the rows do not move
+the same time stamps with a jitter of 5 % | route 'grid' | 199 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+time stamps with a jitter of 5 % of their own | route 'grid' | 199 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+X misses 50 samples | route 'grid' | 194 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+overlapping windows, window_size=0.1, step_size=0.02 | route 'unfold' | 995 rows | the plan: 0 of 2 offsets move the signals apart | whole periods of every signal: 0 of 2 offsets move the signals apart
 Part 2 | two sample rates
-100 Hz and 50 Hz, window_size=0.1 | route 'unfold' | 199 rows | today: 5 of 10 offsets move the signals apart, by up to 10.0 ms (0.50 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 5 offsets move the signals apart
-100 Hz and 20 Hz, window_size=0.05 | route 'unfold' | 399 rows | today: 4 of 5 offsets move the signals apart, by up to 40.0 ms (0.80 periods of the slowest signal read by its samples) | whole periods of every signal: the only such offset is 0, so the rows do not move
-100 Hz and 20 Hz, window_size=0.1 | route 'unfold' | 199 rows | today: 8 of 10 offsets move the signals apart, by up to 40.0 ms (0.80 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 2 offsets move the signals apart
-100 Hz and 20 Hz, window_size=0.5 | route 'unfold' | 39 rows | today: 40 of 50 offsets move the signals apart, by up to 40.0 ms (0.80 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 10 offsets move the signals apart
-20 Hz and 100 Hz, the other order, window_size=0.5 | route 'unfold' | 39 rows | today: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
-1 kHz and 100 Hz, window_size=0.1 | route 'unfold' | 199 rows | today: 90 of 100 offsets move the signals apart, by up to 9.0 ms (0.90 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 10 offsets move the signals apart
-100 Hz and 30 Hz, window_size=0.1 | route 'unfold' | 199 rows | today: 9 of 10 offsets move the signals apart, by up to 23.3 ms (0.70 periods of the slowest signal read by its samples) | whole periods of every signal: the only such offset is 0, so the rows do not move | whole periods of the slowest signal alone: 2 of 3 offsets move the signals apart, by up to 3.3 ms (0.10 periods of the slowest signal read by its samples)
-30 Hz and 1 kHz, the slower signal first, window_size=0.1 | route 'unfold' | 199 rows | today: 2 of 3 offsets move the signals apart, by up to 0.3 ms (0.01 periods of the slowest signal read by its samples) | whole periods of every signal: the only such offset is 0, so the rows do not move | whole periods of the slowest signal alone: 2 of 3 offsets move the signals apart, by up to 0.3 ms (0.01 periods of the slowest signal read by its samples)
-100 Hz and 25 Hz, window_size=0.2, step_size=0.07 | route 'grid' | 282 rows | today: 170 of 200 offsets move the signals apart, by up to 40.0 ms (1.00 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 2 offsets move the signals apart
-100 Hz and 50 Hz, window_size=0.1, step_size=0.02 | route 'unfold' | 995 rows | today: 1 of 2 offsets move the signals apart, by up to 10.0 ms (0.50 periods of the slowest signal read by its samples) | whole periods of every signal: the only such offset is 0, so the rows do not move
-100 Hz, 50 Hz and 20 Hz (X, W and Y), window_size=0.5 | route 'unfold' | 39 rows | today: 45 of 50 offsets move the signals apart, by up to 40.0 ms (0.80 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 5 offsets move the signals apart | whole periods of the slowest signal alone: 5 of 10 offsets move the signals apart, by up to 10.0 ms (0.20 periods of the slowest signal read by its samples)
-100 Hz and 20 Hz read with interpolation_method='linear', window_size=0.1 | route 'grid' | 199 rows | today: 199 of 200 offsets move the signals apart, by up to 5.5 ms (0.55 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 10 offsets move the signals apart
+100 Hz and 50 Hz, window_size=0.1 | route 'unfold' | 199 rows | the plan: 0 of 5 offsets move the signals apart | whole periods of every signal: 0 of 5 offsets move the signals apart
+100 Hz and 20 Hz, window_size=0.05 | route 'unfold' | 399 rows | the plan: the only such offset is 0, so the rows do not move | whole periods of every signal: the only such offset is 0, so the rows do not move
+100 Hz and 20 Hz, window_size=0.1 | route 'unfold' | 199 rows | the plan: 0 of 2 offsets move the signals apart | whole periods of every signal: 0 of 2 offsets move the signals apart
+100 Hz and 20 Hz, window_size=0.5 | route 'unfold' | 39 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+20 Hz and 100 Hz, the other order, window_size=0.5 | route 'unfold' | 39 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+1 kHz and 100 Hz, window_size=0.1 | route 'unfold' | 199 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+100 Hz and 30 Hz, window_size=0.1 | route 'unfold' | 199 rows | the plan: the only such offset is 0, so the rows do not move | whole periods of every signal: the only such offset is 0, so the rows do not move | whole periods of the slowest signal alone: 2 of 3 offsets move the signals apart, by up to 3.3 ms (0.10 periods of the slowest signal read by its samples)
+30 Hz and 1 kHz, the slower signal first, window_size=0.1 | route 'unfold' | 199 rows | the plan: the only such offset is 0, so the rows do not move | whole periods of every signal: the only such offset is 0, so the rows do not move | whole periods of the slowest signal alone: 2 of 3 offsets move the signals apart, by up to 0.3 ms (0.01 periods of the slowest signal read by its samples)
+100 Hz and 25 Hz, window_size=0.2, step_size=0.07 | route 'grid' | 282 rows | the plan: 0 of 2 offsets move the signals apart | whole periods of every signal: 0 of 2 offsets move the signals apart
+100 Hz and 50 Hz, window_size=0.1, step_size=0.02 | route 'unfold' | 995 rows | the plan: the only such offset is 0, so the rows do not move | whole periods of every signal: the only such offset is 0, so the rows do not move
+100 Hz, 50 Hz and 20 Hz (X, W and Y), window_size=0.5 | route 'unfold' | 39 rows | the plan: 0 of 5 offsets move the signals apart | whole periods of every signal: 0 of 5 offsets move the signals apart | whole periods of the slowest signal alone: 5 of 10 offsets move the signals apart, by up to 10.0 ms (0.20 periods of the slowest signal read by its samples)
+100 Hz and 20 Hz read with interpolation_method='linear', window_size=0.1 | route 'grid' | 199 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
 Part 3 | spike times
-spike times and 20 Hz, window_size=0.05 | route 'grid' | 398 rows | today: 200 of 200 offsets move the signals apart, by up to 27.2 ms (0.54 periods of the slowest signal read by its samples) | whole periods of every signal: the only such offset is 0, so the rows do not move
-spike times and 20 Hz, window_size=0.5 | route 'grid' | 38 rows | today: 200 of 200 offsets move the signals apart, by up to 27.3 ms (0.55 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 10 offsets move the signals apart
-spike times and 100 Hz, window_size=0.05 | route 'grid' | 398 rows | today: 200 of 200 offsets move the signals apart, by up to 5.5 ms (0.55 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 5 offsets move the signals apart
-spike times and 1 kHz, window_size=0.05 | route 'grid' | 398 rows | today: 192 of 200 offsets move the signals apart, by up to 0.5 ms (0.54 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 50 offsets move the signals apart
-spike times and 100 Hz read with interpolation_method='linear', window_size=0.05 | route 'grid' | 398 rows | today: 0 of 200 offsets move the signals apart | whole periods of every signal: no signal is read by its samples, so every time is such an offset
-spike times and spike times, window_size=0.05 | route 'grid' | 399 rows | today: 0 of 200 offsets move the signals apart | whole periods of every signal: no signal is read by its samples, so every time is such an offset
+spike times and 20 Hz, window_size=0.05 | route 'grid' | 398 rows | the plan: the only such offset is 0, so the rows do not move | whole periods of every signal: the only such offset is 0, so the rows do not move
+spike times and 20 Hz, window_size=0.5 | route 'grid' | 38 rows | the plan: 0 of 10 offsets move the signals apart | whole periods of every signal: 0 of 10 offsets move the signals apart
+spike times and 100 Hz, window_size=0.05 | route 'grid' | 398 rows | the plan: 0 of 5 offsets move the signals apart | whole periods of every signal: 0 of 5 offsets move the signals apart
+spike times and 1 kHz, window_size=0.05 | route 'grid' | 398 rows | the plan: 0 of 50 offsets move the signals apart. 1 of 19900 rows cannot be read | whole periods of every signal: 0 of 50 offsets move the signals apart. 1 of 19900 rows cannot be read
+spike times and 100 Hz read with interpolation_method='linear', window_size=0.05 | route 'grid' | 398 rows | the plan: 0 of 200 offsets move the signals apart | whole periods of every signal: no signal is read by its samples, so every time is such an offset
+spike times and spike times, window_size=0.05 | route 'grid' | 399 rows | the plan: 0 of 200 offsets move the signals apart. 1 of 79800 rows cannot be read | whole periods of every signal: no signal is read by its samples, so every time is such an offset
 Part 4 | a categorical signal
-100 Hz and labels at 100 Hz with a sample_rate, window_size=0.05 | route 'unfold' | 399 rows | today: 0 of 5 offsets move the signals apart | whole periods of every signal: 0 of 5 offsets move the signals apart
-100 Hz and labels at 20 Hz, window_size=0.1 | route 'unfold' | 199 rows | today: 8 of 10 offsets move the signals apart, by up to 40.0 ms (0.80 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 2 offsets move the signals apart
-the same time stamps, labels start 3 periods later | route 'grid' | 398 rows | today: 101 of 200 offsets move the signals apart, by up to 10.0 ms (1.00 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 5 offsets move the signals apart. The first slot is empty in 675 of 1990 rows
-the same clock on a grid in time: X misses 50 samples, labels beside it | route 'grid' | 389 rows | today: 101 of 200 offsets move the signals apart, by up to 10.0 ms (1.00 periods of the slowest signal read by its samples). The first slot is empty in 178 of 77800 rows | whole periods of every signal: 0 of 5 offsets move the signals apart. The first slot is empty in 489 of 1945 rows
-the same time stamps with a jitter of 5 %, labels beside a continuous signal | route 'grid' | 399 rows | today: 200 of 200 offsets move the signals apart, by up to 10.0 ms (1.00 periods of the slowest signal read by its samples). The first slot is empty in 2278 of 79800 rows | whole periods of every signal: 4 of 5 offsets move the signals apart, by up to 10.0 ms (1.00 periods of the slowest signal read by its samples). The first slot is empty in 452 of 1995 rows
-the same time stamps with a jitter of 5 %, labels beside labels | route 'grid' | 399 rows | today: 0 of 200 offsets move the signals apart. The first slot is empty in 4556 of 79800 rows | whole periods of every signal: 0 of 5 offsets move the signals apart. The first slot is empty in 904 of 1995 rows
-spike times and labels at 100 Hz, window_size=0.05 | route 'grid' | 398 rows | today: 200 of 200 offsets move the signals apart, by up to 9.9 ms (0.99 periods of the slowest signal read by its samples) | whole periods of every signal: 0 of 5 offsets move the signals apart. The first slot is empty in 527 of 1990 rows
+100 Hz and labels at 100 Hz with a sample_rate, window_size=0.05 | route 'unfold' | 399 rows | the plan: 0 of 5 offsets move the signals apart | whole periods of every signal: 0 of 5 offsets move the signals apart
+100 Hz and labels at 20 Hz, window_size=0.1 | route 'unfold' | 199 rows | the plan: 0 of 2 offsets move the signals apart | whole periods of every signal: 0 of 2 offsets move the signals apart
+the same time stamps, labels start 3 periods later | route 'grid' | 398 rows | the plan: 0 of 5 offsets move the signals apart | whole periods of every signal: 0 of 5 offsets move the signals apart
+the same clock on a grid in time: X misses 50 samples, labels beside it | route 'grid' | 389 rows | the plan: 0 of 5 offsets move the signals apart | whole periods of every signal: 0 of 5 offsets move the signals apart
+the same time stamps with a jitter of 5 %, labels beside a continuous signal | route 'grid' | 399 rows | the plan: 0 of 5 offsets move the signals apart | whole periods of every signal: 0 of 5 offsets move the signals apart
+the same time stamps with a jitter of 5 %, labels beside labels | route 'grid' | 399 rows | the plan: 0 of 5 offsets move the signals apart | whole periods of every signal: 0 of 5 offsets move the signals apart
+spike times and labels at 100 Hz, window_size=0.05 | route 'grid' | 398 rows | the plan: 0 of 5 offsets move the signals apart | whole periods of every signal: 0 of 5 offsets move the signals apart
 Part 5 | signals without a clock. A sample holds its number
 two plain arrays of 5000 and 1000 samples, window_size=10 | route 'unfold' | 99 rows, which read the samples 0 to 989 of X and 0 to 989 of Y | row 3 holds the samples 30 to 39 of X and 30 to 39 of Y, and at the offset 3 the samples 33 to 42 of X and 33 to 42 of Y | the call says: nothing
 X with sample_rate=100 and 5000 samples, Y a plain array of 1000 samples, window_size=0.05 | route 'grid' | 999 rows, which read the samples 0 to 4994 of X and 0 to 50 of Y | row 3 holds the samples 15 to 19 of X and 0 to 0 of Y | the 999 rows hold 51 different samples of Y, and one sample of Y stands in up to 21 rows | the call says: The signal 'x' has a clock. The signal 'y' has none, so its window counts samples. The windows of the two signals may then cover different times, so their alignment can be meaningless. Give it timestamps or a sample_rate, as in nmi.Continuous(data, sample_rate=...).
@@ -86,10 +89,15 @@ TOL = 0.02        # ms
 
 
 def moving_plan(signals, **window):
-    """The row plan of a call that moves its windows, built as `nmi.data.create_dataset` builds its plan."""
+    """The row plan of a call that moves its windows, built as `nmi.data.create_dataset` builds its plan, and the
+    offsets that the plan draws: a list, [0.0] when the rows do not move, or None for any time inside one step. The
+    plan keeps a shifter in every case, so that the script can read the rows at any offset."""
     entries = OrderedDict((name, signal_entry(signal, window, where=name)) for name, signal in signals.items())
     check_clocks(entries, repr)
-    return RowPlan(resolve_streams(entries, where=lambda name: name), shift=True)
+    plan = RowPlan(resolve_streams(entries, where=lambda name: name), shift=True)
+    drawn = plan.offsets() if plan.shift else [0.0]
+    plan.shift = True
+    return plan, drawn
 
 
 class Sampled:
@@ -241,7 +249,7 @@ def multiples(unit, step):
 def check(label, signals, **window):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        plan = moving_plan(OrderedDict((name, s.record) for name, s in signals.items()), **window)
+        plan, drawn = moving_plan(OrderedDict((name, s.record) for name, s in signals.items()), **window)
         rows = plan.rows()
         shifter = rows['shifter']
         base = shifter.windows_at(0)
@@ -250,21 +258,21 @@ def check(label, signals, **window):
         if plan.route == 'unfold':
             reference = shifter.periods[shifter.reference]
             step = shifter.shifters[shifter.reference].step_size * reference
-            today = list(range(max(1, shifter.shifters[shifter.reference].step_size)))
             in_reference = lambda times: [int(round(t / reference)) for t in times]
+            today = in_reference(drawn)
         else:
             step = float(plan.step)
             draws = np.random.default_rng(0).uniform(0.0, step, 200)
-            today = [float(d) for d in draws]
+            today = [float(d) for d in draws] if drawn is None else list(drawn)
             in_reference = lambda times: times
         width = float(plan.window)
         if not periods:
-            cells = [f"today: {summary(signals, shifter, rows, today, base, None, width)}",
+            cells = [f"the plan: {summary(signals, shifter, rows, today, base, None, width)}",
                      "whole periods of every signal: no signal is read by its samples, so every time is such an offset"]
         else:
             every = in_reference(multiples(common, step)) if common else [0]
             scale = slowest if isinstance(next(iter(signals.values())), Plain) else 1000.0 * slowest
-            cells = [f"today: {summary(signals, shifter, rows, today, base, scale, width)}",
+            cells = [f"the plan: {summary(signals, shifter, rows, today, base, scale, width)}",
                      f"whole periods of every signal: {summary(signals, shifter, rows, every, base, scale, width)}"]
             if common is None or abs(common - slowest) > 1e-9:
                 cells.append(f"whole periods of the slowest signal alone: {summary(signals, shifter, rows, in_reference(multiples(slowest, step)), base, scale, width)}")
@@ -329,7 +337,7 @@ def without_a_clock():
     for label, signals, window, offset in cases:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            plan = moving_plan(signals, **window)
+            plan, _ = moving_plan(signals, **window)
             rows = plan.rows()
         shifter = rows['shifter']
         base = shifter.windows_at(0)

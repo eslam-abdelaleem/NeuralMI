@@ -1096,6 +1096,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         refuse_mixed_streams([n for n, k in kinds.items() if k is None], [n for n, k in kinds.items() if k is not None])
     windowed = processor_of['x'] is not None
     shifts = bool(settings.get('use_random_window_offset')) and windowed and not offsets
+    asked = shifts
     streams = OrderedDict()
     if windowed and not offsets:
         # The records of the call with the data as Preprocessing(...) left them. Their settings are resolved once.
@@ -1112,6 +1113,11 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         given = OrderedDict([('x', Stream(x_data))] + ([('w', Stream(w_data, lag=lag_of['w']))] if reads_w_rows else [])
                             + ([('y', Stream(y_data, lag=lag_of['y']))] if y_data is not None else []))
         plan = stream_plan(streams if windowed else given, settings)
+        # The rows move only where an offset other than 0 keeps every stream paired (data.plan.RowPlan.offsets).
+        # The call says which offsets it draws, or why its rows cannot move.
+        if shifts:
+            shifts = plan.shift
+            report.say_offsets(plan, settings, call.set_by_caller)
         # Every point of a grid keeps as many rows as the point with the fewest (equalize_rows): its first ones.
         cap = settings.get(ROWS_AT_MOST_KEY)
         if cap is not None and len(plan) > cap:
@@ -1135,7 +1141,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         report.warn_small_sample(n_rows, 'windows' if windowed else 'rows', settings,
                                       rows=dict(built['windows']), streams=streams, sweep_grid=grid,
                                       encoder_scales=scaled_inputs(settings), dropped=dropped)
-    report.warn_if_shift_windows_dead(settings, shifts or (offsets and int(parameters.get('stride') or 1) > 1),
+    report.warn_if_shift_windows_dead(settings, asked or (offsets and int(parameters.get('stride') or 1) > 1),
                                 user_set_keys=call.set_by_caller, offsets=offsets)
 
     record = _params_of(call)

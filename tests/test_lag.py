@@ -107,7 +107,7 @@ class TestLagShiftWindows:
                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                    training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False,
                    seed=0)
-        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset=True) has no effect' in str(w.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
 
     def test_n_windows_reflects_true_window_count_not_raw_samples(self):

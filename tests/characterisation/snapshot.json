@@ -5422,7 +5422,7 @@
      0
     ],
     "dataframe.estimate_mean": [
-     0.00033158255086349503
+     0.00037148252586366665
     ],
     "dataframe.estimate_std": [
      NaN
@@ -5437,7 +5437,7 @@
      0
     ],
     "dataframe.test_mi_mean": [
-     4.093187090534845e-05
+     7.257667866410524e-05
     ],
     "repeats.band_first_epoch": [
      0
@@ -5446,7 +5446,7 @@
      2
     ],
     "repeats.band_train_mi_high": [
-     0.00033158255086349503
+     0.00037148252586366665
     ],
     "repeats.band_train_mi_low": [
      0.000211194695259529
@@ -5465,14 +5465,14 @@
     ],
     "repeats.embedding_spectrum": [
      [
-      0.5038718349928927,
-      0.35657059716325595,
-      0.15043403199532307,
-      0.10603521227024564
+      0.4710786630781665,
+      0.31691336064096376,
+      0.18130498003568216,
+      0.12182195141642932
      ]
     ],
     "repeats.estimate": [
-     0.00033158255086349503
+     0.00037148252586366665
     ],
     "repeats.is_all_negative": [
      false
@@ -5490,10 +5490,10 @@
      105
     ],
     "repeats.participation_ratio_eig": [
-     2.1183834688072767
+     2.2585533447952906
     ],
     "repeats.participation_ratio_singular": [
-     3.006704814837346
+     3.2171444984253545
     ],
     "repeats.peak_epoch": [
      2
@@ -5514,13 +5514,13 @@
      0.0
     ],
     "repeats.test_ceiling_fraction": [
-     1.1831964154120758e-05
+     2.097936501276874e-05
     ],
     "repeats.test_eval_rows": [
      11
     ],
     "repeats.test_mi": [
-     4.093187090534845e-05
+     7.257667866410524e-05
     ],
     "repeats.test_mi_ceiling": [
      3.4594316186372973
@@ -5528,24 +5528,24 @@
     "repeats.test_mi_history": [
      [
       -7.5672366379635796e-06,
-      2.0637918103537035e-05,
-      4.093187090534845e-05
+      3.4052564870836106e-05,
+      7.257667866410524e-05
      ]
     ],
     "repeats.train_ceiling_fraction": [
-     5.173386272850859e-05
+     5.795909932239552e-05
     ],
     "repeats.train_eval_rows": [
      85
     ],
     "repeats.train_mi": [
-     0.00033158255086349503
+     0.00037148252586366665
     ],
     "repeats.train_mi_ceiling": [
      6.409390936137702
     ],
     "repeats.train_mi_raw": [
-     0.00033158255086349503
+     0.00037148252586366665
     ]
    }
   },
@@ -7049,7 +7049,7 @@
      0
     ],
     "dataframe.estimate_mean": [
-     8.943097844866049e-05
+     0.00015616024698343023
     ],
     "dataframe.estimate_std": [
      NaN
@@ -7064,7 +7064,7 @@
      0
     ],
     "dataframe.test_mi_mean": [
-     4.402755862087901e-05
+     0.00014446542672475924
     ],
     "repeats.band_first_epoch": [
      0
@@ -7073,13 +7073,13 @@
      2
     ],
     "repeats.band_train_mi_high": [
-     0.00016716713663865
+     0.00015616024698343023
     ],
     "repeats.band_train_mi_low": [
      8.943097844866049e-05
     ],
     "repeats.best_epoch": [
-     0
+     2
     ],
     "repeats.config_id": [
      0
@@ -7092,14 +7092,14 @@
     ],
     "repeats.embedding_spectrum": [
      [
-      0.3660291135749335,
-      0.19793623106044175,
-      0.11182166440057517,
-      0.027041556484763814
+      0.2787640578329364,
+      0.14933661300341836,
+      0.10538747707938564,
+      0.017485635954358796
      ]
     ],
     "repeats.estimate": [
-     8.943097844866049e-05
+     0.00015616024698343023
     ],
     "repeats.is_all_negative": [
      false
@@ -7117,13 +7117,13 @@
      148
     ],
     "repeats.participation_ratio_eig": [
-     1.7687678506345055
+     1.864255163111455
     ],
     "repeats.participation_ratio_singular": [
-     2.6501652357676617
+     2.7244990768598747
     ],
     "repeats.peak_epoch": [
-     0
+     2
     ],
     "repeats.repeat_id": [
      0
@@ -7141,13 +7141,13 @@
      0.0
     ],
     "repeats.test_ceiling_fraction": [
-     1.1269206941798557e-05
+     3.697708527777651e-05
     ],
     "repeats.test_eval_rows": [
      15
     ],
     "repeats.test_mi": [
-     4.402755862087901e-05
+     0.00014446542672475924
     ],
     "repeats.test_mi_ceiling": [
      3.9068905956085183
@@ -7155,24 +7155,24 @@
     "repeats.test_mi_history": [
      [
       4.402755862087901e-05,
-      2.373360581906759e-05,
-      -3.061291185357994e-05
+      7.326460926755647e-05,
+      0.00014446542672475924
      ]
     ],
     "repeats.train_ceiling_fraction": [
-     1.3112702605239386e-05
+     2.289679608761031e-05
     ],
     "repeats.train_eval_rows": [
      113
     ],
     "repeats.train_mi": [
-     8.943097844866049e-05
+     0.00015616024698343023
     ],
     "repeats.train_mi_ceiling": [
      6.820178962415188
     ],
     "repeats.train_mi_raw": [
-     8.943097844866049e-05
+     0.00015616024698343023
     ]
    }
   },
@@ -12190,7 +12190,7 @@
      0
     ],
     "dataframe.test_mi_mean": [
-     0.01113966026168584
+     0.011140348192289292
     ],
     "repeats.band_first_epoch": [
      0
@@ -12267,22 +12267,22 @@
      0.0
     ],
     "repeats.test_ceiling_fraction": [
-     0.001715944599544915
+     0.0017160505678398292
     ],
     "repeats.test_eval_rows": [
      90
     ],
     "repeats.test_mi": [
-     0.01113966026168584
+     0.011140348192289292
     ],
     "repeats.test_mi_ceiling": [
      6.491853096329675
     ],
     "repeats.test_mi_history": [
      [
-      0.0016400265586277432,
+      0.0016407144892311943,
       0.004769422873727409,
-      0.01113966026168584
+      0.011140348192289292
      ]
     ],
     "repeats.train_ceiling_fraction": [

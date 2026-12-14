@@ -421,7 +421,7 @@ def _shift_messages(x, y, **kwargs):
             nmi.mi(x, y, model=_MODEL, show_progress=False, seed=0, **kwargs)
         except TrainingError:
             pass
-    return [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+    return [str(w.message) for w in caught if 'use_random_window_offset=True) has no effect' in str(w.message)]
 
 
 def _spikes(n=3, duration=60.0, rate=5.0, seed=0):

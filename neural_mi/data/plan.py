@@ -55,9 +55,9 @@ from neural_mi.exceptions import DataShapeError
 from neural_mi.places import check_value, class_place, listed_as, name_error, read_as, setting_place, wrong_value
 from neural_mi.data.arrays import float_tensor, placed, with_window_axis
 from neural_mi.data.dataset import RowsDataset
-from neural_mi.data.grid import (ONE_MISSING, WHOLE_TOLERANCE, WindowManager, edge_tolerance, nearest_index,
-                                 one_grid, refuse_mixed_streams, rows_line_up, sample_clock, samples_in,
-                                 stream_period, whole_number)
+from neural_mi.data.grid import (ONE_MISSING, WHOLE_TOLERANCE, WindowManager, common_period, edge_tolerance,
+                                 nearest_index, offsets_inside, one_grid, refuse_mixed_streams, rows_line_up,
+                                 sample_clock, samples_in, stream_period, whole_number)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import ENCODINGS, READINGS, category_width, warn_if_encoding_is_wide
 from neural_mi.data.processors.continuous import (KINDS, ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
@@ -427,6 +427,10 @@ class RowPlan:
             if self.window is None:
                 raise ValueError("The signals of this call have no window. Pass window_size=... to the "
                                  "function.")
+        # A plan moves its rows only where an offset other than 0 keeps every stream paired (offsets). Otherwise it
+        # keeps no step at its end for a shift.
+        self.asked_to_shift = self.shift
+        self.shift = self.shift and self.window is not None and self.offsets() != [0.0]
 
     def geometry(self):
         """How the rows lie in time (:mod:`neural_mi.data.rows`) as the plan cuts them, or ``None`` when that is not
@@ -449,6 +453,28 @@ class RowPlan:
         if identity.get('step') is not None and identity.get('spans'):
             return RowGeometry(float(identity['step']), float(max(identity['spans'].values())))
         return None
+
+    def offsets(self) -> Optional[list]:
+        """The offsets that the rows of this plan move by at an epoch, in the unit of the window, from 0. Each is a
+        whole number of periods of every stream that a window reads by its samples: a continuous stream without an
+        interpolation, a categorical stream on a clock and a plain array that a window cuts. The offsets are the whole
+        multiples inside one step of the shortest such time (:func:`neural_mi.data.grid.common_period`), so every
+        moved row keeps the pairing of its unmoved form. Spike times and a stream with an interpolation follow any
+        time. None when no stream reads by its samples, because every time inside one step is then such an offset.
+        ``[0.0]`` when no time other than 0 inside one step is a whole number of every period. The offsets do not
+        depend on the order of the streams."""
+        if self.window is None:
+            return [0.0]
+        periods = [_sample_period(s, self._periods, name) for name, s in self.streams.items() if _reads_samples(s)]
+        periods = [period for period in periods if period]
+        if not periods:
+            return None
+        unit = common_period(periods)
+        step = float(self.step)
+        if self.route == 'unfold':
+            period = self._period(next(iter(self.streams)))
+            step = samples_in(self.step, period) * period
+        return offsets_inside(unit, step) if unit is not None else [0.0]
 
     def reach(self) -> float:
         """How far the windows of a grid in time read beyond the window, in the unit of the window. A window of n
@@ -613,7 +639,7 @@ class RowPlan:
                     f"The signals hold no window of {self.window:g} with a step of {self.step:g}"
                     f"{_at_lag({n: st.lag for n, st in self.streams.items()})}. At this lag the windows of "
                     f"{signal_name(name)} start at its sample {firsts[name]}. The signal holds {held} samples.")
-        shifter = BundleShifter(specs, shift=self.shift)
+        shifter = BundleShifter(specs, shift=self.shift, offsets=self.offsets() if self.shift else None)
         if shifter.n_windows <= 0:
             raise ValueError(f"The signals hold no window of {self.window} with a step of {self.step}.")
         first = next(iter(self.streams.values()))
@@ -722,7 +748,8 @@ class RowPlan:
         # offset 0, before any shift moves them (warn_spikes_at_window_start).
         at_start = OrderedDict((name, ds.spikes_at_window_start()) for name, ds in datasets.items()
                                if hasattr(ds, 'spikes_at_window_start'))
-        shifter = GridShifter(datasets, managers, times, windows, self.step, lags) if self.shift else None
+        shifter = (GridShifter(datasets, managers, times, windows, self.step, lags, offsets=self.offsets())
+                   if self.shift else None)
         # A grid that keeps every window marks the windows of a stream that have no sample of their own
         # (ContinuousWindowDataset.missing), with the period of that stream, the marks that reach outside the
         # recording, its holes, the interpolation that fills them and the windows that it reads between samples.
@@ -992,16 +1019,8 @@ def _warn_lag_on_windows(streams, lags) -> None:
 
 
 def _fitting_step(periods) -> Optional[float]:
-    """The smallest step that is a whole number of samples of every one of ``periods``, among the first thousand
-    multiples of the longest period, or ``None``."""
-    if not periods:
-        return None
-    longest = max(periods)
-    for multiple in range(1, 1001):
-        step = multiple * longest
-        if all(abs(step / p - round(step / p)) <= 1e-6 * (step / p) for p in periods):
-            return step
-    return None
+    """The smallest step that is a whole number of samples of every one of ``periods`` (:func:`common_period`)."""
+    return common_period(periods)
 
 
 @dataclass(frozen=True)

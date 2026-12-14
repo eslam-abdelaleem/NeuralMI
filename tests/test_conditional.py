@@ -216,7 +216,7 @@ class TestConditionalShiftWindows:
                 nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=window_size,
                 step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset=True) has no effect' in str(w.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
 
     def test_w_equal_to_x_gives_near_zero_cmi_under_shift(self):
@@ -270,7 +270,7 @@ class TestConditionalShiftWindowsRigorous:
                 rigorous=Rigorous(n_chunks=range(1, 4)), window_size=window_size, step_size=window_size,
                 training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False,
                 seed=0)
-        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset=True) has no effect' in str(w.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
 
     def test_w_equal_to_x_gives_near_zero_cmi_under_shift_rigorous(self):
@@ -329,7 +329,7 @@ class TestConditionalShiftWindowsCategorical:
                 nmi.Categorical(x), nmi.Continuous(y), given=nmi.Categorical(w), window_size=window_size,
                 step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset=True) has no effect' in str(w.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.estimate)
 
@@ -374,7 +374,7 @@ class TestConditionalShiftWindowsMixedTypes:
                 nmi.Continuous(x), nmi.Continuous(y), given=nmi.Categorical(w), window_size=window_size,
                 step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset=True) has no effect' in str(w.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.estimate)
 
@@ -392,7 +392,7 @@ class TestConditionalShiftWindowsMixedTypes:
                 nmi.Categorical(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=window_size,
                 step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset=True) has no effect' in str(w.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.estimate)
 
@@ -444,7 +444,7 @@ class TestConditionalShiftingSpikes:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
-        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset=True) has no effect' in str(w.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.estimate)
 
@@ -682,19 +682,19 @@ class TestLegsShareOneShift:
         import neural_mi.data.shifters as shift_mod
         x, y, w = self._data()
         draws = []
-        real = shift_mod.WindowShifter.random_shift
+        real = shift_mod.BundleShifter.random_shift
 
         def spy(self, generator=None):
             value = real(self, generator)
             draws.append(value)
             return value
 
-        shift_mod.WindowShifter.random_shift = spy
+        shift_mod.BundleShifter.random_shift = spy
         try:
             nmi.conditional_mi(nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=10, step_size=10, model=Model(embedding_dim=4, hidden_dim=32), training=Training(max_epochs=6, batch_size=64, patience=99,
                                       use_random_window_offset=True), show_progress=False, seed=0, n_workers=1)
         finally:
-            shift_mod.WindowShifter.random_shift = real
+            shift_mod.BundleShifter.random_shift = real
 
         assert len(draws) >= 4 and len(draws) % 2 == 0
         half = len(draws) // 2

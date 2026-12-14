@@ -23,6 +23,8 @@ clocks. Their third column lets both signals move by whole samples of both, thro
 highest value.
 
 Run it with `python plan/part2/established/offset_moves_both_signals.py 2>/dev/null`. It takes about ten minutes.
+Step F-35 changed part 1 on 14 Dec 2026. A plan whose only offset is 0 keeps no shifter since that step, so the
+script gives the plan one to read its moved rows, and the line says when the plan does not move its rows.
 `python ... 1` runs part 1 alone in a few seconds. The lines below are its output of 11 Dec 2026 on commit f2a49a2
 (Apple M3 Pro, CPU).
 
@@ -109,12 +111,21 @@ def part_1():
     )
     for label, signals, shifts in cases:
         plan = moving_plan(signals, window_size=0.05)
+        moves = plan.shift
+        # Since F-35 a plan whose only offset is 0 keeps no shifter. The script reads the rows at every offset all
+        # the same, so it gives the plan a shifter.
+        plan.shift = True
         rows = plan.rows()
         shifter = rows['shifter']
         fixed_rows = len(moving_plan(signals, shift=False, window_size=0.05).rows()['times'])
         draws = sorted({round(float(shifter.random_shift(torch.Generator().manual_seed(i))), 3) for i in range(200)})
         drawn = f"{draws}" if len(draws) <= 6 else f"times between {draws[0]:g} and {draws[-1]:g} s"
-        print(f"{label} | route '{plan.route}' | the offsets of 200 draws: {drawn} | {len(rows['times'])} rows, and {fixed_rows} without the offset")
+        if not moves:
+            drawn += ", so the plan does not move its rows"
+            rows_of_the_call = fixed_rows
+        else:
+            rows_of_the_call = len(rows['times'])
+        print(f"{label} | route '{plan.route}' | the offsets of 200 draws: {drawn} | {rows_of_the_call} rows, and {fixed_rows} without the offset")
         for shift in shifts or ():
             moved = shifter.windows_at(shift)
             x_row, y_row = (np.asarray(moved[name][10]).ravel() for name in ('x', 'y'))

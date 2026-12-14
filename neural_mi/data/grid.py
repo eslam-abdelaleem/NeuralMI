@@ -42,6 +42,28 @@ def samples_in(duration: float, period: float) -> int:
     return max(1, math.ceil(ratio))
 
 
+def common_period(periods) -> Optional[float]:
+    """The shortest time that is a whole number of every one of ``periods``, among the first thousand multiples of
+    the longest period, or None. A whole number is judged as :func:`samples_in` judges it (:func:`whole_number`)."""
+    if not periods:
+        return None
+    longest = max(periods)
+    for multiple in range(1, 1001):
+        time = multiple * longest
+        if all(whole_number(time / period) is not None for period in periods):
+            return time
+    return None
+
+
+def offsets_inside(unit: Optional[float], step: float) -> Optional[list]:
+    """The offsets that a plan draws: the whole multiples of ``unit`` that lie inside one ``step``, from 0, or None
+    when every time inside one step is such an offset (``unit`` None)."""
+    if unit is None:
+        return None
+    count = max(1, int(math.ceil(step / unit - 1e-9)))
+    return [k * unit for k in range(count)]
+
+
 def whole_at_least(value: float) -> int:
     """The least whole number at or above ``value``: the count that honours a fraction of a count. A value within a
     relative 1e-9 of a whole number counts as that number, because a product of floats can miss it, as 0.07 * 100
