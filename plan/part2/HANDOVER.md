@@ -619,3 +619,17 @@ For the owner, from this round:
 - Point 22 of "What waits for the owner" (a continuous window on time stamps that drift) has no step. The audit brings it with examples.
 - F-46 names `reference/MESSAGES.md` for its refusal. That page holds no refusal, so the refusal is in `reference/PARAMETERS.md` only, as for F-53.
 - The value of the case `gaussian_estimate` in the snapshot differed from today's run by 2.5e-8 before F-45 as well. F-45 recorded the case again.
+
+### 14 Dec 2026: the fixes of the audit, batch `streams`
+
+The batch has two steps. Each step reproduced before the change and is one commit.
+
+1. F-05 (`fab0c63`). Each signal is described once, by its record. The keys of the earlier group of the streams, the two clocks and `gamma` leave the engine and the schema. The record of `rules_as_checks.py` does not change.
+2. F-06 (`8823f93`). Every producer takes the plan of the call. The branches for raw arrays and the parameters that no caller varied are gone. The tests build their plans with `tests/plan_factory.py`. The record does not change.
+
+The checks of `rules_as_checks.py` give 127 failures before and after the batch. At its end the fast suite gives 3355 passed and 2 skipped. The commits are local.
+
+For the owner, from this batch:
+- In F-05 a grid answers `random_seed` with "No other part of the library has it". The step expected the answer of `n_workers`. The settings of a call hold `_padding_values`.
+- In F-06 `data.streams.prepare` keeps `rate`, although item 6 of the step lists it. `estimate.prepare_offsets` passes a value that depends on the quantity.
+- In F-06 `_warn_if_shift_windows_dead` lost its unused default `user_set_keys=None` as well. The step names the same default of `dimensionality`.
