@@ -7,7 +7,8 @@ direction is near 0. The ten situations give the same four numbers.
 Part 2 compares two workers with one, the same seed twice, another seed, and the GPU of the machine with the CPU.
 
 Part 3 runs a script without the `__main__` guard that passes `n_workers=2` (step F-34). The script is written to
-a temporary folder and stopped after 40 seconds.
+a temporary folder and stopped after 40 seconds. Since F-34 on 14 Dec 2026 the line shows the exit code and the
+error that the script ends with.
 
 Run it with `python plan/part2/established/mechanics_checks.py 2>/dev/null`. It takes about two minutes. The lines
 below are its output of 10 Dec 2026 on commit f2a49a2 (Apple M3 Pro).
@@ -132,7 +133,9 @@ def part_3():
         start = time.time()
         try:
             done = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=40)
-            print(f"the script ends after {time.time() - start:.0f} s with exit code {done.returncode} | {done.stdout.strip()[:120]}")
+            said = [line for line in done.stderr.splitlines() if line.startswith(('RuntimeError', 'ValueError', 'TypeError'))]
+            print(f"the script ends after {time.time() - start:.0f} s with exit code {done.returncode} | {done.stdout.strip()[:120]} | "
+                  f"{said[-1][:260] if said else 'no error'}")
         except subprocess.TimeoutExpired as exc:
             err = exc.stderr.decode() if isinstance(exc.stderr, bytes) else (exc.stderr or '')
             said = 'bootstrapping phase' in err

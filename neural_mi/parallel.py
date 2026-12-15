@@ -6,7 +6,9 @@ channels, the terms and values of the quantities over time) opens its pool with
 :func:`worker_pool`, so every worker starts the same way: with the parent's
 logging level, and with its share of the CPU threads.
 """
+import ast
 import importlib
+import inspect
 import logging
 import os
 import sys
@@ -48,9 +50,54 @@ def _init_worker(level: int, n_threads: int, words: dict) -> None:
 
 def worker_pool(n_processes: int):
     """A ``spawn`` pool of ``n_processes`` workers, each with the parent's logging level, the words of the call for
-    its streams and :func:`threads_per_worker` threads. Use it as a context manager."""
+    its streams and :func:`threads_per_worker` threads. Use it as a context manager. A script that calls the library
+    outside its ``__main__`` guard is refused first (:func:`refuse_a_script_without_the_guard`)."""
+    refuse_a_script_without_the_guard(n_processes)
     return mp.get_context('spawn').Pool(processes=n_processes, initializer=_init_worker,
                                         initargs=(logger.level, threads_per_worker(n_processes), dict(SIGNAL_WORDS)))
+
+
+def _is_the_guard(test: ast.expr) -> bool:
+    """Whether ``test`` is ``__name__ == '__main__'``, in either order."""
+    if not (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq)):
+        return False
+    sides = [test.left, test.comparators[0]]
+    return (any(isinstance(side, ast.Name) and side.id == '__name__' for side in sides)
+            and any(isinstance(side, ast.Constant) and side.value == '__main__' for side in sides))
+
+
+def refuse_a_script_without_the_guard(n_processes: int) -> None:
+    """Refuse a pool of workers for a call that a script makes at its top level, outside an
+    ``if __name__ == '__main__':`` block. A worker of a ``spawn`` pool imports that script again, so it would run the
+    call again and start workers of its own before its start is done. The pool would never return. The check reads
+    the line of the script that the call runs from, in the frame of its top level. A notebook and an interactive
+    session have no script, and a script that runs under another name, as a module run by ``runpy`` does, is no
+    ``__main__``."""
+    main = sys.modules.get('__main__')
+    path = getattr(main, '__file__', None)
+    if not path or not os.path.isfile(path):
+        return
+    frame, line = inspect.currentframe(), None
+    while frame is not None:
+        if (frame.f_code.co_name == '<module>' and frame.f_globals.get('__name__') == '__main__'
+                and os.path.abspath(frame.f_code.co_filename) == os.path.abspath(path)):
+            line = frame.f_lineno
+            break
+        frame = frame.f_back
+    if line is None:
+        return
+    try:
+        tree = ast.parse(open(path).read())
+    except (OSError, SyntaxError, ValueError):
+        return
+    if any(isinstance(node, ast.If) and _is_the_guard(node.test) and node.lineno <= line <= node.end_lineno
+           for node in tree.body):
+        return
+    raise RuntimeError(
+        f"n_workers={n_processes} starts workers that import the script {os.path.basename(path)} again. Line {line} of "
+        f"the script calls the library outside an `if __name__ == '__main__':` block, so every worker would run that "
+        f"call again and the call would never return. Put the call inside such a block, as in:\n\n"
+        f"if __name__ == '__main__':\n    result = nmi.mi(x, y, n_workers={n_processes})")
 
 
 # ---------------------------------------------------------------------------

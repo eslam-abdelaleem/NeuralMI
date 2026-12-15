@@ -1787,6 +1787,10 @@ The audit expects spikes on the edges of bins in recorded data, where the spike 
 
 **Done when.** Part 3 of the script shows the message of the library and a return.
 
+**As executed.** The fault reproduced on `1c9d921`: part 3 of `established/mechanics_checks.py` had not returned after 40 s. The step notices the missing guard before any worker starts. `parallel.worker_pool` is the one place that opens a pool. It first calls `parallel.refuse_a_script_without_the_guard`. That function finds the frame of the top level of the script that `__main__` names. It parses the source of the script and asks whether the line of that frame lies inside a block `if __name__ == '__main__':`. A call outside such a block stops with a message that names the script and its line and shows the guard, as `reference/USING.md` shows it. A notebook, an interactive session and a script that `runpy` runs under another name have no script of `__main__`, so the check passes them. A call inside a function that the guard calls lies inside the guard. Part 3 of the script now ends after 2 s with exit code 1 and the message of the library. Its line shows the error that the script ends with. The docstring of the script says so. "Workers and seeds" of `reference/USING.md` says that such a call stops.
+
+The record of `established/rules_as_checks.py` is the same before and after the step in all 638 calls. The checks give 20 failures, all of F-48. The six scripts print what they printed before, apart from a temporary path and the tag that the unpacked old code cannot see. The snapshot does not change. `tests/test_main_guard.py` runs two scripts in processes of their own. The script without the guard does not return within 40 s on the code before the step. The script with the guard runs on both. `python -m pytest -m "not slow"` gives 3643 passed and 2 skipped. The documentation site builds without a warning.
+
 ---
 
 ### F-35 The offset of the windows does not keep two signals paired, and a call does not say that it moves its windows
@@ -2542,7 +2546,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 - [x] F-31 The smoothing function of the user is a setting of `nmi.Evaluation`
 - [x] F-32 A categorical signal on a grid in time gets the labels of other samples
 - [x] F-33 A spike on the edge of a bin is counted on either side
-- [ ] F-34 A call with several workers in a script without the `__main__` guard never returns
+- [x] F-34 A call with several workers in a script without the `__main__` guard never returns
 - [x] F-35 The offset of the windows does not keep two signals paired, and a call does not say that it moves its windows (after F-32 and F-37)
 
 **The shape**

@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: a script without the `__main__` guard stops with the guard (F-34)
+
+- A call with `n_workers` above 1 that a script makes at its top level, outside an `if __name__ == '__main__':` block, stops before it starts the workers (`parallel.refuse_a_script_without_the_guard`). The message names the script and its line and shows the guard. Before, the call never returned, because every worker imported the script again and ran the call. A notebook, an interactive session and a script that `runpy` runs under another name have no such script.
+
 ### Added: the smoothing function of the user is a setting of `nmi.Evaluation` (F-31)
 
 - `nmi.Evaluation(custom_smoothing_fn=f)` smooths the held-out curve with a function of the caller in place of the median and the Gaussian filter. The trainer read the key before, and no call could write it. The early stop and the choice of the epoch read the values of `f`.

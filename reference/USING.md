@@ -755,7 +755,7 @@ Each worker gets an equal share of the CPU threads (`os.cpu_count() // n_workers
 
 The terms of a difference quantity are separate trainings on the same rows. They use one plan of every signal that the quantity reads ([One grid for every signal](#one-grid-for-every-signal)). Every term of a repeat draws its split, its evaluation rows and its shifts from generators that are seeded alike, whether or not a seed is passed to the call. Each task reports which rows it used. The library would refuse a repeat whose terms used different rows.
 
-A script that runs with `n_workers` above 1 needs a `__main__` guard. The workers start by re-importing the module that launched them, so a top-level `nmi.mi(...)` would run again in every worker.
+A script that runs with `n_workers` above 1 needs a `__main__` guard. The workers start by re-importing the module that launched them, so a top-level `nmi.mi(...)` would run again in every worker and the call would never return. A call that a script makes at its top level outside the guard therefore stops before it starts the workers, and the message shows the guard.
 
 ```python
 if __name__ == '__main__':
