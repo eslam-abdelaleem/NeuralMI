@@ -869,8 +869,11 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     check_grid(analysis, grid, model, training, output, split, estimator,
                 quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several,
                 function=function, evaluation=evaluation, windowed=windowed)
-    check_requests(analysis, model, output, grid, y_data is not None or kind.offsets is not None,
-                    permutation is not None, corrected, several_terms=len(kind.terms) > 1, function=function)
+    # A quantity over time on one signal has a null of its own. The pairs of the channels of one recording have none.
+    has_y = y_data is not None or (kind.offsets is not None and pairwise is False)
+    check_requests(analysis, model, output, grid, has_y, permutation is not None, corrected,
+                    several_terms=len(kind.terms) > 1, function=function,
+                    directed='source' in getattr(kind, 'signals', ()))
 
     # The terms of a difference quantity (conditional MI, transfer entropy, interaction information and the named
     # quantities built on them) are separate trainings. They train and evaluate on the same rows only because

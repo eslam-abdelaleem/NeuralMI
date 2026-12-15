@@ -65,6 +65,17 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: what the implementing session had decided alone (F-30)
+
+- `transfer_entropy` and `conditional_transfer_entropy` on the pairs of the channels of one recording stop a permutation test as `mi` does (ruling G-15). The text names the source and the target. Both channels of a pair move together, so the null equals the observed value. A quantity over time on two signals or on one series keeps its null.
+- The source distribution leaves out `tests/` (`MANIFEST.in`, ruling G-28). Two of the tests read `reference/`, which the archive does not hold. The tests run from the repository.
+- The figure of one configuration with several repeats keeps the curves of all repeats, as the owner decided (ruling G-29).
+- The commit `c77ed21` gets its entry below.
+
+### Changed: the log line of a short call gives its training time to a tenth of a second (c77ed21)
+
+- A call on 2000 rows with 20 epochs printed "at most 0 s of training", because the time was rounded to whole seconds. It now prints 0.5 s. The entry was missing from the commit of 10 Dec 2026.
+
 ### Changed: the messages say what the library does (F-29)
 
 - The rule on a wrong name looks for a near name of its own place first. A name that no place has comes near a name of the place that differs in a few letters, or that is one of its words, so `bidirectional` gets `both_directions` and `x_data` gets `x`. A name that another place has comes near only when it differs in a letter or two, so `embedding_dim` of `dimensionality()` gets `embedding_dims` and the place of `embedding_dim`.

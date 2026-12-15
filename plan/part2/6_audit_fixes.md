@@ -1696,6 +1696,10 @@ The record of `established/rules_as_checks.py` is the same before and after the 
 
 **Change.** The rulings G-09, G-15, G-18, G-24, G-28 and G-29 settle the ten items.
 
+**As executed.** Earlier steps had done four items. F-24 gave the lag its rule (item 1, G-09). F-26 let `create_dataset` build the rows of a default call (item 2). F-05 left one function that resolves the streams, `data.plan.resolve_streams`, called by the two entry points, a call and `create_dataset` (item 4). Ruling G-29 keeps the figure of one configuration with several repeats as the owner decided, so item 9 changes nothing. The first table of "The check of the rulings against the written rules" has the clauses of the items 3, 5 and 6 (G-24 twice and G-18). The owner has not answered for them, so the step leaves them out, as the table of batches says. The step does the items 7, 8 and 10. `MANIFEST.in` prunes `tests/` (item 7, G-28). The archive held 102 files of `tests/` before and holds none now. The commit `c77ed21` gets its entry in `CHANGELOG.md`, from the words of its commit message (item 8). `transfer_entropy` and `conditional_transfer_entropy` on the pairs of the channels of one recording stop a permutation test as `mi` does (item 10, G-15). The engine judges such a call to have no second signal, and the text of the refusal names the source and the target. A quantity over time on two signals or on one series keeps its null.
+
+The record of `established/rules_as_checks.py` is the same before and after the step in all 638 calls. The checks give 20 failures, all of F-48. In `established/audit_reproductions.py` the first line of F-30 shows the refusal in place of a p-value of 0.30. The other lines of the six scripts print what they printed before, apart from a temporary path and the tag that the unpacked old code cannot see. The snapshot does not change. `tests/test_source_distribution.py` builds the archive from a copy of the files that the build reads. It fails on the manifest before the step. Two new tests of `tests/test_permutation.py` read the refusal of the pairs of one recording and the null of two signals and of one series. The first fails on the code before the step. `python -m pytest -m "not slow"` gives 3635 passed and 2 skipped. The documentation site builds without a warning.
+
 ---
 
 ### F-31 The smoothing function of the user is a setting of `nmi.Evaluation`
@@ -2530,7 +2534,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 - [x] F-27 Three more settings have two names
 - [x] F-28 More settings that a call accepts and does not read
 - [x] F-29 More messages that say what is not so
-- [ ] F-30 What the implementing session decided alone
+- [x] F-30 What the implementing session decided alone
 - [ ] F-31 The smoothing function of the user is a setting of `nmi.Evaluation`
 - [x] F-32 A categorical signal on a grid in time gets the labels of other samples
 - [x] F-33 A spike on the edge of a bin is counted on either side

@@ -550,3 +550,34 @@ class TestACircularShiftWithoutRoomStopsTheCall:
         result = nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=21, min_shift_fraction=0.45),
                         estimator=nmi.Estimator('gaussian'), seed=0, show_progress=False, verbose=False)
         assert result.get('p_value') == pytest.approx(1 / 22)
+
+
+class TestThePairsOfOneRecording:
+    """The pairs of the channels of one recording move together under a permutation, so they leave no null. Every
+    function of pairs stops such a call, with a text that names what the null would move."""
+
+    @staticmethod
+    def _recording():
+        z = np.random.default_rng(0).normal(size=(400, 3))
+        z[1:, 1] += 0.9 * z[:-1, 0]
+        return z
+
+    def test_transfer_entropy_stops_as_mi_does(self):
+        test = nmi.Permutation(n_permutations=3, warn_permutations_below=1)
+        with pytest.raises(ValueError, match=r"permutation=True needs a second signal, because the null moves the "
+                                             r"source against the target\. The pairs of the channels of one "
+                                             r"recording move together and leave no null to compute\."):
+            nmi.transfer_entropy(self._recording(), history_window=1, pairwise=[(0, 1)], permutation=test,
+                                 estimator=nmi.Estimator('ksg'), show_progress=False)
+        with pytest.raises(ValueError, match=r"because the null moves `x` against it"):
+            nmi.mi(self._recording(), pairwise=[(0, 1)], permutation=test, estimator=nmi.Estimator('ksg'),
+                   show_progress=False)
+
+    def test_two_signals_and_one_series_keep_their_null(self):
+        test = nmi.Permutation(n_permutations=3, warn_permutations_below=1)
+        z = self._recording()
+        two = nmi.transfer_entropy(source=z[:, :1], target=z[:, 1:2], history_window=1, permutation=test,
+                                   estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
+        one = nmi.active_information_storage(z[:, :1], history_window=1, permutation=test,
+                                             estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
+        assert 'p_value' in two.dataframe and 'p_value' in one.dataframe

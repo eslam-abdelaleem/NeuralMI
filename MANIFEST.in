@@ -1,8 +1,10 @@
 # The source distribution holds the package, pyproject.toml and the four files below.
 include CHANGELOG.md CITATION.cff LICENSE README.md
-# The files of the development do not ship: the plan, the rules of a session, the ideas file, the tutorial data
-# and the built documentation.
+# The files of the development do not ship: the plan, the tests, the rules of a session, the ideas file, the
+# tutorial data and the built documentation. The tool that builds the archive adds the files tests/test*.py by
+# itself, and the tests run from the repository.
 prune plan
+prune tests
 exclude CLAUDE.md IDEAS.md
 prune tutorials/data
 prune docs/_build
