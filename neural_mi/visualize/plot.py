@@ -13,7 +13,6 @@ import pandas as pd
 import numpy as np
 from matplotlib.ticker import MaxNLocator
 from typing import Optional, Dict, Any
-from matplotlib.lines import Line2D
 from neural_mi.defaults import default_of
 from neural_mi.messages import logger as _logger
 

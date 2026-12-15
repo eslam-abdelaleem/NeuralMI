@@ -146,3 +146,21 @@ def test_the_messages_name_no_earlier_name():
 def test_the_notebooks_name_no_earlier_name():
     found = _found(_cells())
     assert not found, "earlier names in the cells of the notebooks:\n" + "\n".join(found)
+
+
+# A call takes an estimator as nmi.Estimator(...) and refuses its name alone, so no text writes estimator='...'.
+SHORT_ESTIMATOR = re.compile(r"estimator='")
+
+
+def test_the_messages_and_the_pages_write_an_estimator_as_a_call_takes_it():
+    found = [where for where, text in _messages() + _pages() if SHORT_ESTIMATOR.search(text)]
+    assert not found, "estimator='...' where a call takes nmi.Estimator(...):\n" + "\n".join(found)
+
+
+# A message names what a caller passes a signal. The word stream is the name of an object inside the library.
+STREAM = re.compile(r"\bstreams?\b")
+
+
+def test_the_messages_say_signal_for_what_a_caller_passes():
+    found = [where for where, text in _messages() if STREAM.search(text)]
+    assert not found, "stream in a message, where the pages say signal:\n" + "\n".join(found)

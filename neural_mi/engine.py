@@ -17,7 +17,7 @@ from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Union
 import numpy as np
 import torch
 
-from neural_mi.analysis import estimate, report
+from neural_mi.analysis import report
 from neural_mi.analysis.assemble import build_results, merge_results
 from neural_mi.analysis.estimate import estimated_kind, offsets_of, prepare_offsets, stream_plan
 from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation, written_twice
@@ -40,8 +40,8 @@ from neural_mi.data.plan import (Stream, check_clocks, check_rate, check_record,
 from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import ROWS_AT_MOST_KEY, SPAN_KEY, STEP_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams
-from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA,
-                                RIGOROUS_SETTINGS, default_of, processor_setting, resolved as resolved_settings, setting)
+from neural_mi.defaults import (ARGUMENTS, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, RIGOROUS_SETTINGS,
+                                default_of, processor_setting, resolved as resolved_settings, setting)
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import call_verbosity, function_name, logger, signal_name, signal_words, user_stacklevel
 from neural_mi.models.embeddings import ENCODERS, encoder_class
@@ -1116,7 +1116,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     warn_depths_beside_a_list(settings, grid, call.set_by_caller)
     # The encoders of every configuration of a grid, and how each is loaded and trained.
     for params in grid_settings(settings, grid, ENCODER_CHOICES):
-        check_encoders(params, call.analysis)
+        check_encoders(params, call.analysis, tuple(grid or {}))
     # Announce what mi_weight and the lambdas mean whenever the bottleneck terms are in play. Each configuration of a
     # grid that differs in them is announced.
     for params in grid_settings(settings, grid, LOSS_SETTINGS):

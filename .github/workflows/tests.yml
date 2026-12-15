@@ -97,7 +97,7 @@ jobs:
           rm -rf plan paper.md paper.bib IDEAS.md CLAUDE.md
 
       - name: Run the guards of the files
-        run: pytest tests/test_docs_drift.py tests/test_public_surface.py tests/test_layers.py
+        run: pytest tests/test_docs_drift.py tests/test_public_surface.py tests/test_layers.py tests/test_earlier_names.py tests/test_notebook_imports.py
 
   package:
     # The wheel and the source distribution as PyPI would receive them.

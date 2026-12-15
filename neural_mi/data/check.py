@@ -225,7 +225,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
 def _warn_unit_scale(name: str, typical: float, typical_mean: float, warn_scale_factor_above: float) -> None:
     """The warning for a stream that its encoder leaves as it is while its channels sit far from unit scale,
     or far from zero."""
-    remedy = ("Model(use_input_scaling=True), the default, centres and scales each channel of a continuous stream "
+    remedy = ("Model(use_input_scaling=True), the default, centres and scales each channel of a continuous signal "
               "inside the network. Preprocessing(channel_transform='std') does so before the rows are built. Both leave "
               "every quantity unchanged.")
     if not 1.0 / warn_scale_factor_above <= typical <= warn_scale_factor_above:
@@ -257,7 +257,7 @@ def _warn_spread(name: str, spread: float, warn_scale_spread_above: float, scale
     if scaled:
         body = ("Its encoder scales each channel to unit scale and so gives every channel the same weight. "
                 f"{_SAME_WEIGHT} Model(use_input_scaling=False) keeps the channels' relative scales. Dividing the "
-                "stream by one number before the call, such as its overall standard deviation, then brings it near "
+                "signal by one number before the call, such as its overall standard deviation, then brings it near "
                 "unit scale.")
     else:
         body = ("The encoders leave the channels as they are. The loudest channels then dominate what the "

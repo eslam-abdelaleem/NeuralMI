@@ -125,7 +125,7 @@ _CHECKS_DOC = """    rigorous : bool or Rigorous, default=False
         defaults of the test, and ``Permutation(...)`` sets them.
 """
 _SETTINGS_DOC = """    preprocessing, model, training, evaluation, split, estimator, output : objects of their classes, optional
-        The groups of settings: the transforms of the streams, the networks, their training, how an estimate is
+        The groups of settings: the transforms of the signals, the networks, their training, how an estimate is
         read from a training run and checked, the split of the rows, the estimator and the output. Each is an object of its class, as in
         ``model=Model(embedding_dim=16)``. A group that is left out has its defaults. ``reference/PARAMETERS.md``
         describes each group.

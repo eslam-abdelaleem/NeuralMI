@@ -543,7 +543,7 @@ class Results:
         keys: a line for one key, a heatmap for two, bars for more (override
         with ``kind='line'|'heatmap'|'bar'``). A single configuration gets its
         figure of its analysis: the training curve for estimate (one bar with the
-        estimate when no network was trained, as with ``estimator='ksg'``),
+        estimate when no network was trained, as with ``nmi.Estimator('ksg')``),
         the extrapolation for rigorous, the components for the difference
         quantities, the MI against tau for precision, the matrix for pairwise
         and the curve over embedding dimensions for dimensionality.

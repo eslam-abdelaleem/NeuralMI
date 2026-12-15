@@ -412,7 +412,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
             warnings.warn(
                 f"{quantity_name} estimate is negative ({result * _scale:.4f} {_units}). The "
                 f"quantity cannot be negative. It is reported as 0 {_units} and the measured value "
-                f"is kept as {raw_key} in result.repeats. With estimator='{name}' it is a single "
+                f"is kept as {raw_key} in result.repeats. With nmi.Estimator('{name}') it is a single "
                 f"conditional estimate. A negative estimate is a value near zero that the estimator's "
                 f"bias and spread have moved below zero.",
                 DifferenceWarning, stacklevel=user_stacklevel(),
@@ -568,10 +568,10 @@ def _refuse_different_rows(terms: Sequence[tuple], n: int, quantity_name: str) -
                     f"I({label}) read different rows ({describe_rows(read[0][1])}, against "
                     f"{describe_rows(identity)}), so their difference would compare different "
                     f"stretches of the data and has no value. Each term builds its rows from the "
-                    f"streams it reads. Spike times start the grid at the first spike of those "
-                    f"streams and drop the windows where one of them is silent, and a W with a window "
+                    f"signals it reads. Spike times start the grid at the first spike of those "
+                    f"signals and drop the windows where one of them is silent, and a W with a window "
                     f"or step of its own is cut on a grid of its own. Bin spike times on one clock and "
-                    f"pass the counts as continuous streams, or give W the window and step of X."
+                    f"pass the counts as continuous signals, or give W the window and step of X."
                 )
 
 

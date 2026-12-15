@@ -101,7 +101,7 @@ def _seeds(task: Task):
 
 
 def _nonparametric(dataset, task: Task) -> Dict[str, Any]:
-    """A nonparametric estimate (``estimator='ksg'``) on every row of the dataset, in nats.
+    """A nonparametric estimate (``nmi.Estimator('ksg')``) on every row of the dataset, in nats.
 
     No network is trained, so there is no split, epoch or held-out value. The
     joint term of a difference, whose X is the pair (rest, conditioning set),
@@ -139,7 +139,7 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     that a pool of workers can pickle it.
 
     The parts run in order: the seeds, the rows, the sizes of the inputs, then the network, its training and its
-    result (:func:`_train`). A nonparametric estimator (``estimator='ksg'``) trains no network and returns
+    result (:func:`_train`). A nonparametric estimator (``nmi.Estimator('ksg')``) trains no network and returns
     after the sizes. A network whose training stops with a ``TrainingError`` is recorded as failed
     (:func:`_failed`), and the call goes on with its other networks. Any other exception stops the call.
     """

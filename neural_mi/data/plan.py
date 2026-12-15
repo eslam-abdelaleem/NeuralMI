@@ -52,7 +52,7 @@ from neural_mi.defaults import PROCESSOR_SETTINGS, default_of
 from neural_mi.devices import storage_device
 from neural_mi.exceptions import DataShapeError
 
-from neural_mi.places import check_value, class_place, listed_as, name_error, read_as, setting_place, wrong_value
+from neural_mi.places import check_value, class_place, listed_as, name_error, read_as, wrong_value
 from neural_mi.data.arrays import float_tensor, placed, with_window_axis
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (ONE_MISSING, WHOLE_TOLERANCE, WindowManager, common_period, edge_tolerance,
@@ -131,7 +131,7 @@ def check_record_settings(record, where: str) -> None:
         check_value(where.replace('()', f"({name}=...)", 1), entries[name], value, RECORD_CHOICES.get(name))
 
 
-def resolve_stream(data, time=None, processor=None, params=None, where: str = 'the settings of the stream') -> Stream:
+def resolve_stream(data, time=None, processor=None, params=None, where: str = 'the settings of the signal') -> Stream:
     """A stream with every setting its processor takes, from ``params`` or the schema's default.
 
     A setting that the processor does not take is refused with the message of the record of its kind. ``where``

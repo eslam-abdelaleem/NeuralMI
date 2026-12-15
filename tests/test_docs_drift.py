@@ -309,6 +309,13 @@ def test_every_code_name_the_reference_pages_give_exists():
     assert not stale, f"names the package no longer has: {sorted(set(stale))}"
 
 
+def test_the_example_of_the_oracle_runs_as_the_page_writes_it():
+    """The example of `LatentGaussian` in USING.md runs as the page writes it."""
+    blocks = re.findall(r"```python\n(.*?)```", (REFERENCE / 'USING.md').read_text(), flags=re.S)
+    example = next(block for block in blocks if 'LatentGaussian.shared(' in block)
+    exec(compile(example, 'USING.md', 'exec'), {})
+
+
 def test_the_api_reference_lists_every_public_name():
     """docs/source/api_reference.rst documents every name of neural_mi.__all__ by a directive of its own, and no
     other name of the top level of the package."""

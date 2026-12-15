@@ -66,6 +66,11 @@ class TestTheRuleOnNames:
             f"{function}(history_window=...) must be a whole number of at least 1. It is 0. {function}() counts its "
             f"windows in time steps.")
 
+    @pytest.mark.parametrize('key, setting', [('encoder', 'encoder'), ('critic', 'critic')])
+    def test_a_wrong_choice_of_a_grid_says_sweep_grid(self, key, setting):
+        assert _refusal(lambda: nmi.mi(X, Y, sweep_grid={key: ['foo']}, **FAST)).startswith(
+            f"nmi.Model({setting}=...) in sweep_grid must be ")
+
     def test_an_argument_of_a_function_shows_the_call(self):
         assert _refusal(lambda: nmi.Training(window_size=3)).endswith(", as in mi(..., window_size=...).")
 

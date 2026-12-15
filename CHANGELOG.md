@@ -65,6 +65,18 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: words, pages and unused imports after the 53 commits (F-62)
+
+- The example of `LatentGaussian` in `reference/USING.md` writes `latent_dim=2` and runs as the page writes it.
+- The messages and the pages write an estimator as a call takes it, as in `nmi.Estimator('smile')`. The warning about the ceiling of a held-out value ended with "estimator='smile' has no log(n) ceiling".
+- The warnings about the scale of a signal, the refusal of terms that read different rows and the API page say signal where they said stream.
+- `reference/PARAMETERS.md` lists the groups whose settings a grid takes: `Model`, `Training`, `Evaluation`, `Split` and `Output`, with the estimator and its options. It says that a grid over a setting of the data check or over `Output(units=...)` is refused with the reason.
+- The pages write `coding_precision` where they wrote `precision`, and analysis where they wrote procedure.
+- The refusal of a wrong encoder of a grid says `in sweep_grid`, as the refusal of every other value of a grid does.
+- `reference/USING.md` says that a plain estimate of an estimator that trains no network is a measured value. Below zero it is reported as 0 and `n_zero_repeats` does not count it. `reference/PARAMETERS.md` says that the gap of a blocked split rounds to the even number at a half.
+- The job of the tree of `main` runs the guards that read the files of the repository, `tests/test_earlier_names.py` and `tests/test_notebook_imports.py`.
+- Nine imports that no line of the package used are gone.
+
 ### Changed: the table of the analyses, a refusal that names the function of the call and the size of a generator (F-61)
 
 - The table of the analyses takes the word of the library. The class `Mode` is now `Analysis`, the table `MODES` is now `ANALYSES` and the module `analysis/modes.py` is now `analysis/analyses.py`.

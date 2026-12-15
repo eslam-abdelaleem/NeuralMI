@@ -71,7 +71,7 @@ InfoNCE is the general-purpose choice. SMILE suits a true MI that may be large c
 
 ## Estimating mutual information from neighbours (KSG)
 
-`estimator='ksg'` trains no critic. Instead, the Kraskov-Stögbauer-Grassberger estimator measures the information from the distances between rows. For each row $i$, it finds the distance $\epsilon_i$ to the $k$-th nearest neighbour of the row in the joint space of $X$ and $Y$ under the max norm. It then counts the rows strictly closer than $\epsilon_i$ in each marginal space ($n_x(i)$ and $n_y(i)$):
+`nmi.Estimator('ksg')` trains no critic. Instead, the Kraskov-Stögbauer-Grassberger estimator measures the information from the distances between rows. For each row $i$, it finds the distance $\epsilon_i$ to the $k$-th nearest neighbour of the row in the joint space of $X$ and $Y$ under the max norm. It then counts the rows strictly closer than $\epsilon_i$ in each marginal space ($n_x(i)$ and $n_y(i)$):
 
 $$
 \hat I(X;Y) = \psi(k) + \psi(N) - \left\langle \psi(n_x + 1) + \psi(n_y + 1) \right\rangle,

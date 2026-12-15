@@ -31,14 +31,10 @@ from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, error_amplifi
 from neural_mi.analysis import report
 from neural_mi.analysis.report import scaled_inputs
 from neural_mi.analysis.runner import run_tasks
-from neural_mi.data.processors.spikes import spike_population_extent
 from neural_mi.data.arrays import as_tensor
-from neural_mi.data.plan import (RowPlan, Stream, TermRows, drop_note, report_dropped, resolve_stream,
-                                 retention_record, warn_lengths_without_clock)
+from neural_mi.data.plan import (RowPlan, Stream, TermRows, drop_note, report_dropped, retention_record,
+                                 warn_lengths_without_clock)
 from neural_mi.data.offsets import one_step_series, plan_by_offsets, spec_geometry
-from neural_mi.data.grid import samples_in
-from neural_mi.data.grid import resolve_step_size
-from neural_mi.data.shifters import safe_n_windows
 from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import PHASES_KEY, ROWS_AT_MOST_KEY, Roles, kept_rows, record_rows, row_geometry
 from neural_mi.data.streams import missing_after, prepare

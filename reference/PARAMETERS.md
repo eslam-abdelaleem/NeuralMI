@@ -24,7 +24,7 @@ The arguments of `nmi.mi(x, y, ...)` beside its two signals and the groups of se
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the settings of the records of a signal, the window of a function that cuts windows and `lag` for a function that takes a lag. A setting of a record reaches every signal whose record has it. A lag in the grid pairs X with the other signals at each value, as the argument `lag` does. In a grid the name of the estimator is the key `estimator`. Each option of an estimator is a key of its own, as in `sweep_grid={'n_neighbors': [3, 8]}`. |
+| `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. The keys are the settings of `Model`, `Training`, `Evaluation`, `Split` and `Output`, the estimator and its options, the settings of the records of a signal, the window of a function that cuts windows and `lag` for a function that takes a lag. The call reads the settings of the data check (those of `Preprocessing`, `Evaluation(warn_rows_below=...)` and `Evaluation(warn_retained_window_fraction_below=...)`) and `Output(units=...)` once for all its configurations, so a grid over one of them is refused with the reason. A setting of a record reaches every signal whose record has it. A lag in the grid pairs X with the other signals at each value, as the argument `lag` does. In a grid the name of the estimator is the key `estimator`. Each option of an estimator is a key of its own, as in `sweep_grid={'n_neighbors': [3, 8]}`. |
 | `n_repeats` | `1` | How many times each configuration runs. Each repeat trains its networks from seeds of its own. The result gives the mean and the spread over the repeats (`estimate_mean`, `estimate_std`). |
 | `window_size` | `None` | The window of the call. It cuts the rows of every record of a signal (`nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical`) and of every plain array of one or two dimensions. Such an array is a continuous signal without a clock. It is in the unit of time of the signals ([USING.md](USING.md#units-of-time)). `mi`, `conditional_mi`, `interaction_information`, `dimensionality` and `coding_precision` take it. A function over time reads its signals at their time step and takes no window. |
 | `step_size` | `None` | The distance between the starts of two windows, in the unit of `window_size`. Without a step the windows tile the recording. |
@@ -229,7 +229,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `split_method` | `'blocked'` | `'blocked'` holds out contiguous stretches, for time series. `'random'` holds out random samples, for independent samples. |
 | `train_fraction` | `0.9` | Fraction of the samples used for training. |
 | `n_test_blocks` | `5` | Number of contiguous test stretches under `'blocked'`. |
-| `split_gap_fraction` | `0.5` | Gap left between training and test stretches as a fraction of a test block. The gap is that fraction of a block, rounded to the nearest whole number of rows. The data check gives the blocks and the gap in the log. Each training gives the rows that its gaps leave out and the rows that it trains on in a line of the log. When the network trains on a smaller share of the rows that are not held out than `Evaluation(warn_retained_window_fraction_below=...)`, the line is a warning. |
+| `split_gap_fraction` | `0.5` | Gap left between training and test stretches as a fraction of a test block. The gap is that fraction of a block, rounded to the nearest whole number of rows and to the even number at a half. The data check gives the blocks and the gap in the log. Each training gives the rows that its gaps leave out and the rows that it trains on in a line of the log. When the network trains on a smaller share of the rows that are not held out than `Evaluation(warn_retained_window_fraction_below=...)`, the line is a warning. |
 | `train_indices`, `test_indices` | `None` | An explicit split given as two lists. It overrides the settings above. The indices address the rows that the network trains on, so they are refused where those rows are not the ones passed in: with a `lag`, in transfer entropy, with `rigorous=True`, with the lagged split of `dimensionality()`, for records of a signal, for the windows of plain arrays (a window and a step of one sample keep the samples as the rows) and for the rows that a quantity over time builds. |
 
 ## `Estimator`
@@ -297,7 +297,7 @@ These settings are those of the permutation test. A call asks for the test with 
 
 ### `dimensionality()`
 
-The arguments of `nmi.dimensionality(x, y=None, ...)` that are its own. The function also takes the arguments of the table of [`mi()`](#mi-and-the-other-functions) but `lag`, `pairwise`, `rigorous` and `permutation`. [USING.md](USING.md#dimensionality) describes the procedure.
+The arguments of `nmi.dimensionality(x, y=None, ...)` that are its own. The function also takes the arguments of the table of [`mi()`](#mi-and-the-other-functions) but `lag`, `pairwise`, `rigorous` and `permutation`. [USING.md](USING.md#dimensionality) describes the analysis.
 
 | Parameter | Default | Meaning |
 |--|--|----|
@@ -317,7 +317,7 @@ With `embedding_dims='auto'` the function chooses the values of `embedding_dim` 
 
 ### `coding_precision()`
 
-The arguments of `nmi.coding_precision(x, y, ...)` that are its own. The function also takes the arguments of the table of [`mi()`](#mi-and-the-other-functions) but `lag`, `pairwise`, `rigorous` and `permutation`. [USING.md](USING.md#coding_precision) describes the procedure.
+The arguments of `nmi.coding_precision(x, y, ...)` that are its own. The function also takes the arguments of the table of [`mi()`](#mi-and-the-other-functions) but `lag`, `pairwise`, `rigorous` and `permutation`. [USING.md](USING.md#coding_precision) describes the analysis.
 
 | Parameter | Default | Meaning |
 |--|--|----|

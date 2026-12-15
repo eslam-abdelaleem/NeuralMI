@@ -297,7 +297,7 @@ def warn_about_ceiling(estimate: float, held: Optional[float], train_ceiling: Op
             f"The held-out MI ({held:.4f} {units}) is near its ceiling of log({test_rows}) = {test_ceiling:.4f} "
             f"{units}. InfoNCE cannot give more than this when each evaluation scores {test_rows} held-out rows. "
             f"The value is above Evaluation(warn_ceiling_fraction_above={warn_ceiling_fraction_above:g}) of the ceiling, so the true MI may "
-            f"be higher. {advice} estimator='smile' has no log(n) ceiling.",
+            f"be higher. {advice} nmi.Estimator('smile') has no log(n) ceiling.",
             UserWarning, stacklevel=user_stacklevel())
         return 'held-out'
     if train_ceiling is not None and estimate > warn_ceiling_fraction_above * train_ceiling:

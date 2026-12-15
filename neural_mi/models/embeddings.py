@@ -1251,13 +1251,14 @@ def loads_pretrained_weights(name: Optional[str]) -> bool:
         return False
 
 
-def unknown_encoder(name: str, key: str = 'encoder') -> ValueError:
-    """The error for an encoder that neither the library nor torchvision knows."""
+def unknown_encoder(name: str, key: str = 'encoder', place: Optional[str] = None) -> ValueError:
+    """The error for an encoder that neither the library nor torchvision knows. ``place`` writes where the call gave
+    it, as ``nmi.Model(encoder=...) in sweep_grid`` for a value of a grid."""
     names = "torchvision.models.list_models(module=torchvision.models) lists their names."
     vision = (f"Every classification network of torchvision is accepted as well. {names}" if torchvision_names()
               else f"Every classification network of torchvision is accepted once torchvision is installed with "
                    f"pip install \"neural_mi[vision]\". {names}")
-    return ValueError(wrong_value(f"nmi.Model({key}=...)", name, f"an encoder of the library "
+    return ValueError(wrong_value(place or f"nmi.Model({key}=...)", name, f"an encoder of the library "
                                   f"({listed_as([repr(n) for n in ENCODERS], 'or')}) or a network of torchvision")
                       + f" {vision} A class of your own goes in nmi.Model(custom_encoder=...).")
 

@@ -541,8 +541,9 @@ ENCODER_CHOICES = ('estimator', 'critic', 'custom_critic', 'encoder', 'custom_en
                    'freeze_encoder', 'encoder_y', 'custom_encoder_y', 'use_pretrained_weights_y', 'freeze_encoder_y')
 
 
-def check_encoders(params: Dict[str, Any], analysis: str) -> None:
-    """The encoders of one configuration of a call, checked before any work.
+def check_encoders(params: Dict[str, Any], analysis: str, grid_keys=()) -> None:
+    """The encoders of one configuration of a call, checked before any work. ``grid_keys`` are the keys of the grid
+    of the call, so that the refusal of an encoder of the grid says so, as the refusal of every value of a grid does.
 
     An encoder that neither the library nor torchvision knows stops the call. So does
     ``use_pretrained_weights=True`` for an encoder without weights to load. A frozen encoder with random weights
@@ -554,7 +555,7 @@ def check_encoders(params: Dict[str, Any], analysis: str) -> None:
     for key in ('encoder', 'encoder_y'):
         name = params.get(key)
         if isinstance(name, str) and encoder_class(name) is None:
-            raise unknown_encoder(name, key)
+            raise unknown_encoder(name, key, f"{setting_place(key)} in sweep_grid" if key in grid_keys else None)
     critic = params.get('critic') or _default_critic(analysis)
     if (params.get('custom_critic') is not None or not embeds_each_side(critic)
             or not trains_network(params.get('estimator') or default_of('estimator'))):
