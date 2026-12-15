@@ -1,6 +1,6 @@
 # Part 2: the fixes after the audit
 
-**State on 13 Dec 2026.** A second session audited the branch `streamlined` at commit `f2a49a2` on 10 Dec 2026. It changed no file of the library. This file lists every fix that the audit found, as steps in the form of the other files of this folder. The owner decided on 10 Dec 2026 that the implementing session makes the fixes and that the audit checks each batch afterwards. The part "The decisions of the owner" lists what the owner decided on that day and on 11 Dec 2026. The part "What waits for the owner" says whether a step still needs a decision. A second audit followed on the same day. It compared the library with each written rule and with each step of the plan. Its steps are F-24 to F-31. Two readers then tried to refute ruling G-09 on the lag. Their check found the fault of F-32. The owner asked on the same day whether the audit is complete. It was not: no audit had tested the rows of a call on data with a known content. A third pass ran such tests. The part "What the audit covers and what it does not" gives its results, and F-32 to F-35 have what it found. On 11 Dec 2026 the owner asked how the offset of the windows could change a precision at all. The questions of that day gave the rule of G-32 and the present form of F-35. The owner also set no limit on the length of a function (F-36). The implementing session then made the batches `release` and `bugs`. The audit checked both on 11 Dec 2026. The part "The reviews of the batches" gives the results. The review of `bugs` amended ruling G-31 and added the steps F-37 and F-38. The owner decided on the same day that these two steps run now. The implementing session made them. The audit checked them on 11 Dec 2026. Both are done. The review found that a categorical signal that is slower than the window is held by every window near it since F-32. The owner then asked whether the library has a rule for such labels. It has one, item 11 of "The rule in detail". Ruling G-31 of the audit had replaced it. The owner had not been asked. The owner said on 11 Dec 2026 that an audit applies the written rules and writes no new one. The audit then checked each of its rulings against the plan. The part "The check of the rulings against the written rules" has the result. F-39 and F-40 repair the reading of the labels. On 12 Dec 2026 the owner confirmed the wording of the rules for an audit and chose the reading of each of the two steps. On 13 Dec 2026 the owner chose what a slot of labels holds when two labels fall into it (F-40). On the same day the owner gave the audit the list of a separate audit of the branch, with fifteen findings and three places where this file works against the library. The audit ran each of them. The part "The findings of the separate audit of 13 Dec 2026" has the result and the steps F-41 to F-50. The owner answered four open points of that part on the same day: F-45, F-49, F-50 and one sentence of ruling G-14. A reader on a smaller model then checked the ten new steps against the pages and the tests, and the audit corrected seven of them. The owner said on the same day that the work may miss faults and may hurt what works. The audit wrote two checks for this, `established/rules_as_checks.py`. The part "The rules as checks, and a record of what each call returns" has them. The implementing session then made the third round of `bugs`, the steps F-39 and F-40. The audit checked the round on 13 Dec 2026. Both steps do what their field **Change** asks. The review found four faults in the two readers of labels. The steps F-51 to F-53 have them. The file has 53 steps.
+**State on 15 Dec 2026.** A second session audited the branch `streamlined` at commit `f2a49a2` on 10 Dec 2026. It changed no file of the library. This file lists every fix that the audit found, as steps in the form of the other files of this folder. The owner decided on 10 Dec 2026 that the implementing session makes the fixes and that the audit checks each batch afterwards. The part "The decisions of the owner" lists what the owner decided on that day and on 11 Dec 2026. The part "What waits for the owner" says whether a step still needs a decision. A second audit followed on the same day. It compared the library with each written rule and with each step of the plan. Its steps are F-24 to F-31. Two readers then tried to refute ruling G-09 on the lag. Their check found the fault of F-32. The owner asked on the same day whether the audit is complete. It was not: no audit had tested the rows of a call on data with a known content. A third pass ran such tests. The part "What the audit covers and what it does not" gives its results, and F-32 to F-35 have what it found. On 11 Dec 2026 the owner asked how the offset of the windows could change a precision at all. The questions of that day gave the rule of G-32 and the present form of F-35. The owner also set no limit on the length of a function (F-36). The implementing session then made the batches `release` and `bugs`. The audit checked both on 11 Dec 2026. The part "The reviews of the batches" gives the results. The review of `bugs` amended ruling G-31 and added the steps F-37 and F-38. The owner decided on the same day that these two steps run now. The implementing session made them. The audit checked them on 11 Dec 2026. Both are done. The review found that a categorical signal that is slower than the window is held by every window near it since F-32. The owner then asked whether the library has a rule for such labels. It has one, item 11 of "The rule in detail". Ruling G-31 of the audit had replaced it. The owner had not been asked. The owner said on 11 Dec 2026 that an audit applies the written rules and writes no new one. The audit then checked each of its rulings against the plan. The part "The check of the rulings against the written rules" has the result. F-39 and F-40 repair the reading of the labels. On 12 Dec 2026 the owner confirmed the wording of the rules for an audit and chose the reading of each of the two steps. On 13 Dec 2026 the owner chose what a slot of labels holds when two labels fall into it (F-40). On the same day the owner gave the audit the list of a separate audit of the branch, with fifteen findings and three places where this file works against the library. The audit ran each of them. The part "The findings of the separate audit of 13 Dec 2026" has the result and the steps F-41 to F-50. The owner answered four open points of that part on the same day: F-45, F-49, F-50 and one sentence of ruling G-14. A reader on a smaller model then checked the ten new steps against the pages and the tests, and the audit corrected seven of them. The owner said on the same day that the work may miss faults and may hurt what works. The audit wrote two checks for this, `established/rules_as_checks.py`. The part "The rules as checks, and a record of what each call returns" has them. The implementing session then made the third round of `bugs`, the steps F-39 and F-40. The audit checked the round on 13 Dec 2026. Both steps do what their field **Change** asks. The review found four faults in the two readers of labels. The steps F-51 to F-53 have them. On 14 Dec 2026 the owner asked the implementing session to go through every step that needs no answer of the owner and to bring them for one review. The session made 53 commits. They hold every such step but F-49. The audit checked them on the same day. No call of its two records returns something that a step does not name. No check fails. The review found the points of the steps F-54 to F-65. A written sentence settles ten of them. Two went to the owner. On 15 Dec 2026 the owner agreed that the ten steps and F-49 run, chose `n_samples` for the argument `T` and decided that a sample rate that conflicts with the time stamps stops the call. On the same day the owner chose the reader of F-64 and the bound of F-65. The owner then asked whether the review covers the last message of the implementing session, with its 21 points. The audit checked each point. Five were missing. They are items of F-57, F-59 and F-62 now. No point waits for the owner. The file has 65 steps.
 
 Three words need a note. "The audit" is the session that wrote this file. A step of this file has the letter F and a number, as in F-05. The letter is a suggestion of the audit. "The earlier form" is the library before Part 2, with `nmi.run(x, y, mode=...)` and the group `nmi.Processing`.
 
@@ -9,7 +9,7 @@ Three words need a note. "The audit" is the session that wrote this file. A step
 The rules of `README.md` ("How to use this plan") and of `HANDOVER.md` ("How one step is done") apply to every step. Five points are specific to this file.
 
 1. Line numbers refer to commit `f2a49a2`. They drift with the first steps, so find each symbol by its name.
-2. `established/audit_reproductions.py` runs every behaviour that this file reports as a call. Each line of its output starts with the step that the line belongs to. Its docstring contains the output at `f2a49a2`. Run it before and after a step, as `python plan/part2/established/audit_reproductions.py 2>/dev/null`. It takes about 25 seconds. Twenty-four more scripts of that folder print the numbers of single steps: `wrong_values.py` (F-20), `flow_map.py` (the map of a call), `split_gap_overlap.py` (F-21), `lag_with_the_time_logic.py` (G-09 and F-24), `rows_of_every_path.py` (F-32 and F-33), `mechanics_checks.py` (F-34), `networks_against_exact_values.py`, `settings_never_run.py`, `dimension_and_precision.py` (the earlier form of F-35), `moved_rows_of_every_path.py`, `offset_moves_both_signals.py`, `offset_with_exact_pairing.py` and `offset_on_trials_with_gaps.py` (F-35), `labels_beside_their_samples.py` (F-37 and F-38), `spikes_on_edges_after_the_fix.py` (F-38 and F-23, item 10), `labels_slower_than_the_window.py`, `labels_under_each_reading.py`, `which_window_holds_a_slow_label.py` and `two_labels_in_one_slot.py` (F-39 and F-40), `separate_audit_reproductions.py` (F-41 to F-50, F-26, item 6, and F-29, item 20), `rules_as_checks.py` (the two checks of 13 Dec 2026), `labels_far_from_their_slot.py` (F-51), `label_readers_after_the_third_round.py` (F-52 and F-53), and `package_shape.py` (F-10, item 28, and F-36). The folder `established/probes_10dec/` has the probes of the third pass.
+2. `established/audit_reproductions.py` runs every behaviour that this file reports as a call. Each line of its output starts with the step that the line belongs to. Its docstring contains the output at `f2a49a2`. Run it before and after a step, as `python plan/part2/established/audit_reproductions.py 2>/dev/null`. It takes about 25 seconds. Twenty-eight more scripts of that folder print the numbers of single steps: `wrong_values.py` (F-20), `flow_map.py` (the map of a call), `split_gap_overlap.py` (F-21), `lag_with_the_time_logic.py` (G-09 and F-24), `rows_of_every_path.py` (F-32 and F-33), `mechanics_checks.py` (F-34), `networks_against_exact_values.py`, `settings_never_run.py`, `dimension_and_precision.py` (the earlier form of F-35), `moved_rows_of_every_path.py`, `offset_moves_both_signals.py`, `offset_with_exact_pairing.py` and `offset_on_trials_with_gaps.py` (F-35), `labels_beside_their_samples.py` (F-37 and F-38), `spikes_on_edges_after_the_fix.py` (F-38 and F-23, item 10), `labels_slower_than_the_window.py`, `labels_under_each_reading.py`, `which_window_holds_a_slow_label.py` and `two_labels_in_one_slot.py` (F-39 and F-40), `separate_audit_reproductions.py` (F-41 to F-50, F-26, item 6, and F-29, item 20), `rules_as_checks.py` (the two checks of 13 Dec 2026), `labels_far_from_their_slot.py` (F-51), `label_readers_after_the_third_round.py` (F-52 and F-53), `review_of_14_dec_reproductions.py` (F-54 to F-63 and F-65), `a_window_on_stamps_that_drift.py` (F-64), `wider_record_of_calls.py` (the review of 14 Dec 2026), `every_setting_at_infinity.py` (F-57), and `package_shape.py` (F-10, item 28, and F-36). The folder `established/probes_10dec/` has the probes of the third pass.
 3. A step that changes a behaviour gets a test that fails on the code before it. The owner asked for this in the reviews of the phases W, T and A.
 4. A step has the fields of the other files. Two fields are added. **Waits for** names the decision that the step needs before it runs. **Older** says that the behaviour exists in the library of Part 1 as well, so the step repairs no error of Part 2.
 5. A step applies a written rule and quotes it in its field **Rule**. The owner said on 11 Dec 2026 that an audit writes no new rule. `CLAUDE.md` has the five rules that follow from it ("An audit or a review applies the written rules"). A ruling of this file is no written rule. A step whose fix would change a written sentence waits for the owner. A step changes only what it names. The implementing session and the audit run the same calls on the code before a step and on the code after it, for every kind of input that the changed code reads and for every value of a setting that it reads. A difference that the step does not name is a finding.
@@ -74,6 +74,10 @@ Four readers on a smaller model started the third pass and were stopped before t
 | The warning about labels that are stamped far from their slot, on 58 kinds of time stamps | The number in the warning is the count of F-40 in all 58 calls. The call warns in 8 of the 14 calls in which X and the labels share their time stamps. Every row of these calls holds the labels of the samples of X. With the setting that the warning names, 7201 of 19906 to 10288 of 20000 rows hold them with a window of one sample. `nmi.mi` then gives 0.18 and 0.12 bits where the default gives 0.99 (F-51) | `established/labels_far_from_their_slot.py` |
 | A label that is slower than the window, on a regular clock and at the bound of its rule | With a step of one label period the call cuts its rows by sample number. The offset of the windows then moves X by up to one step against a label that stays. A window then holds a label that is stamped up to 1.8 windows from its start. `nmi.mi` gives 0.01 bits there, where the same time stamps with a jitter of 0.01 ms give 1.00. Of 266 labels that lie 0.45 windows after a start, 195 are held by two windows (F-52) | `established/label_readers_after_the_third_round.py`, parts 1 and 2 |
 | Two labels with one time stamp under `reading_method='timestamps'` | The call stops. The reader of F-40 holds both labels when it is called alone. Two spikes with one time stamp run. With two labels on every time stamp the measured period is 0 s (F-53) | the same script, part 3 |
+| A lag in time, time stamps with a jitter, a second sample rate and the two readings of labels, in 142 calls that the first record lacks | On `b542968` a lag had no effect for two signals with a clock. `mi` at `lag=0.02` gave the estimate of the lag 0, 0.04 bits, where the delay of Y gives 2.01 bits (F-24). On `12369ec` every changed call belongs to F-24 or to F-26 | `established/wider_record_of_calls.py`, `record` and `compare` |
+| The rows of the two routes of a row plan, for the same signals on exact time stamps and with a jitter of 0.01 ms | 108 pairs of calls. On `12369ec` no row at an equal start holds other samples. On `b542968`, 4264 rows of 4 pairs did (F-25, item 12) | the same script, `rows` |
+| A permutation test on rows that are given as a list | The mean of 19 null values is 0.37 bits, where the same rows as an array give 0.01 bits (F-54) | `established/review_of_14_dec_reproductions.py` |
+| The first sample of a window on time stamps that drift | 3831 to 7756 of about 20000 starts read another sample than the nearest one. `nmi.mi` gives 0.34 to 0.71 bits for an exact value of 2.04 (F-64) | `established/a_window_on_stamps_that_drift.py` |
 
 The owner asked on 10 Dec 2026 for three points that no audit had covered: the networks against exact values, `dimensionality` and `coding_precision`, and the 37 settings that the audit had never run by name. The four rows from the networks to the 37 settings are these three points. They found an earlier form of F-35 and no other fault. That form named windows that are aligned to events as the cause. The owner asked on 11 Dec 2026 how the offset could change a precision at all, because it moves both signals and acts on the training only. The owner asked again the same day whether the moved windows of both signals are still perfectly paired. The last five rows of the table are the check of these questions. The owner's description of the design is right. It holds for two signals that are cut by one clock. The fault lies in the offsets that a call draws. A signal on another clock cannot follow them, so one signal moves against the other (F-35). Two readers on a smaller model then tried to refute the rows and the estimates of F-35. They changed no file. They found no wrong number. They found the case of a categorical signal, the condition of the two clocks, the narrower form of the trial case and three gaps in the script of the rows, and F-35 has all of them. The audit ran each of their findings again before it took it.
 
@@ -125,6 +129,8 @@ The 1237 checks find seven of the fifteen findings of the separate audit from th
 
 **What comes next.** The audit widens the two checks before the fourth round of `bugs` starts. The wider form takes every setting of the tables of the library as a key. It adds the kinds of data of the earlier probes, the two measurements and a small set of calls that train a network. The audit told the owner of this plan on 13 Dec 2026. The owner has not answered on it.
 
+**What was added on 14 Dec 2026.** The fourth round ran with the checks as they were, on the owner's word of 13 Dec 2026. `established/wider_record_of_calls.py` is the first widening. It records 142 calls of kinds that the first record lacks: a lag in time on signals with a clock, time stamps with a jitter beside exact ones, a second signal at another rate and the two readings of labels. Its command `rows` builds the rows of 108 pairs of calls on the two routes of a row plan and compares the rows that start at the same time. The first record held no call in which a lag in time moves a signal with a clock. Such a call returned the estimate of the lag 0 until F-24. No check saw it. The two scripts still hold no trained network, no call of `dimensionality` or of `coding_precision`, no figure and no saved result.
+
 ## The decisions of the owner
 
 The owner answered the fifteen questions of the first audit on 10 Dec 2026. The table gives what is decided. Its row on the offset of the windows is of 11 Dec 2026. A step that the table names no longer waits for that point.
@@ -161,6 +167,10 @@ The owner answered the fifteen questions of the first audit on 10 Dec 2026. The 
 | The last sentence of ruling G-14 | The refusal of a grid over a setting that nothing reads stands. The owner's words of 13 Dec 2026 are "i don't understand, we had a rule for this, right?". The library has that rule (`reference/USING.md:692-699`), so the sentence of the ruling is withdrawn |
 | F-50 | The tag is a point of the release. The owner's words of 13 Dec 2026 are "the final polishing and packaging will happen later" |
 | Every open point | A choice that the grammar or the rest of the library settles is no choice for the owner. The audit settles it by the rule and brings only the questions that no rule settles (the part "The rulings by the grammar") |
+| The steps of the review of 14 Dec 2026 | The ten steps F-54 to F-63 and F-49 run. The audit asked on 14 Dec 2026 "Do the ten steps of the table and F-49 run? Name the ones that should not." The owner answered on 15 Dec 2026 with "yes" |
+| The size argument `T` | `generate_shared_latent_gaussian` takes `n_samples`, as five other generators do. The owner's word of 15 Dec 2026 is "agree" (F-61, item 3) |
+| A sample rate beside time stamps of another rate | The call stops. The owner's words of 15 Dec 2026 are "so here we're giving two conflcting things to describe the same signal, right? then we shouldn't proceed with either, we agreed that wrong things don't run and we don't assume and correct from our selves." The owner chose the bound on the same day, with the words "2a": the two conflict when their periods differ by more than 1 % (F-65) |
+| F-64 | Reader b. A window starts with the sample that the reader of today gives where both samples around its start lie within a quarter of a period of the line of their stretch. Elsewhere the nearer time stamp decides. The owner first asked on 15 Dec 2026 whether the point is the offset of the windows on an uneven time axis. The step then got one window as its example and three readers. The owner chose with the words "1b" |
 
 ## The second audit, by rule
 
@@ -362,6 +372,26 @@ The owner said on 11 Dec 2026 that an audit applies the written rules and writes
 | G-13 | The decision of 10 Dec 2026 as this file records it: "`custom_smoothing_fn` stays and becomes a setting of `nmi.Evaluation`" | The setting gets the name `custom_curve_smoothing` | The decision names the setting by its present name | F-31 |
 | G-32 | Item 12 of "The rule in detail" (`README.md:1128`) and the items 5 and 6 of W-13. There each signal moves by whole samples of its own under any offset, and the rows of a grid in time always move | The offset is a whole number of periods of every signal. The rows do not move where no such offset lies inside one step | The owner gave the rule of the shift on 11 Dec 2026 and read the form of the ruling. No words of the owner name the case without a move | F-35 |
 
+**The eleven clauses, sorted on 14 Dec 2026.** The 53 commits of 14 Dec 2026 left each of these clauses out, as the paragraph above asks. The audit then read each clause again, with its written sentence and with every decision of the owner on its subject. A clause that only the audit wrote is withdrawn, because the written sentence stands (rule 3 of the audit rules of `CLAUDE.md`). A clause that a decision of the owner or a sentence of a page covers is a step now. The owner can overrule each line.
+
+| Ruling | What holds | What happens |
+|---|---|---|
+| G-31 | The owner's choices of 12 and 13 Dec 2026 | Done with F-39 and F-40 |
+| G-18 | X-09, **As executed**, confirmed by the owner on 8 Dec 2026 | The clause is withdrawn. `nmi.set_verbosity('INFO')` and `nmi.set_verbosity(2)` run |
+| G-19 | W-02, **As executed** | The clause is withdrawn. What `create_dataset` returns keeps `x_data` and `y_data` |
+| G-20 | N-07, item 5, under the heading "Decided" | The clause is withdrawn. `models/embeddings.py` keeps its name |
+| G-21, `use_torch` | A-09, **As executed** | The clause is withdrawn |
+| G-21, `T` | A-09, **As executed**: "The size argument keeps its three names (`n_samples`, `n_windows`, `T`), because the change of the step does not list them." Decision 4 of `CLAUDE.md`: "A setting has one name everywhere." | The two sentences meet here. `generate_shared_latent_gaussian` alone takes `T`. Five generators take `n_samples`. The owner agreed to `n_samples` on 15 Dec 2026 (F-61, item 3) |
+| G-24, the setting of `nmi.Categorical` | W-05, **As executed** | The clause is withdrawn |
+| G-24, the layers | E-14, **As executed** (`3_engine.md:727`): "`visualize` and its modules are in layer 1, and `results` is in layer 2." | Nothing changes. The sentence of E-14 is later than the table of `README.md:2174` and says what the test checks |
+| G-01 | The owner decided on 10 Dec 2026 that one thing has one word. Row a of the table of F-07 has `ANALYSES` and `Call.analysis` | F-61, item 1 |
+| G-02, the name of the function in a refusal | Principle 5 and `reference/TESTING.md:179` | F-61, item 2 |
+| G-02, entries of its own for the conditional transfer entropy | E-03, **As executed** | The clause is withdrawn. A result of `conditional_transfer_entropy` keeps the symbol and the figure of `transfer_entropy`. The heading of its summary names the function |
+| G-13 | The decision of 10 Dec 2026 names `custom_smoothing_fn` | The clause is withdrawn |
+| G-32 | The owner's words of 11 Dec 2026 on a shift of one signal against the other | F-56 |
+
+The two clauses with a note in the table below are sorted as well. The clause of G-17 is withdrawn. F-59 gives such a call the warning of `reference/USING.md:709`. The clause of G-26 on the gap of the split is withdrawn. No written sentence asks for a gap that is rounded up. The clause also changes numbers. The gap stays "rounded to the nearest whole number of rows" (`reference/PARAMETERS.md:232`), with a half rounded to the even number, as the docstring of `block_layout` says. F-62, item 9, gives the page these words. The bounds of a circular shift stay as F-46 has them.
+
 **The clauses that no written sentence covers.** The rulings settle them by the grammar of the names, by the form of the rest of the library, by arithmetic or by a general rule that does not name the point. The owner said on 10 Dec 2026 that a point that the grammar or the rest of the library settles is no choice for the owner. The table lists each such clause, so that the owner sees what the audit added. Two clauses have a note, because they change what a call does.
 
 | Ruling | The clause | What it follows |
@@ -401,7 +431,7 @@ The readers did not check the references to lines of code, the measured numbers,
 
 ## What waits for the owner
 
-Two points wait, the points 7 and 22 below. The owner answered the points 4 to 6 on 12 Dec 2026 and the points 8, 9, 10, 12 and 13 on 13 Dec 2026. Point 7 is the list of the clauses of the rulings that change a written sentence. The points 9 to 14 come from the list of the separate audit of 13 Dec 2026. The points 11 and 14 are settled by a rule and by the order of this file, and the owner can overrule them. The points 16 to 21 come from the review of the third round of `bugs`. A written sentence settles each of them. The owner can overrule each. Point 22 comes from the same review and waits for the owner. The owner answered the two points on the lag on 10 Dec 2026 (G-09 and G-30) and gave the rule for the offset of the windows on 11 Dec 2026 (the table of the decisions). The first three points below are records, so that a reader sees what the owner said and what the audit drew from it.
+No point waits since 15 Dec 2026. The owner chose the reader of point 22 (F-64) and the bound of point 28 (F-65) on that day. One assumption of the audit is open and marked in F-65. Labels that are read at their time stamps stay outside its refusal. The points 23 to 27 come from the review of 14 Dec 2026. A written sentence or a decision of the owner settles each of them. The owner agreed on 15 Dec 2026 that their steps run. The points 29 to 32 come from the check of the last message of the implementing session on 15 Dec 2026. The steps of the points 23 to 27 grew by them after the owner's agreement, so the owner can overrule each of the four. The owner answered the points 4 to 6 on 12 Dec 2026 and the points 8, 9, 10, 12 and 13 on 13 Dec 2026. Point 7 is the list of the clauses of the rulings that change a written sentence. The points 9 to 14 come from the list of the separate audit of 13 Dec 2026. The points 11 and 14 are settled by a rule and by the order of this file, and the owner can overrule them. The points 16 to 21 come from the review of the third round of `bugs`. A written sentence settles each of them. The owner can overrule each. Point 22 comes from the same review and waits for the owner. The owner answered the two points on the lag on 10 Dec 2026 (G-09 and G-30) and gave the rule for the offset of the windows on 11 Dec 2026 (the table of the decisions). The first three points below are records, so that a reader sees what the owner said and what the audit drew from it.
 
 1. *The form of G-32.* The owner's rule is that a shift moves the signals properly, wherever they come from and however they are specified. G-32 is this rule as the offsets that a call draws: a whole number of periods of every signal. One consequence is the audit's. Where no such offset other than 0 lies inside one step, the call trains without the shift and says so in its log. `nmi.mi(X, Y, window_size=0.05)` with X at 100 Hz and Y at 20 Hz is such a call. The consequence follows from the rule, because every other offset moves one signal against the other, and from decision 1 of `CLAUDE.md`, because the call can run. The owner read it in the replies of 11 Dec 2026 and can overrule it.
 2. *The default.* The owner said on 11 Dec 2026 that the shift "is on by default" and is "an augmentation effectively whenever we have windows". The default therefore stays on. One kind of data loses information under a proper shift as well: windows in which the place of a sample carries the information, as in trials (F-35, item 8). The owner pointed out on 11 Dec 2026 that trials have gaps between them unless they are concatenated. A window that is a whole trial then never moves, and the default costs nothing (1.81 bits with and without the offset). The loss is left for trials without gaps (0.59 of 2 bits and 0.68 of 3.32 bits, against 1.84 and 3.08 with the offset off), for windows that are shorter than their trial (0.26 against 0.76 bits) and for calls with spike signals only. The library cannot tell these from a recording without events. The call therefore says in its log that the windows move, the warning about an unresolved curve names the setting, and the pages name the case (the items 4 to 6 of the change of F-35). These three follow principle 4 and the owner's words of 10 Dec 2026, "whenever we ignore something, we should tell".
@@ -409,22 +439,32 @@ Two points wait, the points 7 and 22 below. The owner answered the points 4 to 6
 4. *Which window holds a label that is slower than the window (F-39).* Since F-32 every window near such a label holds it. The change came with ruling G-31 of the audit. The owner said on 11 Dec 2026 that the rule of the plan comes back where it is consistent. The written rules settle that a label is held once and that the call drops a window without a label and says so. They do not settle which window holds the label. Item 11 gives it to the window that it falls in. The reading of a continuous window gives it to the window whose start is nearest. The first gives 0.00 bits for two of three meanings of a label when the labels lie just before the starts of the windows. Labels lie there when they begin after X on a clock whose period is a whole number of windows. The second gives 0.79 bits where the first gives 0.97, for one meaning and for labels that lie late in their windows. The audit suggested the window whose start is nearest. The owner chose it on 12 Dec 2026.
 5. *Labels whose time stamps lie on no clock (F-40).* The reader of today reads every categorical signal as samples on a clock. With labels at random times, 93 of 658 labels are held by no window and 27 by two. The library before the batch read such labels as they were recorded, under two of its three encodings. The sentence of the plan that did so cannot read labels on a clock, so the library has to know which kind a signal is. F-40 puts three ways side by side: a setting of the user, a test of the time stamps, and a clock only. The audit suggested the setting. The owner chose it on 12 Dec 2026.
 6. *The wording of the five rules of `CLAUDE.md`.* The owner asked on 11 Dec 2026 for something that keeps an audit from a new rule. The audit wrote the part "An audit or a review applies the written rules" of that file. The owner confirmed its wording on 12 Dec 2026.
-7. *The clauses of the rulings that change a written sentence.* The first table of "The check of the rulings against the written rules" has eleven of them. Ten have not reached the code. Until the owner answers for a clause, the written sentence stands and the step leaves the clause out. The second table has two clauses with a note, in G-17 and in G-26. They change what a call does and follow no written sentence.
+7. *The clauses of the rulings that change a written sentence.* The first table of "The check of the rulings against the written rules" has eleven of them. Ten have not reached the code. Until the owner answers for a clause, the written sentence stands and the step leaves the clause out. The second table has two clauses with a note, in G-17 and in G-26. They change what a call does and follow no written sentence. The audit sorted all of these clauses on 14 Dec 2026 (the table "The eleven clauses, sorted on 14 Dec 2026" of that part). One point is left for the owner. `generate_shared_latent_gaussian` takes its size as `T`, where five generators take `n_samples`. A-09, **As executed**, keeps the three names of the size. Decision 4 of `CLAUDE.md` gives a setting one name everywhere. The audit suggested `n_samples`. The owner agreed on 15 Dec 2026 (F-61, item 3).
 8. *What a slot holds when two labels fall into it (F-40).* Under `reading_method='timestamps'` and `encoding_method='full_trajectory'` two labels can fall into one slot. The code before the batch kept the later one. No written sentence covers the point. It changes which samples a call reads. The owner asked on 12 Dec 2026 which ways the library has. F-40 gives five with their numbers. Where one label stays, 158 of 664 labels are left out. The audit suggested that the slot counts the labels of each category. The owner chose this way on 13 Dec 2026.
 9. *The last sentence of ruling G-14.* The library refuses a grid over a setting that nothing in the call reads. It warns about such a setting when it is fixed. `reference/USING.md:692-699` gives the reason of the refusal. Such a grid "would run the same call under different labels". A sentence of G-14 would have let such a grid warn and run. The owner said on 13 Dec 2026 "we had a rule for this, right?". The library has the rule, so the sentence is withdrawn and nothing changes in the library.
 10. *A plain estimate of KSG below zero (F-45).* `nmi.mi(x, y, estimator=nmi.Estimator('ksg'))` returns -0.0495 bits on two independent signals. The same estimator reports 0 with `estimate_raw` and a warning in a rigorous call, in `conditional_mi` and in `transfer_entropy`, as two sentences of the pages say. The owner decided on 13 Dec 2026 that the plain estimate does the same.
 11. *The figure and the summary of a list that has the value 0 (F-48, item 3).* The audit first asked the owner which view such a result has. The owner answered on 13 Dec 2026 that the point was not clear. The pages say which figure a configuration gets. The library follows them for one call at 0 and for one call at 2. Each configuration of a list is therefore drawn as what it estimated, in any order of the list. The result as a whole is summarised as the quantity that the call named, as a list without 0 is today. That last sentence follows the rest of the library and no written sentence.
-12. *A list of lags or of windows with `n_workers` (F-49).* The owner decided on 13 Dec 2026 that the values of a list get the workers. Two forms do so. The step takes the one in which the trainings of all values go to the runner in one list, as the trainings of the pairs do today. The other form gives the workers to the values and runs what is inside a value in sequence. It would make a ladder and a permutation test inside a list slower than today. The owner has not answered on the form.
+12. *A list of lags or of windows with `n_workers` (F-49).* The owner decided on 13 Dec 2026 that the values of a list get the workers. Two forms do so. The step takes the one in which the trainings of all values go to the runner in one list, as the trainings of the pairs do today. The other form gives the workers to the values and runs what is inside a value in sequence. It would make a ladder and a permutation test inside a list slower than today. The owner has not answered on the form. The implementing session stopped at item 5 of the step on 14 Dec 2026. The audit then settled the interface by the way the library runs the pairs (F-49, "After the stop at item 5"). The owner can overrule it.
 13. *The tag `v1.0.0` (F-50).* The owner said on 13 Dec 2026 that the final polishing and packaging happen later. The point runs with P-05.
-14. *When the steps of the separate audit run.* Six of them repair wrong output of a call of today: F-41 to F-46. The table of the order has them as a fourth round of the batch `bugs`, after the third round and before `streams`. The owner decided for the second and the third round that they run now. The audit takes the same order for this round. The owner has not said so.
-15. *The two checks of `established/rules_as_checks.py`.* The owner said on 13 Dec 2026 that the work may miss faults and may hurt what works. The owner knew no check for either. The audit wrote two checks on the same day (the part "The rules as checks, and a record of what each call returns"). Rule 5 of the audit rules of `CLAUDE.md` asks for the comparison of each step, so the record is its tool and no question is open on it. The audit widens the two checks before the fourth round of `bugs` starts. The owner has been told and has not answered.
+14. *When the steps of the separate audit run.* Six of them repair wrong output of a call of today: F-41 to F-46. The table of the order has them as a fourth round of the batch `bugs`, after the third round and before `streams`. The owner decided for the second and the third round that they run now. The audit takes the same order for this round. The round ran on 14 Dec 2026, after the owner asked the implementing session to go through every step that needs no answer.
+15. *The two checks of `established/rules_as_checks.py`.* The owner said on 13 Dec 2026 that the work may miss faults and may hurt what works. The owner knew no check for either. The audit wrote two checks on the same day (the part "The rules as checks, and a record of what each call returns"). Rule 5 of the audit rules of `CLAUDE.md` asks for the comparison of each step, so the record is its tool and no question is open on it. The fourth round ran with the checks as they were. The first widening is `established/wider_record_of_calls.py` of 14 Dec 2026.
 16. *The count of the warning of F-40 (F-51).* The implementing session asked on 13 Dec 2026 whether the count stays as F-40 writes it or whether the audit writes another one. Item 5 of the field **Done when** of F-40 says of the 14 calls in which X and the labels share their time stamps: "None of its calls names `reading_method`." 8 of them name it. The setting makes their rows worse. A step is done when its field **Done when** holds, so the count changes and the owner is not asked. F-51 keeps the two bounds of the count and adds one condition. A label is not counted when every other signal on a clock holds, at the same place of the row, a sample with the time stamp of the label. The condition follows the sentence of `reference/USING.md` on a categorical window. It changes no row and no number.
 17. *The count stays in slots (F-51, item 5).* The implementing session named a second kind of labels that the count reaches, one label every 2 s with a jitter of 10 % of a period. Two sentences of F-40 differ for labels that are slower than the window. Its field **Rule** names a quarter of a period. Item 5 of its **Why** counts in slots. Item 4 of its **Change** names that item. The code follows the **Change**. The audit measured both. With a quarter of a period the call would warn for 4 of 1499 such labels, where it warns for 254 today. `nmi.mi` gives 0.67 bits there and 0.99 bits at a jitter of 0.1 %. The count stays as the **Change** has it.
 18. *A label that is slower than the window on a regular clock (F-52, item 1 of the change).* `reference/USING.md` states the rule of F-39. A call that cuts its rows by sample number does not apply it. Rule 6 of the audit rules of `CLAUDE.md` takes the path that does not follow a rule for the fault, so the owner is not asked. The step changes which samples such a call reads. `nmi.mi` gives 0.01 bits there today, where the same time stamps with a jitter of 0.01 ms give 1.00.
 19. *A label 0.45 windows after a start (F-52, item 2 of the change).* Two windows hold it. Item 1 of the change of F-39 gives each label one window when the step is as long as the window. Item 1 of the change of W-13 gives a comparison of times "a small tolerance, so that the rounding of a time stamp does not decide".
 20. *Two labels with one time stamp (F-53).* The call stops on them under `reading_method='timestamps'`, although the reader of F-40 holds both. Principle 2 lets the library refuse a call "only when it cannot give it a meaningful answer". With two labels on every time stamp the period of item 1 of "The rule in detail" is 0. The owner agreed on 8 Dec 2026 that no option chooses another period, so such a call stops with a message that gives the reason.
 21. *Item 3 of the field **Done when** of F-39.* The item asked that no label of a row is stamped outside its window. The owner chose the window whose start is nearest to the label, so a label just before a start belongs to the window that starts there. 52 of the 100 labels of the script are stamped up to 4 ms before their window. The text of the item was wrong and the code is right. The audit corrected the item on 13 Dec 2026.
-22. *A continuous window on time stamps that drift.* Where the time stamps lie more than half a period off the clock of their stretch, a window starts with the sample before its start at every row, or with the sample after it at every row. With intervals of 10 ms that have a noise of 2 %, 7657 of 20000 rows start with another sample than the nearest one. Item 3 of "The rule in detail" names "the sample nearest to the start of the window". W-13, **As executed**, reads the sample "that is nearer on that clock", the clock of the stretch. The two sentences differ on such stamps. The point changes which samples a call reads. The audit brings it to the owner with an example for each kind of data. No step has it yet.
+22. *A continuous window on time stamps that drift.* Where the time stamps lie more than half a period off the clock of their stretch, a window starts with the sample before its start at every row, or with the sample after it at every row. With intervals of 10 ms that have a noise of 2 %, 7657 of 20000 rows start with another sample than the nearest one. Item 3 of "The rule in detail" names "the sample nearest to the start of the window". W-13, **As executed**, reads the sample "that is nearer on that clock", the clock of the stretch. The two sentences differ on such stamps. The point changes which samples a call reads. F-64 has it since 14 Dec 2026. The owner asked on 15 Dec 2026 whether the point is the offset of the windows. It is the first sample of every window, moved or not. The step now has one window as its example, a measured line for each kind of time stamps and three ways. The audit suggested the second way. It keeps the reader of today where the time stamps lie within a quarter of a period of their line and takes the nearer time stamp elsewhere. The owner chose it on 15 Dec 2026.
+23. *The clauses of the rulings that are withdrawn.* The audit sorted the clauses of point 7 on 14 Dec 2026. Nine are withdrawn, because a written sentence stands or because no written sentence asks for the change: G-18 on `set_verbosity`, G-19 on `x_data` and `y_data`, G-20 on the file of the encoders, `use_torch` of G-21, the setting of `nmi.Categorical` of G-24, the entries of G-02 for the conditional transfer entropy, the name of G-13, the refusal of G-17 and the gap of the split of G-26. Nothing changes in the library for them. The layers of G-24 stand as E-14 has them.
+24. *A plan without an offset of whole periods (F-56).* Six of the 37 cases of the moved rows have no offset of whole periods but 0. F-35 left them with the offsets of their route, because the audit had listed the case as a clause that waits. `nmi.mi(X, Y, window_size=0.05)` with X at 100 Hz and Y at 20 Hz then moves X against Y and gives 0.36 of 2.00 bits. The other order of the signals gives 1.77 bits. The owner's words of 11 Dec 2026 are that a shift of one signal against the other destroys information. F-56 therefore moves no row of such a plan, as point 1 above describes.
+25. *Three names with "mode" and a refusal that names another function (F-61).* The decision of 10 Dec 2026 gives one thing one word, so `Mode`, `MODES` and `analysis/modes.py` take the word "analysis". A refusal of `conditional_transfer_entropy` names `transfer_entropy`. Principle 5 and a sentence of `reference/TESTING.md` ask for the name of the call.
+26. *A threshold at infinity (F-57).* The step F-20 of the audit asked that every number is finite. Eleven thresholds without an upper bound ran with `float('inf')` before the step and stop now. They run with 1e300. Decision 1 of `CLAUDE.md` lets the library refuse only what it cannot do, so the eleven take infinity again.
+27. *Two arguments of `plot_sweep_curve` (F-63).* Item 12 of F-09 said that nothing reads `true_value` and `estimated_values`. The function read both. A user could pass them. The implementing session deleted them as the item asked. The statement was the audit's error, so F-63 brings them back. The owner can leave them out.
+28. *A sample rate that disagrees with the time stamps (F-65).* `nmi.Continuous(x, timestamps=t, sample_rate=50)` on time stamps at 100 Hz counts the samples of a window by the rate, as item 1 of "The rule in detail" says. A delay of 0.03 s then shows at `lag=0.06`. The call says nothing. No written sentence says whether the call speaks. The audit put three ways before the owner. The owner decided on 15 Dec 2026 that such a call stops, because the rate and the time stamps describe one signal in two ways that conflict. One point is open. A period that is measured on time stamps never equals the period of a rate to the last digit, so the refusal needs a bound. F-65 has two bounds. The audit suggested a hundredth of a period. The owner chose it on 15 Dec 2026. Labels that are read at their time stamps stay outside the refusal, because their rate gives the length of a slot. This scope is an assumption of the audit. The owner has read it and has not answered on it.
+29. *A gap of the split that leaves few rows for the training (F-59, item 3).* `Split(split_gap_fraction=5.0)` on 600 rows trains on 82 of the 540 rows that are not held out and says so in the log only. The implementing session asked whether such a call warns and suggested the test that the library has for dropped windows. The review of 14 Dec 2026 had given the gap no warning, because no written sentence names it. Decision 1 of `CLAUDE.md` lets an unwise call warn and run. The plan has one test for a loss of rows, fewer than half. F-59 gives the gap that test, with the setting `warn_retained_window_fraction_below`.
+30. *A pair that a list names twice (F-59, item 2).* `pairwise=[(0, 1), (1, 0), (0, 1)]` gives the pair (0, 1) one row with two repeats and no warning. `lag=[0, 0]` warns. The row stays as the pages have it. F-59 adds the warning that every other value has when a list holds it twice.
+31. *More values that the one check refuses or lets through (F-57).* Eleven more settings without an upper bound ran with infinity before the 53 commits and stop now, as `gap_factor` and `max_gradient_norm`. The implementing session reads how the code uses each and lets the ones run that the code only compares with a measured value. A value of a signal such as 1e300 passes the check and is infinite in the rows of 32 bits. The call returns NaN. The check refuses such a value. The settings of an augmentation take the one check. The values inside `optimizer_params` and `scheduler_params` stay with torch.
+32. *Nine imports that nothing uses (F-62, item 11).* The owner decided on 10 Dec 2026 that the library has no dead code and no residue. The nine imports therefore go now and do not wait for F-36.
 
 ## The order
 
@@ -445,9 +485,10 @@ The steps are grouped in batches, as in Part 1. One batch is the work of one sit
 | `older` | F-20, F-21, F-22, F-23 | behaviour of Part 1 that the audit met on the way |
 | `time` | F-24, F-25, F-35 | the lag gives a wrong number today, and both steps need the one rule for a count and for a time. The offset of the windows gives a low number today for two signals with different sample rates, and its rule reads the periods of the signals |
 | `rules` | F-26, F-27, F-28, F-29, F-30, F-31, F-34, F-48, F-49 | the places that the second audit found, by the rule that each breaks. F-48 judges a call with a list for each value of the list. F-49 puts the trainings of every value of a list into one list of the runner. It follows `streams`, because F-05 and F-06 change the loop of the preparations |
+| after the review of 14 Dec 2026 | F-56, F-64, F-54, F-60, F-65, F-57, F-58, F-55, F-63, F-59, F-61, F-62, then F-49 | F-56, F-64, F-54 and F-60 change what a call computes or how long it runs, so they come first. F-65 stops calls that run today. F-57 and F-58 let calls run that stop today. F-55 and F-63 repair the record of a result. F-59, F-61 and F-62 change warnings, names, pages and imports. F-49 follows with the two points of its paragraph "After the stop at item 5". The owner agreed to these steps on 15 Dec 2026 |
 | `shape` | F-36 | optional and last, because six of its ten functions change in an earlier step |
 
-The batch `streams` names no ruling. Six steps of later batches rest on a clause of the first table of "The check of the rulings against the written rules": F-07 and F-08 of `registry`, F-16 of `words`, F-35 of `time`, and F-30 and F-31 of `rules`. Each of them leaves that clause out until the owner has answered for it. F-50 runs with P-05, at the release.
+The batch `streams` names no ruling. Six steps of later batches rest on a clause of the first table of "The check of the rulings against the written rules": F-07 and F-08 of `registry`, F-16 of `words`, F-35 of `time`, and F-30 and F-31 of `rules`. Each of them leaves that clause out until the owner has answered for it. The 53 commits of 14 Dec 2026 did so. The audit sorted the clauses on the same day. F-56, F-59 and F-61 have what they left. F-50 runs with P-05, at the release.
 
 ## The reviews of the batches
 
@@ -548,6 +589,83 @@ The audit started two readers on a smaller model for the round, because both ste
 8. *A continuous window on time stamps that drift.* This point has no step. Where the time stamps lie more than half a period off the clock of their stretch, a window starts with the sample before its start at every row, or with the sample after it at every row. With intervals of 10 ms that have a noise of 2 %, 7657 of 20000 rows start with another sample than the nearest one, up to 1.06 periods from their start. With a rate that falls by 0.2 % it is 7953 of 20000 rows. The call gives the largest distance in a line of its log. Item 3 of "The rule in detail" names "the sample nearest to the start of the window". W-13, **As executed**, says: "A start between two samples of one stretch reads the sample that is nearer on that clock." The two sentences differ on such stamps. The point changes which samples a call reads, so it waits for the owner. The audit has not yet brought it with an example for each kind of data.
 
 The audit wrote `established/labels_far_from_their_slot.py` and `established/label_readers_after_the_third_round.py` for the steps F-51 to F-53.
+
+### The 53 commits of 14 Dec 2026, checked on 14 Dec 2026
+
+The commits run from `6f23ef6` to `12369ec`. The commit before them is `b542968`. They hold the fourth round of `bugs` (F-51 to F-53 and F-41 to F-46) and the batches `streams`, `registry`, `dead`, `words`, `tests`, `older`, `time` and `rules`, without F-49. The owner asked the implementing session on 14 Dec 2026 to go through every step that needs no answer of the owner, without a stop for the audit, and to bring all of them for one review. No call of the two records returns something that a step does not name. No check fails. The steps stay ticked. The review found the points of the two lists below the table.
+
+| Check | Result |
+|---|---|
+| The record of `established/rules_as_checks.py` on `b542968` and on `12369ec` | 53 of 638 calls return something else. Each belongs to a step that names it: 27 to F-42 (grids over `bin_size` and `sample_rate`), 14 to F-26 (`create_dataset` builds one window fewer), 6 to F-24 (transfer entropy in both directions at the lag 2 reads one row more), 4 to F-48, item 4, and 2 to F-45 |
+| The checks of that script | 1318 checks of the eight kinds. None fails. On `b542968`, 196 of 1237 failed |
+| `established/wider_record_of_calls.py`, 142 calls of kinds that the first record lacks | 109 return something else. 68 are rows of `create_dataset` with one or two windows fewer (F-26). 36 are calls of `mi` at a lag on signals with a clock, 2 are calls of the pairs at a lag and 3 are calls of `transfer_entropy` at a lag (F-24). On `b542968` a lag had no effect for two signals with a clock. `mi` at `lag=0.02` gave the estimate of the lag 0, 0.04086 bits. It gives 2.01149 bits now, at the delay of Y. Transfer entropy at a lag stopped on time stamps with a jitter |
+| The rows of the two routes of a row plan, in 108 pairs of calls on exact time stamps and on the same stamps with a jitter of 0.01 ms | On `12369ec` no row at an equal start holds other samples. On `b542968`, 4264 rows of 4 pairs did, all with a second signal 0.46 periods late (F-25, item 12). 36 pairs still differ in which rows they have. A window of 2.5 samples gives 666 windows on one route and 798 on the other (F-25, item 2). With a second signal 0.3 or 0.46 periods late, the grid in time starts one sample of X later |
+| `python -m pytest` | 3683 passed, 2 skipped, in 444 s |
+| The documentation site | It builds without a warning |
+| The snapshot, 66 cases | Every stored number that changed is named in a paragraph **As executed**: three cases of F-35, two cases of F-24, the columns of F-45 and the four columns of the curvature of F-10 |
+| `established/networks_against_exact_values.py` | 26 of 26 trained estimates equal the recorded ones to two decimals |
+| The scripts of F-51 to F-53 | The field **Done when** of each step holds, with one item of F-51 that the audit had written wrongly (the second list below) |
+| Six readers on a smaller model, one for each group of steps | Each compared the commits of its steps with the fields of the steps and ran calls on the code before and after them. The audit ran again each finding that this file uses. Two findings did not hold. Whole floats as the row indices of a split are refused now, as the indices of channels were before. A pair that a list names twice stays two repeats of one row, as `reference/MESSAGES.md:318` says |
+
+The audit started the six readers, because 53 commits are too many to read against their steps in one sitting. They changed no file. The steps F-54 to F-65 have what the review found.
+
+1. *Faults in what a call computes or says.* A permutation test reads rows that are given as a list as spike trains (F-54, older). A plan without an offset of whole periods moves one signal against the other, in one order of the signals only (F-56). A call without a device times steps that can be many times larger than its training steps (F-60, older).
+2. *Refusals that go too far.* F-20 refuses infinity for eleven thresholds that ran with it (F-57). F-34 refuses three scripts whose workers never reach the call (F-58).
+3. *The record of a result.* `row_lags` is missing for `conditional_mi` and for `transfer_entropy`. `settings` holds the lag, the step and the span of one configuration and the default of `warn_networks_above` (F-55). A result whose settings hold a function of the user cannot be saved, or cannot be loaded (F-63).
+4. *Two statements of this file that were not true.* Item 12 of F-09 named two arguments of `plot_sweep_curve` as read by nothing. The function read both. A user could pass them. They are gone. Item 9 of F-09 said that no public call reaches the refusal of a result without a figure (F-63).
+5. *Words and pages.* Ten places say something else than the library does (F-62).
+6. *What the clauses of the rulings left.* The word "mode" stays in three names. A refusal names another function than the call (F-61). A fixed setting that the grid also sets runs without a word (F-59). The audit sorted the eleven clauses (the part "The check of the rulings against the written rules").
+7. *Two points for the owner.* The first sample of a window on a clock that drifts (F-64) and a sample rate that disagrees with the time stamps (F-65).
+
+The review also found smaller points. None needs a step.
+
+1. Three fields **Done when** of this file do not say what holds. Item 2 of F-51 asked that every line of part 2 of its script shows "no warning" under `clock`. The two lines of labels 0.3 periods after X warn, as item 8 of the **Why** of that step says. The audit corrected the item. The field of F-24 asks that both columns of line B8 show 0.98. They show 0.91 and 0.98. The paragraph **As executed** of the step gives the reason. The field of F-35 holds in full after F-56.
+2. Two paragraphs **As executed** differ from the code in a detail. The first paragraph of F-41 describes the form before its follow-up `3bd2052`. The paragraph of F-10 says "four exceptions" and names more.
+3. A reader reported that a saved network of `coding_precision` has the stem of the function since F-07, where it had `precision` (read). No field **Numbers** names it.
+4. Between two commits of the batch `dead`, a wrong critic in a grid stopped with an error of Python. `sweep_grid={'batch_size': [1]}` ran there. F-20 closed both. No commit from `5c50c00` on has them.
+5. F-20 gave five thresholds on a share the bound of 1. `warn_retained_window_fraction_below` had that bound before the step, so the five follow it.
+6. The implementing session reported that `result.animate()` did not return in 67 minutes. With the backend `Agg` the same call returns in 0.4 s. `animate()` calls `plt.show()`. A backend with a window waits there until the window closes. The audit found no fault of the library.
+7. The implementing session left points for the owner in its handover and in its paragraphs **As executed**. A written sentence settles most of them, so they are no questions. The gap of the split gets no warning, because no written test says when a gap changes how a result is read. Two plain arrays of different lengths without a window are refused (`reference/USING.md:401`). A pair that a list names twice stays two repeats of one row (`reference/MESSAGES.md:318`). `result.keys()` of a result with two lags is empty, as `reference/USING.md:106` says. A function over time at a negative lag reads one row more. The row is a valid row. `None` as a value of a grid is refused, because a value of a grid takes the entry of its setting (F-20, item 1).
+8. The check of `established/rules_as_checks.py` on `settings` reads the keys that a call varies. It does not read `row_lags`, `row_step` and `row_span` (F-55). The audit adds them when it widens the script.
+9. The docstrings of `established/label_readers_after_the_third_round.py` and of `established/separate_audit_reproductions.py` differ from the output of today in the lines that count the windows of `create_dataset` (F-26).
+
+The audit wrote three scripts for this review: `established/review_of_14_dec_reproductions.py`, `established/a_window_on_stamps_that_drift.py` and `established/wider_record_of_calls.py`.
+
+### The last message of the implementing session, checked on 15 Dec 2026
+
+The implementing session ended its work of 14 Dec 2026 with a message of 21 points for the owner. Each point had a suggestion. The owner gave the message to the audit on 15 Dec 2026 and asked whether the review covers everything. It did not. The review had settled 12 of the 21 points. It had missed five. Four more it had not tested or had not written down. The table has each point.
+
+| Point of the message | Its suggestion | Where this file has it |
+|---|---|---|
+| 1. The interface of F-49 | `modes.produce` takes the plans of all values. The pool of 2 workers is allowed | The same, in F-49, "After the stop at item 5" |
+| 2. Rows built already with different counts stop | Keep the refusal | Kept, by `reference/USING.md:401` |
+| 3. A large gap of the split says so in the log only | Warn below `warn_retained_window_fraction_below` | Missed. The review had given the gap no warning. F-59, item 3, takes the suggestion |
+| 4. A pair that a list names twice gets one row with two repeats | Keep the row and warn | Missed in part. The review kept the row and named no warning. F-59, item 2 |
+| 5. `keys()` of a result with several rows is empty | Keep the rule | Kept, by `reference/USING.md:106` |
+| 6. A sample rate beside time stamps of another rate | A warning | The owner decided that the call stops (F-65) |
+| 7. A plan without an offset of whole periods | Train without the offset | The same, in F-56 |
+| 8. The rounding of the gap | Keep it | Kept. F-62, item 9, gives the page the words |
+| 9. One more row at a negative lag | Confirm | Confirmed in the review |
+| 10. The cut of `equalize_rows` keeps the width of the plan | Confirm | Not tested in the review. Tested on 15 Dec 2026 and confirmed |
+| 11. A tuple of rows with the wrong number of parts stops | Confirm | Not in the review. The audit read the point in the paragraph **As executed** of F-23 and did not run it. A refusal with its reason follows decision 1 of `CLAUDE.md` |
+| 12. `coding_precision()` reads `n_workers` | The page wins | Not in the review. The page wins by rule 6 of the audit rules. The call opens a pool of 2 workers |
+| 13. `None` as a value of a grid stops | Confirm | Confirmed in the review |
+| 14. The table of the bounds of F-20 | Confirm | In part. F-57 has the bounds that go too far |
+| 15. Line B8 of F-24 | Accept | Accepted in the review |
+| 16. The values inside `optimizer_params`, `scheduler_params` and the augmentations reach torch unchecked | Leave them to torch | Missed. The two dicts of torch stay as they are. The augmentations are code of the library, so F-57, item 5, checks their settings |
+| 17. `result.animate(output_path=...)` did not return in 67 minutes | A step that finds the cause | The cause is found. No step |
+| 18. A call without a device runs for 18 minutes | A step that finds the cause | F-60 |
+| 19. A value beyond the range of 32 bits passes the check | Refuse it in the check | Missed. F-57, item 4 |
+| 20. A refusal names another function | Name the function of the call | The same, in F-61, item 2 |
+| 21. Imports that nothing uses | Delete them with F-36 | Missed. F-62, item 11, deletes them now |
+
+What the audit ran on 15 Dec 2026 for this check:
+
+1. *Point 10.* A run of the audit cut six plans to their first third and compared the rows with the first rows of the whole plan. On `12369ec` the cut holds the first rows of the plan in all six: spike times, labels with `encoding_method='full_trajectory'` and continuous signals, each with two windows. On `b542968` the cut of spike times had 8 slots for each neuron where the plan has 18. With the longer window it had 15 where the plan has 48. The docstring of `RowPlan.cut` says that the rows of a cut are the rows of the plan, so the change of F-23 follows a written sentence.
+2. *Point 12.* `established/audit_reproductions.py` had no guard of the main module. Since F-23 one of its lines passes `n_workers=2`. Since F-34 that line stopped with the message about the guard. The audit put the calls of the script into a function behind the guard. The line now shows a pool of 2 workers and no warning. The other 123 lines print what they printed before.
+3. *Point 17.* `result.animate(output_path='tracked2.gif')` on the call of the message returns in 0.8 s with the backend `Agg` and writes its file. `animate_training` writes the file first. It then calls `plt.show()` when `show` is true. True is the default. The default backend of a shell on the owner's machine is `macosx`. That backend opens a window and waits until a person closes it. The audit found no fault of the library.
+4. *Point 14.* `established/every_setting_at_infinity.py` gives every setting of every group and record the value `float('inf')`. 46 settings ran with it on `b542968`. None runs on `12369ec`. F-57, item 1, has the settings among them whose limit has a meaning at infinity.
+5. *Points 3, 4, 16, 19 and 21.* `established/review_of_14_dec_reproductions.py` has a line for each. The steps F-57, F-59 and F-62 quote them.
 
 ---
 
@@ -2362,7 +2480,7 @@ The owner's words are that the library parallelizes everything, and the second f
 
 **Change.**
 1. The trainings of every value of a list go to the runner in one list, with the `n_workers` of the call, as the trainings of every pair do. `estimates` takes a list of parts already. Each part has its plan, its settings and the values that name it. The data are still prepared once for each value.
-2. The networks of a ladder and the trials of a permutation test of every value go the same way. No call opens a pool with fewer workers than it opens today.
+2. The networks of a ladder and the trials of a permutation test of every value go the same way. No training of a call runs with fewer workers than it runs with today.
 3. The device of the call is chosen once for the list, as for every list of trainings (`runner.with_device`). `reference/USING.md:1007` says "The choice holds for every training of the call."
 4. The count of the rows for `equalize_rows` stays before the list (`engine._equalized`). The warnings and the lines of the log of a value reach the caller as those of every task do.
 5. The implementing session establishes first what each analysis hands to the runner today, as E-10, item 3, asks ("Establish first"). If the change needs an interface that this step does not name, it makes the case and stops.
@@ -2379,6 +2497,13 @@ The owner's words are that the library parallelizes everything, and the second f
 3. `python -m pytest` passes. The snapshot does not change.
 
 **As executed.** The step stopped at its item 5. The session established on `0fd821b` what each analysis hands to the runner. The estimate of a quantity hands one list with every training of the configurations of one value (`estimates([part])`), the networks of a ladder included. The pairs hand one list with the trainings of every pair of one value (`estimates(parts)`, one part for each pair). `dimensionality()` hands one list for each round of its fit (`dimensionality._fit`), with every split, `embedding_dim` and restart. A later round depends on the result of the first. `coding_precision()` hands one list with one task for each configuration. Each task trains its network and evaluates it at every tau. A permutation test hands one list of trials after the observed estimate. Each trial runs the producer of the analysis on a moved plan. `engine._run_preparation_grid` runs the values of a list one after the other. Each value runs the whole call: its checks, its plan, the lists above, its result and its null. The engine reaches the runner only through `modes.produce(analysis, plan, ...)` and `permutation.permutation_nulls(..., plan, ...)`. Both take the plan of one value. The form of the step needs the tasks of every value before any of them runs, so it needs an interface that the step does not name. In one interface each producer gives the tasks of a plan and builds its rows from their results. In another `modes.produce` takes the plans of all values, as `estimates` takes the parts of all pairs. Both split `engine._estimate` into the preparation of a value and the result of a value. Both give `permutation_nulls` the plans of all values. With a permutation test the observed networks of the values would form one list before the trials. `nmi.mi(x, y, window_size=[2, 3], permutation=nmi.Permutation(n_permutations=6), n_workers=4)` would then open a pool of 2 workers for the 2 observed networks and a pool of 4 for the 12 trials. Today it opens two pools of 4, one for the trials of each value. Item 2 of the change says "No call opens a pool with fewer workers than it opens today." The session put the case before the owner and changed no file of the library.
+
+**After the stop at item 5.** The audit read the case on 14 Dec 2026. Two points settle it. Neither needs the owner.
+
+1. *The interface.* The session named two interfaces. In the first, each producer gives the tasks of a plan and builds its rows from their results. In the second, `modes.produce` takes the plans of all values, as `estimates` takes the parts of all pairs. The step takes the second, because the library runs the pairs in this form already. `permutation.permutation_nulls` takes the plans of all values in the same way. Rule 4 of the audit rules of `CLAUDE.md` lets the way of the rest of the library settle a point that changes no sample and no number.
+2. *Item 2 of the change.* Its second sentence was "No call opens a pool with fewer workers than it opens today." The sentence is a text of the audit. It said more than it meant. With a permutation test in a list of 2 windows and `n_workers=4`, the 2 observed networks run one after the other today, without a pool. In the form of the step they run in a pool of 2 workers. The 12 trials then run in one pool of 4, where two pools of 4 run 6 trials each today. No training gets fewer workers than today. The item now says "No training of a call runs with fewer workers than it runs with today."
+
+The step runs with these two points.
 
 ---
 
@@ -2433,7 +2558,7 @@ The audit checked the third round on 13 Dec 2026 (the part "The reviews of the b
 
 **Done when.**
 1. The last line of part 1 of `established/labels_far_from_their_slot.py` shows that the number in the warning is the count of F-51 in 58 of 58 calls. The docstring of the script gets its output after the step.
-2. The 14 lines of part 1 for X and labels that share their stamps show a warning for 0 labels. Every line of part 2 shows "no warning" under `clock`. `established/labels_beside_their_samples.py` prints what it prints today. These three are item 5 of F-40. That script prints no warning, so the item is read off the new script.
+2. The 14 lines of part 1 for X and labels that share their stamps show a warning for 0 labels. The 14 lines of part 2 for shared time stamps show "no warning" under `clock`. The last two lines of part 2, with the labels 0.3 periods after X, keep their warning (item 8 of the **Why**). The audit corrected this item on 14 Dec 2026. Its first form asked for no warning in every line of part 2. `established/labels_beside_their_samples.py` prints what it prints today. These three are item 5 of F-40. That script prints no warning, so the item is read off the new script.
 3. The items 3 and 4 of the field **Done when** of F-40 still hold.
 4. `established/rules_as_checks.py` records the same 638 calls before and after the step.
 5. `python -m pytest` passes, the snapshot does not change, and the documentation site builds.
@@ -2500,9 +2625,350 @@ The audit checked the third round on 13 Dec 2026 (the part "The reviews of the b
 
 ---
 
+## After the review of 14 Dec 2026
+
+The implementing session made 53 commits on 14 Dec 2026, from `6f23ef6` to `12369ec`. They hold the steps F-51 to F-53, F-41 to F-48 and the steps of the batches `streams`, `registry`, `dead`, `words`, `tests`, `older`, `time` and `rules`, as far as a step needed no answer of the owner. The audit checked them on the same day (the part "The reviews of the batches"). The twelve steps below have what the review found. Ten of them need no answer of the owner, because a written sentence settles each. The owner agreed on 15 Dec 2026 that the ten run. The owner chose the reader of F-64 and decided F-65 with its bound on the same day. `established/review_of_14_dec_reproductions.py` runs each point but F-64 as a call. F-64 has `established/a_window_on_stamps_that_drift.py`.
+
+### F-54 A permutation test reads the kind of a signal from the plan
+
+**Older.** The commit before the 53 commits, `b542968`, prints the same four lines.
+
+**Why.** A permutation test moves X against the other signals and estimates again. It moves a spike population by a time and every other signal along its rows. `analysis/permutation.py` asks `arrays.is_spike_input` in two places which of the two a signal is. That function reads the form of the data. A list whose items have one axis counts as a list of spike trains. Rows that a caller gives as a list are such a list. `nmi.mi(x.tolist(), y)` on 300 rows of 2 channels returns the estimate of `nmi.mi(x, y)`, 2.4872 bits, because the plan of the call reads the list as the array. The permutation test reads the same list as 300 spike trains of 2 spikes each. With 19 permutations the mean of the null values is 0.0109 bits for the array. For the list it is 0.3699 bits with `shuffle_method='circular'` and 0.1295 bits with `'block'`. A null that is too high gives a p-value that is too high. The implementing session found the fault on 14 Dec 2026 and gave it no step, because a fix changes numbers.
+
+**Rule.** Principle 1: "Each concept is defined in one place, and every other place reads it from there." The plan of a call is the place that says what kind of signal a stream is. Rule 6 of the audit rules of `CLAUDE.md` takes the path that does not follow a rule for the fault.
+
+**Change.** The permutation test takes the kind of each stream from the plan of the call, where it asks for the room of a circular shift and where it moves a stream. `arrays.is_spike_input` no longer decides it there.
+
+**Tests.** With one seed, `nmi.mi(x.tolist(), y, permutation=nmi.Permutation(n_permutations=19))` returns the null values of the same call with the array, for both shuffles. The test fails on the code before the step.
+
+**Numbers.** The null values and the p-value change for rows or samples that are given as a list. They become those of the same data as an array. No estimate changes.
+
+**Done when.** The four lines of the script that start with F-54 show one mean of the null values for the array and for the list, for each of the two shuffles.
+
+---
+
+### F-55 The record of a result holds what each configuration read
+
+**Why.** F-24 gave a result the lag that each signal read, as `row_lags`. F-25 gave it the step and the span of a row as the plan cut them, as `row_step` and `row_span`. F-47 made `result.settings` the record of what the call ran. Three places of the record hold something else.
+
+1. *The lag that each signal read.* `repeats` has the column `row_lags` for `mi` only. `nmi.conditional_mi(X, Y, given=W, window_size=0.01, lag=0.03)` has no such column. `nmi.transfer_entropy(source=X, target=Y, history_window=1, lag=2)` has neither the column nor a key of `settings`.
+2. *A value of one configuration in `settings`.* `nmi.mi(X, Y, window_size=0.01, lag=[0, 0.03])` has `settings['row_lags'] = {'x': 0.0, 'y': 0.0}`. These are the lags of its first configuration. `repeats` has the lags of both. `nmi.mi(a, b, window_size=[4, 2])` has `settings['row_span'] = 4.0`, where `repeats` has 4.0 and 2.0. With `step_size=[4, 1, 2]`, `settings['row_step']` is 4.0.
+3. *A threshold that the call wrote.* `nmi.mi(a, b, warn_networks_above=50)` records `settings['warn_networks_above'] = 100`, the default. `engine._params_of` takes the key from the settings of the schema, where the argument of the call holds 50.
+
+**Rule.** For item 1, `reference/USING.md:458`: "`repeats` records the lag that each signal read in `row_lags`." The paragraph is about the four functions that take a lag. For item 2, the docstring of `engine._with_grid`: "No key holds the value of one configuration of the grid." `reference/USING.md:72` gives the form: "A setting that a grid or a list varies holds the values of the grid in the order of the call". For item 3, `reference/USING.md:67`: `settings` is "the full configuration the call ran with, defaults included".
+
+**Change.**
+1. `repeats` has the column `row_lags` for every function that takes a lag, with the lag that each signal of the call read. A function over time records its lag in steps of its grid.
+2. `settings['row_lags']`, `settings['row_step']` and `settings['row_span']` hold the value that every configuration read. Where the configurations differ, each key holds the values in the order of the call, as a setting that a list varies does.
+3. `settings['warn_networks_above']` holds the value of the call.
+
+**Tests.** `repeats` has `row_lags` for the four functions, with one lag and with a list of lags. A list of windows records both spans in `settings`. A call with `warn_networks_above=50` records 50. Each test fails on the code before the step.
+
+**Pages.** "Results" of `reference/USING.md` says where `row_lags`, `row_step` and `row_span` stand. `reference/TESTING.md` follows.
+
+**Numbers.** None change.
+
+**Done when.** In the eight lines of the script that start with F-55, each of the five calls with a lag shows `row_lags` in `repeats`. No call with a list shows the value of one configuration in `settings`. The last line shows 50.
+
+---
+
+### F-56 A plan without an offset of whole periods does not move its rows
+
+**Why.** F-35 made the offsets of the windows whole numbers of the periods of every signal that a call reads by its samples. Six of the 37 cases of `established/moved_rows_of_every_path.py` have no such offset but 0 inside one step. One of them is X at 100 Hz beside Y at 20 Hz with a window of 0.05 s. F-35 left these plans as they were, because this file listed the case as a clause of ruling G-32 that waits for the owner. Such a plan keeps the offsets of its route (`RowPlan.offsets`). Where the rows are cut by sample number, these are whole samples of its first signal. On the grid in time they are any time inside one step. Three faults follow.
+
+1. *One signal moves against the other.* `nmi.mi(X, Y, window_size=0.05)` draws 5 offsets of 0.01 s. X moves by them. Y has one sample for each step and stays. On the test of part 2 of `established/offset_moves_both_signals.py` the call gives 0.36 of 2.00 bits, with the diagnosis `'not_resolved'`. With `Training(use_random_window_offset=False)` it gives 1.84 bits.
+2. *The order of the two signals decides.* `nmi.mi(Y, X, window_size=0.05)` moves no row and gives 1.77 bits on the same data. On the recording of part 3 the two orders give 1.04 and 1.93 bits for an exact value of 2. Item 2 of the change of F-35 says "The offsets are the same in both orders of the signals."
+3. *The line of the log says what is not so.* The first call logs "The windows of the training rows move at each epoch by one of 5 offsets, the whole multiples of 0.01 inside one step of 0.05. Every signal moves by a whole number of its periods, so the rows stay paired." Y cannot move by 0.01 s. The second call logs that "the rows do not move".
+
+**Rule.** The owner's words of 11 Dec 2026 (the part "The decisions of the owner"): "the shift should've been on both sides. of course if you shift one against the other you're destroying information". The owner added that a shift "should shfit things properly wherever they're coming from or how they're specefied". In the six plans every offset but 0 moves one signal against the other. The library already moves no row for the second order of the signals and for rows one sample apart. Item 12 of "The rule in detail" and the items 5 and 6 of W-13 let each signal move by whole samples of its own under any offset. They are details of the author that are older than the owner's words. F-35 replaced them for every other plan. The owner read this consequence in the replies of 11 Dec 2026 and can overrule it (point 1 of "What waits for the owner").
+
+**Change.** Item 3 of the change of F-35 holds for every plan whose only offset of whole periods is 0, on both routes. Such a plan moves no row, keeps no step at its end and has no shifter. A default call says so in the line of the log that the second order has today. A call that sets `use_random_window_offset=True` by name warns. `RowPlan.offsets` loses the offsets of the route.
+
+**Tests.** The tests of `tests/test_offsets_of_the_rows.py` cover the six plans in both orders. No offset moves one signal against another. The two orders of 100 Hz beside 20 Hz with a window of 0.05 s read the same rows and log the same line. Each new test fails on the code before the step.
+
+**Pages.** "Window shifting" of `reference/USING.md` loses its sentence on the draws of a route without an offset of whole periods. `reference/MESSAGES.md` gets the entries of the two lines of the log, as item 6 of the change of F-35 asks. `reference/TESTING.md:174` names "eight pairs of clocks", where the test has six cases.
+
+**Numbers.** They change for a call whose signals have no offset of whole periods inside one step. Such a call trains on unmoved rows and reads the rows of the call with the offset off. The implementing session names the cases of the snapshot that change.
+
+**Done when.** The field **Done when** of F-35 holds in full. In `established/offset_moves_both_signals.py` the lines a and b of part 2 agree. So do the lines a and b of part 3. The column of the plan in `established/moved_rows_of_every_path.py` shows no offset that moves the signals apart in all 37 cases. The two lines of the script that start with F-56 show the same line of the log.
+
+---
+
+### F-57 The check of the values refuses only what a call cannot use
+
+**Why.** F-20 gave every value of a call one check (`places.check_value`). The field **Change** of that step asked "that the value is finite", for every number. Three kinds of value show where the check does more than the rule of the library asks, or less.
+
+1. *A threshold at infinity.* Eleven thresholds have no upper bound. They are `resolved_above_noise`, `warn_ceiling_fraction_above`, `warn_held_out_shortfall_above` and `warn_error_amplification_above` of `nmi.Evaluation`, `warn_residual_above` and `warn_leverage_above` of `nmi.Rigorous`, `warn_scale_factor_above`, `warn_scale_spread_above`, `warn_offset_above` and `warn_heavy_tail_above` of `nmi.Preprocessing`, and `warn_period_deviation_above` of `nmi.Continuous`. With `float('inf')` each of them ran on the commit before the 53 commits. Each stops now, as in "nmi.Preprocessing(warn_scale_factor_above=...) must be a finite number of at least 1.0. It is inf." All eleven run with 1e300. `nmi.Estimator('smile', clip=float('inf'))` ran without a clip and stops now, where `clip='none'` runs. `established/every_setting_at_infinity.py` gives every setting of every group and record the value `float('inf')`. On `b542968`, 46 of 145 settings ran with it. On `12369ec` none of 146 runs. Most of the 46 have no meaning at infinity, as a learning rate, a weight, a share with a bound of 1 or a list of names. Eleven more settings without an upper bound are limits of a rule: `max_gradient_norm` and `min_improvement_fraction` of `nmi.Training`, `above_zero_se`, `band_within_se`, `flat_top_change_fraction`, `too_fast_fall_noise`, `still_rising_noise` and `saturated_above_ceiling_fraction` of `nmi.Evaluation`, `max_fit_curvature_t` of `nmi.Rigorous`, `gap_factor` of `nmi.Continuous` and `burst_factor` of `nmi.Spikes`. The audit did not read how the code uses each of these eleven.
+2. *`None` for two shared arguments.* `n_workers=None` and `n_repeats=None` stop with "TypeError: '>' not supported between instances of 'NoneType' and 'int'". The first is older than the 53 commits. The second stopped with a reason before them. `warn_networks_above=None`, `lag=None`, `seed=None`, `window_size=None`, `equalize_rows=None` and `show_progress=None` run as the call without the argument.
+3. *The settings of a saved network.* `nmi.extract_embeddings(path, x, y, model=nmi.Model(critic='Separable'))` stops with `KeyError: 'Separable'`. `nmi.Model(embedding_dim=-3)` stops there with an error of torch. `nmi.Model(n_layers=0.5)` stops with a `TypeError` of Python. `nmi.mi` refuses each of the three with the text of a wrong value. The paragraph **As executed** of F-20 names `extract_embeddings` among the public functions that "use the same entries". The function checks the encoder and the device.
+4. *A value of a signal beyond the range of 32 bits.* The check of the values of a signal reads them as the caller gave them. The rows of a call hold numbers of 32 bits. A value of 1e300 is finite for the check and infinite in the rows. `nmi.mi(x, y)` with one such value in x runs and returns NaN, with the default estimator and with `nmi.Estimator('gaussian')`. The call gives a warning of numpy about an overflow and a warning of the library that x has constant channels. A value of `float('inf')` at the same place stops the call with "`x` holds 1 value that is NaN or infinite, in channel 0." The implementing session found the point on 14 Dec 2026.
+5. *The settings of an augmentation.* F-20 checks the names of the augmentations and of their settings. It does not check their values. `nmi.Training(augmentation_params={'gaussian_noise': {'std': 'a'}})` stops during the training with "TypeError: only integer tensors of a single element can be converted to an index". The augmentations are code of the library (`training/augmentations.py`). The values inside `optimizer_params` and `scheduler_params` are arguments of torch. Torch checks them. A weight decay of -1.0 stops with "Invalid weight_decay value: -1.0". A weight decay that is a string stops with a `TypeError` from torch.
+
+**Rule.** Decision 1 of `CLAUDE.md`: "The library refuses only what it cannot do. The message of a refusal gives the reason." A call can use a threshold at infinity, as it uses one at 1e300. The sentence "Every number must be finite" comes from the field **Change** of F-20, a text of the audit. No written rule of the library has it for a threshold. For the items 2, 3 and 5, the field **Done when** of F-20 allows no value that stops with an error of Python. For item 4, `reference/USING.md:519`: "A call refuses a signal that holds a value that is NaN or infinite before any work." A value that is infinite in the rows of the call is such a value. The two dicts of torch stay as they are, because torch is the one place that knows its arguments (principle 1). The implementing session suggested this for them.
+
+**Change.**
+1. The eleven thresholds and `clip` of `'smile'` take infinity. NaN stays refused. A threshold on a share keeps its bound of 1. A threshold that is a count keeps the rule of a count. The implementing session reads how the code uses each of the eleven further limits. A limit that the code only compares with a measured value takes infinity as well. The paragraph **As executed** names each of the eleven and says what infinity does there.
+2. `n_workers=None` and `n_repeats=None` are read as the six other shared arguments read `None`, as an argument that the call does not give.
+3. `extract_embeddings` checks the settings of its `model` with the one check, as a call does.
+4. The check of the values of a signal refuses a value that is not finite in the rows of the call, with the message of today.
+5. The settings of an augmentation take the one check. Each bound follows what the code of the augmentation can use. The paragraph **As executed** lists the bounds.
+
+**Tests.** Each of the eleven thresholds runs at infinity and stops at NaN. `clip=float('inf')` gives the estimate of `clip='none'`. The two calls with `None` return what the call without the argument returns. `extract_embeddings` refuses the three models with the text that `nmi.mi` gives. A signal with one value of 1e300 stops the call with every estimator. A wrong value of a setting of an augmentation stops the call before any work. Each test fails on the code before the step.
+
+**Pages.** `reference/PARAMETERS.md` follows where it gives the range of one of the eleven thresholds or of `clip`.
+
+**Numbers.** None change. Calls that stop today run.
+
+**Done when.** In the lines of the script that start with F-57, the eleven thresholds run at `float('inf')`. `clip=float('inf')` runs. The two lines of `None` run. Each line of `extract_embeddings` shows the text of the line of `nmi.mi` below it. The two lines with a value of 1e300 show the refusal. The line of the augmentation shows a refusal that names the setting. `established/every_setting_at_infinity.py` shows the settings that run at infinity. The paragraph **As executed** names the same ones.
+
+---
+
+### F-58 A script whose guard has another form runs
+
+**Why.** F-34 stops a call with several workers in a script without the guard of the main module, before a worker starts. `parallel.py` parses the source of the script and asks whether the line of the call lies inside a block `if __name__ == '__main__':` at the top level. It knows this one form. The script of the review runs six scripts that call `nmi.mi(..., n_repeats=2, n_workers=2)`. Two run: the script with the plain guard and the script whose guard calls `main()`. The script without a guard stops with the message of F-34, as that step asks. Three more stop with the same message, although no worker reaches their call. The first has a guard with a second condition, `if __name__ == '__main__' and not sys.flags.interactive:`. The second has its guard inside `try:`. The third has `if __name__ != '__main__': pass` and the call under `else:`. A worker imports the script under another name than `__main__`, so each of the three tests keeps the call from a worker.
+
+**Rule.** Principle 2: "The library refuses a call only when it cannot give it a meaningful answer, and the message gives the reason." The library can run the three scripts. The field **Change** of F-34 left the way of noticing a missing guard to the implementing session.
+
+**Change.** The call stops only where a worker would reach it. The three scripts run. The script without a guard stops with the message of today. How the call tells the two apart is for the implementing session.
+
+**Tests.** The test runs the six scripts of the script of the review. Five run with 2 repeats. The script without a guard ends within a few seconds with the message.
+
+**Numbers.** None change.
+
+**Done when.** The six lines of the script that start with F-58 show five scripts that run and one refusal, for the script without a guard.
+
+---
+
+### F-59 Three calls that owe their caller a warning
+
+**Why.** Three calls do something that their caller may not expect and say nothing about it. Items 2 and 3 come from the last message of the implementing session (the part "The reviews of the batches").
+
+1. *A fixed setting that the grid also sets.* `nmi.mi(a, b, model=nmi.Model(hidden_dim=8), sweep_grid={'hidden_dim': [16, 32]})` runs the two values of the grid. No warning and no line of the log names the 8. The same holds for `nmi.Estimator('ksg', n_neighbors=3)` beside a grid over `n_neighbors`. F-26, item 9, has the point. It waited with ruling G-17 of the audit. That ruling would stop such a call, as a window and a lag that are written twice stop today. The table of the rulings has a note on it. The note says that such a call can run.
+2. *A pair that a list names twice.* `nmi.mi(z, pairwise=[(0, 1), (1, 0), (0, 1)])` returns two rows. The row of the pair (0, 1) has `n_repeats = 2`. The call gives no warning. `nmi.mi(a, b, lag=[0, 0])` warns that "lag=0 is written twice". F-26, item 8, has the point. Its paragraph **As executed** kept the one row and left the point to the owner.
+3. *A gap of the split that leaves few rows for the training.* The default `Split(split_gap_fraction=0.5)` on 600 rows trains on 480 of the 540 rows that are not held out. With a fraction of 2.5 the call trains on 285 rows. With a fraction of 5 it trains on 82 rows. Each call says so in a line of its log. None warns about the gap. F-26, item 1, has the point. Its paragraph **As executed** left the warning to the owner, because no written sentence names a test for the gap.
+
+**Rule.** For item 1, `reference/USING.md:709`: "A fixed setting that nothing reads is ignored with a warning instead." No configuration of these calls reads the fixed value. Principle 3: "A setting that the chosen path does not read produces a warning that names it." Principle 2 keeps the call running. The clause of G-17 is withdrawn. For item 2, the same line of the page: "A value that a list or a key of the grid holds twice runs twice, as two configurations with a `config_id` each, and the call warns. Repeats come from `n_repeats` alone." The row stays, because the two channels of a pair are an axis inside a configuration (`reference/USING.md:76`). The warning follows the way of the library for every other value that a list holds twice (rule 4 of the audit rules of `CLAUDE.md`). For item 3, decision 1 of `CLAUDE.md`: "A call that is unwise or expensive warns and runs." The plan has one test for a loss of rows: "The call warns when fewer than half of the windows are left." (`README.md:69`, the owner's twelfth answer). `nmi.Evaluation(warn_retained_window_fraction_below=0.5)` is the setting of that test. The step gives the gap the same test, as the implementing session suggested. No written sentence names the gap, so the owner can overrule the items 2 and 3.
+
+**Change.**
+1. The warning about fixed settings that the call does not read names a setting of a group that the grid also sets, with the value of the group and with the reason that the grid gives the setting. A setting of the record of a signal that the grid also sets gets the same warning. The refusals of a window and of a lag that are written twice stay as they are.
+2. A pair that a list names twice warns. The warning names the pair and says that its estimates are repeats of one row. The row stays as it is.
+3. A call warns when the gaps of its blocked split leave the training fewer than `warn_retained_window_fraction_below` of the rows that are not held out. The warning gives both counts and names `Split(split_gap_fraction=...)`.
+
+**Tests.** Each of the two calls of item 1 warns once and names the setting and its fixed value. A call with the grid alone gives no such warning. A list that names a pair twice warns. A list of different pairs does not. A gap of 5 blocks warns. The gaps of 0.5 and of 2.5 blocks do not. Each test of a warning fails on the code before the step.
+
+**Pages.** `reference/MESSAGES.md` names the three cases. Its entry on a value that is written twice says that a pair warns as well. `reference/PARAMETERS.md` says in the rows of `split_gap_fraction` and of `warn_retained_window_fraction_below` that the gap has the same test.
+
+**Numbers.** None change.
+
+**Done when.** The first two lines of the script that start with F-59 show one warning that names the setting. Its third and fourth line print what they print today. The line of the pair shows one warning about a value that is written twice. The line of the gap of 5 blocks shows one warning that names the gap. The lines of 0.5 and of 2.5 blocks show none.
+
+---
+
+### F-60 The device is timed on a training step of the call
+
+**Older.** The timing is the code of commit `6623ab6`, before the 53 commits.
+
+**Why.** A call that names no device times a few training steps on the CPU before it chooses one (`runner.choose_device`). `Trainer.seconds_per_step` runs 25 steps. Each step takes `batch_size` rows. Where the call has fewer rows, the step takes the same rows again until it has `batch_size` of them. `nmi.mi(x, x, window_size=5200, step_size=5000, model=nmi.Model(encoder='transformer', hidden_dim=16, embedding_dim=8), training=nmi.Training(max_epochs=1))` cuts 4 windows. With the default `batch_size=128` each timed step holds 128 rows of 5200 samples, where a training step of the call holds at most its 4 rows. The call does not return within 30 s. With `device='cpu'` it returns in 6 s. The implementing session met such a call on 14 Dec 2026. It ran more than 18 minutes of CPU. The time that the call expects on the CPU is too high in the same way, because it multiplies the time of a step of 128 rows with the steps of an epoch of the training rows.
+
+**Rule.** `reference/USING.md:1018`: "Before the trainings start, NeuralMI times a few training steps of the first network on the CPU". A training step of the call holds `batch_size` rows and at most the training rows of the call.
+
+**Change.** A timed step holds the rows that a training step of the task holds.
+
+**Tests.** The timing of a task with 4 rows and `batch_size=128` reads no step with more rows than the task trains on. The test fails on the code before the step.
+
+**Numbers.** No estimate of a call on one device changes. A call with fewer training rows than `batch_size` can choose another device than today.
+
+**Done when.** Both lines of the script that start with F-60 show a call that returns.
+
+---
+
+### F-61 Three names with the word "mode", a refusal that names another function and the argument `T`
+
+**Why.** The batch `registry` left out two clauses of rulings, because this file listed them as waiting for the owner. The audit sorted the clauses on 14 Dec 2026 (the part "The check of the rulings against the written rules"). A decision of the owner or a written sentence covers these two.
+
+1. *Three names keep "mode".* F-07 gave an analysis one word. The class `Mode`, the table `MODES` and the file `analysis/modes.py` keep the earlier word, because E-14, item 2, says "Keep `Mode` and `MODES` in `analysis/modes.py`."
+2. *A refusal names another function.* `nmi.conditional_transfer_entropy(source=x, target=y, given=w, history_window=0)` stops with "transfer_entropy(history_window=...) must be a whole number of at least 1. It is 0." The caller did not call `transfer_entropy`. Item 3 of F-08 has the places.
+3. *One generator takes `T`.* `generate_shared_latent_gaussian` takes its size as `T`. Five generators take `n_samples`. A-09, **As executed**, kept the three names of the size, "because the change of the step does not list them".
+
+**Rule.** For item 1, the owner decided on 10 Dec 2026 that one thing has one word. Row a of the table of F-07 has the table `ANALYSES` and `Call.analysis`. E-14 is older than the decision. Its item says where the table stays. For item 2, principle 5: a message "says what the call received and what the library needs, in the names of the finished library". `reference/TESTING.md:179` says of the messages that each one "says what the library does, in the names of the call". For item 3, the owner agreed on 15 Dec 2026 that the argument takes the name `n_samples`. Decision 4 of `CLAUDE.md` gives a setting one name everywhere.
+
+**Change.**
+1. `Mode` becomes `Analysis`. `MODES` becomes `ANALYSES`. The file `analysis/modes.py` becomes `analysis/analyses.py`. `tests/test_mode_registry.py` and the pages follow. The search of the field **Done when** of F-07 then prints only the lines that mean something else.
+2. A refusal that names a function names the function of the call (`Call.function`).
+3. The rest of the clause of G-02 is withdrawn. `conditional_transfer_entropy` gets no entries of its own. `label` stays the name of a quantity in the messages about a quantity (E-03, **As executed**). The items 2 and 6 of F-08 change nothing. `RATE_QUANTITIES` and `DIRECTED` stay lists of functions.
+4. `generate_shared_latent_gaussian` takes `n_samples` in place of `T`. The earlier name gets no alias (decision 3 of `CLAUDE.md`).
+
+**Tests.** The refusal of `conditional_transfer_entropy(..., history_window=0)` names `conditional_transfer_entropy`. The test fails on the code before the step. The tests of the table follow the names.
+
+**Pages.** `reference/INTERNALS.md` and `reference/TESTING.md` follow the three names.
+
+**Numbers.** None change.
+
+**Done when.** The first line of the script that starts with F-61 shows `analyses.py` with `Analysis` and `ANALYSES`. Its second line shows a refusal that names `conditional_transfer_entropy(history_window=...)`. Its third line prints what it prints today. Its fourth line shows no generator with `T` and six with `n_samples`.
+
+---
+
+### F-62 Words, pages and unused imports after the 53 commits
+
+**Why.** The readers of the review found places where a page or a message says something else than the library does. The audit read each place. The script runs the items 1, 2, 4, 6, 8 and 9.
+
+1. `reference/USING.md:574` has the example `LatentGaussian.shared(dims={'x': 8, 'y': 8, 'w': 8}, d=2, phi=0.9)`. It stops with "LatentGaussian.shared() got an unexpected keyword argument 'd'". F-16 gave the argument the name `latent_dim`.
+2. The warning about the ceiling of a held-out value ends with "estimator='smile' has no log(n) ceiling." (`training/epochs.py`). A call takes `estimator=nmi.Estimator('smile')` and refuses the string. Eight lines of the pages write an estimator in the same short form: `reference/MESSAGES.md:30`, `:46`, `:50`, `:276` and `:357`, `reference/THEORY.md:74`, and `reference/USING.md:790` and `:997`.
+3. Two messages say "stream" for a signal: the warning about the scale of a signal (`data/check.py`) and the refusal of terms that read different rows (`analysis/quantity.py`). `docs/source/api_reference.rst:98` says "The transforms of a stream". The pages say "signal" for what a caller passes.
+4. `reference/PARAMETERS.md:27` lists the keys of a grid as "the settings of `Model`, `Training`, `Split` and `Estimator`". A grid over `band_within_se`, a setting of `nmi.Evaluation`, runs and returns two rows.
+5. `reference/USING.md:678` says "`precision` and `dimensionality` refuse a permutation test". Line 997 has "MI against $\tau$ for `precision`". The function is `coding_precision`.
+6. The refusal of a wrong encoder in a grid does not say "in sweep_grid". The refusal of a wrong critic in a grid does.
+7. Six lines of the pages keep "procedure" for an analysis: `reference/PARAMETERS.md:300` and `:320`, and `reference/USING.md:65`, `:76`, `:80` and `:688`. Item 8 of F-07 says that the word goes.
+8. `reference/USING.md:78` says of a single network that "A repeat reported as 0 produced nothing and is counted in `n_zero_repeats`". The paragraph does not name a plain estimate of an estimator that trains no network. Since F-45 such an estimate below zero is reported as 0. The line of the script has an estimate of 0.0000, an `estimate_raw` of -0.0155 and `n_zero_repeats` of 0.
+9. `reference/PARAMETERS.md:232` says that the gap of the split is "rounded to the nearest whole number of rows". The docstring of `training.split.block_layout` adds "and to the even number at a half". With the default `split_gap_fraction=0.5` every block with an odd number of rows lies at a half. Blocks of 5, 7 and 9 rows get gaps of 2, 4 and 4 rows, 40 %, 57 % and 44 % of a block.
+10. The job `main-tree` of `.github/workflows/tests.yml` runs `tests/test_docs_drift.py`, `tests/test_public_surface.py` and `tests/test_layers.py` on the tree of `main`. It runs none of the three guards of F-18, `tests/test_earlier_names.py`, `tests/test_notebook_imports.py` and `tests/test_texts_that_say_what_is_so.py`. A reader reported that the first of them checks a list of names and that the second reads the imports of a notebook only. The audit did not run these two claims (read).
+11. Four modules import nine names that no line of the package uses. `analysis/estimate.py` imports `spike_population_extent`, `resolve_stream`, `samples_in`, `resolve_step_size` and `safe_n_windows`. `data/plan.py` imports `setting_place`. `engine.py` imports the module `estimate` and `BASE_PARAMS_SCHEMA`. `visualize/plot.py` imports `Line2D`. The implementing session found the five names of the first module and suggested to delete them with F-36.
+
+**Rule.** F-12 asks that the pages say what the library does. Principle 5 covers the items 2, 3 and 6. The decision of the owner on F-07 covers item 7. F-18 covers item 10. For item 11, the owner decided on 10 Dec 2026 that the library has no dead code and no residue (F-23, item 6). The item therefore does not wait for F-36, a step that is optional.
+
+**Change.** Each place says what the library does, in the form that a call takes. For item 4 the page lists the groups whose settings a grid takes, as `places.grid_keys` gives them. For item 8 the paragraph says how a plain estimate below zero is counted. For item 9 the page gets the words of the docstring. For item 10 the job runs the guards of F-18 that read the files of the repository. For item 11 the nine imports go.
+
+**Tests.** `tests/test_docs_drift.py` runs the example of item 1. The guard of the messages reads the form of item 2.
+
+**Numbers.** None change.
+
+**Done when.** The example of `reference/USING.md:574` runs as the page writes it. In the lines of the script that start with F-62, both refusals of a grid name `sweep_grid`. A search of `reference/` and of the messages of `neural_mi/` for `estimator='`, for "procedure" and for the word "stream" in a message prints only lines that mean something else. The line of the script on the imports shows 0 names.
+
+---
+
+### F-63 Two deleted arguments of a figure and a function of the user in the record of a result
+
+**Why.** Three points concern what a user can call on a result. The first two come from statements of this file that were not true.
+
+1. *Two arguments that F-09 deleted.* Item 12 of F-09 lists `true_value` and `estimated_values` of `plot_sweep_curve` under "Nothing reads the arguments and the attributes of this item". The body of the function read both. `true_value` drew a dashed vertical line at a known value of the swept setting. `estimated_values` drew dotted lines. No call inside the package passed them. `reference/USING.md:1007` lists `plot_sweep_curve(dataframe, param_col)` among the functions that a user calls, so a public call reached both. The title of F-09 is "Delete what no public call reaches". `plot_sweep_curve(table, 'embedding_dim', true_value=2)` now stops with "AttributeError: Line2D.set() got an unexpected keyword argument 'true_value'", because the function hands an argument that it does not know to matplotlib.
+2. *The figure of a result that holds nothing.* `nmi.Results().plot()` stops with `KeyError: None`. Item 9 of F-09 said that only a result that a test builds by hand reaches the refusal of a result without a figure. `nmi.Results()` is a public call. Before F-09 the refusal was a `NotImplementedError` with a text.
+3. *A function of the user in the record.* `result.settings` holds the function that the caller gave as `nmi.Evaluation(custom_smoothing_fn=f)` (F-31) or as `nmi.Continuous(interpolation_method=f)`. For a lambda, `result.save(path)` stops with an error of `pickle` and leaves an empty file. For a function with a name it writes the file. `Results.load(path)` in a new session then stops with an `AttributeError` that says "Can't get attribute 'smooth'". `result.to_dict()` writes the text '<function>' in the place of the function. The case of `custom_smoothing_fn` is new with F-31. The case of `interpolation_method` is older.
+
+**Rule.** For item 1, the title of F-09 gives the rule of that step. The two arguments were outside it. Rule 5 of the audit rules of `CLAUDE.md` calls a difference that a step does not rightly name a finding. For item 2, decision 1 of `CLAUDE.md`: "The message of a refusal gives the reason." For item 3, `reference/USING.md:119`: "A loaded result draws and summarises itself from its `view`, so it needs none of the modules that computed it."
+
+**Change.**
+1. `plot_sweep_curve` takes `true_value` and `estimated_values` again and draws them as it did before F-09. The owner agreed on 15 Dec 2026 that the step runs (point 27 of "What waits for the owner").
+2. `Results.plot()` of a result without a figure stops with a message that says so.
+3. The record of a result holds a text that names a function of the user rather than the function. `result.save()` and `Results.load()` then work for such a result.
+
+**Tests.** The two arguments draw their lines. `nmi.Results().plot()` stops with a message of the library. A result of a call with a lambda as `custom_smoothing_fn` can be saved. A new process loads it. Each test fails on the code before the step.
+
+**Pages.** "Results" of `reference/USING.md` says how a function of the user is recorded.
+
+**Numbers.** None change.
+
+**Done when.** In the lines of the script that start with F-63, the two calls with `true_value` and with `estimated_values` draw the figure. `Results().plot()` shows a message of the library. The result with a lambda is saved. The new process loads the result with a function that has a name.
+
+---
+
+### F-64 The first sample of a window on a clock that drifts
+
+**Decided.** The owner chose reader b on 15 Dec 2026, with the words "1b" (point 22 of "What waits for the owner").
+
+**Why.** A window of a signal that is read by its samples starts with one sample. The question is which one. It holds for every window of a call: with the offset of the windows on or off, in the training rows and in the held-out rows. The offset only moves the start of a window. The reader of this step then finds the first sample for the moved start, as it does for any other start. The owner asked on 15 Dec 2026 whether the point is the offset of the windows on an uneven time axis. It is not. The three paragraphs below say what it is. `established/a_window_on_stamps_that_drift.py` has every number.
+
+*One window.* A recording of 20000 samples at about 100 Hz has a rate that falls by 0.2 % from its start to its end. A window starts at 112.8500 s. Sample 11278 is stamped 112.8436 s, 6.4 ms before the start. Sample 11279 is stamped 112.8536 s, 3.6 ms after the start. By the time stamps, sample 11279 is the nearer one. The library starts the window with sample 11278.
+
+*Why the library does so.* The reader does not compare the two time stamps with the start. It fits one straight line to the time stamps of a stretch. The plan calls this line the clock of the stretch. The reader compares the places of the two samples on that line. W-13, **As executed**, has the sentence: "A start between two samples of one stretch reads the sample that is nearer on that clock." The line is there for a reason. Each time stamp has a small error. When a second signal lies about half a period off the grid, every start lies about halfway between two of its samples. The small errors would then decide at each row which of the two is nearer. One row would pair X with the sample before the start. The next row would pair X with the sample after it. The line has no such errors, so every row takes the same side (item 8 of "The rule in detail"). The line is right while the stamps lie close to it. Item 2 of "The rule in detail" takes the stamps of a clock to be off by less than a quarter of a period. On the recording of the example the stamps lie up to 3.33 periods off the line. At 112.85 s the line puts sample 11278 at 112.8594 s and sample 11279 at 112.8695 s. Both lie after the start there, so the earlier sample looks like the nearer one.
+
+*Three readers.* Reader a is the library of today. Reader b is the reader of today where both samples around a start lie within a quarter of a period of the line. Elsewhere it takes the nearer of the two samples by their time stamps. Reader c takes the nearer sample by the time stamps everywhere. Each of the three takes the earlier sample up to 0.55 of the way to the later one, as the library does at a tie. Item 3 of "The rule in detail" names "the sample nearest to the start of the window, and the earlier one at a tie". The owner decided the items 1 to 3.
+
+| Time stamps at 100 Hz, 20000 samples | Starts that read another sample than the nearer time stamp, a | b | c | `nmi.mi(X, Y, window_size=0.01)`, a | b | c |
+|---|---|---|---|---|---|---|
+| A regular clock, each stamp off by about 2 % of a period | 0 of 19999 | 0 | 0 | 2.05 bits | 2.05 | 2.05 |
+| A regular clock, each stamp off by about 10 % of a period | 0 of 19999 | 0 | 0 | 2.05 | 2.05 | 2.05 |
+| Each interval is 10 ms with a noise of 1 % | 3831 of 19998 | 0 | 0 | 0.71 | 2.04 | 2.04 |
+| Each interval is 10 ms with a noise of 2 % | 6249 of 19994 | 573 | 0 | 0.43 | 1.53 | 2.04 |
+| A rate that falls by 0.2 % over the recording | 7756 of 20018 | 4 | 0 | 0.34 | 2.04 | 2.04 |
+
+The exact value of the estimate is 2.04 bits. X lies on the time stamps of the row. Y lies on a regular clock and holds, at each of its samples, the value of the sample of X that item 3 gives for that time, plus noise. The estimates of a are those of the call. The estimates of b and c come from rows that the script builds by hand. Its rows for reader a give the estimates of the call. The table below is the case that the line exists for.
+
+| A second signal d periods after the grid | Rows whose alignment differs from most rows, a | b | c |
+|---|---|---|---|
+| d = 0.3, each stamp off by about 1 % or 5 % of a period | 0 of 3990 | 0 | 0 |
+| d = 0.44, each stamp off by about 1 % | 0 of 3990 | 0 | 325 |
+| d = 0.44, each stamp off by about 5 % | 0 of 3990 | 0 | 1578 |
+| d = 0.5, each stamp off by about 5 % | 0 of 3989 | 0 | 334 |
+| d = 0.56, each stamp off by about 5 % | 0 of 3989 | 0 | 5 |
+
+The first form of this step, of 14 Dec 2026, had two readers and gave 0.32 to 0.74 bits for a and 1.20 to 1.72 bits for b. Its Y held the strictly nearer sample of X, where every reader takes the earlier sample up to 0.55 of the way. The script now builds Y by the rule of the library.
+
+**Rule.** The decision of the owner of 15 Dec 2026. No written rule settled the point before it. The two sentences differ on such stamps. The point changes which samples a call reads, so rule 3 of the audit rules of `CLAUDE.md` gave it to the owner. Since the decision, the sentence of W-13 holds where both samples around a start lie within a quarter of a period of the clock. Item 3 of "The rule in detail" decides on the time stamps elsewhere.
+
+**The three ways.**
+
+| | a. As today | b. The time stamps where they leave the line | c. The time stamps everywhere |
+|---|---|---|---|
+| The call | `nmi.mi(nmi.Continuous(x, timestamps=t), nmi.Continuous(y, timestamps=u), window_size=0.01)` | the same call | the same call |
+| Time stamps within a quarter of a period of their line | as today | as today | another sample in some rows, where a start lies near the middle between two samples |
+| A clock that drifts | 0.34 to 0.71 of 2.04 bits | 1.53 to 2.04 bits | 2.04 bits |
+| A second signal near half a period off the grid | every row keeps one alignment | every row keeps one alignment | 325 to 1578 of 3990 rows change sides at d = 0.44 |
+| What it follows | W-13, **As executed** | Item 3 of "The rule in detail", with the bound of item 2 | Item 3 alone |
+
+The audit suggested b. The owner chose it.
+
+**Change.**
+1. `grid.nearest_samples` decides in two ways which sample a start reads when the start lies between the time stamps of two samples of one stretch. Where both samples lie less than a quarter of a period from the clock of the stretch, the reader of today decides. Where one of them lies a quarter of a period or more from the clock, the time stamps decide. The start then reads the earlier sample when it lies at most 0.55 of the pause between the two time stamps after that sample. It reads the later sample otherwise. `reader_b` of the script is this reader.
+2. The rest of the reader stays: a start before the first sample of a stretch or after its last one, a start in a hole, and the windows that a call drops.
+3. The step reaches every reading that goes through this reader: the windows of a continuous signal, the labels of a categorical signal on a clock, a lag, the moved rows of the offset and the rows of a chunk. The implementing session lists every other place that compares a time with the clock of a stretch. Its paragraph **As executed** says which of them the step changes and which it leaves.
+
+**Tests.** For each of the five kinds of time stamps of the script, a window starts with the sample of column b of part 1. On the three kinds of stamps that drift, the call of part 3 gives the estimate of column b within 0.05 bits. A second signal 0.44, 0.5 and 0.56 periods after the grid keeps one alignment in every row, as today. Each test on stamps that drift fails on the code before the step.
+
+**Pages.** `reference/USING.md:407` says which sample a window starts with. It states both cases. `reference/INTERNALS.md:186` names the line that is fitted to each stretch and follows. `reference/TESTING.md` follows. The sentence of W-13, **As executed**, in `4_data_training.md:659` gets its condition. `CHANGELOG.md` gets the entry.
+
+**Numbers.** They change for a signal whose time stamps lie a quarter of a period or more off the line of their stretch, and nowhere else. The script has three such kinds. The implementing session names every case of the snapshot that changes.
+
+**Done when.**
+1. Part 0 of the script shows that reader a reads sample 11279.
+2. Part 1 shows for reader a the counts of column b: 0, 0, 0, 573 and 4 starts.
+3. Part 2 shows 0 rows for reader a in every line, as today.
+4. Part 3 shows for the rows of the library 2.05, 2.05, 2.04, 1.53 and 2.04 bits.
+5. `established/rows_of_every_path.py`, `established/labels_beside_their_samples.py`, `established/labels_far_from_their_slot.py` and `established/moved_rows_of_every_path.py` print what they print today, apart from lines on time stamps that drift. The paragraph **As executed** names each such line.
+6. The records of `established/rules_as_checks.py` and of `established/wider_record_of_calls.py` change only in calls on such time stamps.
+7. `python -m pytest` passes. The documentation site builds.
+
+---
+
+### F-65 A sample rate that conflicts with the time stamps stops the call
+
+**Older.** F-25, item 8, names the case. That step gave the two refusals of such a call the name of the rate.
+
+**Why.** A record can hold `timestamps` and a `sample_rate`. Item 1 of "The rule in detail" then takes the period from the rate: "The period of a stream is the median interval of its time stamps, or `1 / sample_rate` when the user gives the rate." The owner decided that item. When the two disagree, the call counts the samples of a window by the rate and reads them on the time stamps. In the script, Y follows X by 0.03 s on time stamps at 100 Hz. With `sample_rate=50` in both records, a window of 0.1 holds 5 samples, where the time stamps give 10. `lag=0.06` reads a lag of 3 samples. That is the delay of 0.03 s, so this lag gives the highest estimate, 8.96 bits. `lag=0.03` gives 5.36 bits. The result puts the dependence at twice its lag. The call with `lag=0.06` gives no warning. No line of its log names the rate. With `sample_rate=200` the call stops with "No window is left". The message names the rate. `reference/USING.md:375` says "A signal with `timestamps` is windowed in the units of its time stamps." A window of 0.1 that holds 5 samples covers 0.05 in these units.
+
+**Decided.** The audit put three ways before the owner on 14 Dec 2026: the call of today, a warning and a line of the log. The owner chose none of them. The owner's words of 15 Dec 2026 are "so here we're giving two conflcting things to describe the same signal, right? then we shouldn't proceed with either, we agreed that wrong things don't run and we don't assume and correct from our selves." The call stops.
+
+**Rule.** The decision of the owner. Decision 1 of `CLAUDE.md`: "The message of a refusal gives the reason." Item 1 of "The rule in detail" stays for a record whose rate and time stamps agree. Its period is `1 / sample_rate`.
+
+**The bound.** Two periods never agree to the last digit when one of them is measured on time stamps. The script gives a record the right rate of 100 Hz beside five kinds of time stamps. The period of the rate differs from the period that `grid.sample_clock` measures on the stamps by 0.000 % to 0.100 % of a period. The largest difference belongs to the clock whose rate falls by 0.2 %. The refusal therefore needs a bound. No written sentence gives one.
+
+| | a. A hundredth of a period | b. A setting of the record |
+|---|---|---|
+| The call stops when the two periods differ by more than | 1 % | `warn_period_deviation_above`, 5 % by default, or a new setting |
+| `sample_rate=100` beside the five kinds of time stamps at 100 Hz | runs | runs |
+| `sample_rate=100.5`, 0.5 % | runs. A window of 0.1 holds 11 samples, and the warning of G-30 says so | runs in the same way |
+| `sample_rate=105`, 4.8 % | stops | runs |
+| `sample_rate=50` or `200` | stops | stops |
+| What it needs | no setting. The library uses a hundredth of a sample when it asks whether a window is a whole number of samples (`grid.samples_in`) | a setting whose name starts with `warn_` would decide a refusal, or the record gets one more setting |
+
+The audit suggested a. The owner chose it on 15 Dec 2026, with the words "2a" (point 28 of "What waits for the owner").
+
+**The scope.** The refusal covers a record of `nmi.Continuous` and a record of `nmi.Categorical` that is read on a clock. For labels that are read at their time stamps, the rate gives the length of a slot. In the script a window of 0.5 s of labels at random times has 3 slots without a rate, 5 slots with `sample_rate=10` and 2 slots with `sample_rate=3`. The time stamps of such labels lie on no clock, so the rate describes no second clock. The audit leaves these labels out of the refusal. This scope is an assumption of the audit. The audit told the owner of it on 15 Dec 2026. The owner has not answered on it and can overrule it.
+
+**Change.** A record that is read on a clock and holds `timestamps` and a `sample_rate` stops the call when the period of the rate and the period that `grid.sample_clock` measures on the time stamps differ by more than a hundredth of the period of the time stamps. The message gives both periods and names `sample_rate` and `timestamps`. The check stands where a record is checked (`data.plan.check_record`), so `create_dataset` has it as well. A grid over `sample_rate` checks each of its values.
+
+**Tests.** A record with a rate of 50 or of 200 beside time stamps at 100 Hz stops with both periods in the message, for `nmi.Continuous` and for `nmi.Categorical`. A record with the right rate beside each of the five kinds of time stamps runs. Labels that are read at their time stamps run with a rate. Each test of a refusal fails on the code before the step. Two tests of `tests/test_counts_and_durations.py` give a rate of 200 and of 1000 beside other time stamps and expect the refusals of F-25, item 8. They follow.
+
+**Pages.** The rows of `sample_rate` in `reference/PARAMETERS.md` and the paragraph of `reference/USING.md:375` say that a rate beside time stamps must agree with them and that it then gives the period. `reference/TESTING.md` follows.
+
+**Numbers.** None change for a call that runs. A call whose rate conflicts with its time stamps stops.
+
+**Done when.** The lines of the script that start with F-65 show a refusal with both periods for `sample_rate=105`, for `sample_rate=50` and for `sample_rate=200`. The lines with `sample_rate=100`, `100.5` and `101` and the five lines of a right rate run. The three lines of labels at random times print what they print today.
+
+---
+
 ## Index of steps
 
-F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. No step waits for an answer of the owner. F-50 runs with the release. F-36 is optional.
+Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two points that the audit settled on 14 Dec 2026. F-50 runs with the release. F-36 is optional. F-54 to F-63 come from the review of 14 Dec 2026. The owner agreed on 15 Dec 2026 that they and F-49 run. The owner chose the reader of F-64 and the bound of F-65 on the same day, so both run.
 
 **The release**
 - [x] F-01 No file outside `plan/` names the plan
@@ -2518,7 +2984,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 
 **The registry**
 - [x] F-07 One table and one word for an analysis
-- [x] F-08 The registry names a quantity as its function does (the clause of G-02 on the messages and on the entries of the conditional transfer entropy waits, point 7)
+- [x] F-08 The registry names a quantity as its function does (the name of the function in a refusal is F-61. The entries of the conditional transfer entropy are withdrawn)
 
 **Dead code, second copies and misplaced code**
 - [x] F-09 Delete what no public call reaches (item 13 is F-31)
@@ -2530,7 +2996,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 - [x] F-13 The docstrings and the comments say what the code is
 - [x] F-14 The messages use the names of the finished library
 - [x] F-15 The tutorials and the figure notebook
-- [x] F-16 Public names that keep words of the earlier form (G-19 on the attributes of create_dataset, G-20 and G-21 on T and use_torch wait, point 7)
+- [x] F-16 Public names that keep words of the earlier form (the clauses of G-19, of G-20 and of G-21 on use_torch are withdrawn. T becomes n_samples in F-61)
 
 **The tests and the guards**
 - [x] F-17 The tests name and test what the library has
@@ -2575,10 +3041,24 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 - [x] F-46 A circular shift without room stops the call
 - [x] F-47 The record of a result holds what the call ran (with F-16, item 2)
 - [x] F-48 A call with a list is judged for each value of the list
-- [ ] F-49 The values of a list run in parallel, as the pairs do (decided on 13 Dec 2026, after `streams`)
+- [ ] F-49 The values of a list run in parallel, as the pairs do (decided on 13 Dec 2026. The session stopped at item 5 on 14 Dec 2026. The audit settled its two points)
 - [ ] F-50 The tag `v1.0.0` exists already (with the release, P-05)
 
 **After the review of the third round of `bugs`**
 - [x] F-51 A label beside the sample of another signal is not counted as far from its slot (closes item 5 of F-40)
 - [x] F-52 A slow label follows its rule on every route and at its bound
 - [x] F-53 Two labels with one time stamp are read at their time stamps
+
+**After the review of 14 Dec 2026**
+- [ ] F-54 A permutation test reads the kind of a signal from the plan (older)
+- [ ] F-55 The record of a result holds what each configuration read
+- [ ] F-56 A plan without an offset of whole periods does not move its rows (the owner's rule of 11 Dec 2026, completes F-35)
+- [ ] F-57 The check of the values refuses only what a call cannot use
+- [ ] F-58 A script whose guard has another form runs
+- [ ] F-59 Three calls that owe their caller a warning (items 1, 8 and 9 of F-26)
+- [ ] F-60 The device is timed on a training step of the call (older)
+- [ ] F-61 Three names with the word "mode", a refusal that names another function and the argument `T`
+- [ ] F-62 Words, pages and unused imports after the 53 commits
+- [ ] F-63 Two deleted arguments of a figure and a function of the user in the record of a result
+- [ ] F-64 The first sample of a window on a clock that drifts (decided on 15 Dec 2026, reader b)
+- [ ] F-65 A sample rate that conflicts with the time stamps stops the call (decided on 15 Dec 2026, with a bound of 1 %)
