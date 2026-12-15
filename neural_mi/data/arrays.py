@@ -38,15 +38,17 @@ def is_spike_input(data) -> bool:
 
 
 def not_finite(data, spike_times: bool = False) -> Tuple[int, List[int]]:
-    """The count of the values of ``data`` that are NaN or infinite, and the channels that hold them.
+    """The count of the values of ``data`` that are NaN or infinite in the rows of a call, and the channels that hold
+    them.
 
-    ``data`` is an array whose second axis holds the channels, of samples ``(n, channels)`` or of rows
+    The rows of a call hold numbers of 32 bits, so a value beyond their range, such as 1e300, is infinite there and
+    counts as well. ``data`` is an array whose second axis holds the channels, of samples ``(n, channels)`` or of rows
     ``(n, channels, window)``, or, with ``spike_times``, a list with one array of spike times for each channel.
     A one-dimensional array is one channel. Data of objects is read as numbers, so None counts as NaN. Data that
     are no numbers have no such values here, because the check of their type refuses them.
     """
     if spike_times:
-        counts = [int(np.size(times)) - int(np.isfinite(np.asarray(times, dtype=float)).sum()) for times in data]
+        counts = [int(np.size(times)) - int(_in_rows(np.asarray(times, dtype=float)).sum()) for times in data]
     else:
         try:
             values = data.detach().cpu().numpy() if torch.is_tensor(data) else np.asarray(data)
@@ -63,9 +65,19 @@ def not_finite(data, spike_times: bool = False) -> Tuple[int, List[int]]:
                 return 0, []
         if not np.issubdtype(values.dtype, np.inexact):
             return 0, []
-        bad = ~np.isfinite(values)
+        bad = ~_in_rows(values)
         counts = [int(bad.sum())] if bad.ndim < 2 else bad.sum(axis=tuple(a for a in range(bad.ndim) if a != 1)).tolist()
     return int(sum(counts)), [channel for channel, count in enumerate(counts) if count]
+
+
+# The largest number of the rows of a call, which hold numbers of 32 bits.
+_LARGEST = float(np.finfo(np.float32).max)
+
+
+def _in_rows(values: np.ndarray) -> np.ndarray:
+    """Whether each of ``values`` is a finite number in the rows of a call: finite, and within the range of 32 bits."""
+    with np.errstate(invalid='ignore'):
+        return np.isfinite(values) & (np.abs(values) <= _LARGEST)
 
 
 def not_finite_text(count: int, channels: List[int], spike_times: bool = False) -> str:

@@ -40,9 +40,9 @@ import torch
 import torch.nn.functional as F
 from typing import Any, Dict
 
-from neural_mi.defaults import AUGMENTATION_DEFAULTS
+from neural_mi.defaults import AUGMENTATION_DEFAULTS, AUGMENTATION_SETTINGS
 from neural_mi.messages import user_stacklevel
-from neural_mi.places import Place, listed_as, name_error, setting_place, wrong_value
+from neural_mi.places import Place, check_value, listed_as, name_error, setting_place, wrong_value
 
 # All keys that require 4-D input
 _SPATIAL_KEYS = frozenset({
@@ -61,10 +61,13 @@ _VALID_KEYS = _SPATIAL_KEYS | _NON_SPATIAL_KEYS
 
 
 def check_augmentations(setting: str, params) -> None:
-    """Refuse an augmentation that the library does not have, a setting that an augmentation does not have and a
-    value of an augmentation other than True or a dict of its settings, before any work. ``setting`` is the setting
-    of the call that holds ``params``, such as ``augmentation_params_x``. The custom augmentation takes a function or a
-    list of functions. An unknown name gets the message of the rule on a name (``places.name_error``)."""
+    """Refuse an augmentation that the library does not have, a setting that an augmentation does not have, a value
+    of an augmentation other than True or a dict of its settings and a value of a setting that the augmentation cannot
+    use, before any work. ``setting`` is the setting of the call that holds ``params``, such as
+    ``augmentation_params_x``. The custom augmentation takes a function or a list of functions. An unknown name gets
+    the message of the rule on a name (``places.name_error``). A value of a setting takes the one check of its entry
+    (``defaults.AUGMENTATION_SETTINGS``). The range of the area of an erased rectangle and the range of a scale are
+    pairs whose first value is no larger than the second."""
     where = setting_place(setting)
     names = Place(f"{where} has no augmentation `{{name}}`.", tuple(sorted(_VALID_KEYS)),
                   "reference/USING.md lists the augmentations.")
@@ -82,9 +85,25 @@ def check_augmentations(setting: str, params) -> None:
             raise TypeError(wrong_value(f"{where} with {key!r}", value, "True or a dict of its settings"))
         settings = Place(f"The augmentation {key!r} of {where} has no setting `{{name}}`.",
                          tuple(AUGMENTATION_DEFAULTS[key]), "reference/USING.md lists the settings of each augmentation.")
-        for name in value:
+        for name, item in value.items():
             if name not in AUGMENTATION_DEFAULTS[key]:
                 raise name_error(settings, name)
+            check_value(_place(where, key, name), AUGMENTATION_SETTINGS[key][name], item)
+        if key == 'random_erase' and 'scale' in value and (len(value['scale']) != 2
+                                                           or value['scale'][0] > value['scale'][1]):
+            raise ValueError(wrong_value(_place(where, key, 'scale'), value['scale'],
+                                         "a pair of shares from 0 to 1, the first no larger than the second"))
+        if key == 'intensity_scale':
+            given = _settings(key, value)
+            if given['lo'] > given['hi']:
+                raise ValueError(f"The augmentation 'intensity_scale' of {where} draws a scale from lo to hi, so lo must "
+                                 f"be no larger than hi. It has lo={given['lo']!r} and hi={given['hi']!r}.")
+
+
+def _place(where: str, key: str, name: str) -> str:
+    """A setting of an augmentation as a call writes it, as in nmi.Training(augmentation_params={'gaussian_noise':
+    {'std': ...}})."""
+    return where.replace('=...)', f"={{{key!r}: {{{name!r}: ...}}}})", 1)
 
 
 def _settings(name: str, given) -> Dict[str, Any]:

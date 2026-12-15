@@ -127,7 +127,7 @@ def test_data_that_no_call_can_read_are_refused(no_training):
 
 
 def test_nan_and_infinity_are_refused(no_training):
-    """Every number must be finite. A NaN no longer switches a warning off without a word."""
+    """A NaN is refused for every number. Infinity is refused where the code cannot use it, as for a share."""
     _refused(lambda: nmi.mi(X, Y, evaluation=nmi.Evaluation(peak_fraction=float('nan')), **NET), ValueError,
              r"nmi.Evaluation\(peak_fraction=...\) must be a finite number of at least 0.0 and at most 1.0. It is "
              r"nan.")
@@ -136,7 +136,7 @@ def test_nan_and_infinity_are_refused(no_training):
     _refused(lambda: nmi.mi(X, Y, rigorous=nmi.Rigorous(max_failed_fraction=float('nan')), **KSG), ValueError,
              r"nmi.Rigorous\(max_failed_fraction=...\) must be a finite number")
     _refused(lambda: nmi.mi(X, Y, estimator=nmi.Estimator('smile', clip=float('nan')), **NET), ValueError,
-             r"nmi.Estimator\('smile', clip=...\) must be a finite number of at least 0.0 or 'none'. It is nan.")
+             r"nmi.Estimator\('smile', clip=...\) must be a number of at least 0.0 or 'none'. It is nan.")
 
 
 def test_a_share_above_one_is_refused(no_training):

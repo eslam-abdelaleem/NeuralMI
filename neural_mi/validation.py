@@ -17,7 +17,7 @@ from neural_mi.analysis.grid import grid_settings
 from neural_mi.analysis.modes import MODES, analysis_settings, named, refusal, refuse
 from neural_mi.analysis.task import reconstruction_weight_of
 from neural_mi.config import SIGNALS, Estimator, Evaluation, Model, Output, Split, Training
-from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PERMUTATION_SETTINGS,
+from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, CHECK_SETTINGS, PERMUTATION_SETTINGS,
                                 PROCESSOR_PARAMS_SCHEMA, PROCESSOR_SETTINGS, RIGOROUS_SETTINGS, base_settings,
                                 default_of, rigorous_settings, setting)
 from neural_mi.devices import check_device
@@ -27,11 +27,10 @@ from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.places import (Place, check_value, estimator_place, grid_place, listed_as, name_error, setting_place,
                               setting_with)
 from neural_mi.models.critics import CRITICS, embeds_each_side
-from neural_mi.models.decoders import OUTPUT_ACTIVATIONS
-from neural_mi.models.embeddings import (ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS, POOLING_METHODS, TorchvisionEncoder,
-                                         encoder_class, hidden_widths, loads_pretrained_weights, unknown_encoder)
-from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_SETTINGS, accepts_kwarg, names, critic_recipe_takes,
-                                      takes_width_list)
+from neural_mi.models.embeddings import (ENCODERS, MLP, TorchvisionEncoder, encoder_class, hidden_widths,
+                                         loads_pretrained_weights, unknown_encoder)
+from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_CHOICES, MODEL_SETTINGS, accepts_kwarg, names,
+                                      critic_recipe_takes, takes_width_list)
 from neural_mi.data.plan import RECORD_CHOICES, check_window
 from neural_mi.data.rows import ROWS_AT_MOST_KEY
 from neural_mi.models.io import MODEL_LABELS
@@ -46,19 +45,14 @@ from neural_mi.data.grid import rows_line_up
 # The values of the settings of choices that a registry of a lower layer holds. The check of a value
 # (places.check_value) reads them beside the entries of the schema.
 ALLOWED_VALUES = {
-    'critic': list(CRITICS),
+    **MODEL_CHOICES,
     'split_method': list(SPLIT_MODES),
     'units': list(UNITS),
     'estimator': list(ESTIMATORS),
     'optimizer': list(OPTIMIZERS),
     'scheduler': [None, *SCHEDULER_NAMES],
-    'norm_layer': [None, *NO_NORM_LAYER, *NORM_LAYERS],
     'embedding_whitening_method': [None, *WHITENING_METHODS],
-    'activation': [None, *ACTIVATIONS],
     'epoch_selection_method': list(EPOCH_RULES),
-    'pooling_method': list(POOLING_METHODS),
-    'decoder_output_activation_x': list(OUTPUT_ACTIVATIONS),
-    'decoder_output_activation_y': list(OUTPUT_ACTIVATIONS),
 }
 
 # The kinds of data that a signal of a call takes beside a record of a signal (config.SIGNALS).

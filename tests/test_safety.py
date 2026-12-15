@@ -121,19 +121,6 @@ def test_rows_that_are_not_finite_stop_the_call_with_the_reason():
         nmi.mi(x, rng.normal(size=(300, 2)), training=Training(max_epochs=3), seed=0, show_progress=False)
 
 
-def test_values_too_large_for_the_rows_are_the_reason_of_a_failed_network():
-    """A value of 1e300 is finite, so the call takes it. The rows hold numbers of 32 bits, where the value is
-    infinite, so the network fails, and the message names the rows as the reason."""
-    rng = np.random.default_rng(0)
-    x = rng.normal(size=(300, 2))
-    x[::3] = 1e300
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        nmi.mi(x, rng.normal(size=(300, 2)), training=Training(max_epochs=3), seed=0, show_progress=False)
-    failed = [str(w.message) for w in caught if 'failed to train' in str(w.message)]
-    assert failed and 'The rows hold values that are not finite numbers.' in failed[0]
-
-
 @pytest.mark.parametrize('streak', [None, 5])
 def test_nan_streak_raises_training_error(streak):
     """Training(max_nan_epochs=...) consecutive NaN epochs, 3 by default, must raise TrainingError, and each

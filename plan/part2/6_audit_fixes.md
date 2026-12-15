@@ -2729,6 +2729,42 @@ The records of `established/rules_as_checks.py` and of `established/wider_record
 
 **Done when.** In the lines of the script that start with F-57, the eleven thresholds run at `float('inf')`. `clip=float('inf')` runs. The two lines of `None` run. Each line of `extract_embeddings` shows the text of the line of `nmi.mi` below it. The two lines with a value of 1e300 show the refusal. The line of the augmentation shows a refusal that names the setting. `established/every_setting_at_infinity.py` shows the settings that run at infinity. The paragraph **As executed** names the same ones.
 
+**As executed.** The faults reproduced on the code of `ad5d814`. In the lines of `established/review_of_14_dec_reproductions.py` that start with F-57, the eleven thresholds stopped at `float('inf')` and ran at 1e300. `clip=float('inf')` stopped. `n_workers=None` and `n_repeats=None` stopped with a `TypeError` of Python. `extract_embeddings` stopped with `KeyError: 'Separable'`, with an error of torch and with a `TypeError` of Python. Both calls with a value of 1e300 ran and returned NaN. The augmentation with `std='a'` stopped during the training with a `TypeError` of torch.
+
+Item 1. An entry of `defaults.py` can carry `'infinite': True`. `places.check_value` then takes `float('inf')` for its setting and still refuses NaN. The message of a refusal of such a setting asks for "a number" in place of "a finite number". The eleven thresholds and `clip` carry the key. The session read how the code uses each of the eleven further limits. Nine of them are only compared with a measured value, so they carry the key as well. Infinity does the following there.
+
+- `min_improvement_fraction` of `nmi.Training`: no epoch after the first improves on the best value (`trainer.py`), so the training ends `patience` epochs after the first.
+- `above_zero_se` of `nmi.Evaluation`: no held-out value stands above zero (`epochs.stands_above_zero`). Every curve with held-out rows is diagnosed `'not_resolved'`.
+- `flat_top_change_fraction` of `nmi.Evaluation`: no curve is diagnosed `'flat_top'`.
+- `too_fast_fall_noise` of `nmi.Evaluation`: no curve is diagnosed `'too_fast'`.
+- `still_rising_noise` of `nmi.Evaluation`: no curve is diagnosed `'still_rising'`.
+- `saturated_above_ceiling_fraction` of `nmi.Evaluation`: no epoch counts as saturated, so the warning about saturated epochs does not come.
+- `max_fit_curvature_t` of `nmi.Rigorous`: the first region that the fit tries holds every value of γ (`ladder._find_linear_region`). Its curvature counts as linear unless the t-statistic of the curvature is infinite.
+- `gap_factor` of `nmi.Continuous`: no pause is a hole, so a reading crosses every pause. `interpolation_method='sinc'` refuses it, as it refuses every value of 2 or more.
+- `burst_factor` of `nmi.Spikes`: no neuron counts as bursty, so `drop_bursty_neurons=True` leaves out none.
+
+Two of the eleven stay finite. Torch scales the gradients by the smaller of 1 and `max_gradient_norm` divided by their norm (`torch.nn.utils.clip_grad_norm_`). At infinity the factor is 1, as in a training without a clip. The value enters the gradients and is more than compared, so `max_gradient_norm` of `nmi.Training` stays finite. `None` gives the training without a clip. `epochs.band_floor` multiplies a standard error by `band_within_se` of `nmi.Evaluation` to place the lower edge of the band of the top. Where the count of held-out rows is not known, the standard error is 0. Infinity times 0 gives NaN as the lower edge, so `band_within_se` stays finite. `established/every_setting_at_infinity.py` shows 20 of 146 settings that run at infinity, where none ran before the step. They are the eleven thresholds and the nine limits above. The script records no setting of `nmi.Estimator`. `clip` runs at infinity in the lines of F-57 and in the tests.
+
+Item 2. `engine` reads `n_workers=None`, `n_repeats=None` and `warn_networks_above=None` as the default of the entry of each. `ARGUMENTS` of `defaults.py` gives the defaults of `n_workers`, `n_repeats` and `equalize_rows`. `quantities.SHARED` takes them from there for the signatures of the public functions. The field **Why** of the step counts `warn_networks_above=None` among the arguments that run. Its line of the script trains no network. A call that trains a network stopped with "TypeError: '>' not supported between instances of 'int' and 'NoneType'". The step does not name this case. The field **Done when** of F-20 allows no value that stops with an error of Python, and item 2 reads `None` as an argument that the call does not give. The session therefore reads `warn_networks_above=None` in the same way.
+
+Item 3. `extract_embeddings` calls `models.factory.check_model_settings` after the check of the form of its rows. The function gives each setting of the model the one check, with the words of `models.factory.MODEL_CHOICES`. `validation.ALLOWED_VALUES` takes the same words from there, so a call and `extract_embeddings` read one list.
+
+Item 4. `data.arrays.not_finite` counts a value beyond the range of numbers of 32 bits as infinite. The check of the values of a signal before any work (`data.check.refuse_values_that_are_not_finite`) and `create_dataset` use it.
+
+Item 5. `defaults.AUGMENTATION_SETTINGS` gives each setting of an augmentation its entry and its default. `AUGMENTATION_DEFAULTS` follows from it. `augmentations.check_augmentations` gives each value the one check before any work. The bounds are these.
+
+- `prob` of `random_flip_vertical`, `random_flip_horizontal` and `random_erase` and `p` of `channel_dropout` are numbers from 0 to 1. The code compares each with a uniform draw. A value above 1 would act as 1, so the bound follows `Model(dropout=...)`, the probability of a call with the bound of a share.
+- `padding` of `random_crop` is a whole number of at least 0, because the code draws an offset from 0 to twice the padding.
+- `max_width` of `time_mask` and `max_height` of `freq_mask` are whole numbers of at least 0 or None, because the code draws a width from 0 to the value.
+- `kernel_size` of `gaussian_blur` is a whole number of at least 1. Its `sigma` lies above 0, because the kernel divides by the square of sigma. A negative sigma would give the kernel of its absolute value, so the bound follows `Evaluation(curve_smoothing_sigma=...)`, the other sigma of the library.
+- `std` of `gaussian_noise` is a number of at least 0, the range of a standard deviation.
+- `scale` of `random_erase` is a pair of numbers from 0 to 1, the first no larger than the second. The code draws an area between the two with `torch.Tensor.uniform_`. That function needs the first value no larger than the second.
+- `lo` and `hi` of `intensity_scale` are numbers. `lo` is no larger than `hi`, for the same draw.
+
+The lines of F-57 now show what the field **Done when** asks. The eleven thresholds and `clip=float('inf')` run. The three lines of `None` run. Each line of `extract_embeddings` shows the text of the line of `nmi.mi` below it. The two lines with a value of 1e300 show "`x` holds 1 value that is NaN or infinite, in channel 0." The line of the augmentation shows "nmi.Training(augmentation_params={'gaussian_noise': {'std': ...}}) must be a number of at least 0.0. It is 'a'."
+
+`tests/test_values_a_call_can_use.py` is new. Its 37 tests take the twenty limits at infinity and at NaN, the clip of `'smile'` at infinity, the three arguments given as `None`, the three models of `extract_embeddings`, a value of 1e300 with each of the six estimators and four wrong values of an augmentation. All 37 fail on the code before the step. Two older tests followed the step. `tests/test_wrong_values.py` expects "a number" in the refusal of `clip=float('nan')`. Its docstring says that infinity is refused where the code cannot use it. `tests/test_safety.py` loses the test that a value of 1e300 makes a network fail with the reason that the rows are not finite. Such a value now stops the call before any work, as the new test of the six estimators shows. `reference/PARAMETERS.md` gives no range of the eleven thresholds or of `clip`, so it stays as it is. `reference/TESTING.md` names the new file. The records of `established/rules_as_checks.py` and of `established/wider_record_of_calls.py` are the same before and after the step in all 638 and all 142 calls. The checks give no failure. The six scripts of the audit, `labels_far_from_their_slot.py` and `offset_moves_both_signals.py` print what they printed before, apart from a temporary path. The snapshot does not change. `python -m pytest -m "not slow"` gives 3720 passed and 4 skipped on a copy of the commit. The two tests of the tracked files of git skip there. They pass in the repository. The documentation site builds without a warning.
+
 ---
 
 ### F-58 A script whose guard has another form runs
@@ -3076,7 +3112,7 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-54 A permutation test reads the kind of a signal from the plan (older)
 - [ ] F-55 The record of a result holds what each configuration read
 - [x] F-56 A plan without an offset of whole periods does not move its rows (the owner's rule of 11 Dec 2026, completes F-35)
-- [ ] F-57 The check of the values refuses only what a call cannot use
+- [x] F-57 The check of the values refuses only what a call cannot use
 - [ ] F-58 A script whose guard has another form runs
 - [ ] F-59 Three calls that owe their caller a warning (items 1, 8 and 9 of F-26)
 - [ ] F-60 The device is timed on a training step of the call (older)

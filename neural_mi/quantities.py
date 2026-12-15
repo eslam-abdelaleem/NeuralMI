@@ -51,6 +51,7 @@ from neural_mi.analysis.modes import MODES, refusal
 from neural_mi.analysis.quantity import Quantity
 from neural_mi.config import (GROUPS, STEPS, Categorical, Continuous, Estimator, Evaluation, Model, Output,
                               Permutation, Preprocessing, Rigorous, Spikes, Split, Training, check_form)
+from neural_mi.defaults import ARGUMENTS, default_of
 from neural_mi.engine import run
 from neural_mi.places import function_place, grid_keys, grid_place, listed_as, name_error, register_function
 from neural_mi.results import Results
@@ -99,10 +100,10 @@ SHARED = (
     _shared('estimator', None, Optional[Estimator]),
     _shared('output', None, Optional[Output]),
     _shared('sweep_grid', None, Optional[Dict[str, Any]]),
-    _shared('n_repeats', 1, int),
-    _shared('equalize_rows', False, bool),
-    _shared('n_workers', 1, int),
-    _shared('warn_networks_above', 100, int),
+    _shared('n_repeats', ARGUMENTS['n_repeats']['default'], int),
+    _shared('equalize_rows', ARGUMENTS['equalize_rows']['default'], bool),
+    _shared('n_workers', ARGUMENTS['n_workers']['default'], int),
+    _shared('warn_networks_above', default_of('warn_networks_above'), int),
     _shared('seed', None, Optional[int]),
     _shared('device', None, Optional[str]),
     _shared('verbose', None, Optional[bool]),

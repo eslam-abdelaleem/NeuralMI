@@ -10,12 +10,15 @@ from typing import Any, Dict, Optional, Tuple
 
 import torch.nn as nn
 
-from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of, norm_layer_of, processor_setting, setting, setting_of_y
+from neural_mi.defaults import (BASE_PARAMS_SCHEMA, NO_NORM_LAYER, default_of, norm_layer_of, processor_setting, setting,
+                                setting_of_y)
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import check_value, listed_as, setting_place
 from neural_mi.models.critics import CRITICS, BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
-from neural_mi.models.embeddings import (ENCODERS, MLP, BranchedEncoder, FrozenEncoder, InputScaling,
-                                         TorchvisionEncoder, VariationalWrapper, encoder_class, unknown_encoder)
+from neural_mi.models.decoders import OUTPUT_ACTIVATIONS
+from neural_mi.models.embeddings import (ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS, POOLING_METHODS, BranchedEncoder,
+                                         FrozenEncoder, InputScaling, TorchvisionEncoder, VariationalWrapper,
+                                         encoder_class, unknown_encoder)
 
 
 
@@ -65,6 +68,25 @@ ARCHITECTURE_KEYS = (
 # computed, and the architecture settings.
 CRITIC_SIZES = ('input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y', 'window_size_x', 'window_size_y')
 CRITIC_SETTINGS = ('embedding_dim', 'hidden_dim', 'n_layers', 'use_input_scaling') + MODEL_SETTINGS
+
+# The words that a setting of nmi.Model takes, from the registries of the models. A call checks the settings of its
+# model with them (validation.ALLOWED_VALUES), and so does extract_embeddings (check_model_settings).
+MODEL_CHOICES = {
+    'critic': list(CRITICS),
+    'norm_layer': [None, *NO_NORM_LAYER, *NORM_LAYERS],
+    'activation': [None, *ACTIVATIONS],
+    'pooling_method': list(POOLING_METHODS),
+    'decoder_output_activation_x': list(OUTPUT_ACTIVATIONS),
+    'decoder_output_activation_y': list(OUTPUT_ACTIVATIONS),
+}
+
+
+def check_model_settings(model) -> None:
+    """The one check of each setting that ``model`` holds, a ``nmi.Model`` or None, against its entry of the schema
+    and its words (``places.check_value``), as a call checks it."""
+    for key, value in (model.settings() if model is not None else {}).items():
+        if key in BASE_PARAMS_SCHEMA and value is not None:
+            check_value(setting_place(key), BASE_PARAMS_SCHEMA[key], value, MODEL_CHOICES.get(key))
 
 
 def check_custom_critic(recipe) -> None:

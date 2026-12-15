@@ -32,7 +32,7 @@ from neural_mi.messages import logger
 from neural_mi.places import setting_place, wrong_value
 from neural_mi.data.arrays import float_tensor
 from neural_mi.devices import check_device, get_device
-from neural_mi.models.factory import build_critic
+from neural_mi.models.factory import build_critic, check_model_settings
 
 
 MODEL_EXTENSION = '.pt'
@@ -225,7 +225,7 @@ def extract_embeddings(
     model : nmi.Model, optional
         The settings of the network that could not be saved with it, such as a
         ``custom_encoder`` defined inside a function. Each setting that it sets
-        overrides the saved ``build_params``.
+        takes the check of a call and overrides the saved ``build_params``.
     device : str, optional
         Compute device (e.g., ``'cpu'``, ``'cuda'``). The CPU when None.
 
@@ -242,6 +242,8 @@ def extract_embeddings(
     >>> print(zx.shape)   # (n_samples, embedding_dim)
     """
     check_form('extract_embeddings', 'model', model)
+    # The settings of the model take the one check, as the settings of a call do.
+    check_model_settings(model)
     # --- Load checkpoint ---
     loaded = torch.load(model_path, map_location='cpu', weights_only=False)
 

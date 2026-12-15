@@ -290,7 +290,7 @@ def _takes(entry: Mapping[str, Any], value: Any, choices: Optional[Sequence[Any]
     if isinstance(value, str) and 'words' in entry and value not in entry['words']:
         return ValueError
     if _is_number(value):
-        if not math.isfinite(value):
+        if not math.isfinite(value) and not (value == math.inf and entry.get('infinite')):
             return ValueError
         for key, inside in (('min', lambda v, b: v >= b), ('above', lambda v, b: v > b),
                             ('max', lambda v, b: v <= b), ('below', lambda v, b: v < b)):
@@ -317,14 +317,16 @@ def check_value(place: str, entry: Mapping[str, Any], value: Any, choices: Optio
     entry of each item of a list, ``'min_items'`` the fewest items and ``'min_different'`` the fewest different items.
     An entry with ``'kinds'`` takes a value that one of its kinds takes. ``'reason'`` says why a bound is where it is,
     after the refusal. ``choices`` gives the choices that a registry of a higher layer holds. A bool is no number. An
-    int is a number. Every number must be finite. A NumPy number counts as the number of Python (:func:`plain`). A
+    int is a number. Every number must be finite, but an entry with ``'infinite'`` also takes infinity, as a limit that
+    the code only compares with a measured value does. NaN is no value of any entry. A NumPy number counts as the
+    number of Python (:func:`plain`). A
     class passes a setting of choices that takes a class, such as a custom optimiser. The refusal names the setting
     at ``place`` (:func:`setting_place`), with the form of :func:`wrong_value`. It is a TypeError for a value of a
     type that the setting does not take and a ValueError for any other value that the setting does not take."""
     error = _takes(entry, value, choices)
     if error is not None:
         value = plain(value)
-        finite = _is_number(value) and not math.isfinite(value)
+        finite = _is_number(value) and not math.isfinite(value) and not entry.get('infinite')
         reason = f" {entry['reason']}" if 'reason' in entry else ''
         raise error(wrong_value(place, value, describe(entry, choices, finite=finite)) + _near_word(entry, value, choices)
                     + reason)

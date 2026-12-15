@@ -16,8 +16,9 @@ _TRACKED = ({'type': bool}, {'type': type(None)}, {'type': int, 'min': 0}, {'typ
 
 # Every setting of a call. Each entry is a dictionary with the type of the setting and its default. A number has
 # its bounds. 'min' and 'max' take their bound, and 'above' and 'below' do not. A setting of numbers that also takes
-# words lists them ('words'). A list gives the entry of each item ('items'). places.check_value reads an entry and
-# takes a NumPy number as the number of Python.
+# words lists them ('words'). A list gives the entry of each item ('items'). A limit that the code only compares with
+# a measured value also takes infinity ('infinite'). places.check_value reads an entry and takes a NumPy number as the
+# number of Python.
 BASE_PARAMS_SCHEMA = {
     # Trainer parameters
     'max_epochs': {'type': int, 'min': 1, 'default': 300},
@@ -42,7 +43,7 @@ BASE_PARAMS_SCHEMA = {
     'curve_median_window': {'type': int, 'min': 1, 'default': 5},
     # A function of the caller that smooths the held-out curve in place of the two filters above.
     'custom_smoothing_fn': {'type': (object, type(None)), 'default': None},
-    'min_improvement_fraction': {'type': float, 'min': 0.0, 'default': 0.001},
+    'min_improvement_fraction': {'type': float, 'min': 0.0, 'infinite': True, 'default': 0.001},
     'max_eval_rows': {'type': int, 'min': 2, 'default': 5000},
     'train_eval_rows': {'type': (int, str, type(None)), 'min': 1, 'words': ('full',), 'default': None},
     'test_eval_rows': {'type': (int, str, type(None)), 'min': 2, 'words': ('full',), 'default': None},
@@ -83,7 +84,7 @@ BASE_PARAMS_SCHEMA = {
     # The options of the estimators, each a key of its own. An estimator reads only its own options, the
     # arguments of its function (estimators.options_of).
     # A number, or 'none' for no clip.
-    'clip': {'type': (float, str), 'min': 0.0, 'words': ('none',), 'default': 5.0},
+    'clip': {'type': (float, str), 'min': 0.0, 'words': ('none',), 'infinite': True, 'default': 5.0},
     'n_neighbors': {'type': int, 'min': 1, 'default': 4},
     'gaussianize': {'type': bool, 'default': True},
     # A number of rows, or 'auto' for the autocorrelation time of the rows.
@@ -205,42 +206,42 @@ BASE_PARAMS_SCHEMA = {
     'top_within_noise': {'type': float, 'min': 0.0, 'default': 2.0},
     'plateau_start_within_noise': {'type': float, 'min': 0.0, 'default': 0.5},
     # The top must stand resolved_above_noise noise units above zero to count as resolved.
-    'resolved_above_noise': {'type': float, 'min': 0.0, 'default': 8.0},
+    'resolved_above_noise': {'type': float, 'min': 0.0, 'infinite': True, 'default': 8.0},
     # A top reached within the smoothing's reach of the start that falls by more than
     # too_fast_fall_noise noise units within too_fast_fall_epochs epochs came too fast.
     'too_fast_fall_epochs': {'type': int, 'min': 0, 'default': 8},
-    'too_fast_fall_noise': {'type': float, 'min': 0.0, 'default': 3.0},
+    'too_fast_fall_noise': {'type': float, 'min': 0.0, 'infinite': True, 'default': 3.0},
     # The band: the epochs whose smoothed held-out value lies within band_within_se standard
     # errors of the curve's top, which the held-out rows cannot tell apart. A band
     # whose two ends give estimates further apart than flat_top_change_fraction of the estimate
     # is a flat top.
     'band_within_se': {'type': float, 'min': 0.0, 'default': 1.0},
-    'flat_top_change_fraction': {'type': float, 'min': 0.0, 'default': 0.3},
+    'flat_top_change_fraction': {'type': float, 'min': 0.0, 'infinite': True, 'default': 0.3},
     # A held-out value more than above_zero_se standard errors above zero shows that the
     # network learned something.
-    'above_zero_se': {'type': float, 'min': 0.0, 'default': 3.0},
+    'above_zero_se': {'type': float, 'min': 0.0, 'infinite': True, 'default': 3.0},
     # A curve that rose by still_rising_noise noise units over its last still_rising_epochs epochs,
     # when training ran to its limit, was still rising.
     'still_rising_epochs': {'type': int, 'min': 1, 'default': 20},
-    'still_rising_noise': {'type': float, 'min': 0.0, 'default': 3.0},
+    'still_rising_noise': {'type': float, 'min': 0.0, 'infinite': True, 'default': 3.0},
     # A value above warn_ceiling_fraction_above of its InfoNCE ceiling, log of the rows per
     # evaluation, is near that ceiling.
-    'warn_ceiling_fraction_above': {'type': float, 'min': 0.0, 'default': 0.85},
+    'warn_ceiling_fraction_above': {'type': float, 'min': 0.0, 'infinite': True, 'default': 0.85},
     # The chosen epoch may be unreliable when more than warn_saturated_epoch_fraction_above of the
     # smoothed held-out curve lies above saturated_above_ceiling_fraction of its ceiling.
-    'saturated_above_ceiling_fraction': {'type': float, 'min': 0.0, 'default': 0.9},
+    'saturated_above_ceiling_fraction': {'type': float, 'min': 0.0, 'infinite': True, 'default': 0.9},
     'warn_saturated_epoch_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.5},
     # The held-out value of the network at the chosen epoch falls short of a positive estimate when the
     # difference is more than warn_held_out_shortfall_above of the estimate and more than above_zero_se
     # standard errors of the difference.
-    'warn_held_out_shortfall_above': {'type': float, 'min': 0.0, 'default': 0.5},
+    'warn_held_out_shortfall_above': {'type': float, 'min': 0.0, 'infinite': True, 'default': 0.5},
     # A quantity combined from several terms warns when an error in a term reaches
     # its value amplified this many times (neural_mi/analysis/quantity.py).
-    'warn_error_amplification_above': {'type': float, 'min': 1.0, 'default': 10.0},
+    'warn_error_amplification_above': {'type': float, 'min': 1.0, 'infinite': True, 'default': 10.0},
 
     # The data check (neural_mi/transforms.py), read from Preprocessing(...).
     # A stream's typical channel scale more than warn_scale_factor_above from unit scale warns.
-    'warn_scale_factor_above': {'type': float, 'min': 1.0, 'default': 10.0},
+    'warn_scale_factor_above': {'type': float, 'min': 1.0, 'infinite': True, 'default': 10.0},
     # For a rate quantity on a series, a channel whose own past predicts more than
     # warn_predictable_fraction_above of its variance is reported.
     'warn_predictable_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.9},
@@ -252,13 +253,13 @@ BASE_PARAMS_SCHEMA = {
     'check_first_rows': {'type': int, 'min': 1, 'default': 10_000},
     # Channels of a stream whose standard deviations spread over more than a factor
     # of warn_scale_spread_above warn: scaling channel by channel gives them equal weight.
-    'warn_scale_spread_above': {'type': float, 'min': 1.0, 'default': 10.0},
+    'warn_scale_spread_above': {'type': float, 'min': 1.0, 'infinite': True, 'default': 10.0},
     # A channel whose mean lies more than warn_offset_above of its standard deviations from
     # zero warns: in single precision its variation is resolved coarsely.
-    'warn_offset_above': {'type': float, 'min': 1.0, 'default': 1e5},
+    'warn_offset_above': {'type': float, 'min': 1.0, 'infinite': True, 'default': 1e5},
     # A channel whose standard deviation exceeds warn_heavy_tail_above interquartile ranges warns
     # that its tails are heavy.
-    'warn_heavy_tail_above': {'type': float, 'min': 0.0, 'default': 1.5},
+    'warn_heavy_tail_above': {'type': float, 'min': 0.0, 'infinite': True, 'default': 1.5},
     # A channel with more than warn_constant_fraction_above of its values equal to one value warns, as
     # padded or sparse rows do.
     'warn_constant_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.9},
@@ -286,12 +287,13 @@ BASE_PARAMS_SCHEMA = {
     'dataset_device': {'type': (str, type(None)), 'default': 'cpu'},
 }
 
-# The arguments of every call that no group, step or record holds, with their entries. The signature of each public
-# function gives their defaults (neural_mi/quantities.py). The schema holds the others, such as seed.
+# The arguments of every call that no group, step or record holds, with their entries and their defaults. The
+# signature of each public function takes the defaults (neural_mi/quantities.py). The schema holds the others, such as
+# seed.
 ARGUMENTS = {
-    'n_workers': {'type': int, 'min': 1},
-    'n_repeats': {'type': int, 'min': 1},
-    'equalize_rows': {'type': bool},
+    'n_workers': {'type': int, 'min': 1, 'default': 1},
+    'n_repeats': {'type': int, 'min': 1, 'default': 1},
+    'equalize_rows': {'type': bool, 'default': False},
 }
 
 # The settings of the data check (neural_mi/transforms.py). Each is a field of
@@ -309,19 +311,30 @@ PREPARATION_SETTINGS = ('use_input_scaling', 'use_random_window_offset')
 # The settings of each augmentation (Training(augmentation_params=...)) with their defaults. An augmentation given
 # as True takes every default, and one given as a dict takes the defaults of the settings that it leaves out.
 # A mask of width or height None covers up to a quarter of the width or of the height of the batch.
-AUGMENTATION_DEFAULTS = {
-    'random_flip_vertical': {'prob': 0.5},
-    'random_flip_horizontal': {'prob': 0.5},
+# The settings of each augmentation (training/augmentations.py), each with its entry and its default. A probability
+# lies from 0 to 1. A padding and the width of a mask are whole numbers of pixels. The blur needs a kernel of at least
+# one pixel and a sigma above 0, because its kernel divides by sigma. The noise has a standard deviation of at least 0.
+# The range of the area of an erased rectangle and the range of a scale are pairs whose first value is no larger than
+# the second (training.augmentations.check_augmentations).
+_PROBABILITY = {'type': float, 'min': 0.0, 'max': 1.0}
+AUGMENTATION_SETTINGS = {
+    'random_flip_vertical': {'prob': {**_PROBABILITY, 'default': 0.5}},
+    'random_flip_horizontal': {'prob': {**_PROBABILITY, 'default': 0.5}},
     'random_rotation_90': {},
-    'random_crop': {'padding': 4},
-    'random_erase': {'prob': 0.5, 'scale': (0.02, 0.33)},
-    'time_mask': {'max_width': None},
-    'freq_mask': {'max_height': None},
-    'gaussian_blur': {'kernel_size': 3, 'sigma': 1.0},
-    'gaussian_noise': {'std': 0.1},
-    'intensity_scale': {'lo': 0.8, 'hi': 1.2},
-    'channel_dropout': {'p': 0.1},
+    'random_crop': {'padding': {'type': int, 'min': 0, 'default': 4}},
+    'random_erase': {'prob': {**_PROBABILITY, 'default': 0.5},
+                     'scale': {'type': (tuple, list), 'items': {'type': float, 'min': 0.0, 'max': 1.0}, 'min_items': 2,
+                               'default': (0.02, 0.33)}},
+    'time_mask': {'max_width': {'type': (int, type(None)), 'min': 0, 'default': None}},
+    'freq_mask': {'max_height': {'type': (int, type(None)), 'min': 0, 'default': None}},
+    'gaussian_blur': {'kernel_size': {'type': int, 'min': 1, 'default': 3},
+                      'sigma': {'type': float, 'above': 0.0, 'default': 1.0}},
+    'gaussian_noise': {'std': {'type': float, 'min': 0.0, 'default': 0.1}},
+    'intensity_scale': {'lo': {'type': float, 'default': 0.8}, 'hi': {'type': float, 'default': 1.2}},
+    'channel_dropout': {'p': {**_PROBABILITY, 'default': 0.1}},
 }
+AUGMENTATION_DEFAULTS = {name: {key: entry['default'] for key, entry in settings.items()}
+                         for name, settings in AUGMENTATION_SETTINGS.items()}
 
 # The window of a call and the time step of a record are durations on the clock of the signal, so each is a
 # positive number. A rate is a positive number too.
@@ -333,8 +346,8 @@ _WINDOW = {'window_size': _POSITIVE, 'step_size': _POSITIVE, 'step_fraction': _P
 # between 0 and 1. A pause is never shorter than one period of the clock, so gap_factor is at least 1.
 PROCESSOR_SETTINGS = {
     'continuous': {**_WINDOW, 'sample_rate': _POSITIVE,
-                   'warn_period_deviation_above': {'type': float, 'min': 0.0, 'default': 0.05},
-                   'gap_factor': {'type': float, 'min': 1.0, 'default': 1.5},
+                   'warn_period_deviation_above': {'type': float, 'min': 0.0, 'infinite': True, 'default': 0.05},
+                   'gap_factor': {'type': float, 'min': 1.0, 'infinite': True, 'default': 1.5},
                    'warn_bridged_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.3},
                    'interpolation_method': {'type': (str, Callable, type(None)), 'default': None}},
     'spike': {**_WINDOW, 'max_spikes_per_window': {'type': int, 'min': 1, 'default': None},
@@ -342,7 +355,7 @@ PROCESSOR_SETTINGS = {
               'padding_value': {'type': float, 'default': 0.0}, 'bin_size': _POSITIVE,
               'convert_counts_to_rates': {'type': bool, 'default': False},
               'drop_bursty_neurons': {'type': bool, 'default': False},
-              'burst_factor': {'type': float, 'above': 0.0, 'default': 5.0},
+              'burst_factor': {'type': float, 'above': 0.0, 'infinite': True, 'default': 5.0},
               'drop_empty_windows': {'type': bool, 'default': True},
               'warn_window_start_spike_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.01},
               'start_pad_fraction': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.0}},
@@ -375,11 +388,11 @@ RIGOROUS_SETTINGS = {
     # None: contiguous chunks for rows recorded in time order (neural_mi/data/rows.py), permuted otherwise.
     # 'blocked' or 'random' overrides that choice.
     'chunk_method': {'type': (str, type(None)), 'choices': (None, *CHUNK_METHODS), 'default': None},
-    'max_fit_curvature_t': {'type': float, 'above': 0.0, 'default': 2.0},
+    'max_fit_curvature_t': {'type': float, 'above': 0.0, 'infinite': True, 'default': 2.0},
     'min_fit_points': {'type': int, 'min': 0, 'default': 5},
     'confidence_level': {'type': float, 'above': 0.0, 'below': 1.0, 'default': 0.68},
-    'warn_residual_above': {'type': float, 'min': 0.0, 'default': 2.5},
-    'warn_leverage_above': {'type': float, 'min': 0.0, 'default': 0.20},
+    'warn_residual_above': {'type': float, 'min': 0.0, 'infinite': True, 'default': 2.5},
+    'warn_leverage_above': {'type': float, 'min': 0.0, 'infinite': True, 'default': 0.20},
     'max_failed_fraction': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.5},
     # The rows of a chunk below which the ladder warns. None derives the line from the batch and the split.
     'warn_chunk_rows_below': {'type': int, 'min': 1, 'default': None},

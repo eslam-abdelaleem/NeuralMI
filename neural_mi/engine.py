@@ -41,7 +41,7 @@ from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import ROWS_AT_MOST_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams
 from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA,
-                                RIGOROUS_SETTINGS, processor_setting, resolved as resolved_settings, setting)
+                                RIGOROUS_SETTINGS, default_of, processor_setting, resolved as resolved_settings, setting)
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import call_verbosity, logger, signal_name, signal_words, user_stacklevel
 from neural_mi.models.embeddings import ENCODERS, encoder_class
@@ -863,8 +863,11 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     window = {key: plain(value.tolist() if isinstance(value, np.ndarray) else value)
               for key, value in (window or {}).items()}
     lag, seed, equalize_rows = plain(lag), read_as(entry_of('seed')[0], seed), plain(equalize_rows)
-    n_workers, n_repeats = read_as(ARGUMENTS['n_workers'], n_workers), read_as(ARGUMENTS['n_repeats'], n_repeats)
-    warn_networks_above = read_as(entry_of('warn_networks_above')[0], warn_networks_above)
+    # A count given as None is a count that the call does not give, as the other shared arguments read None.
+    n_workers = read_as(ARGUMENTS['n_workers'], ARGUMENTS['n_workers']['default'] if n_workers is None else n_workers)
+    n_repeats = read_as(ARGUMENTS['n_repeats'], ARGUMENTS['n_repeats']['default'] if n_repeats is None else n_repeats)
+    warn_networks_above = read_as(entry_of('warn_networks_above')[0], default_of('warn_networks_above')
+                                  if warn_networks_above is None else warn_networks_above)
     verbose, show_progress = plain(verbose), plain(show_progress)
     if n_repeats > 1:
         # The repeats of every configuration are the values of the key repeat_id of the grid, which seed them.
