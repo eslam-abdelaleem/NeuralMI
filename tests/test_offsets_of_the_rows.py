@@ -4,8 +4,8 @@
 At each epoch the windows of the training rows start one offset later (``Training(use_random_window_offset=True)``).
 The offset is a whole number of the periods of every signal that a window reads by its samples, so every moved row
 keeps the pairing of its unmoved form. Spike times and a signal read with an interpolation follow any time. Where no
-time inside one step but 0 is such an offset, the plan draws the offsets of its route as before. Rows one sample apart
-that are cut by sample number do not move, and the call says so.
+time inside one step but 0 is such an offset, the plan does not move its rows, on both routes and in both orders of
+the signals, and the call says so.
 """
 import warnings
 from collections import OrderedDict
@@ -27,6 +27,12 @@ def _sampled(rate, start=0.0, interpolation=None):
     if interpolation is not None:
         params['interpolation_method'] = interpolation
     return 'continuous', (1000.0 * stamps)[:, None], stamps, params
+
+
+def _spikes(rate=37.0):
+    """A stream of the spike times of one neuron, with irregular gaps."""
+    times = np.cumsum(np.random.default_rng(0).exponential(1.0 / rate, int(2 * SECONDS * rate)))
+    return 'spike', [times[times < SECONDS]], None, {}
 
 
 def _labels(rate, start=0.0):
@@ -102,23 +108,49 @@ class TestTheOffsetsKeepTheSignalsPaired:
         assert np.allclose(plan.offsets(), np.arange(10) * 0.05)
 
 
+# Six plans whose only offset of whole periods inside one step is 0, on both routes.
+WITHOUT = {
+    'a clock 3.3 periods late, a window of one sample': (OrderedDict(x=_sampled(100), y=_sampled(100, start=0.033)),
+                                                         0.01, None),
+    '100 Hz and 20 Hz': (OrderedDict(x=_sampled(100), y=_sampled(20)), 0.05, None),
+    '100 Hz and 30 Hz': (OrderedDict(x=_sampled(100), y=_sampled(30)), 0.1, None),
+    '30 Hz and 1 kHz': (OrderedDict(x=_sampled(30), y=_sampled(1000)), 0.1, None),
+    '100 Hz and 50 Hz with a step of 0.02': (OrderedDict(x=_sampled(100), y=_sampled(50)), 0.1, 0.02),
+    'spike times and 20 Hz': (OrderedDict(x=_spikes(), y=_sampled(20)), 0.05, None),
+}
+
+
 class TestWithoutAnOffsetOfWholePeriods:
-    """Where no time inside one step but 0 is a whole number of every period, the plan keeps the offsets of the rule
-    of its route: whole samples of the first stream when it cuts the streams by their sample numbers, and any time
-    inside one step on the grid in time."""
+    """Where no time inside one step but 0 is a whole number of every period, every other offset would move one signal
+    against another. The plan moves no row, keeps no step at its end and has no shifter, on both routes and in both
+    orders of the signals."""
 
-    @pytest.mark.parametrize('streams, window', [
-        (OrderedDict(x=_sampled(100), y=_sampled(20)), 0.05),
-        (OrderedDict(x=_sampled(100), y=_sampled(30)), 0.1),
-    ])
-    def test_the_streams_cut_by_sample_number_move_by_whole_samples_of_the_first(self, streams, window):
-        plan, _ = _plan(streams, window)
-        assert plan.route == 'unfold' and plan.shift
-        assert np.allclose(plan.offsets(), np.arange(int(round(window * 100))) * 0.01)
+    @pytest.mark.parametrize('order', ['x first', 'y first'])
+    @pytest.mark.parametrize('case', list(WITHOUT))
+    def test_the_plan_moves_no_row(self, case, order):
+        streams, window, step = WITHOUT[case]
+        if order == 'y first':
+            streams = OrderedDict(reversed(list(streams.items())))
+        plan, rows = _plan(streams, window, step)
+        assert plan.offsets() == [0.0] and not plan.shift and rows['shifter'] is None
 
-    def test_the_grid_in_time_draws_any_time(self):
-        plan, _ = _plan(OrderedDict(x=_sampled(100), y=_sampled(20, start=0.03)), 0.05)
-        assert plan.route == 'grid' and plan.shift and plan.offsets() is None
+    def test_the_two_orders_read_the_same_rows_and_say_the_same(self):
+        from neural_mi.data import create_dataset
+        rng = np.random.default_rng(0)
+        x, y = nmi.Continuous(rng.normal(size=(400, 1)), sample_rate=100), nmi.Continuous(rng.normal(size=(80, 1)),
+                                                                                          sample_rate=20)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            one, other = create_dataset(x, y, window_size=0.05), create_dataset(y, x, window_size=0.05)
+        assert np.array_equal(np.asarray(one.x_data), np.asarray(other.y_data))
+        assert np.array_equal(np.asarray(one.y_data), np.asarray(other.x_data))
+        said = [[line for line in TestWhatTheCallSays._logged(lambda: nmi.mi(a, b, window_size=0.05,
+                                                                              **TestWhatTheCallSays.FAST))[0]
+                 if 'inside one step' in line] for a, b in ((x, y), (y, x))]
+        assert said[0] == said[1] == [
+            "No time inside one step of 0.05 but 0 is a whole number of the periods of every signal that the call "
+            "reads by its samples, so the rows do not move. An interpolation reads a signal at any time, as in "
+            "nmi.Continuous(data, interpolation_method='linear'), and lets the rows move."]
 
 
 class TestRowsOneSampleApart:

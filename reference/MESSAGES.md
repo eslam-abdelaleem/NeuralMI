@@ -285,7 +285,7 @@ A setting counts when the call writes it, also at its default value. A `sweep_gr
 
 **`The permutation test moves ... and tests the direction from ... to ... only`** A trial of the permutation test moves X and tests the direction from X to Y. `transfer_entropy(both_directions=True)` adds the reverse direction, and that direction gets no `p_value`. A separate call with the two signals in the other order tests it.
 
-**`Training(use_random_window_offset=True) has no effect here. No time inside one step of ... but 0 is a whole number of the periods of every signal`** The offset of the windows is a whole number of the periods of every signal that the call reads by its samples, so that every moved row keeps its pairing ([USING.md](USING.md#window-shifting)). In this call the rows are cut by their sample numbers and start one sample apart, so no time inside one step but 0 moves them. The call runs as without the setting. An interpolation reads a signal at any time, as in `nmi.Continuous(data, interpolation_method='linear')`, and lets the rows move. A call that leaves the setting at its default says the same in a line of the log.
+**`Training(use_random_window_offset=True) has no effect here. No time inside one step of ... but 0 is a whole number of the periods of every signal`** The offset of the windows is a whole number of the periods of every signal that the call reads by its samples, so that every moved row keeps its pairing ([USING.md](USING.md#window-shifting)). In this call no time inside one step but 0 keeps every signal paired, as for rows cut by sample number that start one sample apart or for a signal with one sample for each step beside a faster signal. The call runs as without the setting. An interpolation reads a signal at any time, as in `nmi.Continuous(data, interpolation_method='linear')`, and lets the rows move. A call that leaves the setting at its default says the same in a line of the log.
 
 **`Training(use_random_window_offset=True) has no effect here, because no window cuts the signals`** The rows of the call cannot move, because no window cuts the signals (the rows were passed in already built). Shifting moves the rows that a window cuts from raw signals, in every call except one of transfer entropy ([USING.md](USING.md#window-shifting)).
 
@@ -369,6 +369,10 @@ These messages report what the library did. They are logged at the info level an
 **`The labels of a categorical signal have the dtype ..., not an integer type`** The labels were mapped to consecutive integer codes in sorted order of the distinct values. Pass integer codes to choose the mapping yourself.
 
 **`nmi.Spikes(drop_bursty_neurons=True) leaves out ...`** The exclusion is active and leaves the listed neurons out of the estimate.
+
+**`The windows of the training rows move at each epoch ...`** The call moves the windows of its training rows at every epoch by one offset (`Training(use_random_window_offset=True)`, [USING.md](USING.md#window-shifting)). The line gives the offsets that the call draws. Each is a whole number of the periods of every signal that the call reads by its samples, so the rows stay paired. `Training(use_random_window_offset=False)` keeps the rows in place.
+
+**`No time inside one step of ... but 0 is a whole number of the periods of every signal`** No offset but 0 keeps every signal of the call paired, so the call does not move its rows. A call that leaves `use_random_window_offset` at its default says so in this line. A call that sets the setting by name warns with the same reason.
 
 **`Training on ...`** The call named no device, so NeuralMI chose the device for its trainings as [USING.md](USING.md#speed-memory-and-logging) describes. The line names the device and the reason for the choice. Pass `device` to choose the device yourself.
 

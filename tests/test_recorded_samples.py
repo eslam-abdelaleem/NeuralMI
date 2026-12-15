@@ -291,8 +291,8 @@ class TestALabelWindowHoldsTheSamplesOfAContinuousWindow:
         # The starts of the windows lie a rounding error after most of the stamps that they stand for.
         t = np.arange(3000) * 0.01
         rows, samples, labels = self._rows(t, t[3:], 0.01, numbers=np.arange(3, 3000))
-        # 2997 windows, less the last step that a default call keeps for the offset of the windows.
-        assert rows.n_windows_retained == 2996
+        # 2997 windows. Rows one sample apart do not move, so the call keeps no step for the offset of the windows.
+        assert rows.n_windows_retained == 2997
         assert np.all(labels[:, 0] == samples[:, 0] % 50)
 
     @pytest.mark.parametrize('share', [0.0, 0.001, 0.01, 0.05])
@@ -693,14 +693,19 @@ class TestASlowLabelFollowsItsRuleOnEveryRoute:
                            step_size=2.0)
 
     def test_a_moved_row_holds_a_label_only_within_the_bounds_of_its_moved_window(self):
-        # One label every 2 s from 0.1 s and a step of 2 s. A row moves only while a label lies within the bounds of
-        # its moved window. Otherwise it keeps its unmoved window.
+        # One label every 2 s from 0.1 s. With a step of 2 s no offset of whole periods but 0 lies inside one step, so
+        # the rows do not move. With a step of 4 s the rows move by 2 s, a whole number of the periods of both signals,
+        # and every moved row holds a label within the bounds of its moved window.
         stamps = 0.1 + np.arange(98) * 2.0
+        still = create_dataset(self._x(), nmi.Categorical(np.arange(98), timestamps=stamps), window_size=0.5,
+                               step_size=2.0).plan
+        assert RowPlan(still.streams, shift=True).offsets() == [0.0]
         plan = create_dataset(self._x(), nmi.Categorical(np.arange(98), timestamps=stamps), window_size=0.5,
-                              step_size=2.0).plan
+                              step_size=4.0).plan
         moving = RowPlan(plan.streams, shift=True)
+        assert np.allclose(moving.offsets(), [0.0, 2.0])
         shifter = moving.rows()['shifter']
-        for seconds in (0.05, 0.2, 0.5, 1.5, 1.99):
+        for seconds in moving.offsets():
             moved = shifter.windows_at(int(round(seconds * 100)) if moving.route == 'unfold' else seconds)
             start = np.asarray(moved['x'])[:, 0, 0] / 100.0
             since = stamps[np.asarray(moved['y'])[:, 0, :].argmax(1)] - start

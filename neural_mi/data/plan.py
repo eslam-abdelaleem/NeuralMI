@@ -469,10 +469,10 @@ class RowPlan:
         times and a stream with an interpolation follow any time, so a plan without a stream read by its samples
         draws any time inside one step. These offsets do not depend on the order of the streams.
 
-        Where no time inside one step but 0 is a whole number of every period, the plan keeps the offsets of the
-        rule of its route: whole samples of the first stream inside one step when it cuts the streams by their sample
-        numbers, and any time inside one step on the grid in time. Such an offset can move one stream against
-        another. Rows one sample apart that are cut by sample number draw the offset 0 alone."""
+        Where no time inside one step but 0 is a whole number of every period, the only offset is 0, on both routes,
+        because every other offset would move one stream against another. Such a plan does not move its rows. Rows
+        one sample apart that are cut by sample number are such a plan. A stream with one sample for each step beside
+        a faster stream gives another."""
         if self.window is None:
             return [0.0]
         periods = [_sample_period(s, self._periods, name) for name, s in self.streams.items() if _reads_samples(s)]
@@ -481,16 +481,10 @@ class RowPlan:
             return None
         unit = common_period(periods)
         step = float(self.step)
-        first = None
         if self.route == 'unfold':
             first = self._period(next(iter(self.streams)))
             step = samples_in(self.step, first) * first
-        whole = offsets_inside(unit, step) if unit is not None else [0.0]
-        if len(whole) > 1:
-            return whole
-        if first is not None:
-            return [k * first for k in range(samples_in(self.step, first))]
-        return None
+        return offsets_inside(unit, step) if unit is not None else [0.0]
 
     def reach(self) -> float:
         """How far the windows of a grid in time read beyond the window, in the unit of the window. A window of n

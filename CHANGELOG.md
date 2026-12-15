@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: a plan without an offset of whole periods does not move its rows (F-56)
+
+- A plan whose only offset of whole periods inside one step is 0 moves no row, on both routes and in both orders of the signals (`RowPlan.offsets`). Before, such a plan drew the offsets of its route, whole samples of its first signal or any time inside one step, and these moved one signal against another. `nmi.mi(X, Y, window_size=0.05)` with X at 100 Hz and Y at 20 Hz moved X against Y, while the order `(Y, X)` moved no row. Such a plan now keeps no step at its end and has no shifter. A default call says so in a line of the log. A call that sets `use_random_window_offset=True` by name warns.
+
 ### Changed: a call with a list is judged for each value of the list (F-48)
 
 - A quantity over time whose windows leave its conditioning group empty keeps its embeddings with `Output(return_embeddings=True)`, because each of its repeats trains one network. Before, `mi_rate`, `instantaneous_exchange` and `directed_information_rate` at `history_window=0` and `custom_quantity` with a spec without a group `C` refused them. One function gives the networks that a repeat of each configuration trains (`engine._terms_of_each`, from `estimate.estimated_kind`). A list keeps the embeddings when every value of the list trains one network. The check of the grid and the warning about settings that the call does not read ask the same function.
