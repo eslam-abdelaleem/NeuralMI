@@ -147,15 +147,18 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
     if not 0 < n_samples < warn_rows_below:
         return
     configs = grid_settings(settings, sweep_grid, ('dropout', 'norm_layer', 'hidden_dim', 'embedding_dim',
-                                                       'optimizer', 'optimizer_params'))
+                                                       'optimizer', 'optimizer_params', 'estimator'))
+    # The advice on regularisation is for a network, so it reads the configurations whose estimator trains one.
+    configs = [p for p in configs if trains_network(p.get('estimator'))]
     tips = []
     if any(setting(p, 'dropout') == 0.0 for p in configs):
         tips.append("a Model(dropout=...) above 0")
     if any(norm_layer_of(p) is None for p in configs):
         tips.append("Model(norm_layer='layer')")
-    hidden = listed(setting(p, 'hidden_dim') for p in configs)
-    embed = listed(setting(p, 'embedding_dim') for p in configs)
-    tips.append(f"a smaller Model(hidden_dim=...) (now {hidden}) and Model(embedding_dim=...) (now {embed})")
+    if configs:
+        hidden = listed(setting(p, 'hidden_dim') for p in configs)
+        embed = listed(setting(p, 'embedding_dim') for p in configs)
+        tips.append(f"a smaller Model(hidden_dim=...) (now {hidden}) and Model(embedding_dim=...) (now {embed})")
     if any(not (setting(p, 'optimizer_params') or {}).get('weight_decay') for p in configs):
         tips.append("Training(optimizer='adamw') with a weight_decay in Training(optimizer_params=...)")
     warnings.warn(
@@ -167,8 +170,9 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
         f"dimensions that carry the shared information and I is the information itself. "
         f"Neither is known before estimating. A few latent dimensions that carry several bits need "
         f"few samples. Many dimensions or little information need far more. "
-        f"rigorous=True tests whether the estimate still moves with the sample size. At "
-        f"this size regularisation also helps: {listed_as(tips)}." + (f" {dropped}" if dropped else ""),
+        f"rigorous=True tests whether the estimate still moves with the sample size."
+        + (f" At this size regularisation also helps: {listed_as(tips)}." if tips else "")
+        + (f" {dropped}" if dropped else ""),
         UserWarning, stacklevel=user_stacklevel(),
     )
 

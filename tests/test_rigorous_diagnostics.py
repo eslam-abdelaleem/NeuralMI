@@ -749,7 +749,7 @@ def test_a_rigorous_difference_reports_the_ceiling_of_each_gamma_and_warns_when_
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             result = nmi.conditional_mi(x, y, given=w, **common, **more)
-        return result, [str(w.message) for w in caught if 'Rigorous fit uses the saturated gamma' in str(w.message)]
+        return result, [str(w.message) for w in caught if 'the mean train_ceiling_fraction of the rungs at gamma' in str(w.message)]
 
     result, saturated = call()
     trainings = result.details[0]['trainings']
@@ -772,7 +772,7 @@ def test_the_saturation_warning_reads_the_ceiling_fraction_of_the_call():
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             _compute_per_gamma_diagnostics(ladder, [1, 2], fraction)
-        return [str(w.message) for w in caught if 'train_ceiling_fraction above' in str(w.message)]
+        return [str(w.message) for w in caught if 'the mean train_ceiling_fraction of the rungs' in str(w.message)]
 
     assert not saturated(0.85)                                 # the default fraction
     messages = saturated(0.55)

@@ -842,7 +842,9 @@ def check_requests(analysis: str, model: Optional[Model], output: Optional[Outpu
                          'return_rotation_matrices') if output is not None and getattr(output, k)]
     if flags:
         refuse(analysis, 'embeddings', f"Output({flags[0]}=...)", several_terms=several, rigorous=rigorous,
-               function=function, advice="Call mi() on the pair whose embeddings you want.")
+               function=function,
+               advice=(f"{named(analysis, function)} without rigorous returns the embeddings of its networks."
+                       if rigorous and not several else "Call mi() on the pair whose embeddings you want."))
     if spec.reads_embeddings and (model is None or model.custom_critic is None):
         critics = {(model.critic if model is not None else None) or _default_critic(analysis)}
         if 'critic' in (sweep_grid or {}):

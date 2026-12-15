@@ -403,8 +403,8 @@ def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
     }
 
 
-def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
-                                   warn_ceiling_fraction_above: float) -> Dict[str, Any]:
+def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int], warn_ceiling_fraction_above: float,
+                                   where: str = 'Fit for this call: ') -> Dict[str, Any]:
     """Per-gamma diagnostics the extrapolation currently has no visibility into.
 
     Both are blind spots for the same underlying reason: ``_find_linear_region``
@@ -450,10 +450,9 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int]
                 saturated_gammas.append(g)
     if saturated_gammas:
         warnings.warn(
-            f"Rigorous fit uses the saturated gamma={sorted(saturated_gammas)} "
-            f"(mean train_ceiling_fraction above Evaluation(warn_ceiling_fraction_above={fraction:g}) "
-            f"of their own ceiling). An extrapolation anchored on saturated "
-            f"rungs cannot be trusted. The fitted slope reflects the ceiling "
+            f"{where}the mean train_ceiling_fraction of the rungs at gamma={sorted(saturated_gammas)} lies above "
+            f"Evaluation(warn_ceiling_fraction_above={fraction:g}) of their own ceiling. An extrapolation anchored on "
+            f"saturated rungs cannot be trusted. The fitted slope reflects the ceiling "
             f"as much as the true bias. Raise Evaluation(max_eval_rows=...) or narrow "
             f"Rigorous(n_chunks=...) to leave these out.",
             UserWarning, stacklevel=user_stacklevel()
@@ -488,7 +487,7 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
     counts = {'n_zero_chunks': n_zero_chunks, 'n_unresolved_chunks': n_unresolved_chunks}
     unfittable = _unfittable_ladder(kept, where, n_zero_chunks == n_rungs)
     if unfittable is not None:
-        return {**unfittable, **counts, **_compute_per_gamma_diagnostics(kept, [], warn_ceiling_fraction_above)}
+        return {**unfittable, **counts, **_compute_per_gamma_diagnostics(kept, [], warn_ceiling_fraction_above, where)}
     min_fit_points = settings['min_fit_points']
     n_chunks_used, is_linear, curvature_stats = _find_linear_region(
         kept, settings['max_fit_curvature_t'], min_fit_points)
@@ -506,7 +505,7 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
         estimate, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(kept, n_chunks_used, settings['confidence_level'])
     diagnostics = _compute_fit_diagnostics(kept, n_chunks_used, settings['warn_residual_above'],
                                            settings['warn_leverage_above'])
-    per_gamma = _compute_per_gamma_diagnostics(kept, n_chunks_used, warn_ceiling_fraction_above)
+    per_gamma = _compute_per_gamma_diagnostics(kept, n_chunks_used, warn_ceiling_fraction_above, where)
 
     has_enough_fit_points = len(n_chunks_used) >= min_fit_points
     is_reliable = has_enough_fit_points and is_linear

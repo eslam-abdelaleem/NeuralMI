@@ -75,7 +75,7 @@ def test_a_call_that_keeps_fewer_than_half_warns_once_with_the_remedy(n_workers)
     x, t_x, y, t_y = _pair(broken=(0, 1, 2))
     _, dropped, _ = _run(x, t_x, y, t_y, n_workers=n_workers)
     assert len(dropped) == 1
-    assert "nmi.Continuous(y, interpolation_method='linear', gap_factor=2.5) keeps" in dropped[0]
+    assert "y=nmi.Continuous(data, interpolation_method='linear', gap_factor=2.5) keeps" in dropped[0]
     assert dropped[0].endswith("Change the threshold of this warning with "
                                "Evaluation(warn_retained_window_fraction_below=...).")
 
@@ -101,7 +101,7 @@ def test_a_spike_stream_with_empty_windows_gets_the_remedy_drop_empty_windows():
         warnings.simplefilter('always')
         create_dataset(nmi.Spikes(spikes), window_size=0.2)
     message = next(str(w.message) for w in caught if 'were dropped' in str(w.message))
-    assert "The signal `x` has no spike in" in message and "nmi.Spikes(x, drop_empty_windows=False)" in message
+    assert "The signal `x` has no spike in" in message and "x=nmi.Spikes(data, drop_empty_windows=False)" in message
 
 
 def test_a_window_that_reaches_outside_the_recording_is_counted_apart():
@@ -158,7 +158,7 @@ def test_a_quantity_over_time_with_filled_rows_hears_that_they_change_the_quanti
         logger.removeHandler(handler)
         logger.setLevel(level)
     message = next(r.getMessage() for r in records if 'rows were dropped (' in r.getMessage())
-    assert "nmi.Continuous(x, interpolation_method='linear', gap_factor=2.5) keeps" in message
+    assert "x=nmi.Continuous(data, interpolation_method='linear', gap_factor=2.5) keeps" in message
     assert 'A filled row changes a quantity over time.' in message
 
 
@@ -199,7 +199,7 @@ def test_a_time_filter_makes_the_count_of_the_remedy_of_a_quantity_over_time_an_
         x[i, 0] = 0.8 * x[i - 1, 0] + noise[i]
     message = _logged_message(lambda: nmi.active_information_storage(nmi.Continuous(x[keep], timestamps=t[keep]), history_window=3, preprocessing=nmi.Preprocessing(time_transform='ar'), estimator=nmi.Estimator('ksg'), seed=0, show_progress=False),
         'rows were dropped (')
-    assert "nmi.Continuous(x, interpolation_method='linear', gap_factor=2.5) keeps about" in message
+    assert "x=nmi.Continuous(data, interpolation_method='linear', gap_factor=2.5) keeps about" in message
 
 
 def test_the_small_sample_warning_names_the_remedy_of_every_cause():
@@ -207,7 +207,7 @@ def test_the_small_sample_warning_names_the_remedy_of_every_cause():
     spikes_x = [np.sort(rng.uniform(0, 40.0, 60))]
     spikes_y = [np.sort(rng.uniform(0, 40.0, 200))]
     message = _logged_message(lambda: nmi.mi(nmi.Spikes(spikes_x), nmi.Spikes(spikes_y), window_size=0.2, estimator=nmi.Estimator('ksg'), seed=0, show_progress=False), 'fewer than Evaluation(warn_rows_below')
-    assert "windows were dropped before they reached the estimator. nmi.Spikes(x, drop_empty_windows=False)" in message
+    assert "windows were dropped before they reached the estimator. x=nmi.Spikes(data, drop_empty_windows=False)" in message
 
 
 def test_a_rigorous_result_reports_the_share_of_the_kept_windows():
@@ -231,9 +231,9 @@ def test_streams_that_hold_no_window_say_so():
 def test_create_dataset_writes_the_remedy_with_its_own_arguments():
     spikes = [np.sort(np.random.default_rng(3).uniform(0, 60.0, 12))]
     pair = _logged_message(lambda: create_dataset(nmi.Spikes(spikes), window_size=0.2), 'were dropped (')
-    assert "nmi.Spikes(x, drop_empty_windows=False)" in pair
+    assert "x=nmi.Spikes(data, drop_empty_windows=False)" in pair
     mapping = _logged_message(lambda: create_dataset({'neurons': nmi.Spikes(spikes)}, window_size=0.2), 'were dropped (')
-    assert "nmi.Spikes(neurons, drop_empty_windows=False)" in mapping
+    assert "neurons=nmi.Spikes(data, drop_empty_windows=False)" in mapping
 
 
 def test_a_threshold_above_one_is_refused():

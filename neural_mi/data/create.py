@@ -7,6 +7,8 @@ the width of a window, the number of windows and the share of the windows that a
 """
 from collections import OrderedDict
 from collections.abc import Mapping
+import functools
+import inspect
 from typing import Optional, Tuple
 
 import numpy as np
@@ -20,6 +22,7 @@ from neural_mi.data.arrays import placed
 from neural_mi.data.check import refuse_values_that_are_not_finite
 from neural_mi.defaults import default_of
 from neural_mi.devices import check_device, storage_device
+from neural_mi.places import Place, name_error
 from neural_mi.repeats import groups_repeats
 
 
@@ -92,7 +95,24 @@ class PreparedRows:
         return self._n
 
 
+def _named_keywords(function):
+    """Refuse a keyword that ``function`` does not take with the rule on names (``places.name_error``), as the
+    named functions of a call do."""
+    parameters = tuple(inspect.signature(function).parameters)
+    place = Place("create_dataset() takes no `{name}`.", parameters,
+                  "help(neural_mi.data.create_dataset) lists its arguments.")
+
+    @functools.wraps(function)
+    def checked(*args, **kwargs):
+        for keyword in kwargs:
+            if keyword not in parameters:
+                raise name_error(place, keyword)
+        return function(*args, **kwargs)
+    return checked
+
+
 @groups_repeats
+@_named_keywords
 def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction=None,
                    device=None, dataset_device=None, keep_every_window=False) -> 'PreparedRows':
     """Build the rows of one, two or any number of signals on the row plan that an estimate trains on.

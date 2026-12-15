@@ -293,7 +293,8 @@ def test_n_workers_on_a_single_network_warns():
     ({'history_window': [1, 3]}, 'transfer', {}, ValueError,
      "transfer_entropy\\(\\) takes 'history_window' as its own argument"),
     ({'n_channel_splits': [2, 3]}, 'dimensionality', {}, TypeError,
-     r"sweep_grid of dimensionality\(\) takes no key `n_channel_splits`\. It is an argument of dimensionality\(\)\."),
+     r"sweep_grid of dimensionality\(\) takes no key `n_channel_splits`\. It is an argument of dimensionality\(\), as in "
+     r"dimensionality\(\.\.\., n_channel_splits=\.\.\.\)\."),
     ({'units': ['nats']}, 'estimate', {}, ValueError, "units of the whole result"),
 ])
 def test_a_grid_key_that_changes_nothing_is_refused(grid, mode, extra, error, match):

@@ -104,8 +104,8 @@ def _warn_spike_stream(s: Mapping[str, Any], time, written: frozenset = frozense
         names = ', '.join(given)
         verb, pronoun = ('are', 'They') if len(given) > 1 else ('is', 'It')
         if binned:
-            advice = (f"With bin_size a window holds the counts of its bins, so nmi.Spikes() reads "
-                      f"{'none of them' if len(given) > 1 else 'it'}. "
+            advice = (f"With bin_size a window holds the counts of its bins, so nmi.Spikes() "
+                      f"{'reads none of them' if len(given) > 1 else 'does not read it'}. "
                       f"{pronoun} {verb} read only without bin_size, where each window holds the spike times. "
                       f"Remove {'them' if len(given) > 1 else 'it'} or remove bin_size.")
         else:

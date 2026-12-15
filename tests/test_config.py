@@ -28,7 +28,8 @@ def test_a_group_is_an_object_of_its_class_or_none():
     ({"embedding_dim": 8, "hidden_dim": 32}, r"Write model=nmi\.Model\(embedding_dim=8, hidden_dim=32\)\."),
     (True, "Leave it out for the defaults."),
     (42, r"takes `model` as nmi\.Model\(\.\.\.\)\.$"),
-    (cfg.Training(), r"takes `model` as nmi\.Model\(\.\.\.\)\.$"),
+    (cfg.Training(), r"takes `model` as nmi\.Model\(\.\.\.\)\. The value is nmi\.Training\(\.\.\.\)\. mi\(\) takes it as "
+                     r"training=\.\.\.$"),
 ])
 def test_a_group_in_another_form_is_refused_with_the_form_to_write(value, written):
     with pytest.raises(TypeError, match=written):

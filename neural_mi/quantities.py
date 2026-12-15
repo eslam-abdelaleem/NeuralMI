@@ -47,7 +47,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 import torch
 
-from neural_mi.analysis.modes import MODES
+from neural_mi.analysis.modes import MODES, refusal
 from neural_mi.analysis.quantity import Quantity
 from neural_mi.config import (GROUPS, STEPS, Categorical, Continuous, Estimator, Evaluation, Model, Output,
                               Permutation, Preprocessing, Rigorous, Spikes, Split, Training, check_form)
@@ -249,6 +249,12 @@ def _named(function):
         for signal in required:
             if bound.arguments.get(signal) is None:
                 _refuse_missing(name, signal)
+        # A signal is an array or a record of its kind. custom_quantity() alone takes a dict of the signals.
+        for signal in SIGNAL_ARGUMENTS:
+            if name != 'custom_quantity' and isinstance(bound.arguments.get(signal), dict):
+                raise TypeError(f"{name}() takes `{signal}` as an array or as a record of its kind, as in "
+                                f"nmi.Continuous(data). It is a dict. custom_quantity() takes the signals of a call as "
+                                f"a dict.")
         # The second signal may be left out only when the call asks for the pairs of the channels of the first.
         if 'y' in accepted and 'pairwise' in accepted and bound.arguments.get('y') is None \
                 and bound.arguments.get('pairwise', False) is False:
@@ -269,8 +275,11 @@ def _named(function):
     checked.__signature__ = signature
     checked.__doc__ = (function.__doc__ or '').rstrip() + '\n' + (
         _HEADING + _SETTINGS_DOC if name in MEASUREMENTS else _SHARED_DOC)
+    # A function of a measurement does not take the two checks, and the table of the analyses gives the reason.
     register_function(name, tuple(signature.parameters),
-                      own=() if name in MEASUREMENTS else tuple(p.name for p in own if p.name not in SIGNAL_ARGUMENTS))
+                      own=() if name in MEASUREMENTS else tuple(p.name for p in own if p.name not in SIGNAL_ARGUMENTS),
+                      refused={check: refusal(name, check) for check in CHECKS
+                               if name in MEASUREMENTS and refusal(name, check) is not None})
     return checked
 
 

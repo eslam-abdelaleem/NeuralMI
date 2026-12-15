@@ -5,6 +5,8 @@ This module contains functions to generate plots for different analyses,
 such as the estimates over a grid and the fits of the rigorous correction. These are typically
 called via the `.plot()` method of the `Results` object.
 """
+import difflib
+
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import pandas as pd
@@ -123,6 +125,12 @@ def plot_sweep_curve(dataframe: pd.DataFrame, param_col: str, mean_col: str = 'e
     plt.Axes
         The axes containing the plot.
     """
+    for column in (param_col, mean_col):
+        if column not in dataframe.columns:
+            near = difflib.get_close_matches(column, [str(c) for c in dataframe.columns], n=1, cutoff=0.75)
+            raise ValueError(f"plot_sweep_curve() reads the column `{column}`, and the dataframe has none."
+                             + (f" Did you mean `{near[0]}`?" if near else
+                                f" Its columns are {', '.join(map(str, dataframe.columns))}."))
     created_fig = ax is None
     if created_fig:
         fig, ax = plt.subplots(1, 1, figsize=(8, 6))

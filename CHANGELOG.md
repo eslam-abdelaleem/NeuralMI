@@ -65,6 +65,16 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the messages say what the library does (F-29)
+
+- The rule on a wrong name looks for a near name of its own place first. A name that no place has comes near a name of the place that differs in a few letters, or that is one of its words, so `bidirectional` gets `both_directions` and `x_data` gets `x`. A name that another place has comes near only when it differs in a letter or two, so `embedding_dim` of `dimensionality()` gets `embedding_dims` and the place of `embedding_dim`.
+- An argument that a function refuses gives the reason that the table of the analyses gives, as in "dimensionality() takes no `rigorous`, because no ladder is defined for its curve". An argument of another function shows the call to write, as in "as in mi(..., window_size=...)".
+- A group in the place of another group names the argument that takes it. A wrong word of a setting of choices names the near word, so `critic='Separable'`, `units='nat'`, `Estimator('KSG')` and `optimizer='Adam'` each get the word to write.
+- `create_dataset`, `result.plot`, `result.get`, `plot_sweep_curve` and `animate` answer a wrong keyword, a misspelt key or column and a rate of 0 with a message of the library. `result.get` warns about a key that no table holds when a key of the tables comes near it, and returns its default as before.
+- A dict is no signal of the public functions. `custom_quantity()` alone takes the signals as a dict.
+- The record of spikes says that it does not read a setting of the other form. Spikes stored as a padding value other than 0 get their own warning. The small-sample warning gives no advice on networks for an estimator without one. The remedy of dropped windows writes the record with the argument of the call, as in `given=nmi.Continuous(data, interpolation_method='linear')`. The warning about saturated rungs begins with the label of its fit. A count of one is singular in four texts. `best` of a difference quantity says to compare the held-out values of its terms. The refusal of the embeddings of a ladder names the call without `rigorous`.
+- No number changes.
+
 ### Changed: a call warns about more settings that it does not read (F-28)
 
 - A setting counts when the caller writes it, also at its default value. A group and a record hold only the settings that the caller wrote. The public function passes on which of its own settings the caller wrote, so the record of a call holds only those (`set_by_caller`). `Model(kernel_size=3)` with the default encoder now warns, as `Model(kernel_size=5)` did. A setting of a spike record written at its default warns as well.

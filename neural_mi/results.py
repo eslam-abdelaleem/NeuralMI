@@ -7,8 +7,10 @@ Every analysis fills the same fields: ``repeats`` holds one row per repeat,
 full configuration the call ran with, and ``details`` the structured
 diagnostics of each configuration.
 """
+import difflib
 import math
 import os
+import warnings
 import datetime
 import pickle
 import json
@@ -20,7 +22,7 @@ from types import SimpleNamespace
 import pandas as pd
 import matplotlib.pyplot as plt
 from neural_mi.defaults import setting
-from neural_mi.messages import logger
+from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import Place, name_error
 from neural_mi.training.epochs import band_floor
 from neural_mi.units import LN2
@@ -300,7 +302,23 @@ class Results:
                 f"'{key}' has {len(runs)} values, one per repeat. Read "
                 f"result.repeats['{key}'] instead."
             )
+        # A key that no table holds can be a misspelt key, so the call says which key comes near it.
+        held = self._all_keys()
+        near = difflib.get_close_matches(key, held, n=1, cutoff=0.75) if isinstance(key, str) else []
+        if near and key not in held:
+            warnings.warn(f"result.get() finds `{key}` in no table of this result and returns {default!r}. Did you "
+                          f"mean `{near[0]}`?", UserWarning, stacklevel=user_stacklevel())
         return default
+
+    def _all_keys(self) -> List[str]:
+        """Every key of the tables that :meth:`get` searches, in its order of search."""
+        keys = list(self.dataframe.columns) if self.dataframe is not None else []
+        for entry in self.details.values():
+            keys += list(entry)
+            for embedding in (entry.get('embeddings') or {}).values():
+                keys += list(embedding)
+        keys += list(self.repeats.columns) if self.repeats is not None else []
+        return [str(key) for key in dict.fromkeys(keys)]
 
     def keys(self) -> List[str]:
         """The keys that :meth:`get` reads, grouped by the table that holds them.
@@ -357,8 +375,14 @@ class Results:
         """
         df = self.dataframe
         if df is None or 'test_mi_mean' not in df.columns or not df['test_mi_mean'].notna().any():
-            raise ValueError("best ranks the configurations by their held-out MI, and this sweep has none. "
-                             "Its estimator trains no network.")
+            # The trainings of the terms of a difference quantity name their term.
+            trainings = [entry.get('trainings') for entry in self.details.values() if isinstance(entry, dict)]
+            if any('term' in getattr(table, 'columns', ()) for table in trainings if table is not None):
+                raise ValueError("best ranks the configurations by their held-out MI. A difference quantity has a "
+                                 "held-out MI for each of its terms and none of its own. Compare the sum of the "
+                                 "held-out values of its terms in details[config_id]['trainings'], one row per term.")
+            raise ValueError("best ranks the configurations by their held-out MI. This result has none. An "
+                             "estimator without a network holds out no rows. The gamma ladder reports a fit.")
         df = df[df['test_mi_mean'].notna()]
         top = df.loc[df['test_mi_mean'].idxmax()]
         to_nats = LN2 if setting(self.settings, 'units') == 'bits' else 1.0
@@ -533,6 +557,11 @@ class Results:
         """
         show = kwargs.pop('show', True)
         units = kwargs.pop('units', setting(self.settings, 'units'))
+        # Every other keyword goes to matplotlib. A keyword near an argument of plot() is a misspelt argument.
+        for keyword in kwargs:
+            near = difflib.get_close_matches(keyword, ['config_id', 'ax', 'show', 'units'], n=1, cutoff=0.75)
+            if near:
+                raise TypeError(f"plot() takes no `{keyword}`. Did you mean `{near[0]}`?")
         n_cfg = len(self.config_ids)
         grouped = self._grouped_keys()
         figure = self.view.get('figure')

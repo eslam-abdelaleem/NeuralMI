@@ -999,7 +999,8 @@ def _bins_note(window: float, bin_size: float) -> Optional[Tuple[str, str, str, 
     if whole_number(in_window) is not None:
         return None
     takes = samples_in(window, bin_size)
-    return 'bins', f"window_size={window:g}", 'is', f"{in_window:g}", f" Each window takes {takes} bins of {window / takes:g}."
+    return 'bins', f"window_size={window:g}", 'is', f"{in_window:g}", (f" Each window takes {takes} "
+                                                                       f"{'bin' if takes == 1 else 'bins'} of {window / takes:g}.")
 
 
 def _say_samples(notes) -> None:
@@ -1050,7 +1051,8 @@ def _longer_than_a_stream(datasets, streams, window: float, step: float, lags) -
         period = getattr(ds, 'period', None)
         if period and samples_in(window, period) > len(getattr(ds, 'timestamps', ())):
             rate = streams[name].params.get('sample_rate')
-            text += (f" A window takes {samples_in(window, period)} samples of the signal {signal_name(name)} at its "
+            needed = samples_in(window, period)
+            text += (f" A window takes {needed} {'sample' if needed == 1 else 'samples'} of the signal {signal_name(name)} at its "
                      f"sample period of {period:g}" + (f", from nmi.Continuous(sample_rate={rate:g})" if rate else "")
                      + f". The signal holds {len(ds.timestamps)} samples.")
     return text
@@ -1307,10 +1309,11 @@ def _drops(datasets, valid, kept) -> list:
 
 
 def _settings_text(name: str, cls: str, settings: Dict[str, Any]) -> str:
-    """How the caller writes settings of the signal ``name``: as arguments of the record of its kind."""
+    """How the caller writes settings of the signal ``name``: as arguments of the record of its kind, given to the
+    argument of the call that takes the signal, as in ``given=nmi.Continuous(data, interpolation_method='linear')``."""
     shown = ', '.join(f"{key}={value:g}" if isinstance(value, float) else f"{key}={value!r}"
                       for key, value in settings.items())
-    return f"nmi.{cls}({name}, {shown})"
+    return f"{signal_name(name).strip('`')}=nmi.{cls}(data, {shown})"
 
 
 def drop_message(retention, drops, unit: str = 'windows', over_time: bool = False) -> str:
@@ -1319,7 +1322,8 @@ def drop_message(retention, drops, unit: str = 'windows', over_time: bool = Fals
     built, retained, share = retention
     if not built:
         return "The grid holds no window."
-    head = (f"{built - retained} of {built} {unit} were dropped ({1 - share:.0%})." if retained < built
+    head = (f"{built - retained} of {built} {unit} {'was' if built - retained == 1 else 'were'} dropped "
+            f"({1 - share:.0%})." if retained < built
             else f"The call keeps all {built} {unit}.")
     return f"{head} {drop_details(retention, drops, unit, over_time)}".strip()
 
@@ -1342,8 +1346,8 @@ def _remedies(d: 'StreamDrop', built: int, unit: str) -> list:
         out.append(f"{_settings_text(d.name, 'Spikes', {'drop_empty_windows': False})} keeps silent {unit} "
                    f"and estimates the unrestricted quantity.")
     if d.labels:
-        out.append(f"A lower min_coverage_fraction, as in nmi.Categorical({d.name}, min_coverage_fraction=...), "
-                   f"keeps them.")
+        out.append(f"A lower min_coverage_fraction, as in {signal_name(d.name).strip('`')}=nmi.Categorical(data, "
+                   f"min_coverage_fraction=...), keeps them.")
     return out
 
 
@@ -1408,7 +1412,9 @@ def drop_note(rows, unit: str = 'windows') -> Optional[str]:
     retention = rows.get('retention')
     if retention is None or retention[1] >= retention[0]:
         return None
-    sentences = [f"{retention[0] - retention[1]} {unit} were dropped before they reached the estimator."]
+    lost = retention[0] - retention[1]
+    sentences = [f"{lost} {unit[:-1] if lost == 1 else unit} {'was' if lost == 1 else 'were'} dropped before "
+                 f"{'it' if lost == 1 else 'they'} reached the estimator."]
     for d in rows.get('drop') or []:
         sentences.extend(_remedies(d, retention[0], unit))
     return ' '.join(sentences)
@@ -1428,7 +1434,8 @@ def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows
     built, retained, share = retention
     threshold = default_of('warn_retained_window_fraction_below') if threshold is None else threshold
     if built and share < threshold:
-        warnings.warn(f"{built - retained} of {built} {unit} were dropped ({1 - share:.0%}). "
+        warnings.warn(f"{built - retained} of {built} {unit} {'was' if built - retained == 1 else 'were'} dropped "
+                      f"({1 - share:.0%}). "
                       f"{drop_details(retention, drops, unit, over_time)} Change the threshold of this "
                       f"warning with Evaluation(warn_retained_window_fraction_below=...).", UserWarning,
                       stacklevel=user_stacklevel())
@@ -1544,18 +1551,28 @@ def warn_spikes_beyond_the_cap(plan: 'RowPlan') -> None:
 
 def warn_spikes_at_window_start(plan: 'RowPlan') -> None:
     """Warn about each stream of spike times that stores more than ``warn_window_start_spike_fraction_above``
-    of its spikes as its padding value. Such a spike is at the start of its window, and the estimate reads it
-    as no spike. The count reads the rows at offset 0, on which the estimate is measured. A call plans its rows
+    of its spikes as its padding value, and the estimate reads such a spike as no spike. With the padding value 0
+    such a spike is at the start of its window. Another padding value is the time of a spike inside its window. The count reads the rows at offset 0, on which the estimate is measured. A call plans its rows
     once and warns there."""
     for name, (empty, stored) in (plan.rows().get('at_start') or {}).items():
         settings = plan.streams[name].params
         threshold, padding = settings['warn_window_start_spike_fraction_above'], settings['padding_value']
         share = empty / stored if stored else 0.0
-        if share > threshold:
+        if share > threshold and padding == 0:
             warnings.warn(
                 f"{empty} of the {stored} spikes of the signal {signal_name(name)} ({share:.1%}) are exactly at the start of their "
                 f"window, more than nmi.Spikes(warn_window_start_spike_fraction_above={threshold:g}) of them. A window "
-                f"stores such a spike as {padding:g}, the value of an empty slot, so the estimate reads it as "
-                f"no spike. nmi.Spikes({name}, start_pad_fraction=0.05) stores every spike 5% of a window "
-                f"later, so that no spike is stored as {padding:g}.",
+                f"stores such a spike as 0, the value of an empty slot, so the estimate reads it as no spike. "
+                f"{_settings_text(name, 'Spikes', {'start_pad_fraction': 0.05})} stores every spike 5% of a window "
+                f"later, so that no spike is stored as 0.",
+                UserWarning, stacklevel=user_stacklevel())
+        elif share > threshold:
+            # A window stores each spike as its time since the start of the window, so another padding value is the
+            # time of a spike inside the window.
+            warnings.warn(
+                f"{empty} of the {stored} spikes of the signal {signal_name(name)} ({share:.1%}) are stored as {padding:g}, "
+                f"the value of an empty slot of nmi.Spikes(padding_value={padding:g}), more than "
+                f"nmi.Spikes(warn_window_start_spike_fraction_above={threshold:g}) of them. The estimate reads such a "
+                f"spike as no spike. A window stores each spike as its time since the start of the window, so a "
+                f"padding_value below 0 keeps every spike apart from an empty slot.",
                 UserWarning, stacklevel=user_stacklevel())

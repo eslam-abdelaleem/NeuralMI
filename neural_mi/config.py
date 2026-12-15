@@ -453,7 +453,10 @@ def check_form(function: str, name: str, value) -> None:
         if value is None or isinstance(value, group):
             return
         message = f"{function}() takes `{name}` as nmi.{group.__name__}(...)."
-        if isinstance(value, str) and group is Estimator:
+        other = next((key for key, cls in GROUPS.items() if isinstance(value, cls)), None)
+        if other is not None:
+            message += f" The value is nmi.{type(value).__name__}(...). {function}() takes it as {other}=..."
+        elif isinstance(value, str) and group is Estimator:
             message += f" Write {name}=nmi.Estimator({value!r})."
         elif isinstance(value, dict):
             inside = ', '.join(f"{key}={item!r}" for key, item in value.items())

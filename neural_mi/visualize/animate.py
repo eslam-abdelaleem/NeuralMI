@@ -134,6 +134,8 @@ def animate_training(
     ...     reduction='umap',
     ... )
     """
+    if isinstance(fps, bool) or not isinstance(fps, (int, float)) or not fps > 0:
+        raise ValueError(f"animate(fps=...) must be a number above 0. It is {fps!r}.")
     # The result names the axes that pick a network in its view. It refuses any other name
     # (Results._one_network).
     details = result._one_network(config_id, repeat_id, what="animate()", takes=_ARGUMENTS, **axis)

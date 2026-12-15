@@ -378,10 +378,11 @@ class TestModesWithoutANullDistribution:
     @pytest.mark.parametrize("with_y", [False, True])
     def test_dimensionality_takes_no_permutation(self, with_y):
         """Its curve has no null distribution (analysis/modes.py, MODES), so the function does not list the
-        argument, and the rule on a misplaced name says where it belongs."""
+        argument. The rule on a misplaced name gives that reason and says where the argument belongs."""
         y = (self._x(),) if with_y else ()
-        with pytest.raises(TypeError, match=r"dimensionality\(\) takes no `permutation`\. It is an argument of every "
-                                            r"function but dimensionality\(\) and coding_precision\(\)\."):
+        with pytest.raises(TypeError, match=r"dimensionality\(\) takes no `permutation`, because its curve has no null "
+                                            r"distribution\. It is an argument of every function but dimensionality\(\) "
+                                            r"and coding_precision\(\), as in mi\(\.\.\., permutation=\.\.\.\)\."):
             nmi.dimensionality(self._x(), *y, n_restarts=1, reference_dim=2, embedding_dims=[1],
                                permutation=nmi.Permutation(n_permutations=3), show_progress=False)
 
@@ -389,8 +390,9 @@ class TestModesWithoutANullDistribution:
         with pytest.raises(TypeError) as exc:
             nmi.coding_precision(self._x(), self._x(), corruption_levels=[0.1],
                                  permutation=nmi.Permutation(n_permutations=3), show_progress=False)
-        assert str(exc.value) == ("coding_precision() takes no `permutation`. It is an argument of every "
-                                  "function but dimensionality() and coding_precision().")
+        assert str(exc.value) == ("coding_precision() takes no `permutation`, because its curve has no null "
+                                  "distribution. It is an argument of every function but dimensionality() and "
+                                  "coding_precision(), as in mi(..., permutation=...).")
 
 
 class TestTheNullMovesX:

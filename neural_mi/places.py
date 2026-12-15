@@ -33,6 +33,8 @@ from neural_mi.defaults import BASE_PARAMS_SCHEMA, PROCESSOR_PARAMS_SCHEMA
 # The arguments of each named function, in the order of its signature, and the arguments of its quantity.
 FUNCTIONS: Dict[str, Tuple[str, ...]] = {}
 OWN: Dict[str, Tuple[str, ...]] = {}
+# The reason of each argument of every other function that a function does not take (register_function).
+REFUSED: Dict[str, Dict[str, str]] = {}
 # The settings of each group, step and record of a signal, and the argument of a call that takes an object of it
 # (None for a record, which a call takes as a signal).
 CLASSES: Dict[str, Tuple[Tuple[str, ...], str]] = {}
@@ -42,11 +44,14 @@ ESTIMATOR_OPTIONS: Dict[str, Tuple[str, ...]] = {}
 GRID_NAMES = {'name': 'estimator'}
 
 
-def register_function(name: str, parameters: Sequence[str], own: Sequence[str]) -> None:
+def register_function(name: str, parameters: Sequence[str], own: Sequence[str],
+                      refused: Optional[Mapping[str, str]] = None) -> None:
     """Register the named function ``name`` with its arguments and with ``own``, the arguments of its quantity:
-    its windows, its stride and its flags."""
+    its windows, its stride and its flags. ``refused`` gives the reason for each argument of every other function
+    that ``name`` does not take, as the table of the analyses gives it."""
     FUNCTIONS[name] = tuple(parameters)
     OWN[name] = tuple(own)
+    REFUSED[name] = dict(refused or {})
 
 
 def register_class(name: str, settings: Sequence[str], keyword: str) -> None:
@@ -321,7 +326,19 @@ def check_value(place: str, entry: Mapping[str, Any], value: Any, choices: Optio
         value = plain(value)
         finite = _is_number(value) and not math.isfinite(value)
         reason = f" {entry['reason']}" if 'reason' in entry else ''
-        raise error(wrong_value(place, value, describe(entry, choices, finite=finite)) + reason)
+        raise error(wrong_value(place, value, describe(entry, choices, finite=finite)) + _near_word(entry, value, choices)
+                    + reason)
+
+
+def _near_word(entry: Mapping[str, Any], value: Any, choices: Optional[Sequence[Any]] = None) -> str:
+    """The sentence that names the word of a setting of choices that ``value`` comes near: the same word in other
+    capitals, or a word that differs in a few letters. Empty when no word comes near."""
+    words = [c for c in (choices if choices is not None else entry.get('choices') or ()) if isinstance(c, str)]
+    if not isinstance(value, str) or not words:
+        return ''
+    same = [word for word in words if word.lower() == value.lower()]
+    close = same or difflib.get_close_matches(value, words, n=1, cutoff=0.75)
+    return f" Did you mean {close[0]!r}?" if close else ''
 
 
 def where(name: str, function: Optional[str] = None) -> str:
@@ -335,12 +352,13 @@ def where(name: str, function: Optional[str] = None) -> str:
         others = [f for f in FUNCTIONS if f != function]
         # The functions without the name, the function of the refusal among them, so the list is complete.
         without = [f"{f}()" for f in FUNCTIONS if f not in takers]
+        form = f"as in {takers[0]}(..., {name}=...)"
         if not [f for f in others if f not in takers]:
-            parts.append(f"It is an argument of {'every other function' if function else 'every function'}.")
+            parts.append(f"It is an argument of {'every other function' if function else 'every function'}, {form}.")
         elif len(takers) > len(others) / 2:
-            parts.append(f"It is an argument of every function but {listed_as(without)}.")
+            parts.append(f"It is an argument of every function but {listed_as(without)}, {form}.")
         else:
-            parts.append(f"It is an argument of {listed_as([f'{f}()' for f in takers])}.")
+            parts.append(f"It is an argument of {listed_as([f'{f}()' for f in takers])}, {form}.")
     if found['classes']:
         first = found['classes'][0]
         classes = ' and of '.join(f"nmi.{cls}()" for cls in found['classes'])
@@ -399,13 +417,24 @@ def name_error(place: Place, name: str) -> TypeError:
     if not isinstance(name, str):
         return TypeError(f"{place.start.format(name=repr(name))} A name is a string. {place.listed_by}")
     start = place.start.format(name=name)
+    reason = REFUSED.get(place.function or '', {}).get(name)
+    if reason:
+        start = f"{start[:-1]}, because {reason}."
     told = where(name, place.function)
     if place.start.startswith('sweep_grid') and name in GRID_NAMES:
         told += f" In a grid it is the key `{GRID_NAMES[name]}`."
+    # A near name of the place itself comes before the other places. A name that another place has comes near only
+    # when it differs in a letter or two, as `embedding_dim` from `embedding_dims`. A name that no place has comes
+    # near when it differs in a few letters, or when one of its words is the name, as `x` in `x_data`.
+    words = set(name.split('_'))
+    same = (difflib.get_close_matches(name, place.has, n=1, cutoff=0.9) if told else
+            (difflib.get_close_matches(name, place.has, n=1, cutoff=0.7)
+             or [own for own in place.has if own in words and own != name][:1]))
+    if same and not reason:
+        return TypeError(f"{start} Did you mean `{same[0]}`?" + (f" {told}" if told else ''))
     if told:
         return TypeError(f"{start} {told}")
-    close = (difflib.get_close_matches(name, place.has, n=1, cutoff=0.75)
-             or difflib.get_close_matches(name, all_names(), n=1, cutoff=0.75))
+    close = difflib.get_close_matches(name, all_names(), n=1, cutoff=0.75)
     if close:
         elsewhere = '' if close[0] in place.has else f" {where(close[0], place.function)}"
         return TypeError(f"{start} Did you mean `{close[0]}`?{elsewhere}")

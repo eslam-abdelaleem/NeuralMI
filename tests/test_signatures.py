@@ -79,8 +79,7 @@ REFUSED = [
     (lambda: nmi.transfer_entropy(source=x, target=y, history_window=5, given=w),
      "transfer_entropy() takes no `given`. nmi.conditional_transfer_entropy() is the same quantity with `given`."),
     (lambda: nmi.transfer_entropy(source=x, target=y, history_window=5, window_size=10),
-     "transfer_entropy() takes no `window_size`. It is an argument of mi(), conditional_mi(), "
-     "interaction_information(), dimensionality() and coding_precision()."),
+     "transfer_entropy() takes no `window_size`. It is an argument of mi(), conditional_mi(), interaction_information(), dimensionality() and coding_precision(), as in mi(..., window_size=...)."),
     (lambda: nmi.mi(x, y, embedding_dim=16),
      "mi() takes no `embedding_dim`. It is a setting of nmi.Model(), as in model=nmi.Model(embedding_dim=...)."),
     (lambda: nmi.mi(x, y, bin_size=0.01),
@@ -89,7 +88,7 @@ REFUSED = [
      "mi() takes no `n_neighbors`. It is an option of the estimator 'ksg', as in "
      "estimator=nmi.Estimator('ksg', n_neighbors=...)."),
     (lambda: nmi.mi(x, y, model=nmi.Model(seed=0)),
-     "nmi.Model() has no setting `seed`. It is an argument of every function."),
+     "nmi.Model() has no setting `seed`. It is an argument of every function, as in mi(..., seed=...)."),
     (lambda: nmi.mi(x, y, rigorous=nmi.Rigorous(n_permutations=200)),
      "nmi.Rigorous() has no setting `n_permutations`. It is a setting of nmi.Permutation(), as in "
      "permutation=nmi.Permutation(n_permutations=...)."),
@@ -139,11 +138,11 @@ REFUSED = [
     (lambda: nmi.mi(x),
      "mi() needs a second signal `y`. With one signal, pairwise=True estimates every pair of its channels."),
     (lambda: nmi.dimensionality(x, y, rigorous=True),
-     "dimensionality() takes no `rigorous`. It is an argument of every function but dimensionality() and coding_precision()."),
+     "dimensionality() takes no `rigorous`, because no ladder is defined for its curve. It is an argument of every function but dimensionality() and coding_precision(), as in mi(..., rigorous=...)."),
     (lambda: nmi.coding_precision(x, y, corruption_levels=[0.1], permutation=True),
-     "coding_precision() takes no `permutation`. It is an argument of every function but dimensionality() and coding_precision()."),
+     "coding_precision() takes no `permutation`, because its curve has no null distribution. It is an argument of every function but dimensionality() and coding_precision(), as in mi(..., permutation=...)."),
     (lambda: nmi.mi(x, y, plateau_fraction=0.9),
-     "mi() takes no `plateau_fraction`. It is an argument of dimensionality()."),
+     "mi() takes no `plateau_fraction`. It is an argument of dimensionality(), as in dimensionality(..., plateau_fraction=...)."),
     (lambda: nmi.transfer_entropy(source=x, target=y), "transfer_entropy() needs `history_window`."),
     # a group or a step that is not written in its one form
     (lambda: nmi.mi(x, y, estimator='smile'),
@@ -201,7 +200,7 @@ def test_one_rule():
             message = str(places.name_error(place, name))
             found = places.belongs(name)
             takers = [f for f in found['functions'] if f != place.function]
-            every = re.search(r"It is an argument of every (?:other )?function(?: but ([^.]*))?\.", message)
+            every = re.search(r"It is an argument of every (?:other )?function(?: but (.*?))?, as in ", message)
             if place.function and f"conditional_{place.function}" in takers:
                 assert f"nmi.conditional_{place.function}() is the same quantity" in message, message
             elif every:

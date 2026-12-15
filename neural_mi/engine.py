@@ -110,7 +110,8 @@ def _announce_call(call: 'Call', networks: Tuple[int, bool]) -> None:
     base = call.settings.get('estimator')
     training = sum(1 for config in configs if trains_network(config.get('estimator', base)))
     count = estimates // n_configs * training
-    trained = f"{count} networks" if exact else f"at least {count} networks"
+    trained = (f"{count} {'network' if count == 1 else 'networks'}" if exact
+               else f"at least {count} {'network' if count == 1 else 'networks'}")
     if count == 0:
         logger.info("This call trains no network, because its estimator reads the rows directly.")
     elif count > call.warn_networks_above:
