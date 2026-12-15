@@ -548,3 +548,19 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
         out['conservative_epoch'] = r.conservative_epoch
         out['train_mi_at_peak'] = r.train_mi
     return out, read_ep
+
+
+def check_custom_smoothing(function) -> None:
+    """Refuse a smoothing function of the caller (``Evaluation(custom_smoothing_fn=...)``) that is not callable or
+    that does not return one finite value for each epoch, before any work. The check gives it the held-out values
+    of three epochs."""
+    if not callable(function):
+        raise TypeError(f"Evaluation(custom_smoothing_fn=...) must be a function. It is {function!r}.")
+    try:
+        smoothed = np.asarray(function([0.1, 0.3, 0.2]), dtype=float)
+    except Exception as exc:
+        raise ValueError(f"Evaluation(custom_smoothing_fn=...) stops on the held-out values [0.1, 0.3, 0.2] of three "
+                         f"epochs with {type(exc).__name__}: {exc}") from exc
+    if smoothed.shape != (3,) or not np.all(np.isfinite(smoothed)):
+        raise ValueError(f"Evaluation(custom_smoothing_fn=...) must return one finite value for each epoch. On the "
+                         f"held-out values [0.1, 0.3, 0.2] of three epochs it returns {smoothed.tolist()}.")

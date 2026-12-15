@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Added: the smoothing function of the user is a setting of `nmi.Evaluation` (F-31)
+
+- `nmi.Evaluation(custom_smoothing_fn=f)` smooths the held-out curve with a function of the caller in place of the median and the Gaussian filter. The trainer read the key before, and no call could write it. The early stop and the choice of the epoch read the values of `f`.
+- The call checks `f` on three held-out values before any work: it must be a function and return one finite value for each epoch.
+- `curve_median_window` and `curve_smoothing_sigma` beside it warn that they have no effect.
+- The setting keeps the name that the trainer gave it. Ruling G-13 renames it, and that clause waits for the owner.
+
 ### Changed: what the implementing session had decided alone (F-30)
 
 - `transfer_entropy` and `conditional_transfer_entropy` on the pairs of the channels of one recording stop a permutation test as `mi` does (ruling G-15). The text names the source and the target. Both channels of a pair move together, so the null equals the observed value. A quantity over time on two signals or on one series keeps its null.

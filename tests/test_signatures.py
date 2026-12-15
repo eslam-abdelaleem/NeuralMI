@@ -223,4 +223,4 @@ def test_a_setting_of_evaluation_written_in_training_names_its_group():
             "nmi.Training() has no setting `warn_ceiling_fraction_above`. It is a setting of nmi.Evaluation(), as in "
             "evaluation=nmi.Evaluation(warn_ceiling_fraction_above=...).")):
         nmi.Training(warn_ceiling_fraction_above=0.9)
-    assert len(nmi.Training.__dataclass_fields__) == 18 and len(nmi.Evaluation.__dataclass_fields__) == 24
+    assert len(nmi.Training.__dataclass_fields__) == 18 and len(nmi.Evaluation.__dataclass_fields__) == 25

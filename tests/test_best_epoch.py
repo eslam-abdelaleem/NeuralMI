@@ -177,3 +177,44 @@ def test_peak_fraction_steps_back_from_a_saturating_top_under_either_rule(monkey
         results, at_epoch, train_side = _train(monkeypatch, curve, peak_fraction=0.8, epoch_selection_method=rule)
         assert results['conservative_epoch'] == expected < results['best_epoch']
         assert at_epoch[expected] in train_side
+
+
+def _peak_at_the_third_epoch(history):
+    """A smoothing of the caller: a curve whose top is the third epoch, whatever the held-out values are."""
+    return [1.0 if epoch == 2 else 0.0 for epoch in range(len(history))]
+
+
+def test_a_call_chooses_its_epoch_from_the_smoothing_function_of_the_caller():
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(600, 2))
+    y = x + 0.5 * rng.normal(size=(600, 2))
+    result = nmi.mi(x, y, evaluation=nmi.Evaluation(custom_smoothing_fn=_peak_at_the_third_epoch,
+                                                    epoch_selection_method='peak'),
+                    training=nmi.Training(max_epochs=6, patience=100), model=nmi.Model(hidden_dim=8, embedding_dim=4),
+                    show_progress=False, seed=0)
+    assert result.repeats['best_epoch'].tolist() == [2]
+
+
+@pytest.mark.parametrize('function, text', [
+    (3, r"Evaluation\(custom_smoothing_fn=\.\.\.\) must be a function\. It is 3\."),
+    (lambda history: [0.0], r"must return one finite value for each epoch\. On the held-out values \[0\.1, 0\.3, 0\.2\] "
+                            r"of three epochs it returns \[0\.0\]\."),
+])
+def test_the_smoothing_function_is_checked_before_any_work(function, text):
+    import neural_mi as nmi
+    x = np.random.default_rng(0).normal(size=(200, 2))
+    with pytest.raises((TypeError, ValueError), match=text):
+        nmi.mi(x, x, evaluation=nmi.Evaluation(custom_smoothing_fn=function), show_progress=False)
+
+
+def test_the_two_filters_beside_the_smoothing_function_have_no_effect():
+    import warnings
+    import neural_mi as nmi
+    x = np.random.default_rng(0).normal(size=(300, 2))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.mi(x, x, evaluation=nmi.Evaluation(custom_smoothing_fn=_peak_at_the_third_epoch, curve_median_window=3),
+               training=nmi.Training(max_epochs=3), model=nmi.Model(hidden_dim=8, embedding_dim=2), show_progress=False)
+    assert any("Evaluation(curve_median_window=...) (Evaluation(custom_smoothing_fn=...) smooths the held-out curve in "
+               "their place)" in str(w.message) for w in caught)

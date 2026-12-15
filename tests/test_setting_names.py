@@ -142,7 +142,7 @@ RULES = {
     'custom': (
         'An object of the user that replaces a part starts with custom_',
         lambda n: n.startswith('custom_'),
-        {'custom_critic', 'custom_encoder', 'custom_encoder_y'}),
+        {'custom_critic', 'custom_encoder', 'custom_encoder_y', 'custom_smoothing_fn'}),
 }
 
 # The arguments of a function that are no setting: the signals, the description of a custom quantity and the

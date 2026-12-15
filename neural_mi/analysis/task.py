@@ -90,7 +90,7 @@ def reconstruction_weight_of(settings: Dict[str, Any], axis: str) -> float:
 def _reported(settings: Dict[str, Any]) -> Dict[str, Any]:
     """The task's settings as its result carries them, without the objects of the caller. The values of the settings
     that the network reports resolved stay apart, for the lookup of the configuration (``GRID_VALUES_KEY``)."""
-    return {**{k: v for k, v in settings.items() if k not in ('custom_critic', 'custom_encoder')},
+    return {**{k: v for k, v in settings.items() if k not in ('custom_critic', 'custom_encoder', 'custom_smoothing_fn')},
             GRID_VALUES_KEY: {k: settings.get(k) for k in RESOLVED_SETTINGS}}
 
 

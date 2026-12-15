@@ -471,6 +471,7 @@ dataclasses
     test_eval_rows=None
     curve_median_window=None
     curve_smoothing_sigma=None
+    custom_smoothing_fn=None
     epoch_selection_method=None
     peak_fraction=None
     top_within_noise=None

@@ -40,6 +40,8 @@ BASE_PARAMS_SCHEMA = {
     'use_random_window_offset': {'type': bool, 'default': True},
     'curve_smoothing_sigma': {'type': float, 'min': 0.0, 'default': 1.0},
     'curve_median_window': {'type': int, 'min': 1, 'default': 5},
+    # A function of the caller that smooths the held-out curve in place of the two filters above.
+    'custom_smoothing_fn': {'type': (object, type(None)), 'default': None},
     'min_improvement_fraction': {'type': float, 'min': 0.0, 'default': 0.001},
     'max_eval_rows': {'type': int, 'min': 2, 'default': 5000},
     'train_eval_rows': {'type': (int, str, type(None)), 'min': 1, 'words': ('full',), 'default': None},

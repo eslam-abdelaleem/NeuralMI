@@ -165,6 +165,7 @@ class Evaluation(_Group):
     test_eval_rows: Optional[Union[int, str]] = None    # count | 'full'
     curve_median_window: Optional[int] = None
     curve_smoothing_sigma: Optional[float] = None
+    custom_smoothing_fn: Optional[Any] = None                  # function that smooths the held-out curve
     epoch_selection_method: Optional[str] = None               # 'plateau_start' | 'peak'
     peak_fraction: Optional[float] = None
     top_within_noise: Optional[float] = None

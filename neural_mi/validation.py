@@ -793,6 +793,11 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         blocked = [key for key in ('n_test_blocks', 'split_gap_fraction') if set_away(split, key)]
         if blocked:
             groups.append((blocked, f"{named_settings(blocked)} (Split(split_method='blocked') only)"))
+    if set_away(evaluation, 'custom_smoothing_fn'):
+        filters = [key for key in ('curve_smoothing_sigma', 'curve_median_window') if set_away(evaluation, key)]
+        if filters:
+            groups.append((filters, f"{named_settings(filters)} (Evaluation(custom_smoothing_fn=...) smooths the "
+                                    f"held-out curve in their place)"))
     if set_away(training, 'scheduler_params') and training.scheduler is None:
         groups.append((['scheduler_params'], "Training(scheduler_params=...) (Training(scheduler=...) only)"))
     return groups

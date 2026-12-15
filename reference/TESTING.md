@@ -158,7 +158,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 |---|---|
 | `test_trainer.py` | the training loop, chunked evaluation, spectral tracking, custom smoothing, the default stopping rule, and the index tensor of each partition |
 | `test_epoch_selection.py` | the epoch that the library picks for the estimate, the diagnosis of the held-out curve and the band at its top, on many noisy draws of curves of each shape, more epochs suggested only when training ran to `max_epochs`, and the `Training(...)` settings that set every threshold of them |
-| `test_best_epoch.py` | that the network evaluated is the one at the reported best epoch, for each epoch rule and `peak_fraction`, and that the estimate at each end of the band is computed from the network at that epoch |
+| `test_best_epoch.py` | that the network evaluated is the one at the reported best epoch, for each epoch rule and `peak_fraction`, and that the estimate at each end of the band is computed from the network at that epoch. A call chooses its epoch from `Evaluation(custom_smoothing_fn=...)`, the function is checked before any work, and the two filters beside it warn |
 | `test_held_out.py` | the held-out rows counted once, and a held-out set smaller than one training batch named in the data check and in every warning about the curve, without a warning of its own |
 | `test_blocked_evaluation.py` | which rows the trainer evaluates, and an evaluation set larger than `max_eval_rows` scored in blocks |
 | `test_mixed_precision.py` | mixed-precision training, `Training(use_mixed_precision=...)` |

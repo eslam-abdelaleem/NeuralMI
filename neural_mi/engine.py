@@ -46,6 +46,7 @@ from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import call_verbosity, logger, signal_name, signal_words, user_stacklevel
 from neural_mi.models.embeddings import ENCODERS, encoder_class
 from neural_mi.models.factory import check_custom_critic
+from neural_mi.training.epochs import check_custom_smoothing
 from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
 from neural_mi.places import check_value, listed_as, plain, read_as, wrong_value
 from neural_mi.repeats import collect_repeats
@@ -798,6 +799,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     pairs = _pairs_of(pairwise)
     if model is not None:
         check_custom_critic(model.custom_critic)
+    if evaluation is not None and evaluation.custom_smoothing_fn is not None:
+        check_custom_smoothing(evaluation.custom_smoothing_fn)
     if preprocessing is not None:
         _resolve_preprocessing(preprocessing)       # a name or transform it cannot use raises here
     grid = normalise_grid(sweep_grid)

@@ -1717,6 +1717,10 @@ The record of `established/rules_as_checks.py` is the same before and after the 
 
 **Done when.** `nmi.mi(x, y, evaluation=nmi.Evaluation(custom_curve_smoothing=f))` chooses its epoch from `f`.
 
+**As executed.** The fault reproduced on `b29feb8`: the trainer read the key `custom_smoothing_fn`, and no group took it. The first table of "The check of the rulings against the written rules" has the name of G-13, `custom_curve_smoothing`, and the owner has not answered for it. The setting therefore keeps the name of the decision of 10 Dec 2026, `nmi.Evaluation(custom_smoothing_fn=f)`, and the step leaves the name of the ruling out. The setting enters the group, the schema and `reference/PARAMETERS.md` (item 1). The warning about settings without effect names `curve_smoothing_sigma` and `curve_median_window` beside it (item 2). `training.epochs.check_custom_smoothing` checks it before any work (item 3). The value must be a function that returns one finite value for each of three held-out values. A function travels to a worker in the settings of a task, as `custom_encoder` does, and the result keeps neither of them (item 4). The tests of the trainer stay, and three new tests of `tests/test_best_epoch.py` reach the function through `nmi.mi(..., evaluation=nmi.Evaluation(...))` (item 5). The call with a function whose top is the third epoch chooses the epoch at index 2, where the call without it chooses the epoch at index 5.
+
+The record of `established/rules_as_checks.py` is the same before and after the step in all 638 calls. The checks give 20 failures, all of F-48. The six scripts print what they printed before, apart from a temporary path and the tag that the unpacked old code cannot see. The snapshot does not change. The four new tests fail on the code before the step. Four tests follow the new setting: the record of the public surface, the grammar of the names (a function of the caller starts with `custom_`), the settings that a grid does not vary and the count of the fields of `nmi.Evaluation`. `python -m pytest -m "not slow"` gives 3641 passed and 2 skipped. The documentation site builds without a warning.
+
 ---
 
 ### F-32 A categorical signal on a grid in time gets the labels of other samples
@@ -2535,7 +2539,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 - [x] F-28 More settings that a call accepts and does not read
 - [x] F-29 More messages that say what is not so
 - [x] F-30 What the implementing session decided alone
-- [ ] F-31 The smoothing function of the user is a setting of `nmi.Evaluation`
+- [x] F-31 The smoothing function of the user is a setting of `nmi.Evaluation`
 - [x] F-32 A categorical signal on a grid in time gets the labels of other samples
 - [x] F-33 A spike on the edge of a bin is counted on either side
 - [ ] F-34 A call with several workers in a script without the `__main__` guard never returns
