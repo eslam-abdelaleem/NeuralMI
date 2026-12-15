@@ -4,7 +4,7 @@
 Every builder goes through :func:`neural_mi.analysis.assemble.build_results`,
 the function every analysis uses, so a test built here exercises the real contract
 instead of a hand-written imitation of it. The view of each result is the one
-that the call writes (:func:`neural_mi.analysis.modes.view_of`). A ``quantity``
+that the call writes (:func:`neural_mi.analysis.analyses.view_of`). A ``quantity``
 that names a kind gives the view its names, as the call of a named quantity
 does.
 """
@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.analysis.assemble import build_results
-from neural_mi.analysis.modes import MODES, view_of
+from neural_mi.analysis.analyses import ANALYSES, view_of
 from neural_mi.analysis.quantity import QUANTITIES
 
 
@@ -21,7 +21,7 @@ def make_results(analysis, rows, *, config_keys=(), axis_keys=(), details=None, 
     # An analysis that the registry does not know gives a result that names no figure. ``kind`` names the quantity of
     # the view. Without it the function of the parameters names it, as the function of a quantity does.
     quantity = QUANTITIES[kind] if kind else QUANTITIES.get(params.get('function'))
-    view = view_of(analysis, quantity, rigorous) if analysis in MODES else {}
+    view = view_of(analysis, quantity, rigorous) if analysis in ANALYSES else {}
     return build_results({'units': units, **params}, rows,
                          config_keys=config_keys, axis_keys=axis_keys, mean_cols=mean_cols,
                          first_cols=first_cols, details=details or {},

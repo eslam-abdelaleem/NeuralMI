@@ -21,7 +21,7 @@ from neural_mi.analysis import estimate, report
 from neural_mi.analysis.assemble import build_results, merge_results
 from neural_mi.analysis.estimate import estimated_kind, offsets_of, prepare_offsets, stream_plan
 from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation, written_twice
-from neural_mi.analysis.modes import MODES, named, networks_of, produce, view_of
+from neural_mi.analysis.analyses import ANALYSES, named, networks_of, produce, view_of
 from neural_mi.analysis.pairwise import channel_pairs, check_pairs, n_channels, pair_rows
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room,
                                           permutation_nulls)
@@ -59,7 +59,7 @@ from neural_mi.validation import (ENCODER_CHOICES, LOSS_SETTINGS, PROCESSOR_KEYS
                                   warn_depths_beside_a_list, warn_ineffective_settings)
 
 
-# Each analysis is declared once, in analysis/modes.py (MODES): its producer, its
+# Each analysis is declared once, in analysis/analyses.py (ANALYSES): its producer, its
 # settings, what it accepts and the settings it sets itself.
 
 
@@ -115,7 +115,7 @@ def _terms_of_each(kind: QuantityKind, parameters: Dict[str, Any], grid: Optiona
 
 def _announce_call(call: 'Call') -> None:
     """Messages about the cost of the whole call, given once per call. The count of the networks adds the networks
-    of each configuration (modes.networks_of): one for each term of the quantity that the configuration estimates
+    of each configuration (analyses.networks_of): one for each term of the quantity that the configuration estimates
     (:func:`_terms_of_each`) and for each pair that it estimates (:func:`_n_pairs`). An estimate trains no network
     when its estimator trains nothing, as 'ksg' and 'gaussian' do. The count therefore keeps the configurations
     whose estimator trains one."""
@@ -182,7 +182,7 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     """
     full_grid = dict(call.grid)
     inner = {k: v for k, v in full_grid.items() if k not in prep_grid}
-    one_recording = 'lag' in prep_grid and MODES[call.analysis].pairs_of_channels and 'y' not in call.streams
+    one_recording = 'lag' in prep_grid and ANALYSES[call.analysis].pairs_of_channels and 'y' not in call.streams
     first = 'x' if 'x' in call.streams else next(iter(call.streams))
     records = []
     for fixed in split_grid(prep_grid)[0]:
@@ -325,7 +325,7 @@ def _grid_with_lags(lag, grid: Optional[dict]) -> Optional[dict]:
     return {'lag': lags, **(grid or {})}
 
 
-def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict]):
+def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict], function: Optional[str] = None):
     """The streams and the quantity of a call that names its quantity (``run(_quantity=...)``, which the named
     functions set).
 
@@ -346,10 +346,10 @@ def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict]):
     if quantity is None:
         return x_data, y_data, w_data, streams, None, sweep_grid, False
     given = quantity.parameters if isinstance(quantity, Quantity) else {}
-    kind, parameters = resolve_quantity(quantity)
+    kind, parameters = resolve_quantity(quantity, function)
     for name in given:
         if name in (sweep_grid or {}):
-            raise ValueError(f"{kind.name}() takes '{name}' as its own argument. Pass the values as {name}=[...] "
+            raise ValueError(f"{function or kind.name}() takes '{name}' as its own argument. Pass the values as {name}=[...] "
                              f"and leave '{name}' out of sweep_grid.")
     swept = {name: list(value) for name, value in parameters.items() if isinstance(value, list)}
     fixed = {name: (value[0] if name in swept else value) for name, value in parameters.items()}
@@ -653,7 +653,7 @@ def run(
         Setting names mapped to the values to run. A list, tuple, range or
         array gives one configuration per value and a single value fixes the
         setting. Every combination of values is one configuration. What each
-        analysis accepts is its entry of ``analysis.modes.MODES``.
+        analysis accepts is its entry of ``analysis.analyses.ANALYSES``.
     n_repeats : int, default=1
         How many times each configuration runs. The repeats are the values of
         the key ``repeat_id`` of the grid of the call, which seed them.
@@ -668,7 +668,7 @@ def run(
         signals at their time step.
     rigorous : bool or Rigorous, default=False
         Extrapolates each repeat to infinite data (the rigorous correction) in
-        every analysis that accepts it (``analysis.modes.MODES``). ``True``
+        every analysis that accepts it (``analysis.analyses.ANALYSES``). ``True``
         takes the defaults of the fit, and ``Rigorous(...)`` sets them, e.g.
         ``rigorous=Rigorous(confidence_level=0.68)``.
     lag : number or list, default=0
@@ -780,7 +780,7 @@ class Call:
     ``analysis_settings`` from the declaration of the analysis and ``rigorous`` from ``RIGOROUS_SETTINGS``. A part of a
     preparation grid is a copy of the record with the values of the part (:func:`_run_preparation_grid`).
     """
-    # The analysis (analysis/modes.py, MODES).
+    # The analysis (analysis/analyses.py, ANALYSES).
     analysis: str
     # The kind of quantity that the call estimates and the values of its parameters. ``quantity_named`` says that
     # the call named the quantity.
@@ -791,7 +791,7 @@ class Call:
     # grid.
     settings: Dict[str, Any]
     set_by_caller: FrozenSet[str]
-    # The settings of the analysis (Mode.settings).
+    # The settings of the analysis (Analysis.settings).
     analysis_settings: Dict[str, Any]
     # The settings of the rigorous correction when the call asks for it, or None.
     rigorous: Optional[Dict[str, Any]]
@@ -814,7 +814,7 @@ class Call:
     equalize_rows: bool = False
     # The values that a part of a preparation grid holds fixed, or None for the whole call.
     grid_part: Optional[Dict[str, Any]] = None
-    # The public function that the call called, which a message names (analysis.modes.named).
+    # The public function that the call called, which a message names (analysis.analyses.named).
     function: Optional[str] = None
     # The pairs of one recording under a lag. Y is then a copy of X that the lag moves, and the pairs stay pairs of
     # the channels of one signal (analysis/pairwise.py).
@@ -853,7 +853,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     """
     # The analysis of the call: the one that the function of a measurement runs, the one that pairwise= asks for,
     # or else the estimate.
-    if function in MODES:
+    if function in ANALYSES:
         analysis = function
     elif pairwise is not False:
         analysis = 'pairwise'
@@ -867,7 +867,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     if preprocessing is not None:
         _resolve_preprocessing(preprocessing)       # a name or transform it cannot use raises here
     grid = normalise_grid(sweep_grid)
-    spec = MODES[analysis]
+    spec = ANALYSES[analysis]
     # The base settings that the caller gave, and the settings of the analysis that a function runs.
     settings: Dict[str, Any] = {}
     for config in (model, training, evaluation, split, estimator, output):
@@ -906,7 +906,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         grid = {**(grid or {}), 'repeat_id': list(range(int(n_repeats)))}
     grid = _grid_with_lags(lag, grid)
     window, grid = _grid_with_window(window or {}, grid)
-    x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid)
+    x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid,
+                                                                                 function)
     for key, value, count in written_twice(grid):
         warnings.warn(f"{key}={value!r} is written {'twice' if count == 2 else f'{count} times'}. Each written value "
                       f"runs as a configuration of its own, with a config_id of its own.", UserWarning,
@@ -928,7 +929,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     estimators = ([estimator.name] if estimator is not None else []) + [
         getattr(value, 'name', value) for value in ((grid or {}).get('estimator') or ())]
     untrained = next((name for name in estimators if not trains_network(name)), None)
-    if untrained is not None and MODES[analysis].reads_critic:
+    if untrained is not None and ANALYSES[analysis].reads_critic:
         raise ValueError(
             f"{named(analysis, function)} reads the embeddings of a trained critic. nmi.Estimator('{untrained}') "
             f"trains none. Use an estimator that trains a critic "
@@ -941,7 +942,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     corrected = correction is not None
     fit = {key: read_as(RIGOROUS_SETTINGS.get(key), value) for key, value in correction.settings().items()} \
         if corrected else {}
-    kind, parameters = resolve_quantity(request) if request is not None else (QUANTITIES['mi'], {})
+    kind, parameters = resolve_quantity(request, function) if request is not None else (QUANTITIES['mi'], {})
     check_grid(analysis, grid, model, training, output, split, estimator,
                 quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several,
                 function=function, evaluation=evaluation, windowed=windowed)
@@ -1096,7 +1097,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     validator = ParameterValidator(call)
     validator.validate()
     validator.apply_defaults()
-    spec = MODES[call.analysis]
+    spec = ANALYSES[call.analysis]
     settings, grid = call.settings, dict(call.grid)
     kind, parameters = call.quantity, call.quantity_parameters
     offsets = kind.offsets is not None
@@ -1107,7 +1108,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     processor_of = {name: (stream.processor if stream is not None else None)
                     for name, stream in (('x', x_stream), ('y', y_stream), ('w', w_stream))}
 
-    # The settings that the analysis sets itself where the caller left them unset (analysis/modes.py, MODES). A grid key
+    # The settings that the analysis sets itself where the caller left them unset (analysis/analyses.py, ANALYSES). A grid key
     # counts as set: each grid point is resolved where it is merged.
     if spec.overrides is not None:
         settings.update(spec.overrides(settings, call.set_by_caller, y_data is not None))
@@ -1253,11 +1254,11 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     record = _params_of(call)
     # The settings of the producer (its ctx): the correction, the quantity, the rows by offset of a quantity
     # defined by time offsets (estimate.prepare_offsets) and the settings of the analysis. The declaration of the
-    # analysis prepares its own settings from the record (analysis/modes.py, MODES).
+    # analysis prepares its own settings from the record (analysis/analyses.py, ANALYSES).
     ctx = {'rigorous': call.rigorous, 'quantity': kind}
     if offsets:
-        # The messages about the rows by offset name the function of the quantity.
-        where = f"{kind.name}()"
+        # The messages about the rows by offset name the function of the call.
+        where = f"{call.function or kind.name}()"
         plan, built_ctx = prepare_offsets(call, where)
         if 'offsets' in built_ctx:
             # The pairs of channels build their rows afterwards, each from its own two channels, so the rows of the

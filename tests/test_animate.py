@@ -372,7 +372,7 @@ def _axis_result(mode, axis, kind=None):
     """A result whose networks differ along ``axis`` and in ``repeat_id``. ``kind`` is the quantity of its view."""
     import itertools
     import pandas as pd
-    from neural_mi.analysis.modes import view_of
+    from neural_mi.analysis.analyses import view_of
     from neural_mi.results import Results
     names = list(axis)
     rows, embeddings = [], {}

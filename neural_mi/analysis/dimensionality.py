@@ -222,7 +222,7 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
 
     by = f"dimensionality(channel_split_method='{channel_split_method}')"
     if channel_split_method == 'lagged':
-        # The call checked the type and the minimum of the lag (MODES). Its length against the samples is checked here.
+        # The call checked the type and the minimum of the lag (ANALYSES). Its length against the samples is checked here.
         lag = temporal_lag
         if spikes:
             raise ValueError(f"{by} pairs each sample of {signal_name('x')} with a later sample. Spike times have no "
@@ -430,13 +430,13 @@ def _run_grid(views, grid: List[int], n_restarts: int, n_workers: int, ratio: fl
 # The analysis
 # ---------------------------------------------------------------------------
 
-# The critic of dimensionality() when the caller names none. Its entry of MODES reads it (Mode.critic).
+# The critic of dimensionality() when the caller names none. Its entry of ANALYSES reads it (Analysis.critic).
 CRITIC = 'hybrid'
 
 
 def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dict[str, Any]:
     """The settings that dimensionality() sets itself where the caller left them unset, declared once
-    (analysis/modes.py, MODES) and applied wherever a configuration's settings are resolved: by engine.run for
+    (analysis/analyses.py, ANALYSES) and applied wherever a configuration's settings are resolved: by engine.run for
     the call and here for each point of a grid, whose keys count as set."""
     out = {}
     if 'critic' not in user_set:
@@ -477,7 +477,7 @@ def run_dimensionality_analysis(
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """The MI against embedding dimension and the smallest dimension that carries it.
 
-    The settings arrive resolved (:func:`neural_mi.analysis.modes.analysis_settings`), with the defaults of
+    The settings arrive resolved (:func:`neural_mi.analysis.analyses.analysis_settings`), with the defaults of
     :func:`neural_mi.dimensionality`, whose arguments they are.
 
     Parameters
@@ -540,7 +540,7 @@ def run_dimensionality_analysis(
 
     # The hybrid critic is the default of this analysis. A separable critic works with a
     # warning. engine.run refuses a critic without an embedding of each side before
-    # any work (MODES['dimensionality'].reads_embeddings).
+    # any work (ANALYSES['dimensionality'].reads_embeddings).
     # A critic without an MLP head scores a pair by the dot product of the two embeddings (CRITICS).
     chosen = CRITICS.get(params.get('critic'))
     if 'critic' in user_set and chosen is not None and not chosen.has_mlp_head:
@@ -807,7 +807,7 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
 
 def check_dimensionality_settings(call) -> None:
     """A Y-side encoder, reported. The type, the bounds, the words and the items of each setting come from its
-    declaration (analysis/modes.py, MODES), and the check of the values of a call reads them
+    declaration (analysis/analyses.py, ANALYSES), and the check of the values of a call reads them
     (``validation.check_values``)."""
     # The two sides of dimensionality() are two halves of one recording. An
     # encoder that differs between them is allowed and reported, because
@@ -884,7 +884,7 @@ def networks_per_estimate(settings: Mapping[str, Any]) -> Tuple[int, bool]:
     """The networks that one estimate of dimensionality() trains, and whether that number is exact: ``n_restarts``
     networks at the reference dimension and at every value of ``embedding_dims`` of every split. With
     ``embedding_dims='auto'`` the grid comes from the reference fit, so the number is then a lower bound.
-    ``settings`` are the resolved settings of the analysis (analysis.modes.networks_of)."""
+    ``settings`` are the resolved settings of the analysis (analysis.analyses.networks_of)."""
     dims = settings['embedding_dims']
     # 'auto' leaves the grid to the reference fit.
     dims = None if dims is None or isinstance(dims, str) else dims

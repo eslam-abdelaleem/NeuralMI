@@ -216,7 +216,7 @@ def floor_at_zero(row: Dict[str, Any], key: str) -> bool:
 def produced(rows, details, config_keys, *, mean_cols=('test_mi',),
               first_cols=(), row_scalars=None, counted=None) -> Dict[str, Any]:
     """A producer's rows and how to aggregate them. The axis they run along within each configuration is the
-    axis of the analysis. MODES declares it, and produce() adds it. ``counted`` names the columns whose repeats
+    axis of the analysis. ANALYSES declares it, and produce() adds it. ``counted`` names the columns whose repeats
     without a value are counted under a key of their own (:func:`neural_mi.analysis.assemble.aggregate`)."""
     return dict(rows=rows, details=details, config_keys=list(config_keys),
                 mean_cols=list(mean_cols), first_cols=list(first_cols),

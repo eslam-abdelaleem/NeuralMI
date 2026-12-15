@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 import neural_mi as nmi
-from neural_mi.analysis.modes import view_of
+from neural_mi.analysis.analyses import view_of
 from neural_mi.results import Results
 
 

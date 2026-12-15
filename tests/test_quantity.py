@@ -6,7 +6,7 @@ registry, so their terms, their names and their figures follow from it.
 """
 import pytest
 
-from neural_mi.analysis.modes import MODES
+from neural_mi.analysis.analyses import ANALYSES
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, resolve_quantity
 
 # The offsets that the named functions built before the registry held them: (kind, arguments, offsets).
@@ -66,8 +66,8 @@ def test_a_figure_shows_the_terms_of_conditional_mi_and_interaction_information(
 def test_an_estimate_of_several_terms_shows_the_figure_of_its_kind():
     """An estimate runs every quantity. A quantity of several terms shows its terms, or its two directions for
     transfer entropy, in place of a training curve."""
-    from neural_mi.analysis.modes import view_of
-    assert MODES.keys() == {'estimate', 'coding_precision', 'pairwise', 'dimensionality'}
+    from neural_mi.analysis.analyses import view_of
+    assert ANALYSES.keys() == {'estimate', 'coding_precision', 'pairwise', 'dimensionality'}
     assert view_of('estimate')['figure'] == 'training'
     for name, figure, summary in (('conditional_mi', 'components', None), ('interaction_information', 'components', None),
                                   ('transfer_entropy', 'directions', 'directions')):

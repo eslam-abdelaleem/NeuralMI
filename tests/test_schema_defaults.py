@@ -15,7 +15,7 @@ import pytest
 import torch
 
 import neural_mi
-from neural_mi.analysis.modes import MODES
+from neural_mi.analysis.analyses import ANALYSES
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
 from neural_mi.models.io import extract_embeddings, save_network
 from neural_mi.models import critics, decoders, embeddings
@@ -79,7 +79,7 @@ def test_no_default_is_written_a_second_time():
 
 
 # The names of the settings of the modes, beside the keys of the schema.
-_MODE_SETTINGS = {name for mode in MODES.values() for name in mode.settings}
+_MODE_SETTINGS = {name for mode in ANALYSES.values() for name in mode.settings}
 
 def _sets_a_default(node):
     """Whether a parameter default is something other than None or a call of default_of()."""

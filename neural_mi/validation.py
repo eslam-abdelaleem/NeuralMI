@@ -14,7 +14,7 @@ import numpy as np
 import torch
 
 from neural_mi.analysis.grid import grid_settings
-from neural_mi.analysis.modes import MODES, analysis_settings, named, refusal, refuse
+from neural_mi.analysis.analyses import ANALYSES, analysis_settings, named, refusal, refuse
 from neural_mi.analysis.task import reconstruction_weight_of
 from neural_mi.config import SIGNALS, Estimator, Evaluation, Model, Output, Split, Training
 from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, CHECK_SETTINGS, PERMUTATION_SETTINGS,
@@ -232,8 +232,8 @@ class ParameterValidator:
 
     def _validate_analysis_settings(self):
         """A required setting of the analysis that is missing, refused with the function that takes it, and the
-        checks of the analysis that its declaration names (``Mode.check``)."""
-        spec = MODES[self.analysis]
+        checks of the analysis that its declaration names (``Analysis.check``)."""
+        spec = ANALYSES[self.analysis]
         for key, entry in spec.settings.items():
             if entry.get('required') and self.call.analysis_settings.get(key) is None:
                 raise ValueError(f"{named(self.analysis)} needs {key}.")
@@ -257,7 +257,7 @@ class ParameterValidator:
 
 
 # The checks of the settings of a call, run before any work. They read the declarations of the analyses
-# (MODES) and the settings that the encoders and the critics read (models/factory.py).
+# (ANALYSES) and the settings that the encoders and the critics read (models/factory.py).
 
 # Settings the data check reads once per call, before any configuration or network: a nonparametric
 # estimate keeps them, and a sweep_grid cannot vary them.
@@ -320,7 +320,7 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
     configuration of the grid. ``windowed`` says that a window of the call cuts its rows.
     """
     import dataclasses
-    spec = MODES[analysis]
+    spec = ANALYSES[analysis]
     if not sweep_grid:
         return
     if 'repeat_id' in sweep_grid:
@@ -704,7 +704,7 @@ def announce_loss(params: dict) -> None:
 def _default_critic(analysis: str) -> str:
     """The critic that a call of ``analysis`` builds when it names none: the critic of the analysis, or the default of
     the schema."""
-    return MODES[analysis].critic or default_of('critic')
+    return ANALYSES[analysis].critic or default_of('critic')
 
 
 def _unread_settings(analysis: str, model: Optional[Model], training: Optional[Training],
@@ -773,7 +773,7 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         decoder = [n for n in _DECODER_SETTINGS if n in model_set]
         if decoder and not (model.use_decoder or False):
             groups.append((decoder, f"{named_settings(decoder)} (Model(use_decoder=True) only)"))
-    for key, through in MODES[analysis].sets_itself.items():
+    for key, through in ANALYSES[analysis].sets_itself.items():
         if key in model_set:
             groups.append(([key], f"{named_settings([key])} ({named(analysis)} sets it from {through})"))
     groups += _rotation_settings_ignored(output, chosen)
@@ -846,8 +846,8 @@ def check_requests(analysis: str, model: Optional[Model], output: Optional[Outpu
                     function: Optional[str] = None, directed: bool = False) -> None:
     """Refuse, before any work, what the call asks of an analysis or critic that cannot give it: the rigorous
     correction, a permutation null, returned embeddings, or the embeddings of a critic that has none. What each
-    analysis accepts is its entry of analysis/modes.py, MODES."""
-    spec = MODES[analysis]
+    analysis accepts is its entry of analysis/analyses.py, ANALYSES."""
+    spec = ANALYSES[analysis]
     several = several_terms
     if several:
         refuse(analysis, 'several_terms', 'A quantity of several terms', function=function)
@@ -856,7 +856,7 @@ def check_requests(analysis: str, model: Optional[Model], output: Optional[Outpu
     if permutation:
         refuse(analysis, 'permutation', 'permutation=True', function=function,
                advice=f"Permutation testing is available for "
-                      f"{' and '.join(named(m) for m in MODES if refusal(m, 'permutation') is None)}.")
+                      f"{' and '.join(named(m) for m in ANALYSES if refusal(m, 'permutation') is None)}.")
         if not has_y:
             moved = "the source against the target" if directed else f"{signal_name('x')} against it"
             raise ValueError(
@@ -940,7 +940,7 @@ def _check_keys(params: Dict[str, Any]) -> None:
 def _own_place(analysis: str, key: str) -> str:
     """How a message writes the setting ``key`` of an analysis: as an argument of its function, as in
     ``dimensionality(n_restarts=...)``."""
-    function = MODES[analysis].function
+    function = ANALYSES[analysis].function
     return f"{function}({key}=...)" if function is not None else f"{key}=..."
 
 
@@ -975,7 +975,7 @@ def check_values(*, settings: Optional[Dict[str, Any]] = None, grid: Optional[Di
     for params in grid_settings(settings or {}, grid, (*_KEYED, *_KEYED.values(), *_AUGMENTATIONS)):
         _check_keys(params)
     if analysis is not None:
-        declared = MODES[analysis].settings
+        declared = ANALYSES[analysis].settings
         for key, value in (own or {}).items():
             if key in declared and key != 'pairs' and value is not None:
                 check_value(_own_place(analysis, key), declared[key], value)

@@ -501,7 +501,7 @@ def test_rows_built_already_of_different_counts_are_refused():
 # ---------------------------------------------------------------------------
 
 class TestPermutationAndWindowGuards:
-    """Mode/option combinations whose behaviour is defined but was untested."""
+    """Analysis/option combinations whose behaviour is defined but was untested."""
 
     @staticmethod
     def _lagged_pair(n=1500, lag=3, seed=0):

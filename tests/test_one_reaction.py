@@ -82,7 +82,7 @@ def test_a_grid_runs_when_some_configuration_reads_the_setting():
 
 
 def test_precision_refuses_repeats_and_an_estimate_runs_them():
-    """The table of the analyses (analysis/modes.py, MODES) refuses with its reason."""
+    """The table of the analyses (analysis/analyses.py, ANALYSES) refuses with its reason."""
     with pytest.raises(ValueError, match="because it trains one baseline network for each configuration"):
         nmi.coding_precision(X, Y, corruption_levels=[0.0, 0.01], n_repeats=2, **QUICK)
     assert len(_quietly(X, Y, n_repeats=2, **QUICK).repeats) == 2

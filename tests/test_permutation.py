@@ -377,7 +377,7 @@ class TestModesWithoutANullDistribution:
 
     @pytest.mark.parametrize("with_y", [False, True])
     def test_dimensionality_takes_no_permutation(self, with_y):
-        """Its curve has no null distribution (analysis/modes.py, MODES), so the function does not list the
+        """Its curve has no null distribution (analysis/analyses.py, ANALYSES), so the function does not list the
         argument. The rule on a misplaced name gives that reason and says where the argument belongs."""
         y = (self._x(),) if with_y else ()
         with pytest.raises(TypeError, match=r"dimensionality\(\) takes no `permutation`, because its curve has no null "

@@ -287,7 +287,7 @@ def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
         value of the axis, such as the fit of one lag.
     view : dict, optional
         How the result draws and summarises itself
-        (:func:`neural_mi.analysis.modes.view_of`).
+        (:func:`neural_mi.analysis.analyses.view_of`).
     """
 
     runs = pd.DataFrame(runs_rows)
@@ -353,7 +353,7 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
     params : dict
         The call's parameters, recorded on the merged result.
     view : dict, optional
-        The view of the quantity that the call named (:func:`neural_mi.analysis.modes.view_of`). A part whose
+        The view of the quantity that the call named (:func:`neural_mi.analysis.analyses.view_of`). A part whose
         windows leave the conditioning group of the quantity empty estimated plain MI and has the view of that
         estimate. Where the views of the parts differ, the result as a whole takes ``view``, and each configuration
         whose part has another view keeps the view of its part in ``details[config_id]['view']``.

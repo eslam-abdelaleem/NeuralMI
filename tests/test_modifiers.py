@@ -12,7 +12,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
-from neural_mi.analysis.modes import produce
+from neural_mi.analysis.analyses import produce
 from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.data.plan import RowPlan, resolve_stream
 
@@ -83,7 +83,7 @@ def test_the_number_of_networks_multiplies_every_part_of_a_call():
     """One corrected estimate trains 55 networks, a corrected conditional MI trains 110 and 21 corrected lags
     train 55 each. The runs of a permutation test count, and the grid of dimensionality that the reference
     fit chooses makes its number a lower bound. The number of each configuration counts its own terms and pairs."""
-    from neural_mi.analysis.modes import networks_of
+    from neural_mi.analysis.analyses import networks_of
     assert networks_of('estimate', None, {}, rigorous={}) == ([55], True)
     assert networks_of('estimate', None, {}, rigorous={}, n_terms=2) == ([110], True)
     assert networks_of('estimate', {'lag': list(range(-10, 11))}, {}, rigorous={}) == ([55] * 21, True)

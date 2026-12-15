@@ -270,7 +270,7 @@ def permutation_nulls(produce: Callable[..., Dict[str, Any]], analysis: str, pla
                       shuffle_method: str,
                       min_shift_fraction: float) -> List[Optional[Dict[tuple, Tuple[float, float]]]]:
     """Run `n_permutations` trials, in parallel across `n_workers`. Each trial runs `produce`, the function that
-    runs the producer of an analysis (:func:`neural_mi.analysis.modes.produce`), which the engine hands over.
+    runs the producer of an analysis (:func:`neural_mi.analysis.analyses.produce`), which the engine hands over.
 
     Returns one entry per trial: its ``{row key: (mi, estimate_raw)}``, or ``None``
     when the trial failed.

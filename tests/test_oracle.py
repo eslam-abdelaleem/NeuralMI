@@ -118,7 +118,7 @@ class TestOracleSampling:
         assert np.abs(empirical - exact).max() < 0.05
 
     def test_convenience_returns_data_and_oracle(self):
-        data, o = generate_shared_latent_gaussian(T=300, dims={'x': 3, 'y': 3}, seed=2)
+        data, o = generate_shared_latent_gaussian(n_samples=300, dims={'x': 3, 'y': 3}, seed=2)
         assert data['x'].shape == (300, 3)
         assert isinstance(o, LatentGaussian)
         assert o.exact([('x', 0)], [('y', 0)]) > 0
@@ -136,7 +136,7 @@ class TestOracleSampling:
 
     def test_convenience_appends_latents_when_asked(self):
         data, o, latent = generate_shared_latent_gaussian(
-            T=300, dims={'x': 3, 'y': 3}, latent_dim=2, seed=2, return_latents=True)
+            n_samples=300, dims={'x': 3, 'y': 3}, latent_dim=2, seed=2, return_latents=True)
         assert data['x'].shape == (300, 3)
         assert latent.shape == (300, 2)
         assert isinstance(o, LatentGaussian)

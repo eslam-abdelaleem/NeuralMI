@@ -2880,6 +2880,20 @@ The first two lines of F-59 now show one warning that names the setting. The thi
 
 **Done when.** The first line of the script that starts with F-61 shows `analyses.py` with `Analysis` and `ANALYSES`. Its second line shows a refusal that names `conditional_transfer_entropy(history_window=...)`. Its third line prints what it prints today. Its fourth line shows no generator with `T` and six with `n_samples`.
 
+**As executed.** The faults reproduced on the code of `dd890d1`. In the lines of `established/review_of_14_dec_reproductions.py` that start with F-61, the table of the analyses stood in `analysis/modes.py` with `Mode` and `MODES`. `conditional_transfer_entropy(..., history_window=0)` stopped with a refusal that named `transfer_entropy(history_window=...)`. `generate_shared_latent_gaussian` took `T`. Five generators took `n_samples`.
+
+Item 1. `Mode` is now `Analysis`, `MODES` is now `ANALYSES` and `analysis/modes.py` is now `analysis/analyses.py`, in the package, in the tests and in `reference/INTERNALS.md` and `reference/TESTING.md`. `tests/test_mode_registry.py` had the name `tests/test_analysis_registry.py` already. The search of the field **Done when** of F-07 prints the `mode` of numpy and of torch, the modes of the scaling of an input, the chunking mode of a ladder, the training mode of a network and a latent mode of the oracle, and nothing else. Two scripts of `plan/part2/established/` name the module by its earlier name. `e08_lag_and_pairs_of_a_difference.py` imports it and no longer runs. `flow_map.py` names it in the text of its output.
+
+Item 2. `quantity.resolve_quantity` takes the function of the call (`Call.function`). A refusal of a parameter of a quantity names that function. So do the refusal of an argument of a quantity that the grid also sets (`engine._call_quantity`) and the messages about the rows by offset. These are the places of item 3 of F-08. A call of the engine without a function names the kind of the quantity, as before.
+
+Item 3. The rest of the clause of G-02 is withdrawn, so nothing changes for it.
+
+Item 4. `generate_shared_latent_gaussian` takes `n_samples` in place of `T`, without an alias. Its docstring names the argument. The three tests that call it and the sentence of `reference/USING.md` that names it follow. `LatentGaussian.sample` keeps its argument `T`, because the step names the generator only.
+
+The first line of F-61 now shows `analyses.py` with `Analysis` and `ANALYSES`. The second line shows the refusal that names `conditional_transfer_entropy(history_window=...)`. The third line prints what it printed before. The fourth line shows no generator with `T` and six with `n_samples`.
+
+`tests/test_texts_that_say_what_is_so.py` checks the refusal of a window of `conditional_transfer_entropy` and of `transfer_entropy`. The first fails on the code before the step. The tests of the table follow the names. `reference/TESTING.md` names the test. The records of `established/rules_as_checks.py` and of `established/wider_record_of_calls.py` are the same before and after the step in all 638 and all 142 calls. The checks give no failure. The six scripts of the audit, `labels_far_from_their_slot.py` and `offset_moves_both_signals.py` print what they printed before, apart from a temporary path and the line of F-08 in `audit_reproductions.py`. Its refusal names `conditional_transfer_entropy(history_window=...)` now. The snapshot does not change. `python -m pytest -m "not slow"` gives 3755 passed and 4 skipped on a copy of the commit. The two tests of the tracked files of git skip there. They pass in the repository. The documentation site builds without a warning.
+
 ---
 
 ### F-62 Words, pages and unused imports after the 53 commits
@@ -3156,7 +3170,7 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-58 A script whose guard has another form runs
 - [x] F-59 Three calls that owe their caller a warning (items 1, 8 and 9 of F-26)
 - [ ] F-60 The device is timed on a training step of the call (older)
-- [ ] F-61 Three names with the word "mode", a refusal that names another function and the argument `T`
+- [x] F-61 Three names with the word "mode", a refusal that names another function and the argument `T`
 - [ ] F-62 Words, pages and unused imports after the 53 commits
 - [x] F-63 Two deleted arguments of a figure and a function of the user in the record of a result
 - [ ] F-64 The first sample of a window on a clock that drifts (decided on 15 Dec 2026, reader b)

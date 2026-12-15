@@ -17,7 +17,7 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi import Model, Training, Split
-from neural_mi.analysis.modes import MODES as DECLARED, view_of
+from neural_mi.analysis.analyses import ANALYSES as DECLARED, view_of
 
 N = 360
 _MODEL = Model(embedding_dim=4, hidden_dim=8, n_layers=1)
@@ -64,12 +64,12 @@ FUNCTIONS = {
     'interaction': lambda x, y, w, **kw: nmi.interaction_information(x, y, w, **kw),
     'transfer': lambda x, y, w, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw),
 }
-MODES = list(DECLARED) + list(FUNCTIONS)
+ANALYSES = list(DECLARED) + list(FUNCTIONS)
 
 
 def _call(mode, x, y, w, **kwargs):
-    """A call of the analysis ``mode``: a function, the function of its procedure (``Mode.function``), an
-    estimate with the argument that asks for the procedure (``Mode.argument``, as pairwise=True), or mi() for the
+    """A call of the analysis ``mode``: a function, the function of its procedure (``Analysis.function``), an
+    estimate with the argument that asks for the procedure (``Analysis.argument``, as pairwise=True), or mi() for the
     estimate."""
     if mode in FUNCTIONS:
         return FUNCTIONS[mode](x, y, w, **kwargs)
@@ -173,7 +173,7 @@ def _check(result, mode, grid_name):
 
 
 @pytest.mark.parametrize('grid_name', list(GRIDS))
-@pytest.mark.parametrize('mode', MODES)
+@pytest.mark.parametrize('mode', ANALYSES)
 def test_every_analysis_follows_the_contract(mode, grid_name):
     refusal = REFUSED.get((mode, grid_name))
     if refusal is not None:

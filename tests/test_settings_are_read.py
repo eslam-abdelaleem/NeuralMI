@@ -17,7 +17,7 @@ import pytest
 
 import neural_mi
 from neural_mi import config
-from neural_mi.analysis.modes import MODES
+from neural_mi.analysis.analyses import ANALYSES
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, PROCESSOR_PARAMS_SCHEMA
 
 DECLARED = {'defaults.py', 'config.py', 'validation.py'}
@@ -113,7 +113,7 @@ def _config_settings():
 
 
 SETTINGS = ([('base', k) for k in BASE_PARAMS_SCHEMA]
-            + [(f'analysis {name}', k) for name, spec in MODES.items() for k in spec.settings]
+            + [(f'analysis {name}', k) for name, spec in ANALYSES.items() for k in spec.settings]
             + [(f'processor {p}', k) for p, schema in PROCESSOR_PARAMS_SCHEMA.items()
                for k in schema])
 CONFIG_SETTINGS = _config_settings()

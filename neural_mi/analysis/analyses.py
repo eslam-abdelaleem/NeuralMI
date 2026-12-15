@@ -1,5 +1,5 @@
-# neural_mi/analysis/modes.py
-"""The declaration of every analysis, given once (:data:`MODES`).
+# neural_mi/analysis/analyses.py
+"""The declaration of every analysis, given once (:data:`ANALYSES`).
 
 An analysis names its producer, its settings, what it accepts, its hooks and the names of its figure, its summary
 and its overlay. :func:`produce` runs the producer of an analysis. The observed call and every permutation trial go
@@ -28,13 +28,13 @@ from neural_mi.defaults import rigorous_settings, resolved
 # ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
-class Mode:
+class Analysis:
     """Everything the library knows about an analysis, declared once.
 
     :func:`neural_mi.engine.run`, the grid and data checks, the results and the reference pages read these fields. A field of a request,
     such as ``rigorous``, is True when the analysis accepts the request. Otherwise it holds the reason why the
     analysis cannot give it, which the refusal quotes (:func:`refuse`). Adding an analysis takes a producer and one
-    entry in :data:`MODES`.
+    entry in :data:`ANALYSES`.
     """
     # Runs the analysis on the plan of the call: (plan, settings, grid, *, ctx, to_bits, n_workers).
     produce: Callable[..., Dict[str, Any]]
@@ -94,15 +94,15 @@ _TERMS_HOLD_NO_EMBEDDINGS = ("every repeat trains one network per term of the qu
 _NO_LADDER = 'no ladder is defined for its curve'
 _NO_NULL = 'its curve has no null distribution'
 
-MODES: Dict[str, Mode] = {
+ANALYSES: Dict[str, Analysis] = {
     # One configuration shows the training curve of each repeat. Several configurations show the best of them in
     # the summary and their MI over the swept key in plot() and compare() (assemble.shown_as).
-    'estimate': Mode(produce_estimates, figure='training', overlay='training', summary='training'),
-    'pairwise': Mode(produce_pairwise, argument='pairwise',
+    'estimate': Analysis(produce_estimates, figure='training', overlay='training', summary='training'),
+    'pairwise': Analysis(produce_pairwise, argument='pairwise',
                      settings={'pairs': {'type': (list, type(None)), 'default': None}}, prepare=prepare_pairwise,
                      figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,
                      axis_is_networks=True, pairs_of_channels=True),
-    'dimensionality': Mode(produce_dimensionality, function='dimensionality',
+    'dimensionality': Analysis(produce_dimensionality, function='dimensionality',
                            axis=('channel_split_id', 'embedding_dim'),
                            settings={
                                # The embedding dimensions to fit. 'auto' (or None) chooses them from the
@@ -143,7 +143,7 @@ MODES: Dict[str, Mode] = {
                            axis_is_networks=True, networks=networks_per_estimate,
                            several_terms='it reads the embeddings of one critic', rigorous=_NO_LADDER,
                            permutation=_NO_NULL, repeats='its restarts are its repeats (n_restarts=...)'),
-    'coding_precision': Mode(produce_precision, function='coding_precision', axis=('corruption_level',),
+    'coding_precision': Analysis(produce_precision, function='coding_precision', axis=('corruption_level',),
                              settings={'corruption_levels': {'type': list, 'items': {'type': float, 'min': 0.0},
                                                              'min_items': 1, 'required': True},
                                        # corrupted_signal: 'x' corrupts only X, 'y' only Y, 'both' corrupts both
@@ -168,16 +168,16 @@ MODES: Dict[str, Mode] = {
 
 
 def analysis_settings(analysis: str, given: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
-    """Every setting of ``analysis`` (``Mode.settings``): the value in ``given`` that is not None, or else its
+    """Every setting of ``analysis`` (``Analysis.settings``): the value in ``given`` that is not None, or else its
     default (:func:`neural_mi.defaults.resolved`). The function of the analysis receives them all."""
-    return resolved(MODES[analysis].settings, given)
+    return resolved(ANALYSES[analysis].settings, given)
 
 
 def view_of(analysis: str, kind: Optional[QuantityKind] = None, rigorous: Optional[bool] = None) -> Dict[str, Any]:
     """How a result of ``analysis`` shows itself. :func:`neural_mi.analysis.assemble.build_results` writes it on
     the result as ``Results.view``.
 
-    The view names the figure of one configuration, the summary and the overlay (``Mode``). It gives the name,
+    The view names the figure of one configuration, the summary and the overlay (``Analysis``). It gives the name,
     the symbol and the title of the quantity, the keys and labels of the terms that the figure and the summary
     show beside it, the keys of the axis and the flags of the figure. ``kind`` is the quantity that the call
     estimated (plain MI when it is None). An estimate of a quantity of several terms shows its terms, or its two
@@ -185,7 +185,7 @@ def view_of(analysis: str, kind: Optional[QuantityKind] = None, rigorous: Option
     ``rigorous`` extrapolates every value. The figure of a single estimate is then its ladder. A result needs
     nothing else to draw and summarise itself, so a result loaded from a file draws without this registry.
     """
-    spec = MODES[analysis]
+    spec = ANALYSES[analysis]
     kind = kind or QUANTITIES['mi']
     axis = list(pair_keys(kind)) if spec.pairs_of_channels else list(spec.axis)
     extrapolates = bool(rigorous)
@@ -212,14 +212,14 @@ def view_of(analysis: str, kind: Optional[QuantityKind] = None, rigorous: Option
 def refusal(analysis: str, request: str, *, several_terms: bool = False, rigorous: Optional[bool] = None,
             by_offsets: Optional[bool] = None) -> Optional[str]:
     """The reason why ``analysis`` cannot give ``request``, or None when it can. ``request`` is a field of a request
-    of :class:`Mode`, or ``'custom_split'`` for custom split indices.
+    of :class:`Analysis`, or ``'custom_split'`` for custom split indices.
 
-    The entry of the analysis in :data:`MODES` decides first. Every analysis accepts custom split indices. A quantity
+    The entry of the analysis in :data:`ANALYSES` decides first. Every analysis accepts custom split indices. A quantity
     of several terms and the rigorous correction then refuse returned embeddings in every analysis, because no one
     network describes the result. The rigorous correction and rows that the quantity builds by time offsets
     (``by_offsets``) also refuse custom split indices, because the networks train on rows other than the ones passed.
     """
-    reason = True if request == 'custom_split' else getattr(MODES[analysis], request)
+    reason = True if request == 'custom_split' else getattr(ANALYSES[analysis], request)
     if reason is not True:
         return reason
     if request == 'embeddings' and several_terms:
@@ -244,9 +244,9 @@ def networks_of(analysis: str, grid, settings: Mapping[str, Any], *, rigorous: O
     the gamma ladder (``rigorous``, the settings of the correction, or None without it) and the runs of a permutation
     test. ``n_pairs`` and ``n_terms`` give one number for every configuration or a list with the number of each
     configuration. ``settings`` are the settings of the analysis. An analysis that counts the networks of its estimate
-    itself (``Mode.networks``), such as ``dimensionality()``, gives that number and whether it is exact.
+    itself (``Analysis.networks``), such as ``dimensionality()``, gives that number and whether it is exact.
     """
-    spec = MODES[analysis]
+    spec = ANALYSES[analysis]
     configs, repeat_ids = split_grid(grid)
 
     def each(number):
@@ -268,7 +268,7 @@ def named(analysis: str, function: Optional[str] = None) -> str:
     """How a message names ``analysis``: the function that runs it, as ``dimensionality()``, the argument that asks
     for it, as ``pairwise=True``, or else ``function``, the public function that the call called, as
     ``transfer_entropy()``. Without ``function`` the estimate is named by the functions of the quantities."""
-    spec = MODES[analysis]
+    spec = ANALYSES[analysis]
     if spec.function is not None:
         return f"{spec.function}()"
     if spec.argument is not None:
@@ -295,6 +295,6 @@ def produce(analysis, plan, settings, grid, *, ctx, to_bits, n_workers):
     `ctx` carries the settings of the analysis (``pairs``, the rigorous fit
     settings, ``history_window``, ...), prepared once by :func:`neural_mi.engine.run`.
     """
-    spec = MODES[analysis]
+    spec = ANALYSES[analysis]
     produced = spec.produce(plan, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=n_workers)
     return {**produced, 'axis_keys': produced.get('axis_keys', list(spec.axis))}

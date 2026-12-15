@@ -17,7 +17,7 @@ import torch
 import neural_mi as nmi
 from neural_mi.analysis import dimensionality as dim
 from neural_mi.analysis.dimensionality import run_dimensionality_analysis as _run_dimensionality_analysis
-from neural_mi.analysis.modes import analysis_settings
+from neural_mi.analysis.analyses import analysis_settings
 from neural_mi.data.plan import Stream
 
 
@@ -29,10 +29,10 @@ def run_dimensionality_analysis(x, params, y_data=None, user_set_keys=None, **gi
     return _run_dimensionality_analysis(record(x), params, y_data=record(y_data), n_workers=1,
                                         user_set_keys=set(params) if user_set_keys is None else user_set_keys,
                                         **analysis_settings('dimensionality', given))
-from neural_mi.analysis.modes import MODES
+from neural_mi.analysis.analyses import ANALYSES
 
-# The settings of the function at their defaults, declared in MODES.
-_SETTINGS = MODES['dimensionality'].settings
+# The settings of the function at their defaults, declared in ANALYSES.
+_SETTINGS = ANALYSES['dimensionality'].settings
 CONFIRM = _SETTINGS['confirm_steps']['default']
 
 BITS = math.log(2)          # one bit in nats

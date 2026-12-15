@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the table of the analyses, a refusal that names the function of the call and the size of a generator (F-61)
+
+- The table of the analyses takes the word of the library. The class `Mode` is now `Analysis`, the table `MODES` is now `ANALYSES` and the module `analysis/modes.py` is now `analysis/analyses.py`.
+- A refusal of a parameter of a quantity names the function of the call (`quantity.resolve_quantity` takes `function`). `nmi.conditional_transfer_entropy(source=x, target=y, given=w, history_window=0)` stops with "conditional_transfer_entropy(history_window=...) must be a whole number of at least 1. It is 0." Before, the message named `transfer_entropy`. The messages about the rows by offset name the function of the call as well.
+- `generate_shared_latent_gaussian` takes its size as `n_samples` in place of `T`, as the other five generators do. The earlier name gets no alias.
+
 ### Changed: three calls that owe their caller a warning (F-59)
 
 - A setting that a group, the estimator or the record of a signal fixes and that a key of `sweep_grid` also sets is named in the warning about settings that have no effect, with its fixed value and the reason (`validation.warn_ineffective_settings`). `nmi.mi(a, b, model=nmi.Model(hidden_dim=8), sweep_grid={'hidden_dim': [16, 32]})` warns "Model(hidden_dim=8) (sweep_grid sets hidden_dim in every configuration)". Before, the call ran the two values of the grid without a word about the 8. A window and a lag that the grid also sets stop the call, as before.

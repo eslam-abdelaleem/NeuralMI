@@ -72,7 +72,7 @@ def run_precision_analysis(
     then freezes the network and evaluates it across a grid of corruption levels
     (*tau*).  The precision threshold is defined as the smallest *tau* at which
     the MI drops below ``threshold_fraction`` × baseline MI. The settings of the analysis arrive resolved
-    (:func:`neural_mi.analysis.modes.analysis_settings`), with the defaults of :func:`neural_mi.coding_precision`.
+    (:func:`neural_mi.analysis.analyses.analysis_settings`), with the defaults of :func:`neural_mi.coding_precision`.
 
     Parameters
     ----------

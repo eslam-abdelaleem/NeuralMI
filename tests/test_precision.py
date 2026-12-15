@@ -6,7 +6,7 @@ import torch
 import pandas as pd
 
 import neural_mi.analysis.precision as precision_module
-from neural_mi.analysis.modes import analysis_settings
+from neural_mi.analysis.analyses import analysis_settings
 from neural_mi.defaults import base_settings
 
 

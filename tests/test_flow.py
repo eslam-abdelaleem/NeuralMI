@@ -60,7 +60,7 @@ def past(name, K=2):
 
 @pytest.fixture(scope='module')
 def gauss():
-    data, oracle = generate_shared_latent_gaussian(T=3000, dims={'x': 1, 'y': 1, 'w': 1}, seed=1)
+    data, oracle = generate_shared_latent_gaussian(n_samples=3000, dims={'x': 1, 'y': 1, 'w': 1}, seed=1)
     x, y, w = (np.asarray(data[k], dtype=np.float32) for k in ('x', 'y', 'w'))
     return x, y, w, oracle
 

@@ -1,7 +1,7 @@
 # tests/test_analysis_registry.py
-"""Each analysis is declared once, in analysis/modes.py (MODES), and everything else agrees with it.
+"""Each analysis is declared once, in analysis/analyses.py (ANALYSES), and everything else agrees with it.
 
-USING.md's table of what each analysis accepts is checked against MODES, and the engine tests what an analysis
+USING.md's table of what each analysis accepts is checked against ANALYSES, and the engine tests what an analysis
 can do by asking its declaration, not by listing the analyses by name. The contract test (tests/test_contract.py)
 checks each producer against the axis that its analysis declares.
 """
@@ -14,7 +14,7 @@ import re
 import pytest
 
 import neural_mi as nmi
-from neural_mi.analysis.modes import MODES, Mode, refusal
+from neural_mi.analysis.analyses import ANALYSES, Analysis, refusal
 from neural_mi.analysis.pairwise import pair_keys
 from neural_mi.analysis.quantity import QUANTITIES
 
@@ -53,7 +53,7 @@ def _asked_by(spec):
 
 def test_usings_table_of_what_each_analysis_accepts_is_the_table():
     assert _table() == {name: [_asked_by(spec)] + [_cell(getattr(spec, column)) for column in _COLUMNS]
-                        for name, spec in MODES.items()}
+                        for name, spec in ANALYSES.items()}
 
 
 @pytest.mark.parametrize('analysis, request_, reason', [
@@ -83,11 +83,11 @@ def test_a_quantity_of_several_terms_and_the_correction_refuse_in_every_analysis
             assert refusal(analysis, request_, **context).startswith(reason), analysis
 
 
-@pytest.mark.parametrize('name', [name for name, spec in MODES.items() if spec.function is not None])
+@pytest.mark.parametrize('name', [name for name, spec in ANALYSES.items() if spec.function is not None])
 def test_the_function_of_an_analysis_takes_its_settings_with_their_defaults(name):
     """The arguments of dimensionality() and coding_precision() are the settings of their analysis, declared in
-    MODES, with the defaults of the declaration. A required setting is a required argument."""
-    spec = MODES[name]
+    ANALYSES, with the defaults of the declaration. A required setting is a required argument."""
+    spec = ANALYSES[name]
     parameters = inspect.signature(getattr(nmi, spec.function)).parameters
     declared = dict(spec.settings)
     assert set(declared) <= set(parameters), name
@@ -96,10 +96,10 @@ def test_the_function_of_an_analysis_takes_its_settings_with_their_defaults(name
         assert parameters[key].default == expected, (name, key)
 
 
-@pytest.mark.parametrize('name', list(MODES))
+@pytest.mark.parametrize('name', list(ANALYSES))
 def test_every_declaration_is_complete(name):
-    spec = MODES[name]
-    assert isinstance(spec, Mode) and callable(spec.produce)
+    spec = ANALYSES[name]
+    assert isinstance(spec, Analysis) and callable(spec.produce)
     if spec.reads_embeddings:
         assert spec.critic is not None, name
 
@@ -107,7 +107,7 @@ def test_every_declaration_is_complete(name):
 def _names_an_analysis(node) -> bool:
     """A literal name of an analysis, or a literal list of them."""
     if isinstance(node, ast.Constant):
-        return node.value in MODES
+        return node.value in ANALYSES
     if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
         return any(_names_an_analysis(e) for e in node.elts)
     return False
@@ -127,7 +127,7 @@ def test_no_module_branches_on_the_name_of_an_analysis():
                          and (s.id if isinstance(s, ast.Name) else s.attr) == 'analysis']
                 if named and any(_names_an_analysis(s) for s in sides):
                     found.append(f"{where}:{node.lineno}")
-        if where == 'neural_mi/analysis/modes.py':
+        if where == 'neural_mi/analysis/analyses.py':
             continue
         for node in tree.body:
             keys = [k for k in node.value.keys if k is not None] if (
@@ -139,9 +139,9 @@ def test_no_module_branches_on_the_name_of_an_analysis():
 
 def test_every_field_is_read_somewhere():
     """A declared fact that nothing reads would be a second, idle copy of the truth. A request of a call
-    (``_COLUMNS``) is read by its name, as in ``refuse(analysis, 'rigorous', ...)`` (modes.refusal)."""
+    (``_COLUMNS``) is read by its name, as in ``refuse(analysis, 'rigorous', ...)`` (analyses.refusal)."""
     source = '\n'.join(path.read_text() for path in (ROOT / 'neural_mi').rglob('*.py'))
-    for field in dataclasses.fields(Mode):
+    for field in dataclasses.fields(Analysis):
         if field.name == 'produce':
             continue
         by_name = field.name in _COLUMNS and re.search(rf"refuse\(\w+, '{field.name}'", source)
@@ -151,8 +151,8 @@ def test_every_field_is_read_somewhere():
 def test_every_field_tells_the_analyses_apart():
     """A field with one value in every analysis is no fact of an analysis. The search above finds its copy into the
     view of a result, so only this test sees that nothing needs it."""
-    for field in dataclasses.fields(Mode):
-        values = {repr(getattr(spec, field.name)) for spec in MODES.values()}
+    for field in dataclasses.fields(Analysis):
+        values = {repr(getattr(spec, field.name)) for spec in ANALYSES.values()}
         assert len(values) > 1, f"the field {field.name} has the value {values.pop()} in every analysis"
 
 
@@ -160,10 +160,10 @@ def test_every_name_of_a_figure_a_summary_and_an_overlay_has_its_function():
     """An analysis names its figure, its summary and its overlay. The tables of the figures and of the summaries
     hold a function under each name. The view that a result of the analysis carries gives the same names. With the
     rigorous correction a single estimate draws its ladder. An analysis with an axis keeps its figure."""
-    from neural_mi.analysis.modes import view_of
+    from neural_mi.analysis.analyses import view_of
     from neural_mi.results import SUMMARIES
     from neural_mi.visualize.figures import FIGURES, OVERLAYS
-    for name, spec in MODES.items():
+    for name, spec in ANALYSES.items():
         assert spec.figure in FIGURES, name
         assert spec.summary is None or spec.summary in SUMMARIES, name
         assert spec.overlay is None or spec.overlay in OVERLAYS, name
@@ -176,9 +176,9 @@ def test_every_name_of_a_figure_a_summary_and_an_overlay_has_its_function():
 
 
 def test_the_registry_imports_neither_the_results_nor_the_figures():
-    """modes.py names the figures and the summaries, so the analysis package imports nothing that draws or
+    """analyses.py names the figures and the summaries, so the analysis package imports nothing that draws or
     prints a result."""
-    tree = ast.parse((ROOT / 'neural_mi' / 'analysis' / 'modes.py').read_text())
+    tree = ast.parse((ROOT / 'neural_mi' / 'analysis' / 'analyses.py').read_text())
     imported = [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
     imported += [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
     assert not [m for m in imported if m and (m == 'neural_mi.results' or m.startswith('neural_mi.visualize'))]

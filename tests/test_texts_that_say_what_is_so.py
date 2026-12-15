@@ -58,6 +58,14 @@ class TestTheRuleOnNames:
             "dimensionality() takes no `rigorous`, because no ladder is defined for its curve. It is an argument of "
             "every function but dimensionality() and coding_precision(), as in mi(..., rigorous=...).")
 
+    @pytest.mark.parametrize('function, more', [('conditional_transfer_entropy', {'given': 'w'}), ('transfer_entropy', {})])
+    def test_a_refusal_of_a_window_names_the_function_of_the_call(self, function, more):
+        x, y, w = np.random.default_rng(0).normal(size=(3, 200, 1))
+        given = {name: {'w': w}[value] for name, value in more.items()}
+        assert _refusal(lambda: getattr(nmi, function)(source=x, target=y, **given, history_window=0, **KSG)) == (
+            f"{function}(history_window=...) must be a whole number of at least 1. It is 0. {function}() counts its "
+            f"windows in time steps.")
+
     def test_an_argument_of_a_function_shows_the_call(self):
         assert _refusal(lambda: nmi.Training(window_size=3)).endswith(", as in mi(..., window_size=...).")
 

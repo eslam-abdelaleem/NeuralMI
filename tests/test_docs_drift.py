@@ -17,7 +17,7 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi import config as cfg, places
-from neural_mi.analysis.modes import MODES
+from neural_mi.analysis.analyses import ANALYSES
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, PROCESSOR_PARAMS_SCHEMA
 
 REFERENCE = pathlib.Path(__file__).resolve().parents[1] / 'reference'
@@ -64,7 +64,7 @@ CONFIGS = [cfg.Model, cfg.Training, cfg.Evaluation, cfg.Split, cfg.Estimator, cf
 # Config fields stored under another name in the parameter schema.
 SCHEMA_NAME = {'Estimator': {'name': 'estimator'}}
 # The functions of the two measurements, whose own arguments PARAMETERS.md documents in a table of each.
-MEASUREMENTS = [getattr(nmi, mode.function) for mode in MODES.values() if mode.function is not None]
+MEASUREMENTS = [getattr(nmi, mode.function) for mode in ANALYSES.values() if mode.function is not None]
 
 
 def _settings(cls):

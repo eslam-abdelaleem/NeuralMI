@@ -444,7 +444,7 @@ class LatentGaussian:
         return observed
 
 
-def generate_shared_latent_gaussian(T: int = 20000, dims: Optional[Dict[str, int]] = None,
+def generate_shared_latent_gaussian(n_samples: int = 20000, dims: Optional[Dict[str, int]] = None,
                                     latent_dim: int = 2, phi: float = 0.9, noise=1.0,
                                     coupling: float = 1.0, seed: int = 0,
                                     return_latents: bool = False):
@@ -456,6 +456,8 @@ def generate_shared_latent_gaussian(T: int = 20000, dims: Optional[Dict[str, int
 
     Parameters
     ----------
+    n_samples : int, optional
+        Number of time steps to sample. Defaults to 20000.
     return_latents : bool, optional
         If True, append the shared latent to the returned tuple. Defaults to
         False. Every other parameter is passed straight to
@@ -467,14 +469,14 @@ def generate_shared_latent_gaussian(T: int = 20000, dims: Optional[Dict[str, int
         The sampled processes keyed by name, and the oracle that generated
         them, so any exact value can be queried afterwards. With
         ``return_latents=True`` the shared latent follows as a third element,
-        of shape ``(T, latent_dim)``.
+        of shape ``(n_samples, latent_dim)``.
     """
     oracle = LatentGaussian.shared(dims=dims, latent_dim=latent_dim, phi=phi, noise=noise,
                                    coupling=coupling, seed=seed)
     if return_latents:
-        data, latent = oracle.sample(T, seed=seed, return_latents=True)
+        data, latent = oracle.sample(n_samples, seed=seed, return_latents=True)
         return data, oracle, latent
-    return oracle.sample(T, seed=seed), oracle
+    return oracle.sample(n_samples, seed=seed), oracle
 
 
 # ---------------------------------------------------------------------------

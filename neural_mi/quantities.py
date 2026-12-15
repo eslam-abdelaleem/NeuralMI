@@ -47,7 +47,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 import torch
 
-from neural_mi.analysis.modes import MODES, refusal
+from neural_mi.analysis.analyses import ANALYSES, refusal
 from neural_mi.analysis.quantity import Quantity
 from neural_mi.config import (GROUPS, STEPS, Categorical, Continuous, Estimator, Evaluation, Model, Output,
                               Permutation, Preprocessing, Rigorous, Spikes, Split, Training, check_form)
@@ -75,9 +75,9 @@ DIRECTED = ('transfer_entropy', 'conditional_transfer_entropy', 'directed_inform
 SIGNAL_ARGUMENTS = ('x', 'y', 'w', 'data', 'source', 'target', 'given')
 
 # The functions of the two measurements that are no MI value: a number of dimensions and a scale. Each runs the
-# analysis of its name (analysis/modes.py, MODES). Their analyses refuse the two checks of an estimate, so they do not
+# analysis of its name (analysis/analyses.py, ANALYSES). Their analyses refuse the two checks of an estimate, so they do not
 # list them. Their own arguments are the settings of their analysis, and none of them is a key of a grid.
-MEASUREMENTS = tuple(spec.function for spec in MODES.values() if spec.function is not None)
+MEASUREMENTS = tuple(spec.function for spec in ANALYSES.values() if spec.function is not None)
 
 # The two checks of an estimate.
 CHECKS = ('rigorous', 'permutation')
@@ -219,9 +219,9 @@ def _named(function):
     """
     name = function.__name__
     own = [p for p in inspect.signature(function).parameters.values() if p.kind is not p.VAR_KEYWORD]
-    # The arguments of a measurement are the settings of its analysis. Their defaults live in its entry of MODES,
+    # The arguments of a measurement are the settings of its analysis. Their defaults live in its entry of ANALYSES,
     # and the signature reads them. A required setting is a required argument.
-    declared = MODES[name].settings if name in MODES else {}
+    declared = ANALYSES[name].settings if name in ANALYSES else {}
     own = [p.replace(default=p.empty if declared[p.name].get('required') else declared[p.name].get('default'))
            if p.name in declared else p for p in own]
     shared = [p for p in SHARED if not (name in MEASUREMENTS and p.name in CHECKS)]

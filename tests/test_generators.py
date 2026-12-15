@@ -310,5 +310,5 @@ def test_a_generator_of_a_pair_returns_numpy_rows_and_the_exact_mi(name):
 
 
 def test_the_generator_of_the_oracle_returns_the_data_and_the_oracle():
-    data, oracle = nmi.generators.generate_shared_latent_gaussian(T=1000, dims={'x': 2, 'y': 2})
+    data, oracle = nmi.generators.generate_shared_latent_gaussian(n_samples=1000, dims={'x': 2, 'y': 2})
     assert set(data) == {'x', 'y'} and isinstance(oracle, nmi.generators.LatentGaussian)
