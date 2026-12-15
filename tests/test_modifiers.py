@@ -103,6 +103,13 @@ def test_a_call_warns_above_warn_networks_above_and_runs():
     assert len(result.repeats) == 3
 
 
+def test_the_record_holds_the_threshold_of_the_call():
+    x = np.random.default_rng(0).standard_normal((200, 2))
+    result = nmi.mi(x, x + np.random.default_rng(1).standard_normal((200, 2)), warn_networks_above=50,
+                    estimator=nmi.Estimator('gaussian'), show_progress=False)
+    assert result.settings['warn_networks_above'] == 50
+
+
 def test_warn_networks_above_is_a_positive_int():
     with pytest.raises(ValueError, match=r"warn_networks_above=... must be a whole number of at least 1. It is 0."):
         nmi.mi(np.zeros((50, 2)), np.zeros((50, 2)), warn_networks_above=0)

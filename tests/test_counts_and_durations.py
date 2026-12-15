@@ -57,6 +57,13 @@ class TestTheRecordOfTheRows:
         r = nmi.mi(X, Y, window_size=2.5, step_size=0.5, **KSG)
         assert r.repeats[['row_span', 'row_step']].iloc[0].tolist() == [3.0, 1.0]
 
+    @pytest.mark.parametrize('more, span, step', [(dict(window_size=[4, 2]), [4.0, 2.0], [4.0, 2.0]),
+                                                  (dict(window_size=4, step_size=[4, 1, 2]), 4.0, [4.0, 1.0, 2.0])])
+    def test_a_list_records_the_span_and_the_step_that_each_value_read(self, more, span, step):
+        """settings holds the value that every configuration read, or each value once in the order of the call."""
+        r = nmi.mi(X, Y, **more, **KSG)
+        assert (r.settings['row_span'], r.settings['row_step']) == (span, step)
+
     def test_the_step_on_the_grid_in_time_stays_a_duration(self):
         """With an interpolation the plan reads the grid in time. The step stays 0.25 s, and a window of 0.5 s takes
         13 samples of 25 Hz and the reach of the line beyond them."""

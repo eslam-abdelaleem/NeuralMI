@@ -38,7 +38,7 @@ from neural_mi.data.plan import (Stream, check_clocks, check_rate, check_record,
                                  warn_unread_record_settings,
                                  window_without_signal)
 from neural_mi.data.processors import scaled_streams, stream_kind_of
-from neural_mi.data.rows import ROWS_AT_MOST_KEY, kept_rows, record_rows
+from neural_mi.data.rows import ROWS_AT_MOST_KEY, SPAN_KEY, STEP_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams
 from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA,
                                 RIGOROUS_SETTINGS, default_of, processor_setting, resolved as resolved_settings, setting)
@@ -238,11 +238,30 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
         records = _equalized(records, cut=call.equalize_rows)
     parts = [(fixed, _run(part)) for fixed, part in records]
     # The record of the merged result holds the values of the whole grid, as the record of a call without
-    # preparation does.
-    params = _with_grid({**parts[0][1].settings, 'sweep_grid': full_grid or None,
+    # preparation does, and the record of the rows that every part read.
+    params = _with_grid({**parts[0][1].settings, **_read_by_the_parts(parts), 'sweep_grid': full_grid or None,
                          'n_repeats': len(full_grid.get('repeat_id') or [0])}, full_grid)
     # A result whose parts estimated different quantities is described as the quantity that the call named.
     return merge_results(parts, full_grid, params, view=view_of(call.analysis, call.quantity, call.rigorous is not None))
+
+
+# The record of the rows of a part: the lag that each signal read and the step and the span of a row.
+_ROW_RECORD = ('row_lags', STEP_KEY, SPAN_KEY)
+
+
+def _read_by_the_parts(parts) -> Dict[str, Any]:
+    """The record of the rows of the parts of a call (:data:`_ROW_RECORD`). Each key holds the value that every part
+    read, or each value once in the order of the parts where the parts read different values, as a setting that a
+    list varies holds its values. A key that no part records stays out."""
+    record = {}
+    for key in _ROW_RECORD:
+        values = []
+        for _, result in parts:
+            if key in result.settings and result.settings[key] not in values:
+                values.append(result.settings[key])
+        if values:
+            record[key] = values[0] if len(values) == 1 else values
+    return record
 
 
 def _equalized(records, cut: bool = True):
@@ -986,7 +1005,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
                      | frozenset(fit) | frozenset(grid or {}))
     # The tasks read the run's own settings from the settings, and every stream from the plan of its rows.
     for key, value in (('verbose', verbose), ('show_progress', show_progress), ('device', device),
-                       ('seed', seed)):
+                       ('warn_networks_above', warn_networks_above), ('seed', seed)):
         if value is not None:
             settings[key] = value
     # A directory becomes one file stem, named after the function of the call. Only a call whose estimator trains
@@ -1208,6 +1227,9 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     report.warn_if_shift_windows_dead(settings, asked or (offsets and int(parameters.get('stride') or 1) > 1),
                                 user_set_keys=call.set_by_caller, offsets=offsets)
 
+    if offsets:
+        # A function over time reads its lag as it is, in steps of its grid.
+        _record_lags(call, settings, OrderedDict((name, s.lag) for name, s in call.streams.items()))
     record = _params_of(call)
     # The settings of the producer (its ctx): the correction, the quantity, the rows by offset of a quantity
     # defined by time offsets (estimate.prepare_offsets) and the settings of the analysis. The declaration of the
@@ -1217,8 +1239,6 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         # The messages about the rows by offset name the function of the quantity.
         where = f"{kind.name}()"
         plan, built_ctx = prepare_offsets(call, where)
-        # A function over time reads its lag as it is, in steps of its grid.
-        _record_lags(call, settings, OrderedDict((name, s.lag) for name, s in call.streams.items()))
         if 'offsets' in built_ctx:
             # The pairs of channels build their rows afterwards, each from its own two channels, so the rows of the
             # pairs are counted and cut there (pairwise._offset_pairs). The plan holds the series. Any other plan
@@ -1236,6 +1256,11 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         # The shift moves the samples of X in the plan, so its room is known once the plan is built.
         check_circular_room(plan, call.permutation['min_shift_fraction'])
     produced = produce(call.analysis, plan, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=call.n_workers)
+    if 'row_lags' in settings:
+        # Every repeat read the lag of each signal that the plan of the call read (_record_lags), also a repeat that
+        # combines several networks or fits a ladder.
+        for row in produced['rows']:
+            row.setdefault('row_lags', settings['row_lags'])
     result = build_results(record, produced['rows'],
                            config_keys=produced['config_keys'],
                            axis_keys=produced['axis_keys'],

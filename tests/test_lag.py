@@ -190,6 +190,7 @@ def test_task_parameter_routing():
 # 1.8 nats with KSG, and every other pairing gives about 0.
 
 KSG = dict(estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
+GAUSSIAN = dict(estimator=nmi.Estimator('gaussian'), show_progress=False, seed=0)
 N, RATE = 3000, 100.0
 _rng = np.random.default_rng(0)
 BASE = _rng.normal(size=(N + 3, 1))
@@ -454,6 +455,28 @@ class TestWhatTheCallSaysAndRecords:
         result = nmi.mi(X, Y, window_size=1, lag=[0, 2.6], **KSG)
         assert result.repeats['row_lags'].tolist() == [{'x': 0.0, 'y': 0.0}, {'x': 0.0, 'y': 3.0}]
         assert 'row_lags' not in nmi.mi(X, Y, window_size=1, **KSG).repeats
+
+    @pytest.mark.parametrize('lag', [2, [1, 2]])
+    @pytest.mark.parametrize('function', ['mi', 'conditional_mi', 'transfer_entropy', 'conditional_transfer_entropy'])
+    def test_every_function_with_a_lag_records_the_lag_that_each_signal_read(self, function, lag):
+        """repeats records the lag of each signal for every repeat, also where a repeat combines several networks.
+        settings holds the value that every configuration read, or each value once in the order of the call."""
+        given = np.random.default_rng(5).normal(size=(len(Y), 1))
+        signals = {'mi': dict(x=X, y=Y, window_size=1), 'conditional_mi': dict(x=X, y=Y, given=given, window_size=1),
+                   'transfer_entropy': dict(source=X, target=Y, history_window=1),
+                   'conditional_transfer_entropy': dict(source=X, target=Y, given=given, history_window=1)}[function]
+        result = getattr(nmi, function)(**signals, lag=lag, **GAUSSIAN)
+        read = result.repeats['row_lags'].tolist()
+        assert len(read) == (1 if lag == 2 else 2) and all(isinstance(lags, dict) for lags in read)
+        assert result.settings['row_lags'] == (read[0] if lag == 2 else read)
+
+    @pytest.mark.parametrize('function', ['mi', 'conditional_mi'])
+    def test_a_rigorous_fit_records_the_lag_that_each_signal_read(self, function):
+        given = {'given': np.random.default_rng(5).normal(size=(len(Y), 1))} if function == 'conditional_mi' else {}
+        result = getattr(nmi, function)(X, Y, **given, window_size=1, lag=2, rigorous=nmi.Rigorous(n_chunks=[1, 2, 3]),
+                                        **GAUSSIAN)
+        assert result.repeats['row_lags'].tolist() == [result.settings['row_lags']]
+        assert result.settings['row_lags']['y'] == 2.0
 
     def test_the_pairs_of_one_recording_name_the_recording(self):
         result, said = _quiet(lambda: nmi.mi(np.hstack([X, Y]), pairwise=True, window_size=1, lag=[2.5], **KSG))

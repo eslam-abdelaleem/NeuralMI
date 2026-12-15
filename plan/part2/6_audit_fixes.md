@@ -2672,6 +2672,18 @@ The implementing session made 53 commits on 14 Dec 2026, from `6f23ef6` to `1236
 
 **Done when.** In the eight lines of the script that start with F-55, each of the five calls with a lag shows `row_lags` in `repeats`. No call with a list shows the value of one configuration in `settings`. The last line shows 50.
 
+**As executed.** The faults reproduced on the code of `adf36ca`. In the eight lines of `established/review_of_14_dec_reproductions.py` that start with F-55, `conditional_mi` and `transfer_entropy` had no column `row_lags`, with one lag and with a list of lags. `transfer_entropy` had no key `row_lags` in `settings` either. With a list of lags, of windows or of steps, `settings` held the lags, the span and the step of the first configuration. `settings['warn_networks_above']` was 100 for a call with 50.
+
+Item 1. `engine._estimate` gives every repeat of a call with a lag the column `row_lags`, with the lag that each signal of the plan read (`engine._record_lags`). The repeat of a single network had the column from its task already. The repeat of a difference and the repeat of a ladder get it from the plan. For a function over time `_record_lags` now runs before the record of the result is written, so `settings['row_lags']` holds its lags as well, in steps of its grid. The field **Why** names the missing key of `transfer_entropy`. The step names the column for every function that takes a lag. A call with `rigorous` had no such column for any of the four functions, `mi` included. It has the column now. The rule of the page that the step quotes covers every call of the four functions.
+
+Item 2. `engine._read_by_the_parts` gives the merged result of the parts of a list its keys `row_lags`, `row_step` and `row_span`. A key holds the value that every part read, or each value once in the order of the parts where they read different values. A value that two parts read stands once. A list of windows of 4 and 2 records `row_span = [4.0, 2.0]`.
+
+Item 3. The engine writes `warn_networks_above` into the settings of the call beside `verbose`, `show_progress`, `device` and `seed`, the other arguments of the call that the settings hold (`places._ARGUMENTS_OF_THE_CALL`). The record of the result takes the value of the call from there.
+
+The eight lines now show `row_lags` in `repeats` for the five calls with a lag. No call with a list shows the value of one configuration in `settings`. The last line shows 50. `row_step` and `row_span` stay where they stood: in `repeats` where a repeat is one network or one estimate, in `details[config_id]['trainings']` for each network of a difference or of a ladder, and in `settings` for a call with a window. The paragraph of "What comes back" of `reference/USING.md` says where the three keys stand and how a list records them.
+
+The tests of `tests/test_lag.py` give the four functions one lag and a list of lags and check `row_lags` in `repeats` and in `settings`. Two more give a rigorous fit of `mi` and of `conditional_mi` the column. `tests/test_counts_and_durations.py` checks the span and the step that a list of windows and a list of steps record. `tests/test_modifiers.py` checks the threshold of 50. 12 of the 13 new tests fail on the code before the step. The case of `mi` with one lag recorded its lag before. `reference/TESTING.md` names them. The snapshot of the characterisation follows the step (`tests/characterisation/snapshot.json`). Its cases `lag_conditional` and `lag_rigorous` gain the column `row_lags` of `repeats`. Written again on a copy of the commit, the snapshot differs from the stored one in these two lists of columns and in nothing else. Every number of every case is the same. The records of `established/rules_as_checks.py` and of `established/wider_record_of_calls.py` are the same before and after the step in all 638 and all 142 calls. The checks give no failure. The six scripts of the audit, `labels_far_from_their_slot.py` and `offset_moves_both_signals.py` print what they printed before, apart from a temporary path. `python -m pytest -m "not slow"` gave 3735 passed, 2 failed and 4 skipped on a copy of the commit before the snapshot was written again. The two failures were the two cases of the snapshot. With the snapshot written again, the 67 tests of `tests/test_characterisation.py` pass on a copy of the commit. The two tests of the tracked files of git skip there. They pass in the repository. The documentation site builds without a warning.
+
 ---
 
 ### F-56 A plan without an offset of whole periods does not move its rows
@@ -3114,7 +3126,7 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 
 **After the review of 14 Dec 2026**
 - [x] F-54 A permutation test reads the kind of a signal from the plan (older)
-- [ ] F-55 The record of a result holds what each configuration read
+- [x] F-55 The record of a result holds what each configuration read
 - [x] F-56 A plan without an offset of whole periods does not move its rows (the owner's rule of 11 Dec 2026, completes F-35)
 - [x] F-57 The check of the values refuses only what a call cannot use
 - [x] F-58 A script whose guard has another form runs

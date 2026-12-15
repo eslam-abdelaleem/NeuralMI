@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the record of a result holds what each configuration read (F-55)
+
+- `repeats` has the column `row_lags` for every repeat of a call with a lag, also where a repeat combines several networks or fits a ladder. Before, `conditional_mi`, `transfer_entropy`, `conditional_transfer_entropy` and a call with `rigorous` had no such column. `settings['row_lags']` now stands for a function over time as well, in steps of its grid. The engine records the lags of such a function before it writes the record of the result.
+- `settings['row_lags']`, `settings['row_step']` and `settings['row_span']` hold the value that every configuration read. Where the configurations read different values, a key holds each value once in the order of the call (`engine._read_by_the_parts`). Before, a call with a list held the value of its first configuration. `nmi.mi(a, b, window_size=[4, 2])` recorded `row_span = 4.0` and now records `[4.0, 2.0]`.
+- `settings['warn_networks_above']` holds the value of the call. The engine writes it into the settings beside `verbose`, `show_progress`, `device` and `seed`. Before, the record held the default of 100.
+
 ### Fixed: a script whose guard has another form runs (F-58)
 
 - A call with several workers stops only where a worker would run it again (`parallel.refuse_a_script_without_the_guard`). A worker of a `spawn` pool imports the script of the main module under the name `'__mp_main__'`. The check now reads the conditions on `__name__` around the line of the call. It reads a comparison of `__name__` with a string, `not`, `and` and `or`. It also looks inside a block such as `try:`. Before, it knew one form, `if __name__ == '__main__':` at the top level of the script. A guard with a second condition (`if __name__ == '__main__' and not sys.flags.interactive:`), a guard inside `try:` and a call under the `else:` of `if __name__ != '__main__':` stopped with the message of a missing guard. These scripts now run. A script without a guard stops as before.

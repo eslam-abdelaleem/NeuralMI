@@ -8781,7 +8781,8 @@
      "lag",
      "mi_w_y",
      "mi_xw_y",
-     "repeat_id"
+     "repeat_id",
+     "row_lags"
     ]
    },
    "details": {
@@ -9184,6 +9185,7 @@
      "r_squared",
      "repeat_id",
      "retained_window_fraction",
+     "row_lags",
      "saturated_gammas",
      "slope"
     ]
