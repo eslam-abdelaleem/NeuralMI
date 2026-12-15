@@ -28,6 +28,7 @@ from typing import Dict, Any, Optional, Tuple
 
 from neural_mi.config import Model, check_form
 from neural_mi.defaults import setting
+from neural_mi.messages import function_name
 from neural_mi.messages import logger
 from neural_mi.places import setting_place, wrong_value
 from neural_mi.data.arrays import float_tensor
@@ -144,7 +145,7 @@ def _saved(value: Any) -> Any:
         pickle.dumps(value)
         return value
     except Exception:
-        return _Unsaved(f"{getattr(value, '__module__', '?')}.{getattr(value, '__qualname__', repr(value))}")
+        return _Unsaved(function_name(value))
 
 
 class _Unsaved(str):

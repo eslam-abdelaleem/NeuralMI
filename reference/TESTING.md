@@ -242,10 +242,10 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 
 | file | covers |
 |---|---|
-| `test_results.py` | `Results` across analyses: `get`, `summary`, `plot`, `save`, `load`, `to_dict` and `to_json` |
+| `test_results.py` | `Results` across analyses: `get`, `summary`, `plot`, `save`, `load`, `to_dict` and `to_json`. The figure of a result that holds none is refused with the reason. A result whose record names a function of the caller is saved and loads in a new process |
 | `test_animate.py` | panel selection, reducer fitting, scatter colouring, and `animate_training` across its panel and label options, including `Results.animate()`. A result of several terms, a rigorous result, a result without a network and a keyword that `animate()` does not take are refused with the reason |
 | `test_embedding_extraction.py` | `return_embeddings`, shapes, model saving, `extract_embeddings()`, `plot_embeddings()`. A path that cannot be written is refused before any training. Rows of another form than the rows of the training are refused with the form of both, also for the tuple of two parts of the network of a joint term |
-| `test_visualize.py` | the publication style, sweep curves, the bias-correction fit, the figure of each analysis and quantity for estimate, dimensionality, conditional, transfer and rigorous, comparison and the reliability annotation |
+| `test_visualize.py` | the publication style, sweep curves with a known value and estimated values, the bias-correction fit, the figure of each analysis and quantity for estimate, dimensionality, conditional, transfer and rigorous, comparison and the reliability annotation |
 
 ---
 

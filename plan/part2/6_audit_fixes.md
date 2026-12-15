@@ -2921,6 +2921,18 @@ The lines of F-57 now show what the field **Done when** asks. The eleven thresho
 
 **Done when.** In the lines of the script that start with F-63, the two calls with `true_value` and with `estimated_values` draw the figure. `Results().plot()` shows a message of the library. The result with a lambda is saved. The new process loads the result with a function that has a name.
 
+**As executed.** The faults reproduced on the code of `dbc02a1`. In the lines of `established/review_of_14_dec_reproductions.py` that start with F-63, `plot_sweep_curve` with `true_value=2` and with `estimated_values=2` stopped with an `AttributeError` of matplotlib. `Results().plot()` stopped with `KeyError: None`. `result.save(path)` of the result with a lambda as `custom_smoothing_fn` stopped with an error of `pickle` and left a file of 0 bytes. The result with the function `smooth` of the script was saved. A new process stopped in `Results.load` with "Can't get attribute 'smooth'".
+
+Item 1. `plot_sweep_curve` takes `true_value` and `estimated_values` again, at their place before `ax`, and draws them as before F-09. A known value is a red dashed vertical line with the label "True Value = ...". An estimated value is a green dotted line with the label "Estimated = ...". A dict of estimated values gives a dotted line of its own colour for each, with the label "Est. (name) = ...". The docstring names both arguments.
+
+Item 2. `Results.plot()` stops before it draws anything when no configuration of the result names a figure in its view. The message is "This result has no figure to draw, because its view names none. A result that a function of the library returns names its figure in result.view['figure']." It is a `ValueError`, as the other refusals of a value are.
+
+Item 3. `engine.run` gives the result a record in which each function and each class of the caller stands as the text that names it (`engine._with_functions_named`). The text is the module and the qualified name, as in `'__main__.smooth'` (`messages.function_name`). A saved network names a class that it cannot store with the same text, so `models.io._saved` takes the text from the same function now. The record of `custom_smoothing_fn`, of an `interpolation_method` of a record and of a custom augmentation holds the text. A new process loads such a result. `result.to_dict()` writes the text in place of '<function>'.
+
+The lines of F-63 now show that the calls with `true_value` and with `estimated_values` draw the figure. `Results().plot()` shows the message of the library. The result with a lambda is saved. A new process loads the result with the function `smooth`.
+
+`tests/test_visualize.py` checks the labels of the lines of a known value, of an estimated value and of a dict of two. `tests/test_results.py` checks the refusal of `Results().plot()`. It saves a result with a lambda. A new process loads the file. All 5 new tests fail on the code before the step. "What comes back" of `reference/USING.md` says how a function of the caller is recorded. `reference/TESTING.md` names the tests. The records of `established/rules_as_checks.py` and of `established/wider_record_of_calls.py` are the same before and after the step in all 638 and all 142 calls. The checks give no failure. The six scripts of the audit, `labels_far_from_their_slot.py` and `offset_moves_both_signals.py` print what they printed before, apart from a temporary path. The snapshot does not change. `python -m pytest -m "not slow"` gives 3742 passed and 4 skipped on a copy of the commit. The two tests of the tracked files of git skip there. They pass in the repository. The documentation site builds without a warning.
+
 ---
 
 ### F-64 The first sample of a window on a clock that drifts
@@ -3134,6 +3146,6 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [ ] F-60 The device is timed on a training step of the call (older)
 - [ ] F-61 Three names with the word "mode", a refusal that names another function and the argument `T`
 - [ ] F-62 Words, pages and unused imports after the 53 commits
-- [ ] F-63 Two deleted arguments of a figure and a function of the user in the record of a result
+- [x] F-63 Two deleted arguments of a figure and a function of the user in the record of a result
 - [ ] F-64 The first sample of a window on a clock that drifts (decided on 15 Dec 2026, reader b)
 - [x] F-65 A sample rate that conflicts with the time stamps stops the call (decided on 15 Dec 2026, with a bound of 1 %)

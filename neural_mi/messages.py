@@ -86,6 +86,12 @@ def signal_name(stream: str) -> str:
     return f"`{SIGNAL_WORDS.get(stream, stream)}`"
 
 
+def function_name(value) -> str:
+    """The text that names a function or a class of the caller where the library keeps no copy of it: its module and
+    its qualified name, as in '__main__.smooth'."""
+    return f"{getattr(value, '__module__', '?')}.{getattr(value, '__qualname__', repr(value))}"
+
+
 # The library's logger. It shows warnings and errors until nmi.set_verbosity() asks for more.
 logger = setup_logger(level=logging.WARNING)
 

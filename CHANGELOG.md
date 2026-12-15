@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: two arguments of a figure, the figure of an empty result and a function of the caller in the record (F-63)
+
+- `plot_sweep_curve` takes `true_value` and `estimated_values` again. A known value of the swept setting is a dashed vertical line. An estimated value is a dotted vertical line. A dict of estimated values gives one dotted line for each. Before, `plot_sweep_curve(table, 'embedding_dim', true_value=2)` stopped with an `AttributeError` of matplotlib.
+- `Results.plot()` of a result that holds no figure stops with "This result has no figure to draw, because its view names none." Before, `nmi.Results().plot()` stopped with `KeyError: None`.
+- A function or a class that the caller gave stands in `result.settings` as a text with its module and its name (`messages.function_name`), as in `'__main__.smooth'`. This holds for `nmi.Evaluation(custom_smoothing_fn=...)`, `nmi.Continuous(interpolation_method=...)` and a custom augmentation. Before, the record held the function itself. `result.save()` then stopped with an error of `pickle` for a lambda, and `Results.load()` in a new process stopped with an `AttributeError` for a function of the script. A saved network names a class that it cannot store with the same text.
+
 ### Fixed: the record of a result holds what each configuration read (F-55)
 
 - `repeats` has the column `row_lags` for every repeat of a call with a lag, also where a repeat combines several networks or fits a ladder. Before, `conditional_mi`, `transfer_entropy`, `conditional_transfer_entropy` and a call with `rigorous` had no such column. `settings['row_lags']` now stands for a function over time as well, in steps of its grid. The engine records the lags of such a function before it writes the record of the result.

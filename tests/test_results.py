@@ -432,9 +432,32 @@ class TestNamedQuantityTitle:
 
 
 
+def test_a_result_that_holds_no_figure_says_so():
+    with pytest.raises(ValueError, match=r"This result has no figure to draw, because its view names none\."):
+        Results().plot(show=False)
+
+
 # ---------------------------------------------------------------------------
 # A result loaded from a file draws itself
 # ---------------------------------------------------------------------------
+
+def test_a_result_of_a_function_of_the_caller_is_saved_and_loads_in_a_new_process(tmp_path):
+    """The record holds the text that names a function of the caller, so a lambda is saved and a new process loads
+    the result without the function."""
+    import subprocess
+    import sys
+    import neural_mi as nmi
+    x = np.random.default_rng(0).standard_normal((300, 2))
+    result = nmi.mi(x, x + np.random.default_rng(1).standard_normal((300, 2)),
+                    evaluation=nmi.Evaluation(custom_smoothing_fn=lambda curve: np.asarray(curve, dtype=float)),
+                    model=nmi.Model(embedding_dim=2, hidden_dim=8), training=nmi.Training(max_epochs=2),
+                    device='cpu', show_progress=False, seed=0)
+    assert result.settings['custom_smoothing_fn'].endswith('<lambda>')
+    path = result.save(str(tmp_path / 'smoothed.pkl'))
+    done = subprocess.run([sys.executable, '-c', 'import sys, neural_mi as nmi; nmi.Results.load(sys.argv[1]); print("loaded")',
+                           path], capture_output=True, text=True, timeout=300)
+    assert 'loaded' in done.stdout, done.stderr
+
 
 def test_a_saved_result_loads_and_draws_without_the_analysis_package(tmp_path):
     """A result describes itself in its view, so that loading it, drawing it and printing its summary import no

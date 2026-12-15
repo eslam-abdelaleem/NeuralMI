@@ -87,13 +87,15 @@ def set_publication_style():
     })
 
 def plot_sweep_curve(dataframe: pd.DataFrame, param_col: str, mean_col: str = 'estimate_mean',
-                     std_col: str = 'estimate_std', ax: Optional[plt.Axes] = None,
+                     std_col: str = 'estimate_std', true_value: Optional[float] = None,
+                     estimated_values: Optional[Any] = None, ax: Optional[plt.Axes] = None,
                      units: str = default_of('units'), show: bool = True, **kwargs):
     """Plots the results of a hyperparameter sweep.
 
     This function creates a curve of the mean MI estimate against the values
     of the swept hyperparameter, with a shaded region representing the
-    standard deviation.
+    standard deviation. It can also draw a known value and estimated values of
+    the swept setting as vertical lines.
 
     Parameters
     ----------
@@ -108,6 +110,13 @@ def plot_sweep_curve(dataframe: pd.DataFrame, param_col: str, mean_col: str = 'e
     std_col : str, optional
         The name of the column for the standard deviation of the MI estimate.
         Defaults to 'estimate_std'.
+    true_value : float, optional
+        A known value of the swept setting, drawn as a vertical dashed line.
+        Defaults to None.
+    estimated_values : float or dict, optional
+        An estimated value of the swept setting, drawn as a vertical dotted
+        line, or a dict of such values by their names, each drawn as a dotted
+        line of its own. Defaults to None.
     ax : plt.Axes, optional
         A matplotlib Axes object to plot on. If None, a new figure and axes
         are created. Defaults to None.
@@ -141,6 +150,16 @@ def plot_sweep_curve(dataframe: pd.DataFrame, param_col: str, mean_col: str = 'e
     ax.fill_between(dataframe[param_col], dataframe[mean_col] - dataframe[std_col],
                     dataframe[mean_col] + dataframe[std_col], alpha=0.2, color=line.get_color(),
                     label='±1 Std Dev' if label == 'Mean MI' else None)
+
+    if true_value is not None:
+        ax.axvline(x=true_value, color='r', linestyle='--', label=f'True Value = {true_value}')
+
+    if isinstance(estimated_values, dict):
+        colors = plt.cm.viridis(np.linspace(0.3, 0.9, len(estimated_values)))
+        for i, (prefix, val) in enumerate(estimated_values.items()):
+            ax.axvline(x=val, color=colors[i], linestyle=':', linewidth=3, label=f'Est. ({prefix}) = {val}')
+    elif estimated_values is not None:
+        ax.axvline(x=estimated_values, color='g', linestyle=':', linewidth=3, label=f'Estimated = {estimated_values}')
 
     ax.set_xlabel(param_col.replace('_', ' ').title()); ax.set_ylabel(f"MI ({units})")
     ax.set_title(f"MI vs. {param_col.replace('_', ' ').title()}"); ax.legend()

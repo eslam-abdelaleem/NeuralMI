@@ -572,6 +572,9 @@ class Results:
             near = difflib.get_close_matches(keyword, ['config_id', 'ax', 'show', 'units'], n=1, cutoff=0.75)
             if near:
                 raise TypeError(f"plot() takes no `{keyword}`. Did you mean `{near[0]}`?")
+        if not any(self._view_of(cid).get('figure') in FIGURES for cid in self.config_ids):
+            raise ValueError("This result has no figure to draw, because its view names none. A result that a function "
+                             "of the library returns names its figure in result.view['figure'].")
         n_cfg = len(self.config_ids)
         grouped = self._grouped_keys()
         figure = self.view.get('figure')

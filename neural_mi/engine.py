@@ -43,7 +43,7 @@ from neural_mi.data.streams import prepare as _prepare_streams
 from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA,
                                 RIGOROUS_SETTINGS, default_of, processor_setting, resolved as resolved_settings, setting)
 from neural_mi.estimators import ESTIMATORS, trains_network
-from neural_mi.messages import call_verbosity, logger, signal_name, signal_words, user_stacklevel
+from neural_mi.messages import call_verbosity, function_name, logger, signal_name, signal_words, user_stacklevel
 from neural_mi.models.embeddings import ENCODERS, encoder_class
 from neural_mi.models.factory import check_custom_critic
 from neural_mi.training.epochs import check_custom_smoothing
@@ -739,10 +739,23 @@ def run(
             show_progress=show_progress, device=device, permutation=test, lag=lag, equalize_rows=equalize_rows,
             pairwise=pairwise)
         result = _run(call)
+    # A function or a class that the caller gave stands in the record as the text that names it, so that the result
+    # is saved and loaded without it.
+    result.settings = _with_functions_named(result.settings)
     save_path = call.settings.get('save_best_model_path')
     if save_path:
         _report_saved_networks(save_path, started)
     return result
+
+
+def _with_functions_named(value):
+    """``value`` with the text that names each function and each class of the caller in place of it
+    (``messages.function_name``), through dicts, lists and tuples."""
+    if isinstance(value, dict):
+        return {key: _with_functions_named(item) for key, item in value.items()}
+    if type(value) in (list, tuple):
+        return type(value)(_with_functions_named(item) for item in value)
+    return function_name(value) if callable(value) else value
 
 
 def _report_saved_networks(save_path: str, started: float) -> None:

@@ -67,6 +67,18 @@ def test_plot_sweep_curve_runs_without_error(mock_show, sweep_results_df):
     except Exception as e:
         pytest.fail(f"plot_sweep_curve raised an exception: {e}")
 
+@pytest.mark.parametrize('more, labels', [
+    (dict(true_value=8), ['True Value = 8']),
+    (dict(estimated_values=16), ['Estimated = 16']),
+    (dict(estimated_values={'MLE': 8, 'MI': 16}), ['Est. (MLE) = 8', 'Est. (MI) = 16']),
+])
+def test_a_sweep_curve_draws_a_known_value_and_estimated_values(sweep_results_df, more, labels):
+    """A known value of the swept setting is a dashed vertical line, and each estimated value a dotted one."""
+    fig, ax = plt.subplots(1, 1)
+    plot_sweep_curve(sweep_results_df, 'embedding_dim', ax=ax, show=False, **more)
+    assert [line.get_label() for line in ax.get_lines()][1:] == labels
+    plt.close(fig)
+
 @patch('matplotlib.pyplot.show')
 def test_plot_rigorous_fit_runs_without_error(mock_show, rigorous_results_df):
     """Tests that plot_rigorous_fit can be called without raising an error."""
