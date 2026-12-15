@@ -263,10 +263,12 @@ def _train(task: Task, dataset, rows, sizes: Dict[str, Any], device, task_seed, 
                             else (None, None))
     trainer = _trainer(critic, decoder_x, decoder_y, settings, device, task_seed, shift_seed)
     if task.time_steps:
-        # neural_mi.analysis.runner.choose_device times this network's training steps instead of training it.
+        # neural_mi.analysis.runner.choose_device times this network's training steps instead of training it. A
+        # timed step holds the rows that a training step holds: batch_size rows, and at most the training rows.
         n_train = len(dataset) - held_out_rows(len(dataset), setting(settings, 'train_fraction'))
-        return {'seconds_per_step': trainer.seconds_per_step(dataset, settings['batch_size']),
-                'steps_per_epoch': -(-n_train // settings['batch_size'])}
+        batch_size = max(1, min(settings['batch_size'], n_train))
+        return {'seconds_per_step': trainer.seconds_per_step(dataset, batch_size),
+                'steps_per_epoch': -(-n_train // batch_size)}
     try:
         # The trainer reads every setting of the task from its settings, with the defaults of the schema.
         run = trainer.train(dataset, settings)

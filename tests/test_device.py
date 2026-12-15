@@ -109,6 +109,27 @@ def test_timing_a_task_does_not_train_it():
     assert timed['steps_per_epoch'] == math.ceil(int(1000 * params['train_fraction']) / 64)
 
 
+def test_a_timed_step_holds_no_more_rows_than_the_task_trains_on(monkeypatch):
+    """A training step takes Training(batch_size=...) rows and at most the training rows, so the timing of a task with
+    4 rows and a batch size of 128 times steps of the training rows."""
+    from neural_mi.training.split import held_out_rows
+    from neural_mi.training.trainer import Trainer
+    held, step = [], Trainer._step
+
+    def recording(self, dataset, batch_idx, scaler):
+        held.append(len(batch_idx))
+        return step(self, dataset, batch_idx, scaler)
+
+    monkeypatch.setattr(Trainer, '_step', recording)
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((4, 3)).astype(np.float32)
+    params = base_settings({'device': 'cpu', 'batch_size': 128})
+    timed = run_training_task(Task(rows_of(x, x + rng.standard_normal(x.shape).astype(np.float32), params), params,
+                                   time_steps=True))
+    n_train = 4 - held_out_rows(4, params['train_fraction'])
+    assert held and max(held) == n_train and timed['steps_per_epoch'] == 1
+
+
 def test_a_call_that_names_no_device_records_the_one_it_used():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((1000, 3))

@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the device is timed on a training step of the call (F-60)
+
+- A call that names no device times training steps before it chooses one (`runner.choose_device`). A timed step now holds the rows that a training step holds: `Training(batch_size=...)` rows, and at most the training rows of the task. Before, it held `batch_size` rows also where the task had fewer, by taking the same rows again. `nmi.mi(x, x, window_size=5200, step_size=5000, model=nmi.Model(encoder='transformer', hidden_dim=16, embedding_dim=8), training=nmi.Training(max_epochs=1))` cuts 4 windows and timed steps of 128 windows of 5200 samples. It did not return within 30 s, and with `device='cpu'` it returned in 6 s. The expected time on the CPU multiplies a step of the capped batch with the steps of an epoch. No estimate of a call on one device changes.
+
 ### Fixed: a permutation test reads the kind of a signal from the plan (F-54)
 
 - The permutation test takes the kind of X from the plan of the call, where it checks the room of a circular shift and where it moves X (`permutation.check_circular_room` and `permutation.shift_x`). Before, it read the form of the data (`arrays.is_spike_input`), so rows that a caller gave as a list were moved as spike trains. `nmi.mi(x.tolist(), y, permutation=nmi.Permutation(n_permutations=19))` on 300 rows of 2 channels gave a mean null value of 0.3699 bits with the circular shift and 0.1295 bits with the block shuffle, where the same rows as an array gave 0.0109 bits. The list now gives the null of the array. No estimate changes.
