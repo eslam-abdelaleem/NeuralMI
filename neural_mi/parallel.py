@@ -57,22 +57,62 @@ def worker_pool(n_processes: int):
                                         initargs=(logger.level, threads_per_worker(n_processes), dict(SIGNAL_WORDS)))
 
 
-def _is_the_guard(test: ast.expr) -> bool:
-    """Whether ``test`` is ``__name__ == '__main__'``, in either order."""
-    if not (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq)):
-        return False
-    sides = [test.left, test.comparators[0]]
-    return (any(isinstance(side, ast.Name) and side.id == '__name__' for side in sides)
-            and any(isinstance(side, ast.Constant) and side.value == '__main__' for side in sides))
+# A worker of a spawn pool imports the script of the main module under this name.
+_WORKER_NAME = '__mp_main__'
+
+
+def _for_a_worker(test: ast.expr):
+    """What the condition ``test`` of an ``if`` gives in a worker, where ``__name__`` is ``'__mp_main__'``: True,
+    False, or None where the condition reads anything else than ``__name__``. A comparison of ``__name__`` with a
+    string, ``not``, ``and`` and ``or`` are read."""
+    if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], (ast.Eq, ast.NotEq)):
+        sides = [test.left, test.comparators[0]]
+        names = [side for side in sides if isinstance(side, ast.Name) and side.id == '__name__']
+        words = [side.value for side in sides if isinstance(side, ast.Constant) and isinstance(side.value, str)]
+        if names and words:
+            return (_WORKER_NAME == words[0]) == isinstance(test.ops[0], ast.Eq)
+        return None
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        inner = _for_a_worker(test.operand)
+        return None if inner is None else not inner
+    if isinstance(test, ast.BoolOp):
+        values = [_for_a_worker(value) for value in test.values]
+        if isinstance(test.op, ast.And):
+            return False if False in values else (True if all(v is True for v in values) else None)
+        return True if True in values else (False if all(v is False for v in values) else None)
+    return None
+
+
+def _reached_by_a_worker(statements, line: int) -> bool:
+    """Whether a worker that imports the script runs the statement at ``line``. ``statements`` are the statements
+    of a block of the script. A worker skips a branch of an ``if`` whose condition it can read and that leads away
+    from the line. Every other block runs, so the check reads the blocks around the line, such as ``try``, one by
+    one."""
+    for statement in statements:
+        if not statement.lineno <= line <= getattr(statement, 'end_lineno', statement.lineno):
+            continue
+        if isinstance(statement, ast.If):
+            in_body = any(s.lineno <= line <= s.end_lineno for s in statement.body)
+            taken = _for_a_worker(statement.test)
+            if taken is not None and taken != in_body:
+                return False
+            return _reached_by_a_worker(statement.body if in_body else statement.orelse, line)
+        blocks = [getattr(statement, field) for field in ('body', 'orelse', 'finalbody') if getattr(statement, field, None)]
+        blocks += [handler.body for handler in getattr(statement, 'handlers', ())]
+        inner = [block for block in blocks if any(s.lineno <= line <= s.end_lineno for s in block)]
+        return _reached_by_a_worker(inner[0], line) if inner else True
+    return True
 
 
 def refuse_a_script_without_the_guard(n_processes: int) -> None:
-    """Refuse a pool of workers for a call that a script makes at its top level, outside an
-    ``if __name__ == '__main__':`` block. A worker of a ``spawn`` pool imports that script again, so it would run the
-    call again and start workers of its own before its start is done. The pool would never return. The check reads
-    the line of the script that the call runs from, in the frame of its top level. A notebook and an interactive
-    session have no script, and a script that runs under another name, as a module run by ``runpy`` does, is no
-    ``__main__``."""
+    """Refuse a pool of workers for a call that a worker would run again. A worker of a ``spawn`` pool imports the
+    script of the main module under another name than ``'__main__'``, so it runs every statement of the top level
+    that no condition on ``__name__`` keeps from it. It would run such a call again and start workers of its own
+    before its start is done, and the pool would never return. The check reads the line of the script that the call
+    runs from, in the frame of its top level, and the conditions on ``__name__`` around it (:func:`_reached_by_a_worker`).
+    A guard with a second condition, a guard inside ``try`` and a call under the ``else`` of
+    ``if __name__ != '__main__'`` keep the call from a worker. A notebook and an interactive session have no script,
+    and a script that runs under another name, as a module run by ``runpy`` does, is no ``__main__``."""
     main = sys.modules.get('__main__')
     path = getattr(main, '__file__', None)
     if not path or not os.path.isfile(path):
@@ -90,8 +130,7 @@ def refuse_a_script_without_the_guard(n_processes: int) -> None:
         tree = ast.parse(open(path).read())
     except (OSError, SyntaxError, ValueError):
         return
-    if any(isinstance(node, ast.If) and _is_the_guard(node.test) and node.lineno <= line <= node.end_lineno
-           for node in tree.body):
+    if not _reached_by_a_worker(tree.body, line):
         return
     raise RuntimeError(
         f"n_workers={n_processes} starts workers that import the script {os.path.basename(path)} again. Line {line} of "

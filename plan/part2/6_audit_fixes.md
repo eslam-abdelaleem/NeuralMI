@@ -2781,6 +2781,10 @@ The lines of F-57 now show what the field **Done when** asks. The eleven thresho
 
 **Done when.** The six lines of the script that start with F-58 show five scripts that run and one refusal, for the script without a guard.
 
+**As executed.** The fault reproduced on the code of `69c9d1c`. In the six lines of `established/review_of_14_dec_reproductions.py` that start with F-58, the script with the plain guard and the script whose guard calls `main()` ran with 2 repeats. The script without a guard and the three scripts with a guard of another form stopped with the message of F-34. `parallel.refuse_a_script_without_the_guard` now asks whether a worker would run the line of the call (`parallel._reached_by_a_worker`). A worker imports the script under the name `'__mp_main__'`. The check walks the blocks of the top level of the script down to the line of the call. At an `if` it reads the condition as a worker would (`parallel._for_a_worker`). It reads a comparison of `__name__` with a string, `not`, `and` and `or`. A condition that reads anything else is unknown, and the check then follows the branch that holds the line. A branch that a worker skips keeps the call from it. Every other block, such as `try:`, runs in a worker, so the check looks inside it. The step left the mechanism to the session. The six lines now show five scripts that run with 2 repeats and one refusal, for the script without a guard.
+
+`tests/test_main_guard.py` runs a script for each of the five forms of the guard of the script of the review. Each script runs with 2 repeats. The test of the script without a guard stays as it was. The scripts of the three forms of another guard fail on the code before the step. The plain guard and the guard that calls `main()` ran before as well. The call of the scripts of the test prints the number of its repeats, so the test checks the 2 repeats. `reference/TESTING.md` names the five forms. The records of `established/rules_as_checks.py` and of `established/wider_record_of_calls.py` are the same before and after the step in all 638 and all 142 calls. The checks give no failure. The six scripts of the audit, `labels_far_from_their_slot.py` and `offset_moves_both_signals.py` print what they printed before, apart from a temporary path. The snapshot does not change. `python -m pytest -m "not slow"` gives 3724 passed and 4 skipped on a copy of the commit. The two tests of the tracked files of git skip there. They pass in the repository. The documentation site builds without a warning.
+
 ---
 
 ### F-59 Three calls that owe their caller a warning
@@ -3113,7 +3117,7 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [ ] F-55 The record of a result holds what each configuration read
 - [x] F-56 A plan without an offset of whole periods does not move its rows (the owner's rule of 11 Dec 2026, completes F-35)
 - [x] F-57 The check of the values refuses only what a call cannot use
-- [ ] F-58 A script whose guard has another form runs
+- [x] F-58 A script whose guard has another form runs
 - [ ] F-59 Three calls that owe their caller a warning (items 1, 8 and 9 of F-26)
 - [ ] F-60 The device is timed on a training step of the call (older)
 - [ ] F-61 Three names with the word "mode", a refusal that names another function and the argument `T`

@@ -1,19 +1,22 @@
 # tests/test_main_guard.py
 """A call with several workers in a script without the ``__main__`` guard stops with the guard.
 
-A worker of a ``spawn`` pool imports the script that launched it again, so a call at the top level of the script
-would run again in every worker and never return. Each test runs a script in a process of its own.
+A worker of a ``spawn`` pool imports the script that launched it again, under the name ``'__mp_main__'``, so a call
+that no condition on ``__name__`` keeps from it would run again in every worker and never return. A guard of another
+form keeps the call from a worker as well, so its script runs. Each test runs a script in a process of its own.
 """
 import subprocess
 import sys
 import textwrap
 
+import pytest
+
 CALL = """\
 import numpy as np
 import neural_mi as nmi
 x = np.random.default_rng(0).normal(size=(200, 2))
-nmi.mi(x, x, n_repeats=2, n_workers=2, estimator=nmi.Estimator('ksg'), show_progress=False)
-print('returned')
+result = nmi.mi(x, x, n_repeats=2, n_workers=2, estimator=nmi.Estimator('ksg'), show_progress=False)
+print('returned', len(result.repeats))
 """
 
 
@@ -32,6 +35,17 @@ def test_a_script_without_the_guard_stops_with_the_guard(tmp_path):
     assert "if __name__ == '__main__':\n    result = nmi.mi(x, y, n_workers=2)" in done.stderr
 
 
-def test_a_script_with_the_guard_runs(tmp_path):
-    done = _run(tmp_path, "if __name__ == '__main__':\n" + textwrap.indent(CALL, '    '))
-    assert done.returncode == 0 and 'returned' in done.stdout
+# Guards that keep the call from a worker, which imports the script under the name '__mp_main__'.
+GUARDS = {
+    'the guard': "if __name__ == '__main__':\n    work()\n",
+    'a guard that calls main()': "def main():\n    work()\nif __name__ == '__main__':\n    main()\n",
+    'a guard with a second condition': "import sys\nif __name__ == '__main__' and not sys.flags.interactive:\n    work()\n",
+    'a guard inside try': "try:\n    if __name__ == '__main__':\n        work()\nfinally:\n    pass\n",
+    'the call under the else of the other condition': "if __name__ != '__main__':\n    pass\nelse:\n    work()\n",
+}
+
+
+@pytest.mark.parametrize('guard', list(GUARDS))
+def test_a_script_whose_guard_keeps_the_call_from_a_worker_runs(tmp_path, guard):
+    done = _run(tmp_path, "def work():\n" + textwrap.indent(CALL, '    ') + GUARDS[guard])
+    assert done.returncode == 0 and 'returned 2' in done.stdout, done.stderr
