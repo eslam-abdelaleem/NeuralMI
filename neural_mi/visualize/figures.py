@@ -1,11 +1,12 @@
 """The figures of a result: one function for each figure that ``Results.plot`` and ``Results.compare`` draw.
 
 A function of the form ``_draw_*(result, ax, panel)`` draws one configuration of a result on ``ax``. The panel
-holds the configuration's rows, its repeats, its details, the colours, the units, ``show`` and the caller's
+holds the configuration's view, its rows, its repeats, its details, the colours, the units, ``show`` and the caller's
 keyword arguments. The function returns the axes and whether it showed them itself. A function of the form
 ``_overlay_*(results_list, labels, ax, colours, units, kwargs)`` draws several results on one ``ax``. The view of
 a result (``Results.view``) names its figure in :data:`FIGURES` and its overlay in :data:`OVERLAYS`. It also
-gives the quantity, the terms and the axis that the figures name. The public plots that they use are in
+gives the quantity, the terms and the axis that the figures name. A figure of one configuration reads the view of that
+configuration (``panel.view``). The public plots that they use are in
 :mod:`neural_mi.visualize.plot`.
 """
 import math
@@ -138,7 +139,7 @@ def _draw_axis_curve(result: 'Results', ax, panel):
     the half-widths of the fits when each value of the axis has one repeat, and the spread of the repeats
     otherwise."""
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid]
-    _plot.plot_sweep_curve(frame, param_col=result.view['axis'][0],
+    _plot.plot_sweep_curve(frame, param_col=panel.view['axis'][0],
                            std_col='estimate_error' if fit_errors(result, frame) else 'estimate_std',
                            units=panel.units, ax=ax, show=panel.show, **panel.kwargs)
     return ax, True
@@ -190,7 +191,7 @@ def _bars(ax, labels, values, colours, units, title):
 
 def _draw_components(result: 'Results', ax, panel):
     """A difference quantity's terms and the quantity itself, as bars, with the names that the view gives."""
-    quantity, terms = result.view['quantity'], result.view['terms']
+    quantity, terms = panel.view['quantity'], panel.view['terms']
     r = panel.row.iloc[0]
     labels = [label for _, label in terms] + [quantity['symbol']]
     values = [r[f'{key}_mean'] for key, _ in terms] + [r['estimate_mean']]
@@ -201,7 +202,7 @@ def _draw_components(result: 'Results', ax, panel):
 def _draw_directions(result: 'Results', ax, panel):
     """Transfer entropy each way, with the directionality index when both were estimated. The title names
     the direction that dominates when the index lies more than ``direction_band`` from zero."""
-    quantity = result.view['quantity']
+    quantity = panel.view['quantity']
     band = panel.kwargs.pop('direction_band', 0.1)
     row = panel.row
     r = row.iloc[0]
@@ -271,8 +272,8 @@ def _draw_matrix(result: 'Results', ax, panel):
     if symmetric:
         np.fill_diagonal(mask, True)
     # The first channel of a pair is a row of the matrix and the second a column, under the names that the view of
-    # the result gives (pair_keys).
-    first, second = result.view['axis']
+    # the configuration gives (pair_keys).
+    first, second = panel.view['axis']
     names_of_rows = entry.get(channel_names_key(first)) or [str(i) for i in range(n_rows)]
     names_of_columns = entry.get(channel_names_key(second)) or [str(i) for i in range(n_cols)]
     # With the rigorous correction each cell also gives the half-width of the fit of its pair. The cell of a

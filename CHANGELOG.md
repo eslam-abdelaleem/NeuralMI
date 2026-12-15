@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: a call with a list is judged for each value of the list (F-48)
+
+- A quantity over time whose windows leave its conditioning group empty keeps its embeddings with `Output(return_embeddings=True)`, because each of its repeats trains one network. Before, `mi_rate`, `instantaneous_exchange` and `directed_information_rate` at `history_window=0` and `custom_quantity` with a spec without a group `C` refused them. One function gives the networks that a repeat of each configuration trains (`engine._terms_of_each`, from `estimate.estimated_kind`). A list keeps the embeddings when every value of the list trains one network. The check of the grid and the warning about settings that the call does not read ask the same function.
+- The announcement adds the networks of each configuration (`modes.networks_of` gives the number of each). `mi_rate(x, y, history_window=[0, 2], half_window_x=1)` says "This call trains 3 networks." in both orders of the list. Before, it said 2 for one order and 4 for the other.
+- A merged result keeps the view of each part. A configuration that estimated another quantity than the whole result keeps its own view in `details[config_id]['view']`. `result.plot(config_id=...)` draws each configuration with its view. Where the views of the parts differ, the whole result has the view of the quantity that the call named. Before, the whole result took the view of its first part. The list `[0, 2]` of `mi_rate` then drew the configuration at 2 as one bar. Its summary named a best configuration.
+- The pairs of one recording at the lag 0 of a list are estimated once and written to both halves of the matrix, as in a call without a lag. Before, the lag 0 of a list estimated both orders of each pair, so three channels gave six rows there. A listed pair of a channel with itself now stops such a call before any lag runs, as it stops the call without a lag.
+
 ### Changed: a script without the `__main__` guard stops with the guard (F-34)
 
 - A call with `n_workers` above 1 that a script makes at its top level, outside an `if __name__ == '__main__':` block, stops before it starts the workers (`parallel.refuse_a_script_without_the_guard`). The message names the script and its line and shows the guard. Before, the call never returned, because every worker imported the script again and ran the call. A notebook, an interactive session and a script that `runpy` runs under another name have no such script.

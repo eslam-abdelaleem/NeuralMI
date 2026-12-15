@@ -202,7 +202,10 @@ class Results:
         keys and labels of the terms that its figure and summary show, the keys
         of its axis and the flags of its figure. The call writes it, so a
         result loaded from a file draws and summarises itself without the
-        modules that computed it.
+        modules that computed it. A configuration of a list that estimated
+        another quantity keeps its own view in ``details[config_id]['view']``,
+        such as the plain MI of ``history_window=0`` in a list of
+        ``mi_rate()``.
 
     Read a single value with :meth:`get`. It finds the value in whichever of
     these holds it, as long as the answer is unambiguous.
@@ -398,6 +401,11 @@ class Results:
         """The name of a file of the result: the public function of the call, or else the name of its quantity."""
         return self.settings.get('function') or (self.view.get('quantity') or {}).get('name') or 'result'
 
+    def _view_of(self, config_id: int) -> Dict[str, Any]:
+        """The view of one configuration: the view in its details, where the configuration estimated another quantity
+        than the result as a whole (assemble.merge_results), or else the view of the result."""
+        return (self.details.get(config_id) or {}).get('view') or self.view
+
     def _one_config(self, config_id: Optional[int], what: str) -> int:
         ids = self.config_ids or [0]
         if config_id is not None:
@@ -540,7 +548,9 @@ class Results:
         quantities, the MI against tau for precision, the matrix for pairwise
         and the curve over embedding dimensions for dimensionality.
         ``config_id`` picks one configuration out of several for those
-        per-configuration figures.
+        per-configuration figures. A configuration is drawn as what it
+        estimated. ``history_window=0`` in a list of ``mi_rate()`` estimates
+        plain MI, so its figure is the training curve.
 
         Parameters
         ----------
@@ -601,13 +611,15 @@ class Results:
                 raise ValueError(f"Unknown kind='{kind}'. Expected 'line', 'heatmap' or 'bar'.")
             return ax
 
+        # The figure of one configuration is the figure of the quantity that the configuration estimated.
         cid = self._one_config(config_id, "Results.plot()")
+        view = self._view_of(cid)
         row = self.dataframe[self.dataframe['config_id'] == cid] if self.dataframe is not None else None
         runs = self.repeats[self.repeats['config_id'] == cid] if self.repeats is not None else None
-        panel = SimpleNamespace(cid=cid, row=row, repeats=runs, entry=self.details.get(cid, {}),
+        panel = SimpleNamespace(cid=cid, view=view, row=row, repeats=runs, entry=self.details.get(cid, {}),
                                 colours=[p['color'] for p in plt.rcParams['axes.prop_cycle']],
                                 units=units, show=show, kwargs=kwargs)
-        ax, shown = FIGURES[figure](self, ax, panel)
+        ax, shown = FIGURES[view.get('figure')](self, ax, panel)
         if show and not shown:
             plt.tight_layout()
             plt.show()

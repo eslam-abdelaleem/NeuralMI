@@ -9,7 +9,7 @@ pairs, the dimensionality and the precision in their own modules. They are modul
 permutation trial can be sent to a worker process.
 """
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from neural_mi.analysis.dimensionality import (CRITIC as DIMENSIONALITY_CRITIC, SPLIT_METHODS, prepare_dimensionality,
                                                produce_dimensionality, networks_per_estimate,
@@ -234,27 +234,34 @@ def refusal(analysis: str, request: str, *, several_terms: bool = False, rigorou
 
 
 def networks_of(analysis: str, grid, settings: Mapping[str, Any], *, rigorous: Optional[Mapping[str, Any]] = None,
-                both_directions: bool = False, n_pairs: int = 1, n_terms: int = 1,
-                n_permutations: int = 0) -> Tuple[int, bool]:
-    """How many networks a call trains, and whether that number is exact.
+                both_directions: bool = False, n_pairs: Union[int, Sequence[int]] = 1,
+                n_terms: Union[int, Sequence[int]] = 1, n_permutations: int = 0) -> Tuple[List[int], bool]:
+    """How many networks each configuration of a call trains, in the order of the configurations of ``grid``, and
+    whether these numbers are exact.
 
-    The number multiplies the configurations and repeats of ``grid``, the pairs of the analysis, the ``n_terms``
-    terms that each estimate of the quantity trains, the two directions of transfer entropy
-    (``both_directions``), the rungs of the gamma ladder (``rigorous``, the settings of the correction, or None
-    without it) and the runs of a permutation test. ``settings`` are the settings of the analysis. An analysis that
-    counts the networks of its estimate itself (``Mode.networks``), such as ``dimensionality()``, gives that number
-    and whether it is exact.
+    The number of a configuration multiplies its repeats, the pairs of the analysis (``n_pairs``), the terms that each
+    of its estimates trains (``n_terms``), the two directions of transfer entropy (``both_directions``), the rungs of
+    the gamma ladder (``rigorous``, the settings of the correction, or None without it) and the runs of a permutation
+    test. ``n_pairs`` and ``n_terms`` give one number for every configuration or a list with the number of each
+    configuration. ``settings`` are the settings of the analysis. An analysis that counts the networks of its estimate
+    itself (``Mode.networks``), such as ``dimensionality()``, gives that number and whether it is exact.
     """
     spec = MODES[analysis]
     configs, repeat_ids = split_grid(grid)
+
+    def each(number):
+        return list(number) if isinstance(number, (list, tuple)) else [number] * len(configs)
+
     if spec.networks is not None:
         per_estimate, exact = spec.networks(analysis_settings(analysis, settings))
+        per_estimates = [per_estimate] * len(configs)
     else:
-        per_estimate, exact = n_terms * (2 if both_directions else 1), True
-        if rigorous is not None:
-            per_estimate *= sum(rigorous_settings(rigorous)['n_chunks'])
-    estimates_of_a_repeat = n_pairs if spec.pairs_of_channels else 1
-    return len(configs) * len(repeat_ids) * estimates_of_a_repeat * per_estimate * (1 + n_permutations), exact
+        rungs = sum(rigorous_settings(rigorous)['n_chunks']) if rigorous is not None else 1
+        per_estimates = [terms * (2 if both_directions else 1) * rungs for terms in each(n_terms)]
+        exact = True
+    estimates_of_a_repeat = each(n_pairs) if spec.pairs_of_channels else [1] * len(configs)
+    return [len(repeat_ids) * estimates * per_estimate * (1 + n_permutations)
+            for estimates, per_estimate in zip(estimates_of_a_repeat, per_estimates)], exact
 
 
 def named(analysis: str, function: Optional[str] = None) -> str:

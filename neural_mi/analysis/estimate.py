@@ -79,6 +79,16 @@ def offsets_of(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = Fa
     return kind.offsets(**windows)
 
 
+def estimated_kind(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = False) -> QuantityKind:
+    """The quantity that an estimate of ``kind`` computes at the windows of ``parameters``. A kind of several terms
+    whose offsets leave the conditioning group empty at these windows is one MI estimate of its two groups. Every
+    other kind is estimated as itself. A repeat of the estimate trains one network for each term of the quantity that
+    it computes. ``with_w`` says that the call gives a stream W (:func:`offsets_of`)."""
+    if len(kind.terms) > 1 and kind.offsets is not None and not offsets_of(kind, parameters, with_w).get('C'):
+        return QUANTITIES['mi']
+    return kind
+
+
 def lagged_spec(spec: Dict[str, Any], lags: Optional[Dict[str, float]]) -> Dict[str, Any]:
     """``spec`` with the offsets of each stream that has a lag moved by its lag, in steps of the grid. A lag pairs X at
     step t with every other stream at step t + lag."""
@@ -580,8 +590,8 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     (:func:`neural_mi.data.streams.prepare`). A rate quantity (``transforms.RATE_QUANTITIES``) takes no time
     transform. The data check counts the rows of the plan. The plan is returned with the settings of the producer
     (its ctx). With ``both_directions`` the plan of the reverse direction of transfer entropy is ``ctx['reverse']``.
-    A kind of several terms whose offsets have no conditioning group at these windows is one MI estimate, and its
-    declaration says what it computes then. ``where`` names the call in messages.
+    A kind of several terms whose offsets have no conditioning group at these windows is one MI estimate
+    (:func:`estimated_kind`). Its declaration says what it computes then. ``where`` names the call in messages.
     """
     kind, parameters = call.quantity, call.quantity_parameters
     series, kinds, missing, reach, processors = _offset_series(call, where)
@@ -596,14 +606,14 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
         ctx['offsets'] = (parameters, kinds, missing, reach, lags)
         logger.info(f"{kind.label}: the rows of each pair of channels are built from its own two channels.")
         return RowPlan(OrderedDict((name, Stream(values)) for name, values in series.items())), ctx
-    spec = offsets_of(kind, parameters, 'w' in series)
-    if len(kind.terms) > 1 and not spec.get('C'):
+    estimated = estimated_kind(kind, parameters, 'w' in series)
+    if estimated is not kind:
         # Nothing to condition on: one MI estimate of the two groups.
         if kind.unconditioned is not None:
             name, computes = kind.unconditioned
             warnings.warn(f"At {name}=0, {kind.name}() has nothing to condition on and computes {computes}, with "
                           f"one network instead of a difference of two.", UserWarning, stacklevel=user_stacklevel())
-        ctx['quantity'] = QUANTITIES['mi']
+        ctx['quantity'] = estimated
     plan, built = offsets_plan(series, kind, parameters, params, kinds, missing=missing, reach=reach, lags=lags)
     params.update(built)
     if ctx['both_directions']:

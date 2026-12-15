@@ -19,10 +19,10 @@ import torch
 
 from neural_mi.analysis import estimate, report
 from neural_mi.analysis.assemble import build_results, merge_results
-from neural_mi.analysis.estimate import offsets_of, prepare_offsets, stream_plan
+from neural_mi.analysis.estimate import estimated_kind, offsets_of, prepare_offsets, stream_plan
 from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation, written_twice
 from neural_mi.analysis.modes import MODES, named, networks_of, produce, view_of
-from neural_mi.analysis.pairwise import channel_pairs, n_channels, pair_rows
+from neural_mi.analysis.pairwise import channel_pairs, check_pairs, n_channels, pair_rows
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room,
                                           permutation_nulls)
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
@@ -89,28 +89,47 @@ def _preparation_grid(analysis: str, sweep_grid: Optional[dict], streams: dict, 
     return {k: v for k, v in sweep_grid.items() if k in keys}
 
 
-def _n_pairs(call: 'Call') -> int:
-    """The channel pairs of a pairwise call: the pairs it names, or every pair of its channels. A lag gives a
-    quantity without a direction a value for each order of a pair of one recording (pairwise.pair_plans)."""
+def _n_pairs(call: 'Call') -> List[int]:
+    """The channel pairs that each configuration of a pairwise call estimates, in the order of the configurations of
+    its grid: the pairs it names, or every pair of its channels. A lag other than 0 gives a quantity without a
+    direction a value for each order of a pair of one recording (pairwise.pair_plans)."""
+    configs, _ = split_grid(call.grid)
     if call.analysis_settings.get('pairs') is not None:
-        return len(call.analysis_settings['pairs'])
+        return [len(call.analysis_settings['pairs'])] * len(configs)
     y_data = call.data('y')
-    both_orders = 'lag' in (call.grid or {}) and call.quantity.reverse is None
-    return len(channel_pairs(n_channels(call.x_stream().data), n_channels(y_data) if y_data is not None else None,
-                             both_orders=both_orders))
+    shape = (n_channels(call.x_stream().data), n_channels(y_data) if y_data is not None else None)
+    one_order = len(channel_pairs(*shape))
+    both_orders = len(channel_pairs(*shape, both_orders=True)) if call.quantity.reverse is None else one_order
+    return [both_orders if config.get('lag') else one_order for config in configs]
 
 
-def _announce_call(call: 'Call', networks: Tuple[int, bool]) -> None:
-    """Messages about the cost of the whole call, given once per call. ``networks`` is the number of estimates of
-    the call and whether it is exact (modes.networks_of). Each estimate trains a network, unless its estimator
-    trains nothing, as 'ksg' and 'gaussian' do. The count of the networks therefore keeps the configurations whose
-    estimator trains one."""
+def _terms_of_each(kind: QuantityKind, parameters: Dict[str, Any], grid: Optional[dict], with_w: bool) -> List[int]:
+    """The networks that a repeat of each configuration of ``grid`` trains for its estimate, in the order of the
+    configurations: one for each term of the quantity that the configuration estimates (estimate.estimated_kind).
+    ``parameters`` gives the parameters of ``kind`` that the grid does not vary, and ``with_w`` says that the call
+    gives a stream W."""
+    configs, _ = split_grid(grid)
+    return [len(estimated_kind(kind, {**parameters, **{k: v for k, v in config.items() if k in kind.parameters}},
+                               with_w).terms) for config in configs]
+
+
+def _announce_call(call: 'Call') -> None:
+    """Messages about the cost of the whole call, given once per call. The count of the networks adds the networks
+    of each configuration (modes.networks_of): one for each term of the quantity that the configuration estimates
+    (:func:`_terms_of_each`) and for each pair that it estimates (:func:`_n_pairs`). An estimate trains no network
+    when its estimator trains nothing, as 'ksg' and 'gaussian' do. The count therefore keeps the configurations
+    whose estimator trains one."""
     configs, repeat_ids = split_grid(call.grid)
     n_configs = len(configs)
-    estimates, exact = networks
+    each, exact = networks_of(call.analysis, call.grid, call.analysis_settings, rigorous=call.rigorous,
+                              both_directions=bool(call.quantity_parameters.get('both_directions')),
+                              n_pairs=_n_pairs(call),
+                              n_terms=_terms_of_each(call.quantity, call.quantity_parameters, call.grid,
+                                                     'w' in call.streams),
+                              n_permutations=call.permutation['n_permutations'] if call.permutation else 0)
+    estimates = sum(each)
     base = call.settings.get('estimator')
-    training = sum(1 for config in configs if trains_network(config.get('estimator', base)))
-    count = estimates // n_configs * training
+    count = sum(n for n, config in zip(each, configs) if trains_network(config.get('estimator', base)))
     trained = (f"{count} {'network' if count == 1 else 'networks'}" if exact
                else f"at least {count} {'network' if count == 1 else 'networks'}")
     if count == 0:
@@ -163,16 +182,23 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     """
     full_grid = dict(call.grid)
     inner = {k: v for k, v in full_grid.items() if k not in prep_grid}
-    if 'lag' in prep_grid and MODES[call.analysis].pairs_of_channels and 'y' not in call.streams:
-        # The pairs of one recording: the lag moves the first channel of each pair against the second, as it moves
-        # X against Y in the pairs of two signals. Y is a copy of X that the lag moves.
-        call = replace(call, streams=OrderedDict([*call.streams.items(), ('y', call.streams['x'])]),
-                       pairs_of_one_signal=True)
+    one_recording = 'lag' in prep_grid and MODES[call.analysis].pairs_of_channels and 'y' not in call.streams
     first = 'x' if 'x' in call.streams else next(iter(call.streams))
     records = []
     for fixed in split_grid(prep_grid)[0]:
         settings = dict(call.settings)
         streams = OrderedDict(call.streams)
+        pairs_of_one_signal = False
+        if one_recording and fixed['lag']:
+            # The pairs of one recording: the lag moves the first channel of each pair against the second, as it
+            # moves X against Y in the pairs of two signals. Y is a copy of X that the lag moves.
+            streams['y'] = call.streams['x']
+            pairs_of_one_signal = True
+        elif one_recording:
+            # The lag 0 moves nothing, so its part is the call without a lag. It estimates each pair once and refuses
+            # a listed pair of a channel with itself, before any part runs.
+            n_x = n_channels(call.x_stream().data)
+            check_pairs(call.analysis_settings.get('pairs'), (n_x, n_x), cross=False, one_signal=False)
         # The values of the part are labels of each network of the part (models.io.with_model_labels). They name a
         # saved network and a network that fails to train.
         settings[MODEL_LABELS] = {**(settings.get(MODEL_LABELS) or {}), **fixed}
@@ -204,7 +230,8 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
             parameters.update({k: v for k, v in fixed.items() if k in call.quantity.parameters})
         part = replace(call, settings=settings, streams=streams, grid=inner, grid_part=fixed,
                        quantity_parameters=parameters, analysis_settings=dict(call.analysis_settings),
-                       rigorous=dict(call.rigorous) if call.rigorous is not None else None)
+                       rigorous=dict(call.rigorous) if call.rigorous is not None else None,
+                       pairs_of_one_signal=pairs_of_one_signal)
         records.append((fixed, part))
     if len(records) > 1 and (call.equalize_rows or 'lag' in prep_grid):
         # Every part is counted before any work, so that a lag that leaves no row stops the call first.
@@ -214,7 +241,8 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     # preparation does.
     params = _with_grid({**parts[0][1].settings, 'sweep_grid': full_grid or None,
                          'n_repeats': len(full_grid.get('repeat_id') or [0])}, full_grid)
-    return merge_results(parts, full_grid, params)
+    # A result whose parts estimated different quantities is described as the quantity that the call named.
+    return merge_results(parts, full_grid, params, view=view_of(call.analysis, call.quantity, call.rigorous is not None))
 
 
 def _equalized(records, cut: bool = True):
@@ -284,9 +312,9 @@ def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict]):
 
     A mapping in place of ``x_data`` gives the streams by name: ``'x'``, ``'y'`` and ``'w'``, or the names that
     the offsets of the quantity read. A list for a window of the quantity runs every value as a key of the grid,
-    and the grid refuses a window that the call also gives. ``several`` says whether each estimate trains the terms
-    of a quantity of several terms. A quantity over time whose windows leave its conditioning group empty trains
-    one term.
+    and the grid refuses a window that the call also gives. ``several`` says whether the estimate of some value of
+    such a list trains the terms of a quantity of several terms. A quantity over time whose windows leave its
+    conditioning group empty trains one term (:func:`_terms_of_each`).
     Returns ``(x_data, y_data, w_data, streams, quantity, sweep_grid, several)``.
     """
     streams = None
@@ -309,7 +337,7 @@ def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict]):
     if swept:
         sweep_grid = {**swept, **(sweep_grid or {})}
     with_w = w_data is not None or (streams is not None and 'w' in streams)
-    several = len(kind.terms) > 1 and (kind.offsets is None or bool(offsets_of(kind, fixed, with_w).get('C')))
+    several = any(n > 1 for n in _terms_of_each(kind, fixed, swept, with_w))
     return x_data, y_data, w_data, streams, Quantity(kind.name, **{k: v for k, v in fixed.items() if v is not None}), \
         sweep_grid, several
 
@@ -487,8 +515,9 @@ def _record_lags(call: 'Call', settings: Dict[str, Any], lags) -> None:
 
 def _say_lag_unit(call: 'Call', lag, first: str) -> None:
     """Say in the log what a lag of the call pairs: the windows of the first signal with the windows of every other
-    signal, the rows of rows given, or the steps of the grid of a function over time."""
-    others = listed_as([signal_name(name) for name in call.streams if name != first])
+    signal, the rows of rows given, or the steps of the grid of a function over time. The pairs of one recording at
+    the lag 0 read no copy of the first signal. Their lag pairs that signal with itself."""
+    others = listed_as([signal_name(name) for name in call.streams if name != first] or [signal_name(first)])
     later = f"{'+' if lag >= 0 else '-'} {abs(lag):g}"
     if call.quantity.offsets is not None:
         text = (f"At lag={lag:g} step t of {signal_name(first)} pairs with step t {later} of {others}. The lag counts "
@@ -718,12 +747,10 @@ class Call:
     # The analysis (analysis/modes.py, MODES).
     analysis: str
     # The kind of quantity that the call estimates and the values of its parameters. ``quantity_named`` says that
-    # the call named the quantity. ``several_terms`` says that each estimate trains the terms of a quantity of
-    # several terms. A quantity over time whose windows leave its conditioning group empty trains one term.
+    # the call named the quantity.
     quantity: QuantityKind
     quantity_parameters: Dict[str, Any]
     quantity_named: bool
-    several_terms: bool
     # Every base setting (defaults.BASE_PARAMS_SCHEMA) and the keys that the caller gave in a config or in the
     # grid.
     settings: Dict[str, Any]
@@ -875,7 +902,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     # A quantity over time on one signal has a null of its own. The pairs of the channels of one recording have none.
     has_y = y_data is not None or (kind.offsets is not None and pairwise is False)
     check_requests(analysis, model, output, grid, has_y, permutation is not None, corrected,
-                    several_terms=len(kind.terms) > 1, function=function,
+                    several_terms=several, function=function,
                     directed='source' in getattr(kind, 'signals', ()))
 
     # The terms of a difference quantity (conditional MI, transfer entropy, interaction information and the named
@@ -964,7 +991,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     if save_path:
         settings['save_best_model_path'] = save_path
     return Call(analysis=analysis, quantity=kind, quantity_parameters=parameters, quantity_named=request is not None,
-                several_terms=several, settings=settings, set_by_caller=set_by_caller, analysis_settings=own,
+                settings=settings, set_by_caller=set_by_caller, analysis_settings=own,
                 rigorous=fit if corrected else None, permutation=tested, grid=dict(grid or {}),
                 streams=streams, preprocessing=preprocessing, labels=labels, n_workers=n_workers, seed=seed,
                 verbose=verbose, show_progress=show_progress, device=device,
@@ -999,12 +1026,7 @@ def _run(call: Call) -> Results:
                                             call.data('w'))
             prep_grid = _preparation_grid(call.analysis, call.grid, processors,
                                           quantity_keys=tuple(call.quantity.parameters) if call.quantity_named else ())
-            _announce_call(call, networks_of(call.analysis, call.grid, call.analysis_settings, rigorous=call.rigorous,
-                                             both_directions=bool(call.quantity_parameters.get('both_directions')),
-                                             n_pairs=_n_pairs(call),
-                                             n_terms=len(call.quantity.terms) if call.several_terms else 1,
-                                             n_permutations=call.permutation['n_permutations'] if call.permutation
-                                             else 0))
+            _announce_call(call)
             if call.equalize_rows and len(split_grid(prep_grid)[0]) < 2:
                 warnings.warn("equalize_rows=True has no effect here. The call prepares its rows once, so every "
                               "configuration reads the same rows. equalize_rows cuts the rows of a call that prepares "

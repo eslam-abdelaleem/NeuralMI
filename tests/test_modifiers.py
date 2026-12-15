@@ -81,17 +81,19 @@ def test_every_lag_has_its_own_ladder(streams):
 
 def test_the_number_of_networks_multiplies_every_part_of_a_call():
     """One corrected estimate trains 55 networks, a corrected conditional MI trains 110 and 21 corrected lags
-    train 1155. The runs of a permutation test count, and the grid of dimensionality that the reference
-    fit chooses makes its number a lower bound."""
+    train 55 each. The runs of a permutation test count, and the grid of dimensionality that the reference
+    fit chooses makes its number a lower bound. The number of each configuration counts its own terms and pairs."""
     from neural_mi.analysis.modes import networks_of
-    assert networks_of('estimate', None, {}, rigorous={}) == (55, True)
-    assert networks_of('estimate', None, {}, rigorous={}, n_terms=2) == (110, True)
-    assert networks_of('estimate', {'lag': list(range(-10, 11))}, {}, rigorous={}) == (1155, True)
+    assert networks_of('estimate', None, {}, rigorous={}) == ([55], True)
+    assert networks_of('estimate', None, {}, rigorous={}, n_terms=2) == ([110], True)
+    assert networks_of('estimate', {'lag': list(range(-10, 11))}, {}, rigorous={}) == ([55] * 21, True)
     assert networks_of('estimate', None, {}, rigorous={'n_chunks': range(1, 4)}, both_directions=True,
-                       n_terms=2) == (24, True)
-    assert networks_of('estimate', {'repeat_id': [0, 1]}, {}, n_permutations=10) == (22, True)
-    assert networks_of('pairwise', None, {}, n_pairs=6) == (6, True)
-    assert networks_of('dimensionality', None, {}) == (4, False)
+                       n_terms=2) == ([24], True)
+    assert networks_of('estimate', {'repeat_id': [0, 1]}, {}, n_permutations=10) == ([22], True)
+    assert networks_of('pairwise', None, {}, n_pairs=6) == ([6], True)
+    assert networks_of('dimensionality', None, {}) == ([4], False)
+    assert networks_of('estimate', {'history_window': [0, 2], 'repeat_id': [0, 1]}, {}, n_terms=[1, 2]) == ([2, 4], True)
+    assert networks_of('pairwise', {'lag': [0, 2]}, {}, n_pairs=[3, 6]) == ([3, 6], True)
 
 
 def test_a_call_warns_above_warn_networks_above_and_runs():

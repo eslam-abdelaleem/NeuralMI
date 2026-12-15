@@ -138,12 +138,14 @@ def test_no_module_branches_on_the_name_of_an_analysis():
 
 
 def test_every_field_is_read_somewhere():
-    """A declared fact that nothing reads would be a second, idle copy of the truth."""
+    """A declared fact that nothing reads would be a second, idle copy of the truth. A request of a call
+    (``_COLUMNS``) is read by its name, as in ``refuse(analysis, 'rigorous', ...)`` (modes.refusal)."""
     source = '\n'.join(path.read_text() for path in (ROOT / 'neural_mi').rglob('*.py'))
     for field in dataclasses.fields(Mode):
         if field.name == 'produce':
             continue
-        assert re.search(rf'\.{field.name}\b', source), field.name
+        by_name = field.name in _COLUMNS and re.search(rf"refuse\(\w+, '{field.name}'", source)
+        assert by_name or re.search(rf'\.{field.name}\b', source), field.name
 
 
 def test_every_field_tells_the_analyses_apart():

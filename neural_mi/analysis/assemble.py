@@ -334,7 +334,8 @@ def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
                    details={int(k): v for k, v in (details or {}).items()}, view=shown_as(view or {}, dataframe))
 
 
-def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]):
+def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any],
+                  view: Optional[Dict[str, Any]] = None):
     """Combine calls that each ran part of one ``sweep_grid`` into one Results.
 
     Used when a grid varies a processor parameter: the data are prepared once
@@ -351,10 +352,15 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
         The full grid the caller passed.
     params : dict
         The call's parameters, recorded on the merged result.
+    view : dict, optional
+        The view of the quantity that the call named (:func:`neural_mi.analysis.modes.view_of`). A part whose
+        windows leave the conditioning group of the quantity empty estimated plain MI and has the view of that
+        estimate. Where the views of the parts differ, the result as a whole takes ``view``, and each configuration
+        whose part has another view keeps the view of its part in ``details[config_id]['view']``.
     """
 
     config_keys, _, _ = config_lookup(sweep_grid)
-    runs_parts, frames, details = [], [], {}
+    runs_parts, frames, details, part_of = [], [], {}, {}
     axis_keys: List[str] = []
     fixed_keys = list(parts[0][0]) if parts else []
     fixed_grid = {k: (sweep_grid or {})[k] for k in fixed_keys}
@@ -374,6 +380,7 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
             out.append(table)
         for cid, entry in part.details.items():
             details[remap[int(cid)]] = entry
+        part_of.update({remap[cid]: at for cid in remap})
 
     lead = ['config_id', *config_keys, *axis_keys]
 
@@ -394,7 +401,13 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
     estimate = None
     if len(dataframe) == 1 and not math.isnan(float(dataframe['estimate_mean'].iloc[0])):
         estimate = float(dataframe['estimate_mean'].iloc[0])
-    # Every part ran the same analysis of the same quantity, so the first part's view describes the whole.
-    view = dict(parts[0][1].view) if parts else {}
+    # Where every part has the same view, the first part's view describes the whole.
+    views = [part.view for _, part in parts]
+    whole = shown_as(dict(views[0]) if views else {}, dataframe)
+    if view is not None and any(other != views[0] for other in views[1:]):
+        whole = shown_as(view, dataframe)
+        for cid, at in part_of.items():
+            if views[at] != whole:
+                details[cid] = {**details.get(cid, {}), 'view': views[at]}
     return Results(settings=merged_params, estimate=estimate,
-                   dataframe=dataframe, repeats=runs, details=details, view=shown_as(view, dataframe))
+                   dataframe=dataframe, repeats=runs, details=details, view=whole)

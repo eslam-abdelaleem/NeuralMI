@@ -178,7 +178,8 @@ class TestPairsOfAQuantityWithADirection:
 
 def test_a_lag_together_with_pairs():
     """Every lag of a list runs every pair, and the result names the lag and the two channels of each row. A lag
-    makes the two orders of a pair of one recording differ, so each order is a row."""
+    other than 0 makes the two orders of a pair of one recording differ, so each order is a row. At the lag 0 each
+    pair is one row, as in a call without a lag."""
     import warnings
     rng = np.random.default_rng(0)
     x = rng.standard_normal((400, 3)).astype(np.float32)
@@ -187,7 +188,8 @@ def test_a_lag_together_with_pairs():
         r = nmi.mi(x, pairwise=True, lag=[0, 1], model=Model(embedding_dim=4, hidden_dim=8),
                    training=Training(max_epochs=1, batch_size=64), seed=0, show_progress=False, verbose=False)
     orders = [[0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1]]
-    assert r.dataframe[['lag', 'channel_x', 'channel_y']].values.tolist() == [[lag, i, j] for lag in (0, 1) for i, j in orders]
+    assert r.dataframe[['lag', 'channel_x', 'channel_y']].values.tolist() == (
+        [[0, i, j] for i, j in ([0, 1], [0, 2], [1, 2])] + [[1, i, j] for i, j in orders])
 
 
 @pytest.mark.parametrize('function', ['mi', 'transfer_entropy'])
