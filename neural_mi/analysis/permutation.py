@@ -40,7 +40,6 @@ from neural_mi.data.grid import sample_clock, samples_in
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import network_seed
-from neural_mi.data.arrays import is_spike_input
 from neural_mi.data.plan import RowPlan
 from neural_mi.models.io import MODEL_LABELS
 
@@ -60,10 +59,12 @@ def circular_room(length: int, min_shift: float) -> Tuple[int, int]:
 def check_circular_room(plan: RowPlan, min_shift: float) -> None:
     """Refuse a circular shuffle whose X leaves no whole shift between its two bounds (:func:`circular_room`). Every
     trial would then run the observed call again. A spike population moves by a time. A time always lies between
-    the bounds, so a spike population has room. ``plan`` is the plan of the call."""
-    data = plan.streams['x'].data
-    if is_spike_input(data):
+    the bounds, so a spike population has room. ``plan`` is the plan of the call. Its processor of X says whether
+    X is a spike population, so rows that a caller gives as a list move as rows."""
+    stream = plan.streams['x']
+    if stream.processor == 'spike':
         return
+    data = stream.data
     n = data.shape[0] if hasattr(data, 'shape') else len(data)
     lo, hi = circular_room(n, min_shift)
     if hi >= lo:
@@ -191,22 +192,24 @@ def _reorder_rows(x: Any, order: np.ndarray) -> Any:
 def shift_x(plan: RowPlan, settings: Dict[str, Any], shuffle_method: str, *, min_shift: float) -> RowPlan:
     """The plan of the call with X shifted once, drawn from numpy's global generator.
 
-    See the module docstring for the two shuffles. A spike population is moved
-    in time; any other X is moved along its first (time or sample) axis.
+    See the module docstring for the two shuffles. A spike population is moved in time. Any other X is moved along
+    its first (time or sample) axis. The processor of X in the plan says which of the two X is.
     """
     # X moves inside the quantity's plan. The grid of the plan stays where it is, so every term of the trial reads
     # the same rows as every other.
     stream = plan.streams['x']
     return plan.replace('x', _move_stream(stream.data, stream.params if stream.processor is not None else {},
-                                          shuffle_method, min_shift, lambda: _window_rows(plan, settings)))
+                                          shuffle_method, min_shift, lambda: _window_rows(plan, settings),
+                                          spikes=stream.processor == 'spike'))
 
 
 def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_shift: float,
-                 block_rows) -> Any:
+                 block_rows, spikes: bool) -> Any:
     """The data of one stream moved: a spike population in time, anything else along its first (time or
     sample) axis. ``settings`` are the settings of the record of the stream, as its processor reads them, or empty
-    for a stream without one. ``block_rows`` gives the rows of one block of a block shuffle."""
-    if is_spike_input(data):
+    for a stream without one. ``block_rows`` gives the rows of one block of a block shuffle. ``spikes`` says that
+    the stream is a spike population, as the plan of the call reads it."""
+    if spikes:
         t_start, t_end = spike_population_extent(data, settings.get('duration'))
         if shuffle_method == 'block':
             block = settings.get('window_size') or (t_end - t_start) / 10.0

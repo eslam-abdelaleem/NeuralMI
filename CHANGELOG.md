@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: a permutation test reads the kind of a signal from the plan (F-54)
+
+- The permutation test takes the kind of X from the plan of the call, where it checks the room of a circular shift and where it moves X (`permutation.check_circular_room` and `permutation.shift_x`). Before, it read the form of the data (`arrays.is_spike_input`), so rows that a caller gave as a list were moved as spike trains. `nmi.mi(x.tolist(), y, permutation=nmi.Permutation(n_permutations=19))` on 300 rows of 2 channels gave a mean null value of 0.3699 bits with the circular shift and 0.1295 bits with the block shuffle, where the same rows as an array gave 0.0109 bits. The list now gives the null of the array. No estimate changes.
+
 ### Changed: a plan without an offset of whole periods does not move its rows (F-56)
 
 - A plan whose only offset of whole periods inside one step is 0 moves no row, on both routes and in both orders of the signals (`RowPlan.offsets`). Before, such a plan drew the offsets of its route, whole samples of its first signal or any time inside one step, and these moved one signal against another. `nmi.mi(X, Y, window_size=0.05)` with X at 100 Hz and Y at 20 Hz moved X against Y, while the order `(Y, X)` moved no row. Such a plan now keeps no step at its end and has no shifter. A default call says so in a line of the log. A call that sets `use_random_window_offset=True` by name warns.

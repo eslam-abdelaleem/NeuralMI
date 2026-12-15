@@ -2645,6 +2645,8 @@ The implementing session made 53 commits on 14 Dec 2026, from `6f23ef6` to `1236
 
 **Done when.** The four lines of the script that start with F-54 show one mean of the null values for the array and for the list, for each of the two shuffles.
 
+**As executed.** The fault reproduced on `974b66c`. The four lines of `established/review_of_14_dec_reproductions.py` that start with F-54 gave the mean null values 0.0109 and 0.3699 bits for the circular shift and 0.0109 and 0.1295 bits for the block shuffle. `permutation.check_circular_room` and `permutation.shift_x` now read whether X is a spike population from the processor of X in the plan of the call. `arrays.is_spike_input` no longer decides it there, and `permutation.py` no longer imports it. A list of rows has no processor, so it moves along its first axis, as the same rows given as an array do. The four lines now show the mean 0.0109 bits for the array and for the list, for each shuffle. No estimate changes. The records of `established/rules_as_checks.py` and of `established/wider_record_of_calls.py` are the same before and after the step in all 638 and all 142 calls. The checks give no failure. The six scripts of the audit, `labels_far_from_their_slot.py` and `offset_moves_both_signals.py` print what they printed before, apart from a temporary path. The snapshot does not change. `tests/test_permutation.py` has two new tests, one for each shuffle. Both fail on the code before the step. `reference/TESTING.md` names them. `python -m pytest -m "not slow"` gives 3673 passed and 4 skipped on a copy of the commit. The documentation site builds without a warning.
+
 ---
 
 ### F-55 The record of a result holds what each configuration read
@@ -3056,7 +3058,7 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-53 Two labels with one time stamp are read at their time stamps
 
 **After the review of 14 Dec 2026**
-- [ ] F-54 A permutation test reads the kind of a signal from the plan (older)
+- [x] F-54 A permutation test reads the kind of a signal from the plan (older)
 - [ ] F-55 The record of a result holds what each configuration read
 - [x] F-56 A plan without an offset of whole periods does not move its rows (the owner's rule of 11 Dec 2026, completes F-35)
 - [ ] F-57 The check of the values refuses only what a call cannot use

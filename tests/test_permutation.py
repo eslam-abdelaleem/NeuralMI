@@ -581,3 +581,20 @@ class TestThePairsOfOneRecording:
         one = nmi.active_information_storage(z[:, :1], history_window=1, permutation=test,
                                              estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
         assert 'p_value' in two.dataframe and 'p_value' in one.dataframe
+
+
+class TestRowsGivenAsAList:
+    """Rows that a caller gives as a list are rows, as the plan of the call reads them. The permutation test moves them
+    along their first axis, as it moves the same rows given as an array, and never reads them as spike trains."""
+
+    @pytest.mark.parametrize('method', ['circular', 'block'])
+    def test_a_list_of_rows_gives_the_null_of_the_array(self, method):
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((300, 2))
+        y = x + 0.5 * rng.standard_normal((300, 2))
+        nulls = []
+        for data in (x, x.tolist()):
+            result = nmi.mi(data, y, permutation=nmi.Permutation(n_permutations=19, shuffle_method=method),
+                            estimator=nmi.Estimator('gaussian'), show_progress=False, seed=0)
+            nulls.append(np.asarray(result.details[0]['null_distribution'], dtype=float))
+        np.testing.assert_allclose(nulls[1], nulls[0])
