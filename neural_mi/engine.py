@@ -911,10 +911,17 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         warnings.warn(f"{key}={value!r} is written {'twice' if count == 2 else f'{count} times'}. Each written value "
                       f"runs as a configuration of its own, with a config_id of its own.", UserWarning,
                       stacklevel=user_stacklevel())
+    # A pair of channels is an axis inside a configuration, so a pair that the list names twice is one row.
+    for _, pair, count in written_twice({'pairwise': pairs or []}):
+        warnings.warn(f"The pair {tuple(pair)!r} is written {'twice' if count == 2 else f'{count} times'} in pairwise. "
+                      f"Its estimates are repeats of one row of the result.", UserWarning, stacklevel=user_stacklevel())
     # A window of the call cuts its rows, alone or as a key of the grid.
     windowed = 'window_size' in (window or {}) or 'window_size' in (grid or {})
+    records = OrderedDict((name, signal) for name, signal in (
+        list((named_streams or {}).items()) or [('x', x_data), ('y', y_data), ('w', w_data)])
+        if isinstance(signal, tuple(SIGNALS.values())))
     warn_ineffective_settings(analysis, model, training, output, split, estimator, several_terms=several,
-                               evaluation=evaluation, windowed=windowed)
+                               evaluation=evaluation, windowed=windowed, grid=grid, records=records)
     check_estimator_options(estimator, grid)
     # The estimator of the group and every estimator of a grid: each configuration computes what a separate call
     # with its settings computes, and such a call refuses an estimator that trains no network.

@@ -99,10 +99,16 @@ class TestAValueWrittenTwice:
         assert result.dataframe['config_id'].tolist() == [0, 0, 0, 1, 1, 1]
 
     def test_a_pair_named_twice_is_two_repeats_of_one_row(self):
-        """A pair is an axis inside a configuration, so a pair named twice is no configuration of its own."""
+        """A pair is an axis inside a configuration, so a pair named twice is no configuration of its own. The call
+        warns, as it warns about every value that a list holds twice."""
         z = np.random.default_rng(0).normal(size=(400, 3))
         result, said = _run(lambda: nmi.mi(z, pairwise=[(0, 1), (1, 0), (0, 1)], **KSG))
         assert result.dataframe[['channel_x', 'channel_y', 'n_repeats']].values.tolist() == [[0, 1, 2], [1, 0, 1]]
+        assert said == ["The pair (0, 1) is written twice in pairwise. Its estimates are repeats of one row of the result."]
+
+    def test_a_list_of_different_pairs_warns_about_nothing(self):
+        z = np.random.default_rng(0).normal(size=(400, 3))
+        _, said = _run(lambda: nmi.mi(z, pairwise=[(0, 1), (1, 0), (0, 2)], **KSG))
         assert said == []
 
     def test_values_written_once_warn_about_nothing(self):

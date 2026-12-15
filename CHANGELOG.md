@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: three calls that owe their caller a warning (F-59)
+
+- A setting that a group, the estimator or the record of a signal fixes and that a key of `sweep_grid` also sets is named in the warning about settings that have no effect, with its fixed value and the reason (`validation.warn_ineffective_settings`). `nmi.mi(a, b, model=nmi.Model(hidden_dim=8), sweep_grid={'hidden_dim': [16, 32]})` warns "Model(hidden_dim=8) (sweep_grid sets hidden_dim in every configuration)". Before, the call ran the two values of the grid without a word about the 8. A window and a lag that the grid also sets stop the call, as before.
+- A pair of channels that a list of pairs names twice warns with "The pair (0, 1) is written twice in pairwise. Its estimates are repeats of one row of the result." The row stays as it was, with the repeats of both.
+- The blocked split warns when its gaps leave the training a smaller share of the rows that are not held out than `Evaluation(warn_retained_window_fraction_below=...)`, 0.5 by default. The warning gives both counts and names `Split(split_gap_fraction=...)`. It comes in place of the line of the log that gives the rows that the gaps leave out. On 600 rows with 60 held out, a gap of 5 blocks trains on 82 of the 540 rows and warns. Gaps of 0.5 and 2.5 blocks do not.
+
 ### Fixed: two arguments of a figure, the figure of an empty result and a function of the caller in the record (F-63)
 
 - `plot_sweep_curve` takes `true_value` and `estimated_values` again. A known value of the swept setting is a dashed vertical line. An estimated value is a dotted vertical line. A dict of estimated values gives one dotted line for each. Before, `plot_sweep_curve(table, 'embedding_dim', true_value=2)` stopped with an `AttributeError` of matplotlib.

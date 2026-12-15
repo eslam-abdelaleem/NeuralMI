@@ -123,3 +123,30 @@ class TestTheArgumentsOfAFunction:
         said = _said(lambda: nmi.transfer_entropy(source=X[:, :1], target=Y[:, :1], history_window=2,
                                                   permutation=test, **KSG))
         assert not any('tests the direction' in text for text in said)
+
+
+class TestAFixedSettingThatTheGridAlsoSets:
+    """Every configuration reads the value of the grid, so a value that a group, the estimator or a record fixes goes
+    unread. The warning names it with its fixed value."""
+
+    @pytest.mark.parametrize('call, text', [
+        (lambda: nmi.mi(X, Y, estimator=nmi.Estimator('ksg', n_neighbors=3), sweep_grid={'n_neighbors': [5, 7]},
+                        show_progress=False),
+         "Estimator('ksg', n_neighbors=3) (sweep_grid sets n_neighbors in every configuration)"),
+        (lambda: nmi.mi(X, Y, model=nmi.Model(hidden_dim=8, embedding_dim=2), training=nmi.Training(max_epochs=1),
+                        sweep_grid={'hidden_dim': [16, 32]}, device='cpu', show_progress=False),
+         "Model(hidden_dim=8) (sweep_grid sets hidden_dim in every configuration)"),
+        (lambda: nmi.mi(nmi.Continuous(X, sample_rate=10), Y, window_size=1.0, sweep_grid={'sample_rate': [10, 20]},
+                        **KSG),
+         "Continuous(sample_rate=10) of `x` (sweep_grid sets sample_rate in every configuration)"),
+    ])
+    def test_the_warning_names_the_fixed_value_once(self, call, text):
+        assert sum(text in said for said in _unread(_said(call))) == 1
+
+    @pytest.mark.parametrize('call', [
+        lambda: nmi.mi(X, Y, estimator=nmi.Estimator('ksg'), sweep_grid={'n_neighbors': [5, 7]}, show_progress=False),
+        lambda: nmi.mi(X, Y, model=nmi.Model(embedding_dim=2), training=nmi.Training(max_epochs=1),
+                       sweep_grid={'hidden_dim': [16, 32]}, device='cpu', show_progress=False),
+    ])
+    def test_the_grid_alone_warns_about_nothing(self, call):
+        assert not any('sweep_grid sets' in said for said in _said(call))

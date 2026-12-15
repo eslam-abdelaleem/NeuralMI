@@ -797,17 +797,42 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
     return groups
 
 
+def _fixed_beside_the_grid(grid: Optional[dict], configs, estimator: Optional[Estimator],
+                           records: Optional[Dict[str, Any]]) -> List[Tuple[List[str], str]]:
+    """The settings that the caller fixed in a group (``configs``), in the estimator or in the record of a signal and
+    that a key of ``grid`` also sets, each with its fixed value. Every configuration reads the value of the grid, so
+    the fixed value goes unread. ``records`` holds the record of each signal by the name of its stream."""
+    groups = []
+    for key in grid or {}:
+        reason = f"sweep_grid sets {key} in every configuration"
+        for cfg in configs:
+            if cfg is not None and key in {f.name for f in fields(cfg)} and getattr(cfg, key) is not None:
+                groups.append(([key], f"{type(cfg).__name__}({key}={getattr(cfg, key)!r}) ({reason})"))
+        if estimator is not None and (key in estimator.options or (key == 'estimator' and estimator.name is not None)):
+            written = ([repr(estimator.name)] if estimator.name is not None else []) + (
+                [f"{key}={estimator.options[key]!r}"] if key in estimator.options else [])
+            groups.append(([key], f"Estimator({', '.join(written)}) ({reason})"))
+        for name, record in (records or {}).items():
+            fixed = record.settings()
+            if key in fixed:
+                groups.append(([key], f"{type(record).__name__}({key}={fixed[key]!r}) of {signal_name(name)} ({reason})"))
+    return groups
+
+
 def warn_ineffective_settings(analysis: str, model: Optional[Model], training: Optional[Training],
                                output: Optional[Output] = None, split: Optional[Split] = None,
                                estimator: Optional[Estimator] = None, several_terms: bool = False,
-                               evaluation: Optional[Evaluation] = None, windowed: bool = False) -> None:
-    """Warn about Model, Training, Output and Split settings that this call would ignore.
+                               evaluation: Optional[Evaluation] = None, windowed: bool = False,
+                               grid: Optional[dict] = None, records: Optional[Dict[str, Any]] = None) -> None:
+    """Warn about Model, Training, Output and Split settings that this call would ignore, and about a setting of a
+    group, of the estimator or of the record of a signal that a key of ``grid`` also sets.
 
     A setting counts when the caller wrote it, also at its default value. ``windowed`` says that a window of the
-    call cuts its rows.
+    call cuts its rows. ``records`` holds the record of each signal by the name of its stream.
     """
     groups = _unread_settings(analysis, model, training, output, split, estimator, several_terms=several_terms,
                               evaluation=evaluation, windowed=windowed)
+    groups += _fixed_beside_the_grid(grid, (model, training, evaluation, output, split), estimator, records)
     if groups:
         warnings.warn(
             f"These settings have no effect in this call and are ignored: "

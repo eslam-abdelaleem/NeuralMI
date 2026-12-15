@@ -70,6 +70,20 @@ class TestTheGapsOfTheSplit:
             assert left_out == 300 - len(test) - len(train)
             assert re.search(rf"The network trains on {len(train)} rows\.", stream.getvalue())
 
+    @pytest.mark.parametrize('gap, warns', [(0.5, False), (2.5, False), (5.0, True)])
+    def test_the_call_warns_when_the_gaps_leave_fewer_than_half_of_the_rows(self, gap, warns):
+        """600 rows hold out 60 in 5 blocks of 12, so 540 rows are not held out. A gap of 5 blocks leaves the training
+        fewer than Evaluation(warn_retained_window_fraction_below=0.5) of them."""
+        x, y = np.random.default_rng(0).normal(size=(2, 600, 1))
+        _, lines, said = _said(lambda: nmi.mi(x, y, split=nmi.Split(split_gap_fraction=gap), **FAST))
+        warned = [text for text in said if 'Split(split_gap_fraction=...) than' in text]
+        assert len(warned) == (1 if warns else 0)
+        if warns:
+            assert re.match(r"The network trains on \d+ of the 540 rows that are not held out \(\d+%\), below "
+                            r"Evaluation\(warn_retained_window_fraction_below=0\.5\)\. The gaps of the blocked split "
+                            r"leave out \d+ of the 600 rows, 60 on each side of every held-out block\.", warned[0])
+        assert any(line.startswith("The gaps of the blocked split") for line in lines) != warns
+
     def test_a_split_without_a_gap_says_nothing(self):
         x, y = np.random.default_rng(0).normal(size=(2, 300, 1))
         _, lines, _ = _said(lambda: nmi.mi(x, y, split=nmi.Split(split_gap_fraction=0.0), **FAST))

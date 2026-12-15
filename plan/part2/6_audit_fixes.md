@@ -2822,6 +2822,18 @@ The lines of F-57 now show what the field **Done when** asks. The eleven thresho
 
 **Done when.** The first two lines of the script that start with F-59 show one warning that names the setting. Its third and fourth line print what they print today. The line of the pair shows one warning about a value that is written twice. The line of the gap of 5 blocks shows one warning that names the gap. The lines of 0.5 and of 2.5 blocks show none.
 
+**As executed.** The faults reproduced on the code of `96b328f`. In the lines of `established/review_of_14_dec_reproductions.py` that start with F-59, the two calls of item 1 ran the values of the grid. No warning and no line of the log named the fixed value. The list of pairs that names (0, 1) twice gave 2 rows with `n_repeats = [2, 1]` and no warning. The gap of 5 blocks trained on 82 of the 540 rows that are not held out and said so in a line of the log only.
+
+Item 1. `validation.warn_ineffective_settings` takes the grid and the records of the signals of the call. Each key of the grid that a group, the estimator or the record of a signal also sets is named in the warning about settings that have no effect, with its fixed value and the reason (`validation._fixed_beside_the_grid`). The call with `Estimator('ksg', n_neighbors=3)` warns "These settings have no effect in this call and are ignored: Estimator('ksg', n_neighbors=3) (sweep_grid sets n_neighbors in every configuration)." A setting counts when the caller wrote it, as for every setting of that warning. The name of the estimator counts as well, because it is a setting of the group `nmi.Estimator`. `estimator=nmi.Estimator('ksg')` beside `sweep_grid={'estimator': [...]}` warns "Estimator('ksg') (sweep_grid sets estimator in every configuration)". The refusals of a window and of a lag that the grid also sets stay as they were.
+
+Item 2. A pair that a list of pairs names twice warns with "The pair (0, 1) is written twice in pairwise. Its estimates are repeats of one row of the result." The engine finds the pair with `grid.written_twice`, the function that finds every other value that a list holds twice. The row stays as it was.
+
+Item 3. `split.split_rows` hands the share of `Evaluation(warn_retained_window_fraction_below=...)` to `split.create_blocked_split`. When the network trains on a smaller share of the rows that are not held out, the split warns in place of its line of the log. The gap of 5 blocks warns "The network trains on 82 of the 540 rows that are not held out (15%), below Evaluation(warn_retained_window_fraction_below=0.5). The gaps of the blocked split leave out 458 of the 600 rows, 60 on each side of every held-out block. A smaller Split(split_gap_fraction=...) than 5 leaves more rows to train on."
+
+The first two lines of F-59 now show one warning that names the setting. The third and the fourth line print the refusals of today. The line of the pair shows one warning about a value that is written twice. The line of the gap of 5 blocks shows one warning that names the gap. The lines of 0.5 and of 2.5 blocks show none.
+
+`tests/test_settings_not_read.py` checks the warning of an option of the estimator, of a setting of `nmi.Model` and of a setting of a record beside the grid, and no such warning for the grid alone. `tests/test_values_written_twice.py` checks the warning of a pair named twice, and no warning for a list of different pairs. `tests/test_rows_left_out.py` checks the warning of the gap of 5 blocks and its absence for 0.5 and 2.5 blocks. The 5 tests of a warning fail on the code before the step. The test of a pair named twice expected no warning before and follows the step. `reference/MESSAGES.md` names the three cases. Its entry of a value written twice has the warning of a pair as its second message, so the drift test of the messages finds the entry of each warning. `reference/PARAMETERS.md` says in the rows of `split_gap_fraction` and of `warn_retained_window_fraction_below` that the gap has the same test. `reference/TESTING.md` names the tests. The records of `established/rules_as_checks.py` and of `established/wider_record_of_calls.py` are the same before and after the step in all 638 and all 142 calls. The checks give no failure. The six scripts of the audit, `labels_far_from_their_slot.py` and `offset_moves_both_signals.py` print what they printed before, apart from a temporary path. The snapshot does not change. `python -m pytest -m "not slow"` gives 3753 passed and 4 skipped on a copy of the commit. The two tests of the tracked files of git skip there. They pass in the repository. The documentation site builds without a warning.
+
 ---
 
 ### F-60 The device is timed on a training step of the call
@@ -3142,7 +3154,7 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-56 A plan without an offset of whole periods does not move its rows (the owner's rule of 11 Dec 2026, completes F-35)
 - [x] F-57 The check of the values refuses only what a call cannot use
 - [x] F-58 A script whose guard has another form runs
-- [ ] F-59 Three calls that owe their caller a warning (items 1, 8 and 9 of F-26)
+- [x] F-59 Three calls that owe their caller a warning (items 1, 8 and 9 of F-26)
 - [ ] F-60 The device is timed on a training step of the call (older)
 - [ ] F-61 Three names with the word "mode", a refusal that names another function and the argument `T`
 - [ ] F-62 Words, pages and unused imports after the 53 commits

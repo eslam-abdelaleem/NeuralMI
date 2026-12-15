@@ -218,7 +218,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `warn_saturated_epoch_fraction_above` | `0.5` | The share of epochs above `saturated_above_ceiling_fraction` of the ceiling at which the call warns. |
 | `warn_error_amplification_above` | `10.0` | The call warns when a quantity combined from several terms has an error-amplification factor of this or more. |
 | `warn_rows_below` | `200` | The call warns that the dataset is small when fewer rows than this reach the estimator. |
-| `warn_retained_window_fraction_below` | `0.5` | The call warns about the windows that it dropped when it keeps a smaller share of them than this. Above it, the call says so in a line of the log. |
+| `warn_retained_window_fraction_below` | `0.5` | The call warns about the windows that it dropped when it keeps a smaller share of them than this. Above it, the call says so in a line of the log. The same share tests the rows that the gaps of a blocked split leave to the training (`Split(split_gap_fraction=...)`). |
 
 ## `Split`
 
@@ -229,7 +229,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `split_method` | `'blocked'` | `'blocked'` holds out contiguous stretches, for time series. `'random'` holds out random samples, for independent samples. |
 | `train_fraction` | `0.9` | Fraction of the samples used for training. |
 | `n_test_blocks` | `5` | Number of contiguous test stretches under `'blocked'`. |
-| `split_gap_fraction` | `0.5` | Gap left between training and test stretches as a fraction of a test block. The gap is that fraction of a block, rounded to the nearest whole number of rows. The data check gives the blocks and the gap in the log. Each training gives the rows that its gaps leave out and the rows that it trains on in a line of the log. |
+| `split_gap_fraction` | `0.5` | Gap left between training and test stretches as a fraction of a test block. The gap is that fraction of a block, rounded to the nearest whole number of rows. The data check gives the blocks and the gap in the log. Each training gives the rows that its gaps leave out and the rows that it trains on in a line of the log. When the network trains on a smaller share of the rows that are not held out than `Evaluation(warn_retained_window_fraction_below=...)`, the line is a warning. |
 | `train_indices`, `test_indices` | `None` | An explicit split given as two lists. It overrides the settings above. The indices address the rows that the network trains on, so they are refused where those rows are not the ones passed in: with a `lag`, in transfer entropy, with `rigorous=True`, with the lagged split of `dimensionality()`, for records of a signal, for the windows of plain arrays (a window and a step of one sample keep the samples as the rows) and for the rows that a quantity over time builds. |
 
 ## `Estimator`

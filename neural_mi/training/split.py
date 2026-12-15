@@ -95,13 +95,15 @@ def create_random_split(n: int, frac: float, rng=np.random) -> Tuple[np.ndarray,
 
 def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fraction: float = 0.0,
                          span: Optional[float] = None, step: Optional[float] = None, moves: bool = False,
-                         leak_check_label: str = "") -> Tuple[np.ndarray, np.ndarray]:
+                         leak_check_label: str = "", warn_below: Optional[float] = None) -> Tuple[np.ndarray, np.ndarray]:
     """The training and the held-out rows of ``n`` rows, held out in ``k`` contiguous blocks at random places.
 
     ``gap_fraction`` of a block is left out on each side of every block, so that the training rows next to a
     block share no sample with it. ``span`` and ``step`` are the geometry of the rows, and ``moves`` says that
     the training rows move each epoch. With them the split warns when a training row can share samples with a
-    held-out row (:func:`warn_if_blocked_split_leaks`).
+    held-out row (:func:`warn_if_blocked_split_leaks`). The split says in a line of the log how many rows the gaps
+    leave out. It warns instead when the network trains on a smaller share of the rows that are not held out than
+    ``warn_below`` (``Evaluation(warn_retained_window_fraction_below=...)``).
     """
     n_test, k, block, gap_size = block_layout(n, frac, k, gap_fraction)
     if n_test == 0:
@@ -138,8 +140,16 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
         train_idx = np.setdiff1d(np.arange(n), np.union1d(test_idx, excluded))
         # The call says how many rows the gaps leave out of the training. A gap can reach into another held-out block,
         # so the count is of the rows that are neither held out nor trained on.
-        logger.info(f"The gaps of the blocked split leave out {n - len(test_idx) - len(train_idx)} of the {n} rows, "
-                    f"{gap_size} on each side of every held-out block. The network trains on {len(train_idx)} rows.")
+        left_out, open_rows = n - len(test_idx) - len(train_idx), n - len(test_idx)
+        if warn_below is not None and open_rows and len(train_idx) < warn_below * open_rows:
+            warnings.warn(f"The network trains on {len(train_idx)} of the {open_rows} rows that are not held out "
+                          f"({len(train_idx) / open_rows:.0%}), below Evaluation(warn_retained_window_fraction_below="
+                          f"{warn_below:g}). The gaps of the blocked split leave out {left_out} of the {n} rows, "
+                          f"{gap_size} on each side of every held-out block. A smaller Split(split_gap_fraction=...) "
+                          f"than {gap_fraction:g} leaves more rows to train on.", UserWarning, stacklevel=user_stacklevel())
+        else:
+            logger.info(f"The gaps of the blocked split leave out {left_out} of the {n} rows, {gap_size} on each side of "
+                        f"every held-out block. The network trains on {len(train_idx)} rows.")
     else:
         train_idx = np.setdiff1d(np.arange(n), test_idx)
     if len(train_idx) == 0:
@@ -293,7 +303,8 @@ def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None
                 'moves': bool(setting(settings, 'use_random_window_offset') and shifter is not None
                               and getattr(shifter, 'moves', True))}
     return create_blocked_split(n_rows, train_fraction, setting(settings, 'n_test_blocks'), rng,
-                                gap_fraction=setting(settings, 'split_gap_fraction'), **leak)
+                                gap_fraction=setting(settings, 'split_gap_fraction'),
+                                warn_below=setting(settings, 'warn_retained_window_fraction_below'), **leak)
 
 
 def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mapping[str, Any], rows=None,
