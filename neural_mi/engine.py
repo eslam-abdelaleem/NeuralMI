@@ -32,7 +32,7 @@ from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Per
                               Split, Training)
 from neural_mi.data.check import data_check_settings, refuse_values_that_are_not_finite
 from neural_mi.data.grid import refuse_mixed_streams, sample_clock
-from neural_mi.data.plan import (Stream, check_clocks, check_record, clock_of, drop_note, record_without_window,
+from neural_mi.data.plan import (Stream, check_clocks, check_rate, check_record, clock_of, drop_note, record_without_window,
                                  refuse_spike_times, report_dropped, resolve_streams, signal_entry,
                                  say_unread_samples, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
                                  warn_unread_record_settings,
@@ -477,6 +477,10 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
             described[name] = entry
         else:
             refuse_spike_times(_argument_of(name, kind), signal)
+    # A grid over sample_rate gives each record that holds time stamps each of its values (data.plan.check_rate).
+    for value in (grid or {}).get('sample_rate') or ():
+        for name, record in records.items():
+            check_rate(record, _where_described(name, record, kind), value)
     check_clocks(described, lambda name: f"`{_argument_of(name, kind)}`", over_time, lagged='lag' in (grid or {}))
     if window and not over_time and not described:
         raise window_without_signal()

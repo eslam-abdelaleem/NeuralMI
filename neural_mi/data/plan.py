@@ -211,6 +211,34 @@ def check_record(record, where: str) -> None:
         raise ValueError(f"The timestamps of {where} hold a value that is not a finite number.")
     if n_samples > 1:
         _check_order(record, clock, where)
+        check_rate(record, where)
+
+
+# A sample rate beside time stamps describes their clock when its period differs from the period of the time stamps by
+# at most this share of the period of the time stamps (check_rate).
+RATE_TOLERANCE = 0.01
+
+
+def check_rate(record, where: str, rate: Optional[float] = None) -> None:
+    """Refuse a sample rate that conflicts with the time stamps of a record that is read on a clock. Such a record takes
+    its period from its rate (:func:`neural_mi.data.grid.sample_clock`), so the rate and the time stamps describe one
+    clock in two ways. The call stops when the period of the rate and the period that the time stamps give differ by
+    more than a hundredth of the period of the time stamps. ``rate`` is a value of a grid over ``sample_rate``, or
+    None for the rate of the record. Labels that are read at their time stamps lie on no clock. Their rate gives the
+    length of a slot, so the check leaves them out."""
+    rate = getattr(record, 'sample_rate', None) if rate is None else rate
+    if not rate or record.kind == 'spike' or getattr(record, 'reading_method', None) == 'timestamps':
+        return
+    clock = clock_of(record)
+    if clock is None or len(clock) < 2:
+        return
+    measured = sample_clock(len(clock), clock)[1]
+    differ = abs(1.0 / rate - measured) / measured
+    if differ > RATE_TOLERANCE:
+        raise ValueError(
+            f"{where} gives its period twice: {1.0 / rate:g} by sample_rate={rate:g} and {measured:g} by its timestamps. "
+            f"The two periods differ by {differ:.1%} of the period of the timestamps. They may differ by 1 % at most. "
+            f"Pass the timestamps alone, or a sample_rate that agrees with them.")
 
 
 def _check_channel_names(record, n_channels: int, where: str) -> None:

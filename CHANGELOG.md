@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: a sample rate that conflicts with the time stamps stops the call (F-65)
+
+- A record that is read on a clock and holds `timestamps` and a `sample_rate` stops the call when the period of the rate and the period of the time stamps differ by more than a hundredth of the period of the time stamps (`data.plan.check_rate`). The message gives both periods. Before, the rate gave the period and the time stamps placed the samples. `nmi.Continuous(x, timestamps=t, sample_rate=50)` on time stamps at 100 Hz counted 5 samples in a window of 0.1, and a delay of 0.03 s showed at `lag=0.06`. The check stands where a record is checked, so `create_dataset` has it as well. A grid over `sample_rate` checks each of its values. Labels that are read at their time stamps lie on no clock, so their rate gives the length of a slot and stays outside the check. The owner decided the refusal and its bound on 15 Dec 2026.
+
 ### Fixed: the device is timed on a training step of the call (F-60)
 
 - A call that names no device times training steps before it chooses one (`runner.choose_device`). A timed step now holds the rows that a training step holds: `Training(batch_size=...)` rows, and at most the training rows of the task. Before, it held `batch_size` rows also where the task had fewer, by taking the same rows again. `nmi.mi(x, x, window_size=5200, step_size=5000, model=nmi.Model(encoder='transformer', hidden_dim=16, embedding_dim=8), training=nmi.Training(max_epochs=1))` cuts 4 windows and timed steps of 128 windows of 5200 samples. It did not return within 30 s, and with `device='cpu'` it returned in 6 s. The expected time on the CPU multiplies a step of the capped batch with the steps of an epoch. No estimate of a call on one device changes.

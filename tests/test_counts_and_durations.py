@@ -175,22 +175,61 @@ class TestThePeriodOfASignal:
 
 
 class TestASampleRateBesideTimeStamps:
-    """A refusal names the sample rate that sets the period."""
+    """A record that holds time stamps and a sample rate gives its period twice. The call stops when the two periods
+    differ by more than a hundredth of the period of the time stamps, and the message gives both. A rate that agrees
+    with the time stamps gives the period, and a refusal of a window names it. Labels that are read at their time
+    stamps lie on no clock, so their rate gives the length of a slot."""
 
-    def test_a_rate_faster_than_the_stamps_leaves_no_window(self):
+    @staticmethod
+    def _stamps():
+        rng, k = np.random.default_rng(0), np.arange(300)
+        return {'a regular clock': k / 100.0,
+                'stamps off by about 10 % of a period': k / 100.0 + rng.normal(0, 0.001, 300),
+                'intervals with a noise of 2 %': np.r_[0.0, np.cumsum(0.01 * (1 + rng.normal(0, 0.02, 299)))],
+                'a rate that falls by 0.2 %': 0.01 * k * (1 + 1e-3 * k / 300),
+                'every 50th sample missing': np.delete(np.arange(306) / 100.0, np.arange(49, 306, 50))}
+
+    @pytest.mark.parametrize('record', [nmi.Continuous, lambda data, **kw: nmi.Categorical(np.arange(len(data)) % 3, **kw)])
+    @pytest.mark.parametrize('rate, period', [(50, '0.02'), (200, '0.005')])
+    def test_a_rate_that_conflicts_with_the_stamps_stops_the_call(self, record, rate, period):
         t = np.arange(300) / 100.0
-        with pytest.raises(ValueError, match=r"The sample period of the signal `x` comes from "
-                                             r"nmi\.Continuous\(sample_rate=200\) and is 0\.005\."):
-            nmi.mi(nmi.Continuous(X, timestamps=t, sample_rate=200), nmi.Continuous(Y, timestamps=t, sample_rate=200),
+        with pytest.raises(ValueError, match=rf"gives its period twice: {period} by sample_rate={rate} and 0\.01 by its "
+                                             rf"timestamps\."):
+            nmi.mi(record(X, timestamps=t, sample_rate=rate), nmi.Continuous(Y, timestamps=t), window_size=0.1, **KSG)
+
+    def test_a_grid_over_the_rate_checks_each_value(self):
+        t = np.arange(300) / 100.0
+        with pytest.raises(ValueError, match=r"0\.02 by sample_rate=50 and 0\.01 by its timestamps"):
+            nmi.mi(nmi.Continuous(X, timestamps=t), nmi.Continuous(Y, timestamps=t), window_size=0.1,
+                   sweep_grid={'sample_rate': [100, 50]}, **KSG)
+
+    @pytest.mark.parametrize('kind', ['a regular clock', 'stamps off by about 10 % of a period',
+                                      'intervals with a noise of 2 %', 'a rate that falls by 0.2 %',
+                                      'every 50th sample missing'])
+    def test_the_right_rate_beside_each_kind_of_stamps_runs(self, kind):
+        t = self._stamps()[kind]
+        x = np.random.default_rng(1).normal(size=(len(t), 1))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            nmi.mi(nmi.Continuous(x, timestamps=t, sample_rate=100), nmi.Continuous(x, timestamps=t, sample_rate=100),
                    window_size=0.1, **KSG)
 
+    def test_labels_read_at_their_time_stamps_take_a_rate(self):
+        events = np.sort(np.random.default_rng(2).uniform(0, 30, 100))
+        x = nmi.Continuous(np.random.default_rng(3).normal(size=(3000, 1)), timestamps=np.arange(3000) / 100.0)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            nmi.data.create_dataset(x, nmi.Categorical(np.arange(100) % 3, timestamps=events, reading_method='timestamps',
+                                              sample_rate=10), window_size=0.5)
+
     def test_a_window_longer_than_the_samples_at_the_rate(self):
-        t = np.arange(300) / 10.0
+        # Y starts 3.3 periods after X, so the call reads both on the grid in time.
+        t = np.arange(300) / 1000.0
         with pytest.raises(ValueError, match=r"A window takes 500 samples of the signal `x` at its sample period of "
                                              r"0\.001, from nmi\.Continuous\(sample_rate=1000\)\. The signal holds 300 "
                                              r"samples\."):
             nmi.mi(nmi.Continuous(X, timestamps=t, sample_rate=1000),
-                   nmi.Continuous(Y, timestamps=t, sample_rate=1000), window_size=0.5, **KSG)
+                   nmi.Continuous(Y, timestamps=t + 0.0033, sample_rate=1000), window_size=0.5, **KSG)
 
 
 class TestAStartBetweenTwoSamples:
