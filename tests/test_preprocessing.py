@@ -154,8 +154,8 @@ class TestThroughTheCalls:
         import neural_mi.engine as run_module
         seen = {}
 
-        def capture(mode, x, y, *args, **kwargs):
-            seen['x'] = x
+        def capture(mode, values, *args, **kwargs):
+            seen['x'] = values[0][0]
             raise RuntimeError('captured')
 
         monkeypatch.setattr(run_module, 'produce', capture)

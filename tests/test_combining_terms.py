@@ -176,12 +176,12 @@ class TestDifferenceOfTwoNetworks:
 class TestInteractionInformation:
 
     def test_a_failed_term_fails_the_repeat(self, monkeypatch):
-        from neural_mi.analysis import estimate
+        from neural_mi.analysis import runner
         from neural_mi.analysis.quantity import QUANTITIES
         from tests.plan_factory import estimates_of
         # The tasks of the terms in the order of the kind: I(X,W;Y), I(X;Y), I(W;Y), two repeats each.
         canned = [_net(0.9), _net(0.8), _net(0.1), _net(0.1), CONTRADICTING, _net(0.2)]
-        monkeypatch.setattr(estimate, 'run_tasks', lambda tasks, *a, **k: canned[:len(tasks)])
+        monkeypatch.setattr(runner, 'run_tasks', lambda tasks, *a, **k: canned[:len(tasks)])
         from collections import OrderedDict
         from neural_mi.data.plan import RowPlan, Stream
         plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))

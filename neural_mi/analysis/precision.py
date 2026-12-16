@@ -20,7 +20,7 @@ from neural_mi.analysis.estimate import floor_at_zero, produced
 from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.models.io import with_model_labels
 from neural_mi.units import mi_report_units, units_of
-from neural_mi.analysis.runner import run_tasks
+from neural_mi.analysis.runner import Batch, run_tasks
 from neural_mi.data.plan import RowPlan, TermRows
 from neural_mi.data.rows import PAIR
 from neural_mi.data.corruption import corrupt
@@ -306,16 +306,15 @@ def _without_baseline(corruption_levels, threshold_fraction, corruption_method: 
 # The producer of coding_precision() and its settings
 # ---------------------------------------------------------------------------
 
-def produce_precision(plan, settings, grid, *, ctx, to_bits, n_workers):
+def produce_precision(plan, settings, grid, *, ctx, to_bits):
     """One baseline network for each configuration of the grid, evaluated at every tau. The configurations are
-    one list of the runner (:func:`neural_mi.analysis.runner.run_tasks`), so a call with workers runs them in a
-    pool."""
+    one batch of the runner (:class:`neural_mi.analysis.runner.Batch`), so a call with workers runs them in a
+    pool, with the configurations of every value of a list of the call."""
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'repeat_id']
     kwargs = ctx.get('precision_kwargs') or {}
     tasks = [(plan, with_model_labels(merge_grid_values(settings, cfg), **cfg), kwargs) for cfg in configs]
-    outs = run_tasks(tasks, _precision_of_configuration, n_workers=n_workers, desc="Coding precision",
-                     show_progress=setting(settings, 'show_progress'))
+    outs = yield Batch(tasks, _precision_of_configuration, "Coding precision", setting(settings, 'show_progress'))
     rows, details = [], {}
     for cid, (cfg, out) in enumerate(zip(configs, outs)):
         rows.extend(_precision_rows(out, cid, {k: cfg.get(k) for k in config_keys}, to_bits))

@@ -10,6 +10,10 @@ inside a task of another list runs in sequence and shows no bar (:func:`workers_
 Without a worker, the tasks are those of :func:`run_training_task`, and each trains one network. The runner then
 chooses the device for them and warns before a long run in sequence that keeps its data on an accelerator.
 
+An analysis hands its tasks over in steps (:func:`drive`). A step is a generator that yields a :class:`Batch` of
+tasks and receives their results. The steps of every value of a list of the call wait together, so the tasks of
+all of them go to the runner in one list, with the workers of the call, as the tasks of every pair of channels do.
+
 The CPU is the default device. A GPU is used only when it is clearly faster for the call at hand. That depends
 on the network, the batch size and how many workers would share the GPU, so it is measured instead of assumed.
 The networks typical of neural data are small. On an Apple GPU they trained several times more slowly than on
@@ -29,7 +33,7 @@ import warnings
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, Generator, List, NamedTuple, Optional, Sequence
 
 import torch
 from tqdm.auto import tqdm
@@ -81,6 +85,61 @@ def run_tasks(tasks: Sequence[Any], worker: Optional[Callable[[Any], Any]] = Non
                 return list(tqdm(released(pool.imap(CapturedTask(_Inside(worker)), tasks)), **bar))
         finally:
             _CLAIMED.reset(token)
+
+
+class Batch(NamedTuple):
+    """The tasks that one step of an analysis hands to the runner (:func:`drive`): the tasks, the function that runs
+    each of them (None for training tasks, :func:`run_training_task`), the label of the progress bar and whether the
+    bar shows."""
+    tasks: List[Any]
+    worker: Optional[Callable[[Any], Any]] = None
+    desc: str = ''
+    show_progress: bool = default_of('show_progress')
+
+
+# A step of an analysis: it yields the batches of its tasks, receives the results of each, and returns what the
+# analysis produced.
+Steps = Generator[Batch, List[Any], Any]
+
+
+def drive(runs: Sequence[Steps], *, n_workers: Optional[int] = None) -> List[Any]:
+    """Run the steps of several analyses together and return what each of them returns, in their order.
+
+    Each run is a generator that yields a :class:`Batch` and receives the results of its tasks. The batches that
+    the runs hand over at one time go to the runner as one list for each function of the tasks
+    (:func:`run_tasks`), with ``n_workers``. A run that needs the results of one batch before it builds the next,
+    as the rounds of the fit of ``dimensionality()``, hands over its next batch with the next batches of the
+    others."""
+    runs = list(runs)
+    returned: List[Any] = [None] * len(runs)
+    waiting: Dict[int, Batch] = {}
+
+    def advance(index: int, sent: Optional[List[Any]]) -> None:
+        try:
+            waiting[index] = next(runs[index]) if sent is None else runs[index].send(sent)
+        except StopIteration as done:
+            returned[index] = done.value
+
+    for index in range(len(runs)):
+        advance(index, None)
+    while waiting:
+        batches, answers = dict(waiting), {}
+        waiting.clear()
+        groups: Dict[Any, List[int]] = {}
+        for index, batch in batches.items():
+            groups.setdefault(batch.worker, []).append(index)
+        for worker, members in groups.items():
+            first = batches[members[0]]
+            found = run_tasks([task for index in members for task in batches[index].tasks], worker,
+                              n_workers=n_workers, desc=first.desc, show_progress=first.show_progress)
+            start = 0
+            for index in members:
+                size = len(batches[index].tasks)
+                answers[index] = found[start:start + size]
+                start += size
+        for index, found in answers.items():
+            advance(index, found)
+    return returned
 
 
 def workers_for(n_tasks: int, n_workers: int) -> int:

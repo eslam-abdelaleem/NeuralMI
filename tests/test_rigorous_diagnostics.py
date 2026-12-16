@@ -190,14 +190,14 @@ def _rows_plan(n=600, streams=('x', 'y')):
 def _fake_runner(monkeypatch, value):
     """Replace the runner of the estimates by one that trains nothing. ``value(task)`` gives each task's result.
     Returns the list of the calls of the runner, each the list of its tasks."""
-    from neural_mi.analysis import estimate as estimate_module
+    from neural_mi.analysis import runner as runner_module
     calls = []
 
-    def run(tasks, **kwargs):
+    def run(tasks, *args, **kwargs):
         calls.append(list(tasks))
         return [{**{k: v for k, v in task.settings.items() if not k.startswith('_')}, **value(task)} for task in tasks]
 
-    monkeypatch.setattr(estimate_module, 'run_tasks', run)
+    monkeypatch.setattr(runner_module, 'run_tasks', run)
     return calls
 
 
@@ -633,10 +633,10 @@ def test_rungs_that_did_not_resolve_are_left_out_and_counted_apart_from_zero_run
 def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypatch):
     """details[config_id]['trainings'] marks with left_out each rung that produced nothing or did not resolve,
     so that a figure of the ladder leaves them out of the mean of their gamma without the code of the fit."""
-    from neural_mi.analysis import estimate
+    from neural_mi.analysis import estimate, runner
     from neural_mi.analysis.quantity import QUANTITIES
 
-    def run(tasks, **kwargs):
+    def run(tasks, *args, **kwargs):
         out = []
         for task in tasks:
             params = task.settings
@@ -646,7 +646,7 @@ def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypat
                         'curve_diagnosis': 'not_resolved' if rung == (3, 1) else 'ok'})
         return out
 
-    monkeypatch.setattr(estimate, 'run_tasks', run)
+    monkeypatch.setattr(runner, 'run_tasks', run)
     ctx = {'rigorous': rigorous_settings({'n_chunks': range(1, 6), 'min_fit_points': 3})}
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')

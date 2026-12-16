@@ -93,9 +93,9 @@ class TestTwoTermDifference:
 
     def test_raises_when_joint_runs_all_fail(self, monkeypatch):
         from collections import OrderedDict
-        from neural_mi.analysis import estimate
+        from neural_mi.analysis import runner
         from neural_mi.data.plan import RowPlan, Stream
-        monkeypatch.setattr(estimate, 'run_tasks', lambda tasks, *a, **k: [{'no_mi_here': True}] * len(tasks))
+        monkeypatch.setattr(runner, 'run_tasks', lambda tasks, *a, **k: [{'no_mi_here': True}] * len(tasks))
         plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))
         with pytest.raises(RuntimeError, match="Conditional MI.*I\\(X,W;Y\\)"):
             estimates_of(plan, 'conditional_mi')

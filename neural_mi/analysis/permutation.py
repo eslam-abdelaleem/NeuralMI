@@ -254,7 +254,7 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
         # intended. The observed call has already raised its own.
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            produced = produce(analysis, moved, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=1)
+            [produced] = produce(analysis, [(moved, settings, grid, ctx)], to_bits=to_bits, n_workers=1)
     except Exception as exc:
         warnings.warn(f"Permutation trial failed: {exc}", UserWarning, stacklevel=user_stacklevel())
         return None
@@ -265,40 +265,45 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
 # The null of every row
 # ---------------------------------------------------------------------------
 
-def permutation_nulls(produce: Callable[..., Dict[str, Any]], analysis: str, plan: RowPlan, settings: Dict[str, Any],
-                      grid, *, ctx: Dict[str, Any], to_bits: bool, n_permutations: int, n_workers: int,
-                      shuffle_method: str,
-                      min_shift_fraction: float) -> List[Optional[Dict[tuple, Tuple[float, float]]]]:
-    """Run `n_permutations` trials, in parallel across `n_workers`. Each trial runs `produce`, the function that
-    runs the producer of an analysis (:func:`neural_mi.analysis.analyses.produce`), which the engine hands over.
+def permutation_nulls(produce: Callable[..., List[Dict[str, Any]]], analysis: str, values, *, to_bits: bool,
+                      n_permutations: int, n_workers: int, shuffle_method: str,
+                      min_shift_fraction: float) -> List[List[Optional[Dict[tuple, Tuple[float, float]]]]]:
+    """Run `n_permutations` trials for each value of a call, in parallel across `n_workers`. ``values`` holds the
+    plan, the settings, the grid and the ctx of each value, as :func:`neural_mi.analysis.analyses.produce` takes
+    them. The trials of every value go to the runner in one list. Each trial runs `produce`, the function that runs
+    the producer of an analysis, which the engine hands over.
 
-    Returns one entry per trial: its ``{row key: (mi, estimate_raw)}``, or ``None``
+    Returns for each value one entry per trial: its ``{row key: (mi, estimate_raw)}``, or ``None``
     when the trial failed.
     """
-    # Each trial moves X by draws from a seed of its own (neural_mi/seeds.py). Its
-    # networks keep the seeds the observed call's networks had, so a trial
-    # differs from the observed call only in the moved X.
-    seeds = [network_seed(settings.get('seed'), 0, f"permutation{trial}")
-             for trial in range(n_permutations)]
-    # A null trial's networks are never saved: they would overwrite the
-    # observed networks' files with networks trained on moved data.
-    trial_params = {**settings, 'show_progress': False, 'save_best_model_path': None}
-    trial_params.pop(MODEL_LABELS, None)
-    # A null is drawn for the value of the direction from X to Y only, so a trial trains no reverse direction
-    # of transfer entropy.
-    trial_ctx = {**ctx, 'both_directions': False, 'reverse': None}
-    args = [(produce, analysis, plan, trial_params, grid, trial_ctx, to_bits, seed, shuffle_method,
-             min_shift_fraction) for seed in seeds]
-    show_progress = setting(settings, 'show_progress')
-    logger.info(f"Permutation test: {n_permutations} trials across "
+    args = []
+    for plan, settings, grid, ctx in values:
+        # Each trial moves X by draws from a seed of its own (neural_mi/seeds.py). Its
+        # networks keep the seeds the observed call's networks had, so a trial
+        # differs from the observed call only in the moved X.
+        seeds = [network_seed(settings.get('seed'), 0, f"permutation{trial}")
+                 for trial in range(n_permutations)]
+        # A null trial's networks are never saved: they would overwrite the
+        # observed networks' files with networks trained on moved data.
+        trial_params = {**settings, 'show_progress': False, 'save_best_model_path': None}
+        trial_params.pop(MODEL_LABELS, None)
+        # A null is drawn for the value of the direction from X to Y only, so a trial trains no reverse direction
+        # of transfer entropy.
+        trial_ctx = {**ctx, 'both_directions': False, 'reverse': None}
+        args += [(produce, analysis, plan, trial_params, grid, trial_ctx, to_bits, seed, shuffle_method,
+                  min_shift_fraction) for seed in seeds]
+    show_progress = setting(values[0][1], 'show_progress')
+    logger.info(f"Permutation test: {len(args)} trials across "
                 f"{n_workers} worker(s).")
-    trials = run_tasks(args, _trial, n_workers=n_workers, desc="Permutation test", show_progress=show_progress)
-    if trials and all(t is None for t in trials):
-        warnings.warn(
-            f"All {n_permutations} permutation trials failed and left no "
-            f"null distribution. The log lists each failure under 'Permutation trial failed'.",
-            UserWarning, stacklevel=user_stacklevel(),
-        )
+    found = run_tasks(args, _trial, n_workers=n_workers, desc="Permutation test", show_progress=show_progress)
+    trials = [found[start:start + n_permutations] for start in range(0, len(found), n_permutations)]
+    for each in trials:
+        if each and all(t is None for t in each):
+            warnings.warn(
+                f"All {n_permutations} permutation trials failed and left no "
+                f"null distribution. The log lists each failure under 'Permutation trial failed'.",
+                UserWarning, stacklevel=user_stacklevel(),
+            )
     return trials
 
 

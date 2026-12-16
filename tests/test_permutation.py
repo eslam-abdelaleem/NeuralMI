@@ -106,9 +106,9 @@ class TestPermutationTest:
         seen = []
         original = engine.produce
 
-        def spy(mode, x, *args, **kwargs):
-            seen.append('w' in x.streams)
-            return original(mode, x, *args, **kwargs)
+        def spy(mode, values, *args, **kwargs):
+            seen.extend('w' in plan.streams for plan, *_ in values)
+            return original(mode, values, *args, **kwargs)
 
         # The engine hands its producer to the trials, so the observed call and each trial reach it.
         with patch.object(engine, 'produce', side_effect=spy):
@@ -406,10 +406,11 @@ class TestTheNullMovesX:
                    for _ in range(3))
         seen = {}
 
-        def fake_produce(mode, plan, *args, **kwargs):
+        def fake_produce(mode, values, *args, **kwargs):
+            [(plan, *_)] = values
             seen.update({name: stream.data for name, stream in plan.streams.items()})
-            return {'rows': [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.0, 'train_mi_raw': 0.0}],
-                    'details': {}, 'axis_keys': []}
+            return [{'rows': [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.0, 'train_mi_raw': 0.0}],
+                     'details': {}, 'axis_keys': []}]
 
         permutation._trial((fake_produce, 'estimate', plan_of(x, y, w=w), {}, None, {}, True, 1, 'circular',
                             MIN_SHIFT))
@@ -490,8 +491,8 @@ def test_a_trial_raises_no_warnings_of_its_own():
     def noisy_produce(*args, **kwargs):
         warnings.warn("TE(X→Y) estimate is negative (-0.0006 bits).", UserWarning)
         warnings.warn("Training completed all 8 epoch(s) without early stopping", UserWarning)
-        return {'rows': [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.0, 'train_mi_raw': -0.01}],
-                'details': {}, 'axis_keys': []}
+        return [{'rows': [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.0, 'train_mi_raw': -0.01}],
+                 'details': {}, 'axis_keys': []}]
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')

@@ -12,7 +12,7 @@ import warnings
 from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, replace
-from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Union
+from typing import Any, Dict, FrozenSet, List, NamedTuple, Optional, Tuple, Union
 
 import numpy as np
 import torch
@@ -177,7 +177,8 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
 
     The data are prepared once per combination of these values, and each preparation runs the rest of the grid,
     so that every configuration computes what a separate call with its settings computes. Each part is a copy of
-    the record with the values of the part. The parts merge into one result whose configurations follow the full
+    the record with the values of the part. The trainings of every part go to the runner in one list, with the
+    workers of the call (:func:`_results`). The parts merge into one result whose configurations follow the full
     grid. ``processors`` maps the name of each stream to its processor (validation.stream_processors).
     """
     full_grid = dict(call.grid)
@@ -236,7 +237,13 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     if len(records) > 1 and (call.equalize_rows or 'lag' in prep_grid):
         # Every part is counted before any work, so that a lag that leaves no row stops the call first.
         records = _equalized(records, cut=call.equalize_rows)
-    parts = [(fixed, _run(part)) for fixed, part in records]
+    # Each value is prepared from the seed of the call, as a call of its own is. The trainings of every value then go
+    # to the runner in one list, with the workers of the call (_results).
+    values = []
+    for _, part in records:
+        _seed(part.seed)
+        values.append(_prepare(part))
+    parts = [(fixed, result) for (fixed, _), result in zip(records, _results(values))]
     # The record of the merged result holds the values of the whole grid, as the record of a call without
     # preparation does, and the record of the rows that every part read.
     params = _with_grid({**parts[0][1].settings, **_read_by_the_parts(parts), 'sweep_grid': full_grid or None,
@@ -1059,11 +1066,7 @@ def _run(call: Call) -> Results:
         refuse_values_that_are_not_finite(call.streams)
     previous_cudnn = (torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark)
     try:
-        random.seed(call.seed)
-        np.random.seed(call.seed)
-        torch.manual_seed(call.seed)
-        if torch.cuda.is_available():
-            torch.cuda.manual_seed_all(call.seed)
+        _seed(call.seed)
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
         if call.grid_part is None:
@@ -1090,10 +1093,26 @@ def _run(call: Call) -> Results:
         torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark = previous_cudnn
 
 
+def _seed(seed) -> None:
+    """Seed random, NumPy and torch with the seed of a call, before the call prepares its data."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
 def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
+    """One preparation of the data of a call and its result (:func:`_prepare` and :func:`_results`). With
+    ``rows_only`` it returns the number of rows of the plan and trains nothing (:func:`_equalized`)."""
+    value = _prepare(call, rows_only)
+    return value if rows_only else _results([value])[0]
+
+
+def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
     """One preparation of the data of a call: check the record and fill its defaults, check the streams, build the
-    plan of the rows, run the analysis and build the result. With ``rows_only`` it returns the number of rows of
-    the plan and trains nothing (:func:`_equalized`)."""
+    plan of the rows and the settings of the producer of the analysis. With ``rows_only`` it returns the number of
+    rows of the plan (:func:`_equalized`)."""
     validator = ParameterValidator(call)
     validator.validate()
     validator.apply_defaults()
@@ -1276,29 +1295,54 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     if call.permutation is not None and call.permutation['shuffle_method'] == 'circular':
         # The shift moves the samples of X in the plan, so its room is known once the plan is built.
         check_circular_room(plan, call.permutation['min_shift_fraction'])
-    produced = produce(call.analysis, plan, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=call.n_workers)
-    if 'row_lags' in settings:
-        # Every repeat read the lag of each signal that the plan of the call read (_record_lags), also a repeat that
-        # combines several networks or fits a ladder.
-        for row in produced['rows']:
-            row.setdefault('row_lags', settings['row_lags'])
-    result = build_results(record, produced['rows'],
-                           config_keys=produced['config_keys'],
-                           axis_keys=produced['axis_keys'],
-                           mean_cols=produced['mean_cols'], first_cols=produced['first_cols'],
-                           details=produced['details'],
-                           row_scalars=produced['row_scalars'],
-                           view=view_of(call.analysis, ctx['quantity'], call.rigorous is not None),
-                           counted=produced.get('counted'))
+    return _Value(call, plan, settings, grid, ctx, record, to_bits)
+
+
+class _Value(NamedTuple):
+    """One prepared value of a call (:func:`_prepare`): its record of the call, the plan of its rows, its settings,
+    its grid, the settings of its producer (ctx), the record of its result and whether the result is in bits."""
+    call: 'Call'
+    plan: Any
+    settings: Dict[str, Any]
+    grid: Dict[str, Any]
+    ctx: Dict[str, Any]
+    record: Dict[str, Any]
+    to_bits: bool
+
+
+def _results(values: List[_Value]) -> List[Results]:
+    """The result of each prepared value of a call, in their order. The trainings of every value go to the runner in
+    one list, with the workers of the call (``analyses.produce``). So do the trials of the permutation test of every
+    value (``permutation.permutation_nulls``)."""
+    call, to_bits = values[0].call, values[0].to_bits
+    inputs = [(value.plan, value.settings, value.grid, value.ctx) for value in values]
+    made = produce(call.analysis, inputs, to_bits=to_bits, n_workers=call.n_workers)
+    results = []
+    for value, produced in zip(values, made):
+        if 'row_lags' in value.settings:
+            # Every repeat read the lag of each signal that the plan of the value read (_record_lags), also a repeat
+            # that combines several networks or fits a ladder.
+            for row in produced['rows']:
+                row.setdefault('row_lags', value.settings['row_lags'])
+        results.append(build_results(value.record, produced['rows'],
+                                     config_keys=produced['config_keys'],
+                                     axis_keys=produced['axis_keys'],
+                                     mean_cols=produced['mean_cols'], first_cols=produced['first_cols'],
+                                     details=produced['details'],
+                                     row_scalars=produced['row_scalars'],
+                                     view=view_of(value.call.analysis, value.ctx['quantity'],
+                                                  value.call.rigorous is not None),
+                                     counted=produced.get('counted')))
     if call.permutation is not None:
         # resolve_call refused a null that the analysis cannot give (check_requests).
         trials = permutation_nulls(
-            produce, call.analysis, plan, settings, grid, ctx=ctx, to_bits=to_bits,
+            produce, call.analysis, inputs, to_bits=to_bits,
             n_permutations=call.permutation['n_permutations'], n_workers=call.n_workers,
             shuffle_method=call.permutation['shuffle_method'],
             min_shift_fraction=call.permutation['min_shift_fraction'])
-        attach_nulls(result, trials, produced['axis_keys'])
-    return result
+        for result, produced, found in zip(results, made, trials):
+            attach_nulls(result, found, produced['axis_keys'])
+    return results
 
 
 def _as_list(value):

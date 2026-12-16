@@ -30,7 +30,7 @@ from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, error_amplifi
                                          directionality_index, rung, warn_combination)
 from neural_mi.analysis import report
 from neural_mi.analysis.report import scaled_inputs
-from neural_mi.analysis.runner import run_tasks
+from neural_mi.analysis.runner import Batch, drive
 from neural_mi.data.arrays import as_tensor
 from neural_mi.data.plan import (RowPlan, Stream, TermRows, drop_note, report_dropped, retention_record,
                                  warn_lengths_without_clock)
@@ -237,13 +237,21 @@ class Part:
 
 def estimates(parts: List[Part], kind: QuantityKind, grid, ctx, *, to_bits, n_workers) -> Dict[str, Any]:
     """The rows of the estimates of ``kind`` that an analysis asks for, one :class:`Part` each, for every
-    configuration and repeat of ``grid``.
+    configuration and repeat of ``grid``, run on their own with ``n_workers`` (:func:`estimate_steps`)."""
+    return drive([estimate_steps(parts, kind, grid, ctx, to_bits=to_bits)], n_workers=n_workers)[0]
+
+
+def estimate_steps(parts: List[Part], kind: QuantityKind, grid, ctx, *, to_bits):
+    """The steps of the estimates of ``kind`` that an analysis asks for, one :class:`Part` each, for every
+    configuration and repeat of ``grid``: one batch of trainings (:class:`neural_mi.analysis.runner.Batch`), and the
+    rows built from their results.
 
     Without ``ctx['rigorous']`` each part is a plain estimate (:func:`neural_mi.analysis.estimate.term_tasks`).
     With it each part is the fit of its gamma ladder (:func:`neural_mi.analysis.ladder.ladder_tasks`), and
     ``ctx['rigorous']`` holds the resolved settings of the correction. ``ctx['both_directions']`` adds the reverse
-    direction of transfer entropy, which has its own estimates or its own ladder. All the trainings of the call
-    go to the runner in one list.
+    direction of transfer entropy, which has its own estimates or its own ladder. All the trainings of the parts
+    are one batch, and the batches of every value of a list of the call go to the runner in one list
+    (:func:`neural_mi.analysis.runner.drive`).
     """
     settings = ctx.get('rigorous')
     directions = [(kind, 'plan')]
@@ -263,8 +271,7 @@ def estimates(parts: List[Part], kind: QuantityKind, grid, ctx, *, to_bits, n_wo
         if settings is None and len(direction.terms) > 1:
             logger.info(f"{direction.label}: estimating " + ", ".join(f"I({term.label})" for term in direction.terms)
                         + "...")
-    results = run_tasks(tasks, n_workers=n_workers, desc=kind.label,
-                        show_progress=setting(parts[0].params, 'show_progress'))
+    results = yield Batch(tasks, None, kind.label, setting(parts[0].params, 'show_progress'))
     read = [(direction, results[start:start + size], layout) for direction, start, size, layout in jobs]
     by_part = [read[i * len(directions):(i + 1) * len(directions)] for i in range(len(parts))]
     if settings is None:
@@ -535,13 +542,13 @@ def _difference_scalars(kind, rows, both_directions) -> Dict[str, Any]:
     return scalars
 
 
-def produce_estimates(plan, settings, grid, *, ctx, to_bits, n_workers):
+def produce_estimates(plan, settings, grid, *, ctx, to_bits):
     """The producer of the analysis ``estimate``: the estimates of the call's quantity for
-    every configuration and repeat, plain or with the rigorous correction (:func:`estimates`). The part is the plan
-    of the call, and for transfer entropy with ``both_directions`` the plan of the reverse direction
+    every configuration and repeat, plain or with the rigorous correction (:func:`estimate_steps`). The part is the
+    plan of the call, and for transfer entropy with ``both_directions`` the plan of the reverse direction
     (:func:`prepare_offsets`)."""
     part = Part(plan, settings, {}, ctx.get('reverse'))
-    produced = estimates([part], ctx['quantity'], grid, ctx, to_bits=to_bits, n_workers=n_workers)
+    produced = yield from estimate_steps([part], ctx['quantity'], grid, ctx, to_bits=to_bits)
     if ctx['quantity'].reports_n_samples and ctx.get('rigorous') is None:
         # The histories that every term of transfer entropy trains on.
         for entry in produced['details'].values():

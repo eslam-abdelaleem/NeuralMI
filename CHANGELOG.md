@@ -65,6 +65,11 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the values of a list run in parallel, as the pairs do (F-49)
+
+- The trainings of every value of a list of lags or of windows, or of a grid over a setting of the rows, go to the runner in one list with the `n_workers` of the call, as the trainings of every pair of channels do. The engine prepares each value from the seed of the call (`engine._prepare`) and then runs the producers of every value together (`engine._results`). `analyses.produce` takes the plans of all values. Each producer is a generator that hands its trainings to the runner in batches (`runner.Batch`, `runner.drive`), so the rounds of the fit of `dimensionality()` hand over their batches together as well. `permutation.permutation_nulls` takes the plans of all values and runs the trials of every value in one list.
+- `nmi.mi(x, y, window_size=2, lag=[0, 1, 2], n_workers=3)` trains its three networks in one pool of 3 workers. Before, the three lags ran one after the other without a pool. A ladder of 3 networks in each of 2 windows trains in one pool of 4 workers, where two pools of 3 ran before. A permutation test of 6 trials in each of 2 windows trains the 2 observed networks in a pool of 2 workers and the 12 trials in a pool of 4. No training of a call runs with fewer workers than before, and no number changes.
+
 ### Changed: words, pages and unused imports after the 53 commits (F-62)
 
 - The example of `LatentGaussian` in `reference/USING.md` writes `latent_dim=2` and runs as the page writes it.

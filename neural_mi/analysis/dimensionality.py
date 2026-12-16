@@ -27,7 +27,7 @@ from neural_mi.analysis.estimate import produced, grid_tasks, pair_plan, stream_
 from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.units import units_of
 from neural_mi.defaults import setting
-from neural_mi.analysis.runner import run_tasks
+from neural_mi.analysis.runner import Batch, drive
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
 from neural_mi.messages import logger, signal_name, user_stacklevel
@@ -324,11 +324,10 @@ def _default_grid(pr: float) -> List[int]:
 # Fitting
 # ---------------------------------------------------------------------------
 
-def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n_restarts: int,
-         n_workers: int) -> List[Dict[str, Any]]:
-    """Train ``n_restarts`` networks at every k of every view, all in one list of tasks. Each view is the
-    plan of its pair (:func:`neural_mi.analysis.estimate.pair_plan`): rows built already, or raw streams that
-    each task windows."""
+def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n_restarts: int):
+    """Train ``n_restarts`` networks at every k of every view, all in one batch of tasks
+    (:class:`neural_mi.analysis.runner.Batch`), and return their results. Each view is the plan of its pair
+    (:func:`neural_mi.analysis.estimate.pair_plan`): rows built already, or raw streams that each task windows."""
     tasks = []
     for channel_split_id, x_a, x_b, params in views:
         labelled = with_model_labels(params, channel_split_id=channel_split_id)
@@ -339,8 +338,9 @@ def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n
             # of its own, so every fit draws independently (neural_mi/seeds.py).
             tasks.append(replace(task, settings={**task.settings, 'channel_split_id': channel_split_id},
                                  role=f"split{channel_split_id}dim{task.settings['embedding_dim']}"))
-    return run_tasks(tasks, n_workers=n_workers, desc="Dimensionality",
-                     show_progress=setting(views[0][3], 'show_progress')) if tasks else []
+    if not tasks:
+        return []
+    return (yield Batch(tasks, None, "Dimensionality", setting(views[0][3], 'show_progress')))
 
 
 def _best(fits: List[Dict[str, Any]], channel_split_id: int) -> Dict[int, float]:
@@ -385,18 +385,17 @@ def _confirmed(best: Dict[int, float], order: Sequence[int], threshold: float,
     return None
 
 
-def _run_grid(views, grid: List[int], n_restarts: int, n_workers: int, ratio: float,
-              fits: List[Dict[str, Any]], early_stop: bool,
-              confirm_steps: int) -> Tuple[List[Dict[str, Any]], Dict[int, List[int]]]:
+def _run_grid(views, grid: List[int], n_restarts: int, ratio: float, fits: List[Dict[str, Any]], early_stop: bool,
+              confirm_steps: int):
     """Fit the grid from small k upward, ``confirm_steps`` values at a time, and return the new fits with
     the values that each split fitted. With ``early_stop``, a split stops once ``confirm_steps``
     consecutive values reach the threshold, so its fits are the ones a call with that split alone makes."""
     if not early_stop:
-        return _fit(views, grid, n_restarts, n_workers), {v[0]: list(grid) for v in views}
+        return (yield from _fit(views, grid, n_restarts)), {v[0]: list(grid) for v in views}
     new, done, stops, active = [], {v[0]: [] for v in views}, {}, list(views)
     for start in range(0, len(grid), confirm_steps):
         wave = grid[start:start + confirm_steps]
-        new += _fit(active, wave, n_restarts, n_workers)
+        new += yield from _fit(active, wave, n_restarts)
         seen, still = fits + new, []
         for view in active:
             channel_split_id = view[0]
@@ -456,7 +455,14 @@ def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dic
     return out
 
 
-def run_dimensionality_analysis(
+def run_dimensionality_analysis(x_data: torch.Tensor, settings: Dict[str, Any], y_data: Optional[torch.Tensor] = None,
+                                *, n_workers: int, **arguments) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """The MI against embedding dimension and the smallest dimension that carries it, run on its own with
+    ``n_workers`` worker processes for the fits (:func:`dimensionality_steps`, which lists the arguments)."""
+    return drive([dimensionality_steps(x_data, settings, y_data, **arguments)], n_workers=n_workers)[0]
+
+
+def dimensionality_steps(
     x_data: torch.Tensor,
     settings: Dict[str, Any],
     y_data: Optional[torch.Tensor] = None,
@@ -472,10 +478,11 @@ def run_dimensionality_analysis(
     confirm_steps: int,
     warn_restart_spread_above: float,
     warn_reference_held_out_shortfall_above: float,
-    n_workers: int,
     user_set_keys: set,
-) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """The MI against embedding dimension and the smallest dimension that carries it.
+):
+    """The MI against embedding dimension and the smallest dimension that carries it, as the steps of the runner:
+    each round of the fit is one batch of tasks (:func:`_fit`), and a later round starts from the results of the
+    earlier ones.
 
     The settings arrive resolved (:func:`neural_mi.analysis.analyses.analysis_settings`), with the defaults of
     :func:`neural_mi.dimensionality`, whose arguments they are.
@@ -516,8 +523,6 @@ def run_dimensionality_analysis(
         Warn when restarts below the reported dimension differ by more than ``warn_restart_spread_above`` of the
         plateau, and when the held-out MI of the reference networks falls short of their training MI by more than
         ``warn_reference_held_out_shortfall_above`` of it.
-    n_workers : int
-        Worker processes for the fits.
     user_set_keys : set
         The keys of ``settings`` the caller set before defaults were filled, so that the defaults of the
         function apply only where the caller chose nothing.
@@ -617,7 +622,7 @@ def run_dimensionality_analysis(
             f"at or above the reference embedding_dim={reference_dim}. Every value on the grid "
             f"must be smaller than the reference. A larger dimensionality(reference_dim=...) makes room."
         )
-    fits = _fit(views, [reference_dim], n_restarts, n_workers)
+    fits = yield from _fit(views, [reference_dim], n_restarts)
     pr = _median([f.get('participation_ratio_singular') for f in fits])
     if not reference_given and np.isfinite(pr) and GRID_REACH * pr >= REFERENCE_FILL * reference_dim:
         larger = int(math.ceil(REFIT_REACH * pr))
@@ -626,7 +631,7 @@ def run_dimensionality_analysis(
             f"its embedding_dim={reference_dim}. The reference is refitted at embedding_dim={larger}."
         )
         reference_dim = larger
-        fits = _fit(views, [reference_dim], n_restarts, n_workers)
+        fits = yield from _fit(views, [reference_dim], n_restarts)
         pr = _median([f.get('participation_ratio_singular') for f in fits])
     reference_fits = list(fits)
 
@@ -637,8 +642,7 @@ def run_dimensionality_analysis(
     else:
         grid = [k for k in _default_grid(pr if np.isfinite(pr) else GRID_SMALL / GRID_REACH) if k < reference_dim]
         early_stop = True
-    new, fitted = _run_grid(views, grid, n_restarts, n_workers, plateau_fraction, fits, early_stop,
-                            confirm_steps)
+    new, fitted = yield from _run_grid(views, grid, n_restarts, plateau_fraction, fits, early_stop, confirm_steps)
     fits += new
     planned = {s: list(grid) for s in split_ids}
 
@@ -653,8 +657,8 @@ def run_dimensionality_analysis(
             f"{plateau_fraction:.0%} of its plateau by embedding_dim={grid[-1]}. Their grid is "
             f"extended over {extra}."
         )
-        new, more = _run_grid([v for v in views if v[0] in unsaturated], extra, n_restarts, n_workers,
-                              plateau_fraction, fits, True, confirm_steps)
+        new, more = yield from _run_grid([v for v in views if v[0] in unsaturated], extra, n_restarts,
+                                         plateau_fraction, fits, True, confirm_steps)
         fits += new
         for s in unsaturated:
             fitted[s] += more[s]
@@ -830,7 +834,7 @@ def check_dimensionality_settings(call) -> None:
 # The producer of dimensionality() and its settings
 # ---------------------------------------------------------------------------
 
-def produce_dimensionality(plan, settings, grid, *, ctx, to_bits, n_workers):
+def produce_dimensionality(plan, settings, grid, *, ctx, to_bits):
     """One curve of MI against embedding dimension per configuration.
 
     A repeat is one network: a restart at one embedding dimension of one split.
@@ -846,8 +850,8 @@ def produce_dimensionality(plan, settings, grid, *, ctx, to_bits, n_workers):
     rows, details = [], {}
     for cid, cfg in enumerate(configs):
         params = merge_grid_values(settings, cfg)
-        fits, info = run_dimensionality_analysis(x, params, y_data=y, n_workers=n_workers,
-                                                 user_set_keys=user_set | set(cfg), **dim_kwargs)
+        fits, info = yield from dimensionality_steps(x, params, y_data=y, user_set_keys=user_set | set(cfg),
+                                                     **dim_kwargs)
         best = {s: _best(fits, s) for s in {f['channel_split_id'] for f in fits}}
         curves = {s: _curve(b) for s, b in best.items()}
         entry = dict(info, plateau_mi={s: v * scale for s, v in info['plateau_mi'].items()})

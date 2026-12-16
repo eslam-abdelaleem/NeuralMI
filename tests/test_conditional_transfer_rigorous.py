@@ -216,7 +216,7 @@ def _fixed_rig_result():
                  rungs=pd.DataFrame({'gamma': [1, 2, 3], 'chunk': [0, 0, 0], 'train_mi': [1.2, 1.1, 1.0]}))]
 
 
-def _untrained(tasks, **kwargs):
+def _untrained(tasks, *args, **kwargs):
     """A runner that trains nothing: every task gives the same value."""
     return [{'train_mi': 1.0} for _ in tasks]
 
@@ -244,7 +244,7 @@ class TestRigorousConditionalTransferUnitConversion:
                      training=_Training(max_epochs=1, batch_size=32),
                      split=Split(split_method='random'), show_progress=False)
 
-        with patch('neural_mi.analysis.estimate.run_tasks', side_effect=_untrained), \
+        with patch('neural_mi.analysis.runner.run_tasks', side_effect=_untrained), \
                 patch('neural_mi.analysis.estimate.fit_ladders', return_value=_fixed_rig_result()):
             r_bits = nmi.conditional_mi(x, y, given=w, output=Output(units='bits'),
                                         rigorous=Rigorous(min_fit_points=3), n_workers=1, **common)
@@ -267,7 +267,7 @@ class TestRigorousConditionalTransferUnitConversion:
                      training=_Training(max_epochs=1, batch_size=32),
                      split=Split(split_method='random'), show_progress=False)
 
-        with patch('neural_mi.analysis.estimate.run_tasks', side_effect=_untrained), \
+        with patch('neural_mi.analysis.runner.run_tasks', side_effect=_untrained), \
                 patch('neural_mi.analysis.estimate.fit_ladders', return_value=_fixed_rig_result()):
             r_bits = nmi.transfer_entropy(source=x, target=y, history_window=4, output=Output(units='bits'),
                                           rigorous=Rigorous(min_fit_points=3), n_workers=1, **common)

@@ -93,3 +93,58 @@ def test_a_pool_leaves_the_start_method_and_the_temporary_folder_of_the_process(
             "    print((multiprocessing.get_start_method(allow_none=True), os.environ.get('TMPDIR')) == before)\n")
     done = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=120)
     assert done.stdout.strip().splitlines()[-1] == 'True', done.stdout + done.stderr
+
+
+class TestTheValuesOfAList:
+    """The trainings of every value of a list of lags or of windows go to the runner in one list, with the workers
+    of the call, as the trainings of every pair of channels do. The test counts the pools that a call opens."""
+
+    @staticmethod
+    def _pools(monkeypatch):
+        import neural_mi.analysis.runner as runner
+        opened, pool = [], runner.worker_pool
+
+        def counting(n_workers):
+            opened.append(n_workers)
+            return pool(n_workers)
+
+        monkeypatch.setattr(runner, 'worker_pool', counting)
+        return opened
+
+    @staticmethod
+    def _call(**more):
+        import warnings
+        import numpy as np
+        import neural_mi as nmi
+        rng = np.random.default_rng(9)
+        x = rng.standard_normal((600, 2))
+        y = 0.6 * x + 0.8 * rng.standard_normal((600, 2))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            return nmi.mi(x, y, training=nmi.Training(max_epochs=1), model=nmi.Model(hidden_dim=8, embedding_dim=2),
+                          device='cpu', show_progress=False, seed=0, **more)
+
+    def test_a_list_of_three_lags_opens_one_pool_of_three_workers(self, monkeypatch):
+        opened = self._pools(monkeypatch)
+        self._call(window_size=2, lag=[0, 1, 2], n_workers=3)
+        assert opened == [3]
+
+    def test_a_ladder_in_a_list_of_two_windows_trains_in_one_pool_of_the_call(self, monkeypatch):
+        """The 3 networks of each ladder of 2 windows train in one pool of 4 workers."""
+        import neural_mi as nmi
+        opened = self._pools(monkeypatch)
+        self._call(window_size=[2, 3], rigorous=nmi.Rigorous(n_chunks=range(1, 3)), n_workers=4)
+        assert opened == [4]
+
+    def test_the_trials_of_a_list_of_two_windows_train_in_one_pool_of_the_call(self, monkeypatch):
+        """The 2 observed networks train in one pool of 2 workers and the 12 trials in one pool of 4."""
+        import neural_mi as nmi
+        opened = self._pools(monkeypatch)
+        self._call(window_size=[2, 3], permutation=nmi.Permutation(n_permutations=6), n_workers=4)
+        assert opened == [2, 4]
+
+    def test_a_seeded_list_of_windows_gives_the_numbers_of_one_worker(self):
+        import numpy as np
+        alone = self._call(window_size=[2, 3], n_repeats=2, n_workers=1)
+        together = self._call(window_size=[2, 3], n_repeats=2, n_workers=4)
+        np.testing.assert_allclose(together.repeats['estimate'], alone.repeats['estimate'], rtol=1e-5)

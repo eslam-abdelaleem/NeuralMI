@@ -41,9 +41,8 @@ def _plan(x, w, y, params):
 
 
 def _rows(mode, plan, params, grid=None, **ctx):
-    produced = produce(mode, plan, params, grid,
-                       ctx={'rigorous': None, 'quantity': QUANTITIES['conditional_mi'], **ctx},
-                       to_bits=False, n_workers=1)
+    [produced] = produce(mode, [(plan, params, grid, {'rigorous': None, 'quantity': QUANTITIES['conditional_mi'], **ctx})],
+                         to_bits=False, n_workers=1)
     return produced['rows']
 
 

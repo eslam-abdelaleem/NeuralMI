@@ -16,6 +16,7 @@ from neural_mi.analysis.dimensionality import (CRITIC as DIMENSIONALITY_CRITIC, 
                                                check_dimensionality_settings, analysis_defaults)
 from neural_mi.analysis.estimate import produce_estimates
 from neural_mi.analysis.grid import split_grid
+from neural_mi.analysis.runner import drive
 from neural_mi.analysis.pairwise import prepare_pairwise, pair_keys, produce_pairwise
 from neural_mi.analysis.precision import prepare_precision, produce_precision
 from neural_mi.analysis.quantity import QUANTITIES, QuantityKind
@@ -36,8 +37,9 @@ class Analysis:
     analysis cannot give it, which the refusal quotes (:func:`refuse`). Adding an analysis takes a producer and one
     entry in :data:`ANALYSES`.
     """
-    # Runs the analysis on the plan of the call: (plan, settings, grid, *, ctx, to_bits, n_workers).
-    produce: Callable[..., Dict[str, Any]]
+    # Runs the analysis on the plan of one value of the call: (plan, settings, grid, *, ctx, to_bits). It is a
+    # generator that hands its tasks to the runner in batches and returns what it produced (analysis.runner.drive).
+    produce: Callable[..., Any]
     # The settings that its function gives engine.run, each with its type, bounds and default.
     settings: Mapping[str, Dict[str, Any]] = field(default_factory=dict)
     # The axis its producer adds within each configuration (result.settings['axis_keys']). The pairs of channels
@@ -286,15 +288,18 @@ def refuse(analysis: str, request: str, asked: str, advice: str = '', function: 
                          + (f" {advice}" if advice else ''))
 
 
-def produce(analysis, plan, settings, grid, *, ctx, to_bits, n_workers):
-    """Run the producer of ``analysis`` on the plan of the rows of the call. The observed call and every permutation
-    trial come through here with the same arguments, except that X of a trial's plan is moved in time (see
-    :mod:`neural_mi.analysis.permutation`). Every producer takes the plan, the settings, the grid and the keyword
-    arguments below.
+def produce(analysis, values, *, to_bits, n_workers):
+    """Run the producer of ``analysis`` on each value of a call and return what each produced, in their order.
+    ``values`` holds the plan, the settings, the grid and the ctx of each value: one value for a call, one for each
+    value of a list of lags or of windows. The tasks of every value go to the runner in one list with ``n_workers``
+    (:func:`neural_mi.analysis.runner.drive`), as the tasks of every pair of channels do. The observed call and every
+    permutation trial come through here, except that X of a trial's plan is moved in time (see
+    :mod:`neural_mi.analysis.permutation`).
 
-    `ctx` carries the settings of the analysis (``pairs``, the rigorous fit
-    settings, ``history_window``, ...), prepared once by :func:`neural_mi.engine.run`.
+    The ctx of a value carries the settings of the analysis (``pairs``, the rigorous fit settings,
+    ``history_window``, ...), prepared once for the value by :func:`neural_mi.engine.run`.
     """
     spec = ANALYSES[analysis]
-    produced = spec.produce(plan, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=n_workers)
-    return {**produced, 'axis_keys': produced.get('axis_keys', list(spec.axis))}
+    runs = [spec.produce(plan, settings, grid, ctx=ctx, to_bits=to_bits) for plan, settings, grid, ctx in values]
+    return [{**produced, 'axis_keys': produced.get('axis_keys', list(spec.axis))}
+            for produced in drive(runs, n_workers=n_workers)]

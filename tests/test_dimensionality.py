@@ -40,14 +40,15 @@ TOTAL = 4 * BITS            # the fake curves carry 4 bits
 
 
 class FakeFits:
-    """Stands in for ``_fit``: every network reads ``curve(k, split, restart)``."""
+    """Stands in for ``_fit``, a step of the runner: every network reads ``curve(k, split, restart)``, and the step
+    returns the fits without handing a batch to the runner."""
 
     def __init__(self, curve, pr=3.0, test_ratio=0.97, test_eval_rows=1000, eval_blocks=1):
         self.curve, self.pr, self.test_ratio, self.test_eval_rows = curve, pr, test_ratio, test_eval_rows
         self.eval_blocks = eval_blocks
         self.calls, self.params, self.splits = [], [], []
 
-    def __call__(self, views, ks, n_restarts, n_workers):
+    def __call__(self, views, ks, n_restarts):
         self.calls.append(list(ks))
         self.splits.append([v[0] for v in views])
         out = []
@@ -61,6 +62,7 @@ class FakeFits:
                                     n_test_eval_blocks=self.eval_blocks, participation_ratio_singular=self.pr, participation_ratio_eig=self.pr,
                                     best_epoch=5, test_mi_history=[0.0] * 20))
         return out
+        yield  # makes the method a generator, as the step that it stands in for is
 
 
 def saturating_at(d):

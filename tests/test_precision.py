@@ -458,17 +458,18 @@ def test_every_tau_scores_the_rows_behind_the_reported_estimate():
 
 
 def test_the_configurations_are_one_list_of_the_runner(monkeypatch):
-    """The configurations of a grid are one list of run_tasks, so a call with workers runs them in a pool. The
+    """The configurations of a grid are one batch of the runner, so a call with workers runs them in a pool. The
     spy runs the list in this process and records what the call asked for."""
+    import neural_mi.analysis.runner as runner_module
     seen = []
-    real = precision_module.run_tasks
+    real = runner_module.run_tasks
 
     def spy(tasks, worker=None, **kwargs):
         tasks = list(tasks)
         seen.append((len(tasks), worker is not None, kwargs.get('n_workers')))
         return real(tasks, worker, **{**kwargs, 'n_workers': 1})
 
-    monkeypatch.setattr(precision_module, 'run_tasks', spy)
+    monkeypatch.setattr(runner_module, 'run_tasks', spy)
     rng = np.random.default_rng(0)
     x = rng.normal(size=(400, 2))
     import neural_mi as nmi

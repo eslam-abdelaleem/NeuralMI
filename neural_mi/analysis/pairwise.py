@@ -12,7 +12,7 @@ is not estimated.
 ``x`` and every channel of ``y``, producing a full ``(n_ch_x × n_ch_y)``
 matrix.
 
-Each pair is one estimate of the quantity of the call (neural_mi/analysis/estimate.py, ``estimates``), plain or
+Each pair is one estimate of the quantity of the call (neural_mi/analysis/estimate.py, ``estimate_steps``), plain or
 with the rigorous correction. :func:`pair_plans` gives the plan of every pair.
 
 .. note::
@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.analysis.assemble import aggregate
-from neural_mi.analysis.estimate import Part, estimates, offsets_plan, pair_plan, stream_records
+from neural_mi.analysis.estimate import Part, estimate_steps, offsets_plan, pair_plan, stream_records
 from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.data.plan import RowPlan, Stream, select_channels
@@ -205,10 +205,10 @@ def pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str,
     return min(min(len(plan), len(reverse) if reverse is not None else len(plan)) for _, _, plan, reverse, _ in plans)
 
 
-def produce_pairwise(plan, settings, grid, *, ctx, to_bits, n_workers):
+def produce_pairwise(plan, settings, grid, *, ctx, to_bits):
     """The analysis of the pairs: the estimate of the call's quantity for every channel pair, plain or with the
-    rigorous correction, for every configuration and repeat (:func:`estimates`). A stream W stays whole in every
-    pair.
+    rigorous correction, for every configuration and repeat (:func:`estimate_steps`). A stream W stays whole in
+    every pair.
 
     ``details[config_id]['estimate_matrix']`` holds the mean over the repeats of each pair. Without Y the matrix of a
     quantity that does not depend on the order of its two signals is mirrored. A quantity that does, such as
@@ -233,7 +233,7 @@ def produce_pairwise(plan, settings, grid, *, ctx, to_bits, n_workers):
         reverses = {}
     parts = [Part(plan, with_model_labels(settings, **{first: i, second: j}), {first: i, second: j},
                   reverses.get((i, j))) for i, j, plan in plans]
-    produced = estimates(parts, kind, grid, ctx, to_bits=to_bits, n_workers=n_workers)
+    produced = yield from estimate_steps(parts, kind, grid, ctx, to_bits=to_bits)
     names_x, names_y = ctx.get('channel_names_x'), ctx.get('channel_names_y')
     # Each entry of the matrix is the value of its pair in the dataframe: the mean over the repeats has one home
     # (assemble.aggregate), with the columns that the result averages.
