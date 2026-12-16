@@ -99,20 +99,20 @@ class TestOracleIdentities:
 class TestOracleSampling:
 
     def test_sample_shapes_and_orientation(self, oracle):
-        s = oracle.sample(T=500, seed=1)
+        s = oracle.sample(n_samples=500, seed=1)
         assert set(s) == {'x', 'y', 'w'}
         for name, arr in s.items():
             assert arr.shape == (500, 4), "samples must be (n_samples, n_channels)"
 
     def test_sample_is_seeded(self, oracle):
-        assert np.allclose(oracle.sample(T=200, seed=3)['x'],
-                           oracle.sample(T=200, seed=3)['x'])
-        assert not np.allclose(oracle.sample(T=200, seed=3)['x'],
-                               oracle.sample(T=200, seed=4)['x'])
+        assert np.allclose(oracle.sample(n_samples=200, seed=3)['x'],
+                           oracle.sample(n_samples=200, seed=3)['x'])
+        assert not np.allclose(oracle.sample(n_samples=200, seed=3)['x'],
+                               oracle.sample(n_samples=200, seed=4)['x'])
 
     def test_empirical_covariance_tracks_exact(self, oracle):
         """A long draw should reproduce the model's own lag-0 cross-covariance."""
-        s = oracle.sample(T=200_000, seed=0)
+        s = oracle.sample(n_samples=200_000, seed=0)
         empirical = (s['x'] - s['x'].mean(0)).T @ (s['y'] - s['y'].mean(0)) / len(s['x'])
         exact = oracle._cov_from_spec([('x', 0), ('y', 0)])[:4, 4:]
         assert np.abs(empirical - exact).max() < 0.05
@@ -124,8 +124,8 @@ class TestOracleSampling:
         assert o.exact([('x', 0)], [('y', 0)]) > 0
 
     def test_return_latents_gives_the_driver_of_the_sample(self, oracle):
-        plain = oracle.sample(T=400, seed=5)
-        data, latent = oracle.sample(T=400, seed=5, return_latents=True)
+        plain = oracle.sample(n_samples=400, seed=5)
+        data, latent = oracle.sample(n_samples=400, seed=5, return_latents=True)
         assert latent.shape == (400, oracle.d)
         for name, arr in data.items():
             assert np.allclose(arr, plain[name]), "the keyword must not disturb the draw"
@@ -151,7 +151,7 @@ class TestOracleSNR:
         assert np.allclose(snr, signal / oracle.noise['x'] ** 2)
 
     def test_snr_predicts_the_empirical_variance_ratio(self, oracle):
-        data, latent = oracle.sample(T=100_000, seed=0, return_latents=True)
+        data, latent = oracle.sample(n_samples=100_000, seed=0, return_latents=True)
         signal = latent @ oracle.proj['x'].T
         empirical = signal.var(0) / (data['x'] - signal).var(0)
         assert np.allclose(empirical, oracle.snr('x'), rtol=0.1)
@@ -356,7 +356,7 @@ class TestBuilderEndToEnd:
     def test_spec_built_arrays_estimate_a_positive_quantity(self):
         import neural_mi as nmi
         o = LatentGaussian.shared(dims={'x': 3, 'y': 3}, latent_dim=2, phi=0.9, seed=0)
-        data = o.sample(T=4000, seed=0)
+        data = o.sample(n_samples=4000, seed=0)
         k = 8
         spec = {'A': [('x', s) for s in range(-k, 0)], 'B': [('x', 0)]}
         a, b, c = build_offset_arrays(data, spec)

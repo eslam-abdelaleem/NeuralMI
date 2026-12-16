@@ -574,7 +574,7 @@ With shifting on, a window spans two independent draws and can carry more inform
 from neural_mi.generators import LatentGaussian
 
 oracle = LatentGaussian.shared(dims={'x': 8, 'y': 8, 'w': 8}, latent_dim=2, phi=0.9)
-data = oracle.sample(T=20000, seed=0)                # {'x': (20000, 8), 'y': ..., 'w': ...}
+data = oracle.sample(n_samples=20000, seed=0)                # {'x': (20000, 8), 'y': ..., 'w': ...}
 
 past = lambda v, k=25: [(v, s) for s in range(-k, 0)]
 oracle.exact(past('x'), [('x', 0)])                              # active information storage

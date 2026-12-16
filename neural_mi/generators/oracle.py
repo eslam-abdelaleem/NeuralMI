@@ -120,7 +120,7 @@ class LatentGaussian:
     >>> from neural_mi.generators import LatentGaussian
     >>> oracle = LatentGaussian.shared(dims={'x': 8, 'y': 8}, latent_dim=2, phi=0.9)
     >>> ais = oracle.exact(A=[('x', s) for s in range(-10, 0)], B=[('x', 0)])
-    >>> samples = oracle.sample(T=20000, seed=0)
+    >>> samples = oracle.sample(n_samples=20000, seed=0)
     >>> samples['x'].shape
     (20000, 8)
     """
@@ -402,13 +402,13 @@ class LatentGaussian:
     # ------------------------------------------------------------------
     # sampling
     # ------------------------------------------------------------------
-    def sample(self, T: int, seed: int = 0, burn: int = 500,
+    def sample(self, n_samples: int, seed: int = 0, burn: int = 500,
                return_latents: bool = False):
-        """Draw ``T`` time steps from the model.
+        """Draw ``n_samples`` time steps from the model.
 
         Parameters
         ----------
-        T : int
+        n_samples : int
             Number of time steps to return.
         seed : int, optional
             Seeds the noise draws, independently of anything that fixed the
@@ -427,17 +427,17 @@ class LatentGaussian:
             samples-first convention the library's processors expect.
 
         ndarray, optional
-            The latent ``Z``, of shape ``(T, d)``, only if ``return_latents=True``.
+            The latent ``Z``, of shape ``(n_samples, d)``, only if ``return_latents=True``.
         """
         rng = np.random.default_rng(seed)
         z = rng.multivariate_normal(np.zeros(self.d), self.Sigma_Z)
-        eta = rng.normal(size=(T + burn, self.d)) @ np.linalg.cholesky(self.Q).T
-        latent = np.empty((T + burn, self.d))
-        for t in range(T + burn):
+        eta = rng.normal(size=(n_samples + burn, self.d)) @ np.linalg.cholesky(self.Q).T
+        latent = np.empty((n_samples + burn, self.d))
+        for t in range(n_samples + burn):
             z = self.Phi @ z + eta[t]
             latent[t] = z
         latent = latent[burn:]
-        observed = {v: latent @ self.proj[v].T + np.asarray(self.noise[v]) * rng.normal(size=(T, n))
+        observed = {v: latent @ self.proj[v].T + np.asarray(self.noise[v]) * rng.normal(size=(n_samples, n))
                     for v, n in self.dims.items()}
         if return_latents:
             return observed, latent

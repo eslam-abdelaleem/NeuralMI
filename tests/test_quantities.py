@@ -417,7 +417,7 @@ class TestIterableAndGridCompose:
         from neural_mi.generators import LatentGaussian
         oracle = LatentGaussian.shared(dims={'x': 4, 'y': 4, 'w': 4}, latent_dim=2,
                                       phi=0.9, coupling=0.4, noise=1.0, seed=0)
-        s = oracle.sample(T=1200, seed=0)
+        s = oracle.sample(n_samples=1200, seed=0)
         return tuple(s[k].astype('float32') for k in ('x', 'y', 'w'))
 
     @staticmethod
@@ -509,7 +509,7 @@ class TestConditionalQuantitiesReportTheirSpread:
         from neural_mi.generators import LatentGaussian
         oracle = LatentGaussian.shared(dims={'x': 4, 'y': 4, 'w': 4}, latent_dim=2,
                                       phi=0.9, coupling=0.4, noise=1.0, seed=0)
-        s = oracle.sample(T=1500, seed=0)
+        s = oracle.sample(n_samples=1500, seed=0)
         return tuple(s[k].astype('float32') for k in ('x', 'y', 'w'))
 
     @staticmethod

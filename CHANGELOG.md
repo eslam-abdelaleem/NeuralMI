@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the sampler of the oracle takes its size as n_samples (F-61)
+
+- `LatentGaussian.sample` takes `n_samples` in place of `T`, without an alias. Every function of the library now takes its size as `n_samples`, as `generate_shared_latent_gaussian` and the other generators do. The owner decided this on 15 Dec 2026. The example of `reference/USING.md`, the docstring of `LatentGaussian` and the tutorials 03, 04 and 05 follow.
+
 ### Fixed: the timing of the device takes no more steps than the call trains (F-60)
 
 - A call that names no device times training steps of its first network before it chooses a device (`runner.choose_device`). The timing now takes no more steps than the networks of the list train together, the untimed steps included (`Task.n_networks`, `Trainer.seconds_per_step(..., most=...)`). A long training takes its 5 untimed and 20 timed steps as before. `nmi.mi(x, x, window_size=5200, step_size=5000, model=nmi.Model(encoder='transformer', hidden_dim=16, embedding_dim=8), training=nmi.Training(max_epochs=1))` trains one step. Its timing took 25 steps of about 1.07 s each and now takes one, so the call returns in 5 s. The owner decided this on 15 Dec 2026.
