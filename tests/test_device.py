@@ -28,7 +28,7 @@ def timings(monkeypatch):
     monkeypatch.setattr(dev, 'accelerator', lambda: 'mps')
     times = {}
 
-    def fake(task, device, threads):
+    def fake(task, device, threads, n_networks=1):
         assert device in times, f"{device} was timed"
         return times[device]
     monkeypatch.setattr(dev, '_time', fake)
@@ -128,6 +128,27 @@ def test_a_timed_step_holds_no_more_rows_than_the_task_trains_on(monkeypatch):
                                    time_steps=True))
     n_train = 4 - held_out_rows(4, params['train_fraction'])
     assert held and max(held) == n_train and timed['steps_per_epoch'] == 1
+
+
+@pytest.mark.parametrize('n_rows, max_epochs, n_networks, expected', [(4, 1, 2, 2), (1000, 100, 1, 25)])
+def test_the_timing_takes_no_more_steps_than_the_trainings_of_its_list(monkeypatch, n_rows, max_epochs, n_networks,
+                                                                     expected):
+    """Two networks that train one step each let the timing take two steps. A long training lets it take its 5 untimed
+    and 20 timed steps."""
+    from neural_mi.training.trainer import Trainer
+    taken, step = [], Trainer._step
+
+    def counting(self, dataset, batch_idx, scaler):
+        taken.append(len(batch_idx))
+        return step(self, dataset, batch_idx, scaler)
+
+    monkeypatch.setattr(Trainer, '_step', counting)
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((n_rows, 3)).astype(np.float32)
+    params = base_settings({'device': 'cpu', 'batch_size': 64, 'max_epochs': max_epochs})
+    run_training_task(Task(rows_of(x, x + rng.standard_normal(x.shape).astype(np.float32), params), params,
+                           time_steps=True, n_networks=n_networks))
+    assert len(taken) == expected
 
 
 def test_a_call_that_names_no_device_records_the_one_it_used():

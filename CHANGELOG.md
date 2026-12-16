@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the timing of the device takes no more steps than the call trains (F-60)
+
+- A call that names no device times training steps of its first network before it chooses a device (`runner.choose_device`). The timing now takes no more steps than the networks of the list train together, the untimed steps included (`Task.n_networks`, `Trainer.seconds_per_step(..., most=...)`). A long training takes its 5 untimed and 20 timed steps as before. `nmi.mi(x, x, window_size=5200, step_size=5000, model=nmi.Model(encoder='transformer', hidden_dim=16, embedding_dim=8), training=nmi.Training(max_epochs=1))` trains one step. Its timing took 25 steps of about 1.07 s each and now takes one, so the call returns in 5 s. The owner decided this on 15 Dec 2026.
+
 ### Changed: the values of a list run in parallel, as the pairs do (F-49)
 
 - The trainings of every value of a list of lags or of windows, or of a grid over a setting of the rows, go to the runner in one list with the `n_workers` of the call, as the trainings of every pair of channels do. The engine prepares each value from the seed of the call (`engine._prepare`) and then runs the producers of every value together (`engine._results`). `analyses.produce` takes the plans of all values. Each producer is a generator that hands its trainings to the runner in batches (`runner.Batch`, `runner.drive`), so the rounds of the fit of `dimensionality()` hand over their batches together as well. `permutation.permutation_nulls` takes the plans of all values and runs the trials of every value in one list.

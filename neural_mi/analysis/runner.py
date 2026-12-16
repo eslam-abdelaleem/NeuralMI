@@ -21,7 +21,8 @@ the CPU. Parallel workers that share one GPU wait for each other, while each wor
 CPU.
 
 A call that names a device keeps it. Otherwise the process that is about to run the first trainings of the call
-times a few training steps of their first network on the CPU, with the threads that each worker would get. If
+times a few training steps of their first network on the CPU, with the threads that each worker would get, and
+no more steps than these trainings take together. If
 all these trainings together would take less than ``GPU_WORTH_SECONDS`` on the CPU, a GPU could save too little
 to be worth timing, and the CPU is used. Otherwise the same steps are timed on the GPU. The GPU is used if it is
 at least ``GPU_MARGIN`` times faster than the CPU workers together. The choice holds for the rest of the call
@@ -250,7 +251,7 @@ def choose_device(tasks: List[Task], n_workers: int) -> str:
         return 'cpu'
     n_parallel = max(1, min(n_workers, len(tasks)))
     threads = threads_per_worker(n_parallel) if n_parallel > 1 else None
-    cpu_step, steps_per_epoch = _time(tasks[0], 'cpu', threads)
+    cpu_step, steps_per_epoch = _time(tasks[0], 'cpu', threads, len(tasks))
     cpu_total = cpu_step * steps_per_epoch * tasks[0].settings['max_epochs'] * len(tasks) / n_parallel
     cpu_took = f"a training step of the first network took {cpu_step * 1e3:.1f} ms on the CPU" + (
         f", with {threads} thread(s) in each of {n_parallel} workers" if n_parallel > 1 else "")
@@ -259,7 +260,7 @@ def choose_device(tasks: List[Task], n_workers: int) -> str:
                     f"NeuralMI times {gpu} only when the training would take {GPU_WORTH_SECONDS:.0f} s or more on the "
                     f"CPU. Name a device to choose it yourself.")
         return 'cpu'
-    gpu_step, _ = _time(tasks[0], gpu, None)
+    gpu_step, _ = _time(tasks[0], gpu, None, len(tasks))
     device = gpu if cpu_step >= GPU_MARGIN * n_parallel * gpu_step else 'cpu'
     gpu_note = ", which the workers would share" if n_parallel > 1 else ""
     logger.info(f"Training on {'the CPU' if device == 'cpu' else device}: {cpu_took}, and {gpu_step * 1e3:.1f} ms "
@@ -267,13 +268,15 @@ def choose_device(tasks: List[Task], n_workers: int) -> str:
     return device
 
 
-def _time(task: Task, device: str, threads: Optional[int]):
-    """Seconds per training step of the task's network on ``device`` and its steps per epoch."""
+def _time(task: Task, device: str, threads: Optional[int], n_networks: int = 1):
+    """Seconds per training step of the task's network on ``device`` and its steps per epoch. The timing takes no
+    more steps than the ``n_networks`` networks of the list train together."""
     previous = torch.get_num_threads()
     if threads is not None:
         torch.set_num_threads(threads)
     try:
-        timed = run_training_task(replace(task, settings={**task.settings, 'device': device}, time_steps=True))
+        timed = run_training_task(replace(task, settings={**task.settings, 'device': device}, time_steps=True,
+                                          n_networks=n_networks))
     finally:
         torch.set_num_threads(previous)
     return timed['seconds_per_step'], timed['steps_per_epoch']

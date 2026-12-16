@@ -47,6 +47,8 @@ class Task:
     ``keep_trained`` returns the record of the training run with the trainer under ``TRAINED_KEY``, for
     ``coding_precision()``.
     ``time_steps`` times training steps instead of training (:func:`neural_mi.analysis.runner.choose_device`).
+    ``n_networks`` is the number of networks of the list that a timing stands for, so that the timing takes no more
+    steps than they train together.
     """
     rows: TermRows
     settings: Dict[str, Any]
@@ -56,6 +58,7 @@ class Task:
     term: bool = False
     keep_trained: bool = False
     time_steps: bool = False
+    n_networks: int = 1
 
 
 # The key of the result of a task that keeps its network (Task.keep_trained): the record of its training run
@@ -264,11 +267,14 @@ def _train(task: Task, dataset, rows, sizes: Dict[str, Any], device, task_seed, 
     trainer = _trainer(critic, decoder_x, decoder_y, settings, device, task_seed, shift_seed)
     if task.time_steps:
         # neural_mi.analysis.runner.choose_device times this network's training steps instead of training it. A
-        # timed step holds the rows that a training step holds: batch_size rows, and at most the training rows.
+        # timed step holds the rows that a training step holds: batch_size rows, and at most the training rows. The
+        # timing takes no more steps than the networks of its list train together (Task.n_networks).
         n_train = len(dataset) - held_out_rows(len(dataset), setting(settings, 'train_fraction'))
         batch_size = max(1, min(settings['batch_size'], n_train))
-        return {'seconds_per_step': trainer.seconds_per_step(dataset, batch_size),
-                'steps_per_epoch': -(-n_train // batch_size)}
+        steps_per_epoch = -(-n_train // batch_size)
+        trained = steps_per_epoch * setting(settings, 'max_epochs') * task.n_networks
+        return {'seconds_per_step': trainer.seconds_per_step(dataset, batch_size, most=trained),
+                'steps_per_epoch': steps_per_epoch}
     try:
         # The trainer reads every setting of the task from its settings, with the defaults of the schema.
         run = trainer.train(dataset, settings)

@@ -769,10 +769,15 @@ class Trainer:
         else:
             self.optimizer.step()
 
-    def seconds_per_step(self, dataset, batch_size: int, n_steps: int = 20, n_warmup: int = 5) -> float:
+    def seconds_per_step(self, dataset, batch_size: int, n_steps: int = 20, n_warmup: int = 5,
+                         most: Optional[int] = None) -> float:
         """Wall time of one training step on this trainer's device, after ``n_warmup`` untimed
-        steps that let the device settle. The steps train the network, so time a trainer that
-        is thrown away afterwards."""
+        steps that let the device settle. ``most`` caps the steps that it takes, the untimed ones
+        included: it times at most ``most`` steps and lets the device settle for the steps that are
+        left. The steps train the network, so time a trainer that is thrown away afterwards."""
+        if most is not None:
+            n_steps = max(1, min(n_steps, most))
+            n_warmup = max(0, min(n_warmup, most - n_steps))
         scaler = self._amp_scaler()
         rows = torch.randperm(len(dataset))
         self._train_mode()
