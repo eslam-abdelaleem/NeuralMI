@@ -340,6 +340,42 @@ class TestSpikePermutationShuffle:
         y_data = [np.array([1.0, 2.0]), np.array([3.0, 4.5])]
         assert spike_population_extent(y_data) == (1.0, 4.5)
 
+    def test_the_extent_of_trains_in_any_order_is_the_extent_of_the_sorted_trains(self):
+        """The extent runs from the earliest spike to the latest one, whatever the order of the times of a train."""
+        from neural_mi.data.processors.spikes import spike_population_extent
+        trains = self._make_population()
+        mixer = np.random.default_rng(1)
+        for other in ([mixer.permutation(train) for train in trains], [train[::-1] for train in trains]):
+            assert spike_population_extent(other) == spike_population_extent(trains)
+            assert spike_population_extent(other, 100.0) == spike_population_extent(trains, 100.0)
+
+    @pytest.mark.parametrize('method', ['circular', 'block'])
+    @pytest.mark.parametrize('settings', [{}, {'bin_size': 0.25}], ids=['spike times', 'binned spikes'])
+    def test_trains_in_any_order_get_the_null_of_the_sorted_trains(self, method, settings):
+        """A trial moves the spikes of X inside the extent of the population. Trains whose times a caller gives in
+        another order than time have the extent of the sorted trains, so they get the same null and the same p-value.
+        A trial moves X, so the null is no copy of the estimate."""
+        base = np.sort(np.random.default_rng(0).uniform(0, 100, 150))
+        x, y = ([np.sort(base + np.random.default_rng(seed).normal(0, 0.05, 150)) for _ in range(4)]
+                for seed in (1, 2))
+        mixer = np.random.default_rng(5)
+
+        def tested(x, y):
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore')
+                result = nmi.mi(nmi.Spikes(x, **settings), nmi.Spikes(y, **settings), window_size=1.0,
+                                permutation=nmi.Permutation(n_permutations=4, shuffle_method=method),
+                                estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
+            null = [float(value) for value in np.ravel(result.get('null_distribution'))]
+            return result.estimate, null, float(result.dataframe['p_value'].iloc[0])
+
+        estimate, null, p_value = tested(x, y)
+        assert len(null) == 4 and all(value < estimate for value in null) and p_value == pytest.approx(1 / 5)
+        assert tested([mixer.permutation(train) for train in x], [mixer.permutation(train) for train in y]) == (
+            estimate, null, p_value)
+        assert tested([train[::-1].copy() for train in x], [train[::-1].copy() for train in y]) == (
+            estimate, null, p_value)
+
     def test_an_unknown_shuffle_method_raises(self):
         x, y = np.random.randn(200, 1).astype('float32'), np.random.randn(200, 1).astype('float32')
         with pytest.raises(ValueError, match="shuffle_method"):

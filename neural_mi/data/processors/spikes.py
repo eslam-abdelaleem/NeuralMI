@@ -47,8 +47,9 @@ def spike_population_extent(spikes, duration: Optional[float] = None) -> Tuple[f
     otherwise the latest spike of any neuron. A population without a spike starts at 0 and ends at ``duration``,
     or at 0 without it."""
     valid = [np.asarray(st) for st in spikes if len(st) > 0]
-    t_start = min((st[0] for st in valid), default=0.0)
-    t_end = float(duration) if duration is not None else max((st[-1] for st in valid), default=0.0)
+    # The trains of a caller come in any order, so the extent reads the smallest and the largest time of each.
+    t_start = min((st.min() for st in valid), default=0.0)
+    t_end = float(duration) if duration is not None else max((st.max() for st in valid), default=0.0)
     return float(t_start), float(t_end)
 
 

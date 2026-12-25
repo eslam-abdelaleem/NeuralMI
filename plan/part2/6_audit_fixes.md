@@ -3210,3 +3210,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-67 A call checks every signal, reads every form of a number and judges a grid by its configurations
 - [x] F-68 The test of the start method of a pool holds on every supported Python
 - [x] F-69 The check of a grid reads every configuration of a large grid
+- [x] F-70 A grid keeps the warning of a filter beside a smoothing function, text among objects is refused and the permutation test reads spike trains in any order

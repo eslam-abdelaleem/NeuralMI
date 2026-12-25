@@ -5,10 +5,13 @@ A setting counts when the caller writes it, also at its default value. A group a
 the caller wrote, and the public function passes on which of its own settings the caller wrote. Each test below writes
 one setting where the call does not read it, and the same setting where the call reads it.
 """
+import random
 import warnings
+from dataclasses import fields
 
 import numpy as np
 import pytest
+import torch
 
 import neural_mi as nmi
 from neural_mi import validation
@@ -158,6 +161,19 @@ ONE_EPOCH = nmi.Training(max_epochs=1, batch_size=64)
 QUIET = dict(show_progress=False, seed=0, verbose=False)
 
 
+def _same(curve):
+    """A function of a caller that smooths the held-out curve: it returns the curve as it is."""
+    return list(curve)
+
+
+def _halved(curve):
+    """A second function of a caller that smooths the held-out curve."""
+    return [value / 2 for value in curve]
+
+
+_IN_THEIR_PLACE = "(Evaluation(custom_smoothing_fn=...) smooths the held-out curve in their place)"
+
+
 class TestAFixedSettingBesideAGrid:
     """A fixed setting has no effect when no configuration of the grid reads it. The warning reads each
     configuration with the groups and the estimator of that configuration."""
@@ -173,6 +189,8 @@ class TestAFixedSettingBesideAGrid:
                        sweep_grid={'use_variational': [True, False]}, **QUIET),
         lambda: nmi.mi(X, Y, model=nmi.Model(embedding_dim=8), training=ONE_EPOCH, estimator=nmi.Estimator('ksg'),
                        sweep_grid={'estimator': ['infonce']}, **QUIET),
+        lambda: nmi.mi(X, Y, evaluation=nmi.Evaluation(curve_smoothing_sigma=2.0), training=ONE_EPOCH,
+                       sweep_grid={'custom_smoothing_fn': [None, _same]}, **QUIET),
     ])
     def test_a_setting_that_a_configuration_reads_warns_about_nothing(self, call):
         assert not any('trains no network' in said or '=...)' in said for said in _unread(_said(call)))
@@ -189,6 +207,17 @@ class TestAFixedSettingBesideAGrid:
         (lambda: nmi.mi(ROWS, ROWS, model=nmi.Model(n_heads=2, embedding_dim=4, hidden_dim=8), training=ONE_EPOCH,
                         sweep_grid={'encoder': ['mlp']}, **QUIET),
          "Model(n_heads=...) (applies to the encoder 'transformer')"),
+        # A filter of the held-out curve beside the function that replaces it, in a grid over another setting, over
+        # the estimator and over the function itself.
+        (lambda: nmi.mi(X, Y, evaluation=nmi.Evaluation(custom_smoothing_fn=_same, curve_smoothing_sigma=2.0),
+                        training=ONE_EPOCH, sweep_grid={'hidden_dim': [8, 16]}, **QUIET),
+         f"Evaluation(curve_smoothing_sigma=...) {_IN_THEIR_PLACE}"),
+        (lambda: nmi.mi(X, Y, evaluation=nmi.Evaluation(custom_smoothing_fn=_same, curve_median_window=3),
+                        training=ONE_EPOCH, sweep_grid={'estimator': ['infonce', 'smile']}, **QUIET),
+         f"Evaluation(curve_median_window=...) {_IN_THEIR_PLACE}"),
+        (lambda: nmi.mi(X, Y, evaluation=nmi.Evaluation(curve_smoothing_sigma=2.0), training=ONE_EPOCH,
+                        sweep_grid={'custom_smoothing_fn': [_same, _halved]}, **QUIET),
+         f"Evaluation(curve_smoothing_sigma=...) {_IN_THEIR_PLACE}"),
     ])
     def test_a_setting_that_no_configuration_reads_is_named(self, call, text):
         assert sum(text in said for said in _unread(_said(call))) == 1
@@ -212,6 +241,15 @@ class TestAKeyOfTheGridThatNoConfigurationReads:
         (lambda: nmi.mi(X, Y, estimator=nmi.Estimator('infonce'),
                         sweep_grid={'estimator': ['ksg'], 'max_epochs': [1, 2]}, **QUIET),
          'max_epochs', r"Training\(max_epochs=...\) \(Estimator\('ksg'\) trains no network"),
+        # A filter of the held-out curve where the function of the caller replaces it in every configuration.
+        (lambda: nmi.mi(X, Y, evaluation=nmi.Evaluation(custom_smoothing_fn=_same), training=ONE_EPOCH,
+                        sweep_grid={'curve_smoothing_sigma': [1.0, 2.0]}, **QUIET),
+         'curve_smoothing_sigma', r"Evaluation\(curve_smoothing_sigma=...\) \(Evaluation\(custom_smoothing_fn=...\) "
+                                  r"smooths the held-out curve in their place\)"),
+        (lambda: nmi.mi(X, Y, training=ONE_EPOCH,
+                        sweep_grid={'curve_median_window': [1, 3], 'custom_smoothing_fn': [_same, _halved]}, **QUIET),
+         'curve_median_window', r"Evaluation\(curve_median_window=...\) \(Evaluation\(custom_smoothing_fn=...\) "
+                                r"smooths the held-out curve in their place\)"),
     ])
     def test_the_key_is_refused_with_the_reason(self, call, key, reason):
         with warnings.catch_warnings():
@@ -227,6 +265,8 @@ class TestAKeyOfTheGridThatNoConfigurationReads:
         (lambda: nmi.mi(X, Y, training=ONE_EPOCH, sweep_grid={'split_method': ['blocked', 'random'],
                                                                'n_test_blocks': [3, 5]}, **QUIET), 4),
         (lambda: nmi.mi(X, Y, training=ONE_EPOCH, sweep_grid={'train_fraction': [0.7, 0.9]}, **QUIET), 2),
+        (lambda: nmi.mi(X, Y, training=ONE_EPOCH, sweep_grid={'curve_smoothing_sigma': [0.5, 2.0],
+                                                               'custom_smoothing_fn': [None, _same]}, **QUIET), 4),
     ])
     def test_a_key_that_a_configuration_reads_runs(self, call, rows):
         with warnings.catch_warnings():
@@ -263,3 +303,82 @@ class TestAGridOfManyConfigurations:
             validation.warn_ineffective_settings('estimate', nmi.Model(n_heads=2), None,
                                                  grid={'encoder': encoders, 'embedding_dim': [8, 16], **MANY})
         assert sum('Model(n_heads=...)' in str(warning.message) for warning in caught) == named
+
+
+class _OwnEncoder(torch.nn.Module):
+    def __init__(self, input_dim=4, embedding_dim=8, hidden_dim=16):
+        super().__init__()
+        self.net = torch.nn.Linear(input_dim, embedding_dim)
+
+    def forward(self, x):
+        return self.net(x.flatten(1))
+
+
+class _OwnCritic(torch.nn.Module):
+    def __init__(self, embedding_dim=8):
+        super().__init__()
+
+    def forward(self, x, y):
+        return x @ y.T
+
+
+# The values among which a setting is drawn when the check reads its value to decide about another setting.
+_DRAWN = {
+    'encoder': sorted(validation.ENCODERS), 'encoder_y': sorted(validation.ENCODERS),
+    'critic': sorted(validation.CRITICS), 'custom_encoder': [_OwnEncoder], 'custom_encoder_y': [_OwnEncoder],
+    'custom_critic': [_OwnCritic],
+    'custom_smoothing_fn': [_same], 'scheduler': ['step'], 'split_method': ['random', 'blocked'],
+    'train_indices': [np.arange(80)], 'test_indices': [np.arange(80, 100)], 'track_embeddings': [True, False, 0.5],
+    'track_train_mi': [True, False], 'units': ['bits', 'nats'], 'save_best_model_path': ['model.pt'],
+    'scheduler_params': [{'step_size': 1}], 'hidden_dim_head': [8], 'n_layers_head': [1],
+}
+# A setting of this list is written in one call of twenty, so that the calls without it stay frequent.
+_RARE = ('custom_encoder', 'custom_encoder_y', 'custom_critic', 'train_indices', 'test_indices')
+
+
+def _a_value(name, rng):
+    """A value of the setting ``name`` that is not None."""
+    if name in _DRAWN:
+        return rng.choice(_DRAWN[name])
+    entry = validation.BASE_PARAMS_SCHEMA[name]
+    kinds = entry['type'] if isinstance(entry['type'], tuple) else (entry['type'],)
+    if bool in kinds:
+        return rng.choice([True, False])
+    if entry.get('default') is not None:
+        return entry['default']
+    return {int: 2, float: 0.5, str: 'mlp', dict: {}}[next(kind for kind in kinds if kind in (int, float, str, dict))]
+
+
+class TestTheWarningWithAndWithoutAGrid:
+    """A call without a grid asks once which of its settings it does not read. A call with a grid over a setting of
+    a group asks at each configuration. A grid of one configuration that sets a setting to its default changes
+    nothing, so the warning has the same text with the grid and without it. The test draws the fixed settings from
+    every setting of the five groups. It calls the warning itself, so it trains nothing."""
+
+    GROUPS = (nmi.Model, nmi.Training, nmi.Output, nmi.Evaluation, nmi.Split)
+
+    def test_a_grid_that_changes_nothing_keeps_the_text_of_the_warning(self):
+        rng = random.Random(0)
+        names = {f.name for cls in self.GROUPS for f in fields(cls)}
+        written, with_a_warning = set(), 0
+        for _ in range(4000):
+            fixed = {}
+            for cls in self.GROUPS:
+                chosen = {f.name: _a_value(f.name, rng) for f in fields(cls) if f.name != 'max_epochs'
+                          and rng.random() < (0.05 if f.name in _RARE else 0.25)}
+                fixed[cls] = cls(**chosen) if chosen or rng.random() < 0.5 else None
+                written |= set(chosen)
+            estimator = rng.choice([None, nmi.Estimator('ksg'), nmi.Estimator('infonce'), nmi.Estimator('smile')])
+            call = dict(output=fixed[nmi.Output], split=fixed[nmi.Split], estimator=estimator,
+                        several_terms=rng.random() < 0.3, evaluation=fixed[nmi.Evaluation],
+                        windowed=rng.random() < 0.5)
+            analysis = rng.choice(sorted(validation.ANALYSES))
+            alone, beside_a_grid = (
+                _said(lambda: validation.warn_ineffective_settings(analysis, fixed[nmi.Model], fixed[nmi.Training],
+                                                                   grid=grid, **call))
+                for grid in (None, {'max_epochs': [300]}))
+            assert alone == beside_a_grid, (analysis, fixed, estimator)
+            with_a_warning += bool(alone)
+        # The draws cover each setting of the groups but the key of the grid, and most of them warn.
+        assert written == names - {'max_epochs'}
+        assert with_a_warning > 3000

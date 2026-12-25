@@ -108,6 +108,25 @@ class TestSignalsOfDifferentLength:
         assert ("The signals cover different stretches of time. The windows read the stretch from 5 to 40 that every "
                 "signal covers, so they leave out 50 of the 400 samples of `x`.") in lines
 
+    def test_spike_trains_in_any_order_cover_the_stretch_of_the_sorted_trains(self):
+        """A population of spike trains covers the stretch from its earliest spike to its latest one. The line of
+        the log names that stretch for trains whose times come in another order than time."""
+        rng = np.random.default_rng(0)
+        x = [np.sort(rng.uniform(0, 100, 150)) for _ in range(3)]
+        y = [train[train < 60] for train in x]
+
+        def stretch(x, y):
+            _, lines, _ = _said(lambda: nmi.mi(nmi.Spikes(x), nmi.Spikes(y), window_size=1.0, **KSG))
+            return [line for line in lines if 'cover different stretches' in line]
+
+        said = stretch(x, y)
+        assert len(said) == 1
+        start, end = map(float, re.search(r"the stretch from (\S+) to (\S+) that", said[0]).groups())
+        assert start == pytest.approx(min(train.min() for train in x), abs=1e-3)
+        assert end == pytest.approx(max(train.max() for train in y), abs=1e-3)
+        assert stretch([train[::-1].copy() for train in x], [train[::-1].copy() for train in y]) == said
+        assert stretch([rng.permutation(train) for train in x], [rng.permutation(train) for train in y]) == said
+
     def test_two_plain_arrays_of_different_length_warn_with_both_counts(self):
         x = np.random.default_rng(0).normal(size=(300, 1))
         result, _, said = _said(lambda: nmi.mi(x, x[:250], window_size=5, **KSG))

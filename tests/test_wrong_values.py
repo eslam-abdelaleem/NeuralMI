@@ -182,6 +182,43 @@ def test_values_that_read_as_numbers_run_as_rows_and_as_a_signal_under_a_window(
                   **seeded).estimate == of_floats
 
 
+@pytest.mark.parametrize('text', [['1', '2', '10'], [b'1', b'2', b'3'], [0, '1', 2.0]],
+                         ids=['text of digits', 'bytes of digits', 'numbers and text'])
+def test_text_among_objects_is_no_number(text):
+    """An array of objects reads as numbers when each object is a number. Text is refused also where it spells a
+    number, in each form of a signal: a categorical and a continuous record under a window, a plain array under a
+    window, rows built already and the third signal of a call."""
+    values = np.empty((len(LABELS), 1), dtype=object)
+    for row, label in enumerate(np.ravel(LABELS)):
+        values[row, 0] = text[int(label) % 3]
+    floats = np.ravel(LABELS)[:, None].astype(float)
+    for call, word in [(lambda: nmi.mi(nmi.Categorical(values), nmi.Categorical(LABELS), window_size=1, **KSG), 'x'),
+                       (lambda: nmi.mi(nmi.Continuous(values), nmi.Continuous(floats), window_size=1, **KSG), 'x'),
+                       (lambda: nmi.mi(values, floats, window_size=1, **KSG), 'x'),
+                       (lambda: nmi.mi(values, floats, **KSG), 'x'),
+                       (lambda: nmi.conditional_mi(floats, floats, given=nmi.Categorical(values), window_size=1,
+                                                   **KSG), 'given')]:
+        _refused(call, TypeError, rf"`{word}` must contain numeric data and holds type object.")
+
+
+def test_objects_that_are_numbers_read_as_the_floats_of_their_values():
+    """Each kind of object that is a number gives the estimate of the same values as floats, and None among them is
+    refused as a value that is not finite."""
+    import decimal
+    import fractions
+    floats = np.ravel(LABELS)[:, None].astype(float)
+    of_floats = nmi.mi(nmi.Continuous(floats), nmi.Continuous(Y[:len(floats)]), window_size=1, seed=0, **KSG).estimate
+    for kind in (float, int, decimal.Decimal, fractions.Fraction, np.float32):
+        values = np.empty(floats.shape, dtype=object)
+        for row, value in enumerate(np.ravel(LABELS)):
+            values[row, 0] = kind(int(value))
+        assert nmi.mi(nmi.Continuous(values), nmi.Continuous(Y[:len(floats)]), window_size=1, seed=0,
+                      **KSG).estimate == of_floats
+    values[0, 0] = None
+    _refused(lambda: nmi.mi(nmi.Continuous(values), nmi.Continuous(Y[:len(floats)]), window_size=1, **KSG),
+             ValueError, r"`x` holds 1 value that is NaN or infinite, in channel 0.")
+
+
 def test_nan_and_infinity_are_refused(no_training):
     """A NaN is refused for every number. Infinity is refused where the code cannot use it, as for a share."""
     _refused(lambda: nmi.mi(X, Y, evaluation=nmi.Evaluation(peak_fraction=float('nan')), **NET), ValueError,

@@ -7,6 +7,7 @@ before starting a potentially long-running analysis.
 """
 import dataclasses
 import itertools
+import numbers
 import warnings
 from collections import OrderedDict
 from dataclasses import fields
@@ -63,11 +64,17 @@ ARRAY_KINDS = (np.ndarray, torch.Tensor, list)
 
 def holds_numbers(array: np.ndarray) -> bool:
     """Whether the values of an array read as numbers: numbers, bools and objects that are numbers. ``None`` among
-    such objects reads as NaN. The check of a signal and the check of the stream of a record both read it."""
+    such objects reads as NaN. Text is no number, also where it spells one, as in ``'10'``. The check of a signal and
+    the check of the stream of a record both read it."""
     if np.issubdtype(array.dtype, np.number) or array.dtype == bool:
         return True
+    if array.dtype != object:
+        return False
+    kinds = {type(value) for value in array.flat}
+    if not all(issubclass(kind, (numbers.Number, np.bool_, type(None))) for kind in kinds):
+        return False
     try:
-        return array.dtype == object and array.astype(float) is not None
+        return array.astype(float) is not None
     except (TypeError, ValueError):
         return False
 
@@ -814,7 +821,8 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         blocked = [key for key in ('n_test_blocks', 'split_gap_fraction') if set_away(split, key)]
         if blocked:
             groups.append((blocked, f"{named_settings(blocked)} (Split(split_method='blocked') only)"))
-    if set_away(evaluation, 'custom_smoothing_fn'):
+    # The function of the caller replaces the two filters where it is set, whichever settings are asked about.
+    if evaluation is not None and evaluation.custom_smoothing_fn is not None:
         filters = [key for key in ('curve_smoothing_sigma', 'curve_median_window') if set_away(evaluation, key)]
         if filters:
             groups.append((filters, f"{named_settings(filters)} (Evaluation(custom_smoothing_fn=...) smooths the "
