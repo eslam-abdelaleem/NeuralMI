@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Tests: the test of the initializer of a worker puts back the mark of a worker (F-71)
+
+- `test_a_worker_starts_with_the_words_of_the_call` of `tests/test_signals.py` calls the initializer of a worker of the pool in the process of the tests. The initializer marks the process as a worker. The test put back the words of the call, the threads and the levels of the log, but it left the mark. Every later test of the same process then ran as in a worker. `test_a_worker_knows_that_it_is_one_and_uses_its_share_of_the_cores` of `tests/test_parallel.py` failed when it ran after that test in one process.
+- The test now puts the mark back and asserts that the initializer set it. No file of the package changes.
+- The two files pass in one process in both orders. The whole suite passes under Python 3.11.13 (3820 passed, 68 skipped). It also passes under Python 3.13.18 with the test files of each process in the reverse order of the alphabet (3886 passed, 2 skipped).
+
 ### Fixed: a grid keeps the warning of a filter beside a smoothing function, text among objects is refused and the permutation test reads spike trains in any order (F-70)
 
 - Two readers reviewed the steps F-66, F-67 and F-69. The step repairs three faults that they found and that a written rule settles. The first two came with the step F-67. The third is older.

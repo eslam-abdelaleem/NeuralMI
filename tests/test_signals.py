@@ -349,15 +349,18 @@ def test_the_data_layer_names_a_signal_with_the_word_of_the_call():
 
 
 def test_a_worker_starts_with_the_words_of_the_call():
-    """The initializer of a worker of the pool sets the words. The test puts back what it changes in this process."""
-    from neural_mi import parallel
+    """The initializer of a worker of the pool sets the words. The test puts back what it changes in this process:
+    the words, the threads, the levels of the log and the mark of a worker (``messages.in_worker``)."""
+    from neural_mi import messages, parallel
     from neural_mi.messages import SIGNAL_WORDS, logger, signal_name
-    saved, threads = dict(SIGNAL_WORDS), torch.get_num_threads()
+    saved, threads, was_a_worker = dict(SIGNAL_WORDS), torch.get_num_threads(), messages.in_worker()
     levels = [logger.level] + [h.level for h in logger.handlers]
     try:
         parallel._init_worker(logger.level, threads, {'x': 'source', 'y': 'target'})
         assert signal_name('y') == '`target`'
+        assert messages.in_worker()
     finally:
+        messages._IN_WORKER = was_a_worker
         SIGNAL_WORDS.clear()
         SIGNAL_WORDS.update(saved)
         torch.set_num_threads(threads)
