@@ -188,6 +188,23 @@ def _refuse_missing(function: str, signal: str) -> None:
     raise TypeError(f"{function}() needs the signal `{signal}`, and it got None.")
 
 
+def _signals_by_name(data: Any) -> dict:
+    """The signals of a call of custom_quantity() by name. A dict and pairs of a name and a signal are read as
+    ``dict()`` reads them. One signal in place of the dict, any other value that is no dict and a dict without a
+    signal are refused with the form that the function takes."""
+    form = "custom_quantity() takes `data` as a dict of the signals of the call by name, as in {'x': x, 'y': y}."
+    try:
+        # dict() reads the rows of an array of two columns as pairs, so an array or a tensor is refused before it.
+        signals = None if isinstance(data, (np.ndarray, torch.Tensor)) else dict(data)
+    except (TypeError, ValueError):
+        signals = None
+    if signals is None:
+        raise TypeError(f"{form} It is of the type {type(data).__name__}.")
+    if not signals:
+        raise ValueError(f"{form} It holds no signal.")
+    return signals
+
+
 def _refuse_binding(function: str, signature: inspect.Signature, args: tuple, kwargs: dict) -> None:
     """Refuse a call whose arguments do not fit the signature of ``function``: too many signals by position, or an
     argument without a default that the call left out. A missing ``given`` gets the message of
@@ -256,6 +273,8 @@ def _named(function):
                 raise TypeError(f"{name}() takes `{signal}` as an array or as a record of its kind, as in "
                                 f"nmi.Continuous(data). It is a dict. custom_quantity() takes the signals of a call as "
                                 f"a dict.")
+        if name == 'custom_quantity':
+            bound.arguments['data'] = _signals_by_name(bound.arguments['data'])
         # The second signal may be left out only when the call asks for the pairs of the channels of the first.
         if 'y' in accepted and 'pairwise' in accepted and bound.arguments.get('y') is None \
                 and bound.arguments.get('pairwise', False) is False:

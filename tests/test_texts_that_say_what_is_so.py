@@ -98,6 +98,26 @@ class TestTheRuleOnNames:
         assert _refusal(lambda: nmi.dimensionality({'x': X}, **FAST)).startswith(
             "dimensionality() takes `x` as an array or as a record of its kind")
 
+    @pytest.mark.parametrize('data, kind', [(np.hstack([X, Y]), 'ndarray'), (X, 'ndarray'), (X[:, 0], 'ndarray'),
+                                            ([X, Y], 'list'), ((X, Y), 'tuple'), (nmi.Continuous(X), 'Continuous'),
+                                            ('xy', 'str'), (3, 'int')])
+    def test_a_signal_is_no_dict_of_signals(self, data, kind):
+        """custom_quantity() takes its signals by name. A value of another form is refused with that form."""
+        spec = {'A': [('x', -1)], 'B': [('y', 0)]}
+        assert _refusal(lambda: nmi.custom_quantity(data, spec, **KSG)) == (
+            "custom_quantity() takes `data` as a dict of the signals of the call by name, as in {'x': x, 'y': y}. "
+            f"It is of the type {kind}.")
+
+    def test_a_dict_without_a_signal_is_refused_and_pairs_of_a_name_and_a_signal_run(self):
+        spec = {'A': [('x', -1)], 'B': [('y', 0)]}
+        assert _refusal(lambda: nmi.custom_quantity({}, spec, **KSG)) == (
+            "custom_quantity() takes `data` as a dict of the signals of the call by name, as in {'x': x, 'y': y}. "
+            "It holds no signal.")
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            of_dict = nmi.custom_quantity({'x': X, 'y': Y}, spec, **KSG).estimate
+            assert nmi.custom_quantity([('x', X), ('y', Y)], spec, **KSG).estimate == of_dict
+
 
 class TestAResult:
 

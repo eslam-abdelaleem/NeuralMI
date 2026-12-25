@@ -124,3 +124,35 @@ def test_a_window_is_a_list_in_its_argument_and_no_key_of_the_grid():
     assert list(listed.dataframe['history_window']) == [1, 2]
     with pytest.raises(ValueError, match="takes 'history_window' as its own argument"):
         nmi.transfer_entropy(source=x, target=y, history_window=1, sweep_grid={'history_window': [1, 2]}, **fast)
+
+
+@pytest.mark.parametrize('key, values', [('history_window', [1, 2]), ('future_window', [1, 2]), ('stride', [1, 2]),
+                                         ('both_directions', [True, False])])
+def test_a_key_of_the_grid_that_is_an_argument_gets_a_form_that_runs(key, values):
+    """A window of a quantity takes a list, so the refusal of the key of the grid offers the list. The stride and
+    the choice of both directions take one value, so the refusal says that and offers no list."""
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((400, 2)).astype(np.float32)
+    y = (np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((400, 2))).astype(np.float32)
+    call = dict(source=x, target=y, estimator=nmi.Estimator('gaussian'), show_progress=False, seed=0)
+    with pytest.raises(ValueError) as refused:
+        nmi.transfer_entropy(**{'history_window': 1, **call}, sweep_grid={key: values})
+    text = str(refused.value)
+    assert text.startswith(f"transfer_entropy() takes '{key}' as its own argument.")
+    if f"{key}=[...]" in text:
+        assert len(nmi.transfer_entropy(**{'history_window': 1, **call, key: values}).dataframe) == 2
+    else:
+        assert text.endswith(f"The argument takes one value, so leave '{key}' out of sweep_grid and make one call "
+                             f"for each value.")
+        with pytest.raises(TypeError):
+            nmi.transfer_entropy(**{'history_window': 1, **call, key: values})
+
+
+def test_the_spec_of_a_custom_quantity_takes_one_value():
+    rng = np.random.default_rng(0)
+    x, y = rng.standard_normal((2, 400, 2))
+    spec = {'A': [('x', -1)], 'B': [('y', 0)]}
+    with pytest.raises(ValueError, match="custom_quantity\\(\\) takes 'spec' as its own argument. The argument takes "
+                                         "one value, so leave 'spec' out of sweep_grid"):
+        nmi.custom_quantity({'x': x, 'y': y}, spec, sweep_grid={'spec': [spec, spec]},
+                            estimator=nmi.Estimator('gaussian'), show_progress=False, seed=0)

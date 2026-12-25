@@ -25,7 +25,7 @@ from neural_mi.analysis.analyses import ANALYSES, named, networks_of, produce, v
 from neural_mi.analysis.pairwise import channel_pairs, check_pairs, n_channels, pair_rows
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room,
                                           permutation_nulls)
-from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
+from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity, takes_a_list
 from neural_mi.analysis.report import scaled_inputs
 from neural_mi.analysis.runner import one_call
 from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing, Rigorous,
@@ -356,8 +356,12 @@ def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict], functio
     kind, parameters = resolve_quantity(quantity, function)
     for name in given:
         if name in (sweep_grid or {}):
-            raise ValueError(f"{function or kind.name}() takes '{name}' as its own argument. Pass the values as {name}=[...] "
-                             f"and leave '{name}' out of sweep_grid.")
+            own = f"{function or kind.name}() takes '{name}' as its own argument."
+            # A window takes a list and runs every value. Every other argument of a quantity takes one value.
+            if takes_a_list(name, kind.parameters[name]):
+                raise ValueError(f"{own} Pass the values as {name}=[...] and leave '{name}' out of sweep_grid.")
+            raise ValueError(f"{own} The argument takes one value, so leave '{name}' out of sweep_grid and make one "
+                             f"call for each value.")
     swept = {name: list(value) for name, value in parameters.items() if isinstance(value, list)}
     fixed = {name: (value[0] if name in swept else value) for name, value in parameters.items()}
     if swept:
@@ -1141,7 +1145,13 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
     for params in grid_settings(settings, grid, LOSS_SETTINGS):
         announce_loss(params)
 
-    DataValidator(x_data, y_data, processor_of['x'], processor_of['y'], names=kind.signals[:2]).validate()
+    # Every stream of the call passes the checks of one stream, under the word of the call for it. The first stream
+    # of a mapping without a stream 'x' has the name that the caller gave it.
+    first = 'x' if 'x' in call.streams else next(iter(call.streams))
+    others = [(stream.data, stream.processor, _argument_of(name, kind)) for name, stream in call.streams.items()
+              if name not in (first, 'y')]
+    DataValidator(x_data, y_data, processor_of['x'], processor_of['y'],
+                  names=(_argument_of(first, kind), kind.signals[1]), others=others).validate()
     # Checked per side, since the two sides can name different encoders and are read through their own
     # processor. A sequential encoder on Y with a static Y is the same mistake as on X. Every encoder a grid names
     # is checked. A quantity defined by time offsets builds its rows from raw (n_samples, n_channels) series. That is the

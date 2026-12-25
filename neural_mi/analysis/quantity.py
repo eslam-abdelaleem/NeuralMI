@@ -128,6 +128,12 @@ class Quantity:
         object.__setattr__(self, 'parameters', dict(parameters))
 
 
+def takes_a_list(name: str, schema: Mapping[str, Any]) -> bool:
+    """Whether a parameter of a kind takes a list and runs every value of it. A window does, a whole number of time
+    steps. The stride, a bool and a spec take one value."""
+    return name != 'stride' and schema['type'] is int
+
+
 def resolve_quantity(quantity, function: Optional[str] = None) -> Tuple[QuantityKind, Dict[str, Any]]:
     """The kind that ``quantity`` asks for, a :class:`Quantity` or the name of a kind, with every parameter of
     the kind: the value that the request gives, checked against its type and bounds, or else its default. A
@@ -151,7 +157,7 @@ def resolve_quantity(quantity, function: Optional[str] = None) -> Tuple[Quantity
         value = request.parameters[name]
         if name == 'stride':
             value = validate_stride(value, function or kind.name)
-        elif schema['type'] is int and isinstance(value, (list, tuple, range, np.ndarray)):
+        elif takes_a_list(name, schema) and isinstance(value, (list, tuple, range, np.ndarray)):
             # A list for a window runs every value, one preparation of the rows each, as a list for the window of a
             # call does (engine._grid_with_window).
             if len(value) == 0:

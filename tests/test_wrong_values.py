@@ -9,6 +9,7 @@ Each test passes wrong values at one kind of place and expects the refusal that 
 """
 import numpy as np
 import pytest
+import torch
 
 import neural_mi as nmi
 from neural_mi.training import trainer as trainer_module
@@ -124,6 +125,61 @@ def test_data_that_no_call_can_read_are_refused(no_training):
                             model=nmi.Model(encoder='cnn2d'), **NET),
              ValueError, r"Model\(encoder='cnn2d'\) reads images, rows of shape \(samples, channels, height, width\). "
                          r"The rows of `x` are of the shape \(200, 3, 5\).")
+
+
+THIRD = {
+    'conditional_mi': lambda third, base, **window: nmi.conditional_mi(base, base, given=third, **window, **KSG),
+    'interaction_information': lambda third, base, **window: nmi.interaction_information(base, base, third, **window,
+                                                                                       **KSG),
+    'conditional_transfer_entropy': lambda third, base, **window: nmi.conditional_transfer_entropy(
+        source=base, target=base, given=third, history_window=window['window_size'], **KSG),
+}
+
+
+@pytest.mark.parametrize('function', list(THIRD))
+def test_the_third_signal_of_a_call_passes_the_checks_of_the_first_two(no_training, function):
+    """The signal that a quantity conditions on is refused for what the first two signals are refused for: rows of
+    one axis, values that are no numbers, labels of text and a spike time below 0."""
+    call, word = THIRD[function], 'w' if function == 'interaction_information' else 'given'
+    text = np.array([['a', 'b']] * 240)
+    _refused(lambda: call(nmi.Continuous(text), nmi.Continuous(X), window_size=4), TypeError,
+             rf"`{word}` must contain numeric data and holds type <U1.")
+    # A function over time reads a spike signal at its bin. It takes no labels and no rows built already.
+    over_time = function == 'conditional_transfer_entropy'
+    binned = dict(bin_size=0.5) if over_time else {}
+    _refused(lambda: call(nmi.Spikes([np.r_[-1.0, SPIKES[0]], SPIKES[1]], **binned), nmi.Spikes(SPIKES, **binned),
+                          window_size=1.0),
+             ValueError, rf"{word}\[0\] contains negative spike times.")
+    if not over_time:
+        _refused(lambda: call(nmi.Categorical(text), nmi.Categorical(LABELS), window_size=4), TypeError,
+                 rf"`{word}` must contain numeric data and holds type <U1.")
+        _refused(lambda: call(X[:, 0], X), nmi.exceptions.DataShapeError,
+                 rf"{word} holds the rows of the call as given, of shape \(samples, channels\) or \(samples, "
+                 rf"channels, window\). It is a 1-D array. The rows of one channel are the column data\[:, None\]")
+
+
+@pytest.mark.parametrize('faulty', ['a', 'b', 'c'])
+def test_each_signal_of_a_custom_quantity_is_checked_under_the_name_that_the_caller_gave(no_training, faulty):
+    """Every signal of a dict of signals passes the checks of one stream. The refusal names the signal with its key."""
+    trains = {name: [np.r_[-1.0, SPIKES[0]]] if name == faulty else [SPIKES[0]] for name in 'abc'}
+    signals = {name: nmi.Spikes(train, bin_size=0.5) for name, train in trains.items()}
+    spec = {'A': [('a', -1)], 'B': [('b', 0)], 'C': [('c', -1)]}
+    _refused(lambda: nmi.custom_quantity(signals, spec, **KSG), ValueError,
+             rf"{faulty}\[0\] contains negative spike times.")
+
+
+def test_values_that_read_as_numbers_run_as_rows_and_as_a_signal_under_a_window():
+    """Bools and objects that are numbers read as numbers. A call takes them as rows built already and as the record
+    of a signal that its window cuts, and it returns what it returns for the same values as floats."""
+    floats, seeded = (X > 0).astype(float), dict(seed=0, **KSG)
+    for values in (X > 0, (X > 0).tolist(), floats.astype(object)):
+        assert nmi.mi(np.asarray(values), Y, **seeded).estimate == nmi.mi(floats, Y, **seeded).estimate
+        of_floats = nmi.mi(nmi.Continuous(floats), nmi.Continuous(Y), window_size=2, **seeded).estimate
+        assert nmi.mi(nmi.Continuous(values), nmi.Continuous(Y), window_size=2, **seeded).estimate == of_floats
+    of_floats = nmi.mi(nmi.Continuous(torch.tensor(floats)), nmi.Continuous(torch.tensor(Y)), window_size=2,
+                       **seeded).estimate
+    assert nmi.mi(nmi.Continuous(torch.tensor(X > 0)), nmi.Continuous(torch.tensor(Y)), window_size=2,
+                  **seeded).estimate == of_floats
 
 
 def test_nan_and_infinity_are_refused(no_training):

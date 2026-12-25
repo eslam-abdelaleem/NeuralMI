@@ -19,6 +19,8 @@ import sys
 from contextlib import contextmanager as _contextmanager
 from typing import Dict, Optional, Union
 
+import numpy as np
+
 def setup_logger(level: int = logging.INFO) -> logging.Logger:
     """Sets up and configures a logger instance.
 
@@ -158,7 +160,8 @@ def set_verbosity(level: Union[int, str]):
         If `level` is not a recognised verbosity level.
     """
     key = level.lower() if isinstance(level, str) else level
-    if key not in _VALID_VERBOSITY_LEVELS:
+    # A bool is no level. True equals the number 1, so the table of the levels would read it as 'error'.
+    if isinstance(key, (bool, np.bool_)) or key not in _VALID_VERBOSITY_LEVELS:
         raise ValueError(
             f"Invalid verbosity level: {level!r}. "
             f"Expected an integer from 0 to 4 or one of "

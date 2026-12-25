@@ -5,10 +5,12 @@ This module contains validators that are used by the main `run` function to
 ensure that the provided data and hyperparameters are valid and compatible
 before starting a potentially long-running analysis.
 """
+import dataclasses
+import itertools
 import warnings
 from collections import OrderedDict
 from dataclasses import fields
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
@@ -59,6 +61,17 @@ ALLOWED_VALUES = {
 ARRAY_KINDS = (np.ndarray, torch.Tensor, list)
 
 
+def holds_numbers(array: np.ndarray) -> bool:
+    """Whether the values of an array read as numbers: numbers, bools and objects that are numbers. ``None`` among
+    such objects reads as NaN. The check of a signal and the check of the stream of a record both read it."""
+    if np.issubdtype(array.dtype, np.number) or array.dtype == bool:
+        return True
+    try:
+        return array.dtype == object and array.astype(float) is not None
+    except (TypeError, ValueError):
+        return False
+
+
 def check_signal(name: str, data: Any) -> None:
     """Refuse a signal that is neither array-like (a numpy array, a torch.Tensor or a list) nor a record of a signal,
     such as ``nmi.Continuous(data)``, a signal without data and an array of values that are no numbers. ``name`` is
@@ -72,20 +85,14 @@ def check_signal(name: str, data: Any) -> None:
     if (data.numel() if isinstance(data, torch.Tensor) else np.size(data) if isinstance(data, np.ndarray)
             else len(data)) == 0:
         raise ValueError(f"{name} holds no data.")
-    if isinstance(data, np.ndarray) and not (np.issubdtype(data.dtype, np.number) or data.dtype == bool):
-        # An array of objects that are numbers reads as numbers, and None in it as NaN.
-        try:
-            numeric = data.dtype == object and data.astype(float) is not None
-        except (TypeError, ValueError):
-            numeric = False
-        if not numeric:
-            raise TypeError(f"{name} must contain numeric data and holds type {data.dtype}.")
+    if isinstance(data, np.ndarray) and not holds_numbers(data):
+        raise TypeError(f"{name} must contain numeric data and holds type {data.dtype}.")
 
 
 class DataValidator:
-    """Validates the input data for type, shape, and content for two potentially different streams."""
+    """Validates the type, the shape and the content of each stream of a call, and X and Y against each other."""
     def __init__(self, x_data: Any, y_data: Any, processor_x: Optional[str], processor_y: Optional[str],
-                 names: Tuple[str, str] = ('x', 'y')):
+                 names: Tuple[str, str] = ('x', 'y'), others: Sequence[Tuple[Any, Optional[str], str]] = ()):
         """
         Parameters
         ----------
@@ -99,15 +106,21 @@ class DataValidator:
             The processor of Y ('continuous', 'spike', 'categorical').
         names : tuple of str, optional
             The names of the two signals in a message, as the function names its arguments.
+        others : sequence of (data, processor, name), optional
+            Every further stream of the call, such as the signal that a quantity conditions on. Each one passes the
+            checks of one stream, as X and Y do.
         """
         self.x_data, self.y_data = x_data, y_data
         self.names = tuple(names)
         self.proc_type_x, self.proc_type_y = processor_x, processor_y
+        self.others = tuple(others)
 
     def validate(self):
-        """Runs all validation checks in sequence for both data streams."""
+        """Runs the checks of one stream for every stream, then the checks of X against Y."""
         self._validate_stream(self.x_data, self.names[0], self.proc_type_x)
         self._validate_stream(self.y_data, self.names[1], self.proc_type_y)
+        for data, processor, name in self.others:
+            self._validate_stream(data, name, processor)
         self._validate_compatibility()
 
     def _validate_stream(self, data: Any, name: str, proc_type: Optional[str]):
@@ -125,11 +138,11 @@ class DataValidator:
             is_numeric = False
             dtype_repr = type(data).__name__
             if isinstance(data, np.ndarray):
-                is_numeric = np.issubdtype(data.dtype, np.number)
+                is_numeric = holds_numbers(data)
                 dtype_repr = data.dtype
             elif isinstance(data, torch.Tensor):
                 is_numeric = data.is_floating_point() or data.is_complex() or \
-                             data.dtype in [torch.int8, torch.int16, torch.int32, torch.int64, torch.uint8]
+                             data.dtype in [torch.int8, torch.int16, torch.int32, torch.int64, torch.uint8, torch.bool]
                 dtype_repr = data.dtype
             elif isinstance(data, list):
                 # A signal may be a list. It is converted once here, as create_dataset converts it later. A numeric
@@ -137,7 +150,7 @@ class DataValidator:
                 # `data.dtype` would raise an AttributeError, because a list has no dtype.
                 try:
                     arr = np.asarray(data)
-                    is_numeric = np.issubdtype(arr.dtype, np.number)
+                    is_numeric = holds_numbers(arr)
                     dtype_repr = arr.dtype
                 except Exception:
                     is_numeric = False
@@ -306,6 +319,21 @@ def normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
     return grid
 
 
+def _configurations(sweep_grid: Optional[dict], groups: Dict[type, Any], estimator: Optional[Estimator]):
+    """The groups and the estimator of each configuration of a grid, at most 1024 of them. A configuration takes
+    the value of each key of the grid that a group holds, and the estimator that the key ``estimator`` names.
+    ``groups`` holds the group of each class as the call fixes it. Without such a key there is one configuration,
+    the one that the call fixes."""
+    names = {cls: {f.name for f in fields(cls)} for cls in groups}
+    varied = [key for key in sweep_grid or {} if key == 'estimator' or any(key in owned for owned in names.values())]
+    for values in itertools.islice(itertools.product(*((sweep_grid or {})[key] for key in varied)), 1024):
+        point = dict(zip(varied, values))
+        at = {cls: dataclasses.replace(cfg, **{k: v for k, v in point.items() if k in names[cls]})
+              for cls, cfg in groups.items()}
+        yield at, (Estimator(getattr(point['estimator'], 'name', point['estimator'])) if 'estimator' in point
+                   else estimator)
+
+
 def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model] = None,
                 training: Optional[Training] = None, output: Optional[Output] = None,
                 split: Optional[Split] = None, estimator: Optional[Estimator] = None,
@@ -317,9 +345,9 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
     processors. A grid over a name that no setting has would run identical
     configurations and label them as different. So would a grid over a setting
     that nothing in the call reads (:func:`_unread_settings`), in every
-    configuration of the grid. ``windowed`` says that a window of the call cuts its rows.
+    configuration of the grid. A configuration reads with its own groups and its own estimator
+    (:func:`_configurations`). ``windowed`` says that a window of the call cuts its rows.
     """
-    import dataclasses
     spec = ANALYSES[analysis]
     if not sweep_grid:
         return
@@ -353,19 +381,14 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
     # A setting that nothing reads in any configuration of the grid, asked the
     # way the settings warning asks about a fixed one.
     configs = {Model: model or Model(), Training: training or Training(), Output: output or Output(),
-               Evaluation: evaluation or Evaluation()}
-    names = {cls: {f.name for f in fields(cls)} for cls in configs}
-    judged = [key for key in sweep_grid if any(key in owned for owned in names.values())]
+               Evaluation: evaluation or Evaluation(), Split: split or Split()}
+    judged = [key for key in sweep_grid if any(key in {f.name for f in fields(cls)} for cls in configs)]
     if not judged:
         return
-    import itertools
     read, why = set(), {}
-    for values in itertools.islice(itertools.product(*(sweep_grid[k] for k in judged)), 1024):
-        point = dict(zip(judged, values))
-        at = {cls: dataclasses.replace(cfg, **{k: v for k, v in point.items() if k in names[cls]})
-              for cls, cfg in configs.items()}
+    for at, estimator_at in _configurations(sweep_grid, configs, estimator):
         unread = set()
-        for group, text in _unread_settings(analysis, at[Model], at[Training], at[Output], split, estimator,
+        for group, text in _unread_settings(analysis, at[Model], at[Training], at[Output], at[Split], estimator_at,
                                             chosen=set(judged), several_terms=several_terms,
                                             evaluation=at[Evaluation], windowed=windowed):
             unread |= set(group)
@@ -828,11 +851,30 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
     """Warn about Model, Training, Output and Split settings that this call would ignore, and about a setting of a
     group, of the estimator or of the record of a signal that a key of ``grid`` also sets.
 
-    A setting counts when the caller wrote it, also at its default value. ``windowed`` says that a window of the
-    call cuts its rows. ``records`` holds the record of each signal by the name of its stream.
+    A setting counts when the caller wrote it, also at its default value. With a grid over a setting of a group or
+    over the estimator, a setting has no effect when no configuration of the grid reads it
+    (:func:`_configurations`). The warning then gives the reason of the first configuration. ``windowed`` says that
+    a window of the call cuts its rows. ``records`` holds the record of each signal by the name of its stream.
     """
-    groups = _unread_settings(analysis, model, training, output, split, estimator, several_terms=several_terms,
-                              evaluation=evaluation, windowed=windowed)
+    fixed = {Model: model, Training: training, Output: output, Evaluation: evaluation, Split: split}
+    if any(key == 'estimator' or key in {f.name for f in fields(cls)} for key in grid or {} for cls in fixed):
+        written = {f.name for cfg in fixed.values() if cfg is not None for f in fields(cfg)
+                   if getattr(cfg, f.name) is not None}
+        points = list(_configurations(grid, {cls: cfg or cls() for cls, cfg in fixed.items()}, estimator))
+
+        def unread(point, chosen):
+            at, estimator_at = point
+            return _unread_settings(analysis, at[Model], at[Training], at[Output], at[Split], estimator_at,
+                                    chosen=chosen, several_terms=several_terms, evaluation=at[Evaluation],
+                                    windowed=windowed)
+
+        nowhere = set(written)
+        for point in points:
+            nowhere &= {name for group, _ in unread(point, written) for name in group}
+        groups = unread(points[0], nowhere) if nowhere else []
+    else:
+        groups = _unread_settings(analysis, model, training, output, split, estimator, several_terms=several_terms,
+                                  evaluation=evaluation, windowed=windowed)
     groups += _fixed_beside_the_grid(grid, (model, training, evaluation, output, split), estimator, records)
     if groups:
         warnings.warn(

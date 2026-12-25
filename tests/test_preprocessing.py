@@ -105,6 +105,23 @@ class TestApplying:
         b = apply_preprocessing({'x': x * 1e3}, {}, nmi.Preprocessing(channel_transform='std'), quantity='q', rate=False)
         assert a['x'].dtype == np.float32 and np.allclose(a['x'], b['x'], atol=1e-5)
 
+    @pytest.mark.parametrize('transform', ['std', 'zca', 'pca', 'copula'])
+    @pytest.mark.parametrize('kind', [torch.int64, torch.int32, torch.bool, torch.float64, torch.float32])
+    def test_a_tensor_of_any_type_takes_the_transformed_values_of_the_array(self, transform, kind):
+        """The transformed values of integers are no whole numbers. A tensor of integers or of bools gets them as
+        floats, as an array of integers does. A tensor of floats keeps its type."""
+        counts = np.random.default_rng(9).poisson(4.0, size=(600, 2))
+        counts[:, 1] += counts[:, 0]
+        tensor = torch.tensor(counts > 4) if kind is torch.bool else torch.tensor(counts, dtype=kind)
+        settings = dict(quantity='q', rate=False)
+        of_array = apply_preprocessing({'x': tensor.numpy()}, {}, nmi.Preprocessing(channel_transform=transform),
+                                       **settings)['x']
+        of_tensor = apply_preprocessing({'x': tensor}, {}, nmi.Preprocessing(channel_transform=transform),
+                                        **settings)['x']
+        assert torch.is_tensor(of_tensor) and of_tensor.is_floating_point()
+        assert of_tensor.dtype == (kind if tensor.is_floating_point() else torch.float64)
+        np.testing.assert_allclose(of_tensor.numpy(), np.asarray(of_array, dtype=float), atol=1e-5)
+
     def test_rows_passed_in_take_the_channel_transform_only(self):
         rows = torch.randn(50, 2, 5) * 100
         (out,), messages = _caught(lambda: apply_preprocessing(

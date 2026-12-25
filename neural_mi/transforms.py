@@ -323,9 +323,11 @@ def _as_array(data) -> np.ndarray:
 
 
 def _like(original, array: np.ndarray):
-    """``array`` in the type and dtype of ``original``."""
+    """``array`` as a tensor or as an array, as ``original`` is. It takes the dtype of ``original`` when that is a
+    type of floats. The transformed values of integers or of bools are no whole numbers, so they stay the floats
+    that the transform returns."""
     if torch.is_tensor(original):
-        return torch.as_tensor(array, dtype=original.dtype)
+        return torch.as_tensor(array, dtype=original.dtype if original.is_floating_point() else None)
     if isinstance(original, np.ndarray) and np.issubdtype(original.dtype, np.floating):
         return array.astype(original.dtype)
     return array

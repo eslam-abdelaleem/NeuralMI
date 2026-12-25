@@ -80,6 +80,8 @@ CONTEXT = {
     'use_random_window_offset': {'training': {'use_random_window_offset': False}, 'windowed': True},
     'clip': {'estimator': {'name': 'smile'}},
     'scheduler_params': {'training': {'scheduler': 'cosine'}},
+    # The blocks of the held-out rows are read by the blocked split alone.
+    'n_test_blocks': {'split': {'split_method': 'blocked'}}, 'split_gap_fraction': {'split': {'split_method': 'blocked'}},
     'return_rotated_embeddings': {'output': {'return_embeddings': True}},
     'rotate_each_epoch': {'output': {'track_embeddings': True, 'return_rotated_embeddings': True}},
     'return_rotation_matrices': {'output': {'return_embeddings': True, 'return_rotated_embeddings': True}},

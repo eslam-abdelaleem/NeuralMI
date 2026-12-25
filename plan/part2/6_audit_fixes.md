@@ -2720,6 +2720,8 @@ The records of `established/rules_as_checks.py` and of `established/wider_record
 
 *Correction of 15 Dec 2026.* Two of the 18 lines of `label_readers_after_the_third_round.py` are the two lines of its Part 4. The script no longer prints them, because it stops in its Part 4 with an `AttributeError`. Part 4 moves the rows of X at 100 Hz beside one label every 2 s with a step of 2 s. Its two lines showed X moving in every row while the labels stayed. The only offset of whole periods of this plan is 0, so after the step the plan has no shifter. The script reads the windows of its shifter (`shifter.windows_at`). The checks of F-57 showed the error of the script on 15 Dec 2026. The paragraph above does not name it. The owner said on 15 Dec 2026 to leave the script as it is for now.
 
+*Correction of 25 Dec 2026.* The first sentence of the paragraph on the two records is wrong. The audit before the release recorded the calls on the commit before the step and on the commit of the step (`974b66c`). 6 of the 638 calls of `rules_as_checks.py` and 59 of the 142 calls of `wider_record_of_calls.py` return something else. Each of them returns what it returned before with the offset of the windows off, as the field **Numbers** says. A changed call builds one or two windows more. Its estimate changes in the third or fourth digit (0.54576 to 0.54502 bits in the call `mi at a lag | exact | continuous at half the rate | lag 0.02`). The code does what the step says. `7_audit_before_release.md` holds the measurement in its table "What the audit ran" and in its finding 1.
+
 `tests/test_offsets_of_the_rows.py` has 13 new tests in place of the two tests of the offsets of a route. The six plans move no row in both orders. The two orders of 100 Hz beside 20 Hz with a window of 0.05 read the same rows and log the same line. 11 of the new tests fail on the code before the step. The other two are the orders whose first signal has one sample for each step. These orders moved no row before. Two tests of `tests/test_recorded_samples.py` followed the step. Labels that start three samples later keep 2997 windows, because the call keeps no step for the offset. The slow labels of F-52 move no row with a step of 2 s, so the test of the bounds of a moved window takes a step of 4 s, where the rows move by 2 s. `reference/USING.md` ("Window shifting"), `reference/PARAMETERS.md` and `reference/INTERNALS.md` say that such a plan does not move, although the field **Pages** names the first page only. `reference/MESSAGES.md` has the two lines of the log. Its entry of the warning names the case. `reference/TESTING.md` names six pairs of clocks and the six plans. `python -m pytest -m "not slow"` gives 3671 passed and 4 skipped on a copy of the commit. The two tests of the tracked files of git skip there. They pass in the repository. The documentation site builds without a warning.
 
 ---
@@ -3199,3 +3201,10 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-63 Two deleted arguments of a figure and a function of the user in the record of a result
 - [ ] F-64 The first sample of a window on a clock that drifts (decided on 15 Dec 2026, reader b)
 - [x] F-65 A sample rate that conflicts with the time stamps stops the call (decided on 15 Dec 2026, with a bound of 1 %)
+
+**After the audit before the release of 25 Dec 2026**
+
+`7_audit_before_release.md` holds these steps in its part "The fixes". No review of this file covers the 18 commits after `12369ec`. The table "What the audit ran" of that file is their check.
+
+- [x] F-66 The data layer reads spike trains that are not sorted, tensors of any type and lists as it reads the other forms
+- [x] F-67 A call checks every signal, reads every form of a number and judges a grid by its configurations

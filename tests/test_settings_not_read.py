@@ -150,3 +150,84 @@ class TestAFixedSettingThatTheGridAlsoSets:
     ])
     def test_the_grid_alone_warns_about_nothing(self, call):
         assert not any('sweep_grid sets' in said for said in _said(call))
+
+
+ROWS = _rng.normal(size=(300, 2, 8))
+ONE_EPOCH = nmi.Training(max_epochs=1, batch_size=64)
+QUIET = dict(show_progress=False, seed=0, verbose=False)
+
+
+class TestAFixedSettingBesideAGrid:
+    """A fixed setting has no effect when no configuration of the grid reads it. The warning reads each
+    configuration with the groups and the estimator of that configuration."""
+
+    @pytest.mark.parametrize('call', [
+        lambda: nmi.mi(ROWS, ROWS, model=nmi.Model(n_heads=2, embedding_dim=4, hidden_dim=8), training=ONE_EPOCH,
+                       sweep_grid={'encoder': ['transformer']}, **QUIET),
+        lambda: nmi.mi(ROWS, ROWS, model=nmi.Model(n_heads=2, embedding_dim=4, hidden_dim=8), training=ONE_EPOCH,
+                       sweep_grid={'encoder': ['transformer', 'mlp']}, **QUIET),
+        lambda: nmi.mi(X, Y, model=nmi.Model(hidden_dim_head=8), training=ONE_EPOCH,
+                       sweep_grid={'critic': ['hybrid']}, **QUIET),
+        lambda: nmi.mi(X, Y, model=nmi.Model(mi_weight=0.5), training=ONE_EPOCH,
+                       sweep_grid={'use_variational': [True, False]}, **QUIET),
+        lambda: nmi.mi(X, Y, model=nmi.Model(embedding_dim=8), training=ONE_EPOCH, estimator=nmi.Estimator('ksg'),
+                       sweep_grid={'estimator': ['infonce']}, **QUIET),
+    ])
+    def test_a_setting_that_a_configuration_reads_warns_about_nothing(self, call):
+        assert not any('trains no network' in said or '=...)' in said for said in _unread(_said(call)))
+
+    @pytest.mark.parametrize('call, text', [
+        (lambda: nmi.mi(X, Y, model=nmi.Model(embedding_dim=8), sweep_grid={'estimator': ['ksg']}, **QUIET),
+         "Model(embedding_dim=...) (Estimator('ksg') trains no network and estimates on every row)"),
+        (lambda: nmi.mi(X, Y, model=nmi.Model(embedding_dim=8), training=ONE_EPOCH,
+                        sweep_grid={'critic': ['concat']}, **QUIET),
+         "Model(embedding_dim=...) (Model(critic='concat') scores the raw pair with one MLP and builds no encoder)"),
+        (lambda: nmi.mi(X, Y, split=nmi.Split(n_test_blocks=3), training=ONE_EPOCH,
+                        sweep_grid={'split_method': ['random']}, **QUIET),
+         "Split(n_test_blocks=...) (Split(split_method='blocked') only)"),
+        (lambda: nmi.mi(ROWS, ROWS, model=nmi.Model(n_heads=2, embedding_dim=4, hidden_dim=8), training=ONE_EPOCH,
+                        sweep_grid={'encoder': ['mlp']}, **QUIET),
+         "Model(n_heads=...) (applies to the encoder 'transformer')"),
+    ])
+    def test_a_setting_that_no_configuration_reads_is_named(self, call, text):
+        assert sum(text in said for said in _unread(_said(call))) == 1
+
+
+class TestAKeyOfTheGridThatNoConfigurationReads:
+    """The grid refuses a key that no configuration reads. A configuration reads with its own estimator and its own
+    split."""
+
+    @pytest.mark.parametrize('call, key, reason', [
+        (lambda: nmi.mi(X, Y, split=nmi.Split(split_method='random'), training=ONE_EPOCH,
+                        sweep_grid={'n_test_blocks': [3, 5]}, **QUIET),
+         'n_test_blocks', r"Split\(n_test_blocks=...\) \(Split\(split_method='blocked'\) only\)"),
+        (lambda: nmi.mi(X, Y, training=ONE_EPOCH, sweep_grid={'split_method': ['random'], 'n_test_blocks': [3, 5]},
+                        **QUIET),
+         'n_test_blocks', r"Split\(n_test_blocks=...\) \(Split\(split_method='blocked'\) only\)"),
+        (lambda: nmi.mi(X, Y, estimator=nmi.Estimator('ksg'), sweep_grid={'train_fraction': [0.7, 0.9]}, **QUIET),
+         'train_fraction', r"Split\(train_fraction=...\) \(Estimator\('ksg'\) trains no network"),
+        (lambda: nmi.mi(X, Y, sweep_grid={'estimator': ['ksg'], 'embedding_dim': [8, 16]}, **QUIET),
+         'embedding_dim', r"Model\(embedding_dim=...\) \(Estimator\('ksg'\) trains no network"),
+        (lambda: nmi.mi(X, Y, estimator=nmi.Estimator('infonce'),
+                        sweep_grid={'estimator': ['ksg'], 'max_epochs': [1, 2]}, **QUIET),
+         'max_epochs', r"Training\(max_epochs=...\) \(Estimator\('ksg'\) trains no network"),
+    ])
+    def test_the_key_is_refused_with_the_reason(self, call, key, reason):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            with pytest.raises(ValueError, match=rf"sweep_grid varies '{key}', but nothing in this call reads {reason}"):
+                call()
+
+    @pytest.mark.parametrize('call, rows', [
+        (lambda: nmi.mi(X, Y, estimator=nmi.Estimator('ksg'), training=ONE_EPOCH,
+                        sweep_grid={'estimator': ['infonce'], 'embedding_dim': [8, 16]}, **QUIET), 2),
+        (lambda: nmi.mi(X, Y, training=ONE_EPOCH, sweep_grid={'estimator': ['ksg', 'infonce'],
+                                                               'embedding_dim': [8, 16]}, **QUIET), 4),
+        (lambda: nmi.mi(X, Y, training=ONE_EPOCH, sweep_grid={'split_method': ['blocked', 'random'],
+                                                               'n_test_blocks': [3, 5]}, **QUIET), 4),
+        (lambda: nmi.mi(X, Y, training=ONE_EPOCH, sweep_grid={'train_fraction': [0.7, 0.9]}, **QUIET), 2),
+    ])
+    def test_a_key_that_a_configuration_reads_runs(self, call, rows):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            assert len(call().dataframe) == rows

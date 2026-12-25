@@ -6,6 +6,7 @@ same category for a warning, a log line at the same level for a log message.
 import logging
 import warnings
 
+import numpy as np
 import pytest
 
 import neural_mi as nmi
@@ -273,6 +274,15 @@ def test_set_verbosity_reads_a_level_in_lower_case_in_capitals_or_as_a_number(le
 def test_set_verbosity_refuses_an_unknown_level_and_lists_the_levels():
     with pytest.raises(ValueError, match="'critical', 'error', 'warning', 'info', 'debug'"):
         nmi.set_verbosity('loud')
+
+
+@pytest.mark.parametrize('level', [True, False, np.bool_(True)])
+def test_set_verbosity_refuses_a_bool_and_keeps_the_level(level):
+    """A bool is no level. True equals the number 1, the level of errors, so it would make the library quieter."""
+    previous = logger.level
+    with pytest.raises(ValueError, match=rf"Invalid verbosity level: {level!r}. Expected an integer from 0 to 4"):
+        nmi.set_verbosity(level)
+    assert logger.level == previous
 
 
 def test_create_dataset_groups_its_repeats_like_run(monkeypatch):

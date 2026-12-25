@@ -282,7 +282,7 @@ None of these messages reports an error. Each means that a setting had no effect
 - A setting that a group, the estimator or the record of a signal fixes and that a key of `sweep_grid` also sets is listed with its fixed value, as in `Model(hidden_dim=8) (sweep_grid sets hidden_dim in every configuration)`. Every configuration reads the value of the grid. The window and the lag stop the call instead when the grid also sets them.
 - With `y`, `dimensionality()` splits no channels, so `channel_split_method`, `temporal_lag` and `first_side_channels` have no effect. `n_channel_splits` stops such a call instead.
 
-A setting counts when the call writes it, also at its default value. A `sweep_grid` over a setting that has no effect is refused before any work, because every configuration would give the same result.
+A setting counts when the call writes it, also at its default value. In a call with a `sweep_grid`, a configuration reads a setting with the settings and the estimator that the grid gives it. A fixed setting is listed when no configuration reads it. `Model(n_heads=2)` beside `sweep_grid={'encoder': ['mlp', 'transformer']}` is therefore not listed, because the transformer reads it. A `sweep_grid` over a setting that no configuration reads is refused before any work, because every configuration would give the same result.
 
 **`equalize_rows=True has no effect here`** `equalize_rows=True` gives every value of a list of lags or of windows, or of a grid over a setting of the rows, the rows of the value with the fewest. The call prepares its rows once, so every configuration reads the same rows and nothing is cut.
 
