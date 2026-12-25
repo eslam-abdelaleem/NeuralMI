@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
+from neural_mi import validation
 
 KSG = dict(estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
 FAST = dict(training=nmi.Training(max_epochs=1), model=nmi.Model(hidden_dim=8, embedding_dim=2), show_progress=False,
@@ -231,3 +232,34 @@ class TestAKeyOfTheGridThatNoConfigurationReads:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             assert len(call().dataframe) == rows
+
+
+# 544 configurations of two settings that every network reads. Behind a first key of two values and a second key of
+# two values, the first value of the first key holds the first 1088 configurations of the grid.
+MANY = {'hidden_dim': [16 + k for k in range(32)], 'learning_rate': [1e-4 * (k + 1) for k in range(17)]}
+
+
+class TestAGridOfManyConfigurations:
+    """The check of a grid and the warning read every configuration of a grid, whatever their number. In a grid of
+    two first values below, the first 1088 configurations do not read the setting and the 1088 after them read it.
+    The tests call the two checks themselves, so they train nothing."""
+
+    @pytest.mark.parametrize('grid', [
+        {'critic': ['concat', 'separable'], 'embedding_dim': [8, 16]},
+        {'split_method': ['random', 'blocked'], 'n_test_blocks': [3, 5]},
+        {'estimator': ['ksg', 'infonce'], 'embedding_dim': [8, 16]},
+    ])
+    def test_a_key_that_a_late_configuration_reads_is_accepted(self, grid):
+        validation.check_grid('estimate', {**grid, **MANY})
+
+    def test_a_key_that_no_configuration_reads_is_refused(self):
+        with pytest.raises(ValueError, match="sweep_grid varies 'embedding_dim', but nothing in this call reads"):
+            validation.check_grid('estimate', {'critic': ['concat'], 'embedding_dim': [8, 16], **MANY})
+
+    @pytest.mark.parametrize('encoders, named', [(['mlp', 'transformer'], 0), (['mlp'], 1)])
+    def test_a_fixed_setting_is_named_when_no_configuration_reads_it(self, encoders, named):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            validation.warn_ineffective_settings('estimate', nmi.Model(n_heads=2), None,
+                                                 grid={'encoder': encoders, 'embedding_dim': [8, 16], **MANY})
+        assert sum('Model(n_heads=...)' in str(warning.message) for warning in caught) == named

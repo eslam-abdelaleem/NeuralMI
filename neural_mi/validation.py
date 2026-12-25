@@ -320,13 +320,13 @@ def normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
 
 
 def _configurations(sweep_grid: Optional[dict], groups: Dict[type, Any], estimator: Optional[Estimator]):
-    """The groups and the estimator of each configuration of a grid, at most 1024 of them. A configuration takes
+    """The groups and the estimator of each configuration of a grid, one after the other. A configuration takes
     the value of each key of the grid that a group holds, and the estimator that the key ``estimator`` names.
     ``groups`` holds the group of each class as the call fixes it. Without such a key there is one configuration,
     the one that the call fixes."""
     names = {cls: {f.name for f in fields(cls)} for cls in groups}
     varied = [key for key in sweep_grid or {} if key == 'estimator' or any(key in owned for owned in names.values())]
-    for values in itertools.islice(itertools.product(*((sweep_grid or {})[key] for key in varied)), 1024):
+    for values in itertools.product(*((sweep_grid or {})[key] for key in varied)):
         point = dict(zip(varied, values))
         at = {cls: dataclasses.replace(cfg, **{k: v for k, v in point.items() if k in names[cls]})
               for cls, cfg in groups.items()}
@@ -346,7 +346,8 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
     configurations and label them as different. So would a grid over a setting
     that nothing in the call reads (:func:`_unread_settings`), in every
     configuration of the grid. A configuration reads with its own groups and its own estimator
-    (:func:`_configurations`). ``windowed`` says that a window of the call cuts its rows.
+    (:func:`_configurations`). The check reads the configurations until one of them has read each key, so it reads
+    all of them only for a grid that it refuses. ``windowed`` says that a window of the call cuts its rows.
     """
     spec = ANALYSES[analysis]
     if not sweep_grid:
@@ -394,6 +395,8 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
             unread |= set(group)
             why.update({name: text for name in group})
         read |= set(judged) - unread
+        if read == set(judged):
+            return
     for key in judged:
         if key not in read:
             raise ValueError(
@@ -860,7 +863,7 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
     if any(key == 'estimator' or key in {f.name for f in fields(cls)} for key in grid or {} for cls in fixed):
         written = {f.name for cfg in fixed.values() if cfg is not None for f in fields(cfg)
                    if getattr(cfg, f.name) is not None}
-        points = list(_configurations(grid, {cls: cfg or cls() for cls, cfg in fixed.items()}, estimator))
+        points = _configurations(grid, {cls: cfg or cls() for cls, cfg in fixed.items()}, estimator)
 
         def unread(point, chosen):
             at, estimator_at = point
@@ -868,10 +871,14 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
                                     chosen=chosen, several_terms=several_terms, evaluation=at[Evaluation],
                                     windowed=windowed)
 
-        nowhere = set(written)
+        # The settings that no configuration has read so far. The loop ends when none is left.
+        first = next(points)
+        nowhere = written & {name for group, _ in unread(first, written) for name in group}
         for point in points:
+            if not nowhere:
+                break
             nowhere &= {name for group, _ in unread(point, written) for name in group}
-        groups = unread(points[0], nowhere) if nowhere else []
+        groups = unread(first, nowhere) if nowhere else []
     else:
         groups = _unread_settings(analysis, model, training, output, split, estimator, several_terms=several_terms,
                                   evaluation=evaluation, windowed=windowed)

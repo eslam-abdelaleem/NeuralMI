@@ -485,3 +485,29 @@ The new test passes under both versions. With `mp.set_start_method('spawn', forc
 The whole suite passes under Python 3.11.13 with the working tree first on the path of every process (3796 passed, 68 skipped, none failed). That installation has torch 2.12.0.dev20260325, numpy 2.3.5, scipy 1.16.0, pandas 3.0.1 and scikit-learn 1.7.2. 66 of the skipped tests are the cases of the snapshot of numbers. The snapshot holds the numbers of Python 3.13.18 and of torch 2.15.0 and skips on another installation. The other two tests skip on Python 3.13 as well. Before the step the old test was the only failure of the same run.
 
 The session could not check three things. The logs of the jobs of GitHub need a sign-in of the owner, so the session did not read which test failed there. The machine has no Python 3.12. It has no installation at the dependency floors. A second failure in one of the three jobs can therefore not be ruled out before the next push.
+
+### F-69 The check of a grid reads every configuration of a large grid
+
+**Why.** The session found the fault on 25 Dec 2026 when it read the step F-67 again. `_configurations` of `validation.py` gave the first 1024 configurations of a grid and no more. `check_grid` had this bound before the step F-67 (commit `595ce86`). No page and no step of the plan names it. F-67 moved the bound into `_configurations`, so the warning about settings without effect got it as well. A grid of more than 1024 configurations is refused for a key that only a later configuration reads. A fixed setting that only a later configuration reads is listed in the warning.
+
+**Rule.** `reference/USING.md:709` names among the keys that a grid refuses "a setting that nothing in the call reads". Line 711 says "A fixed setting that nothing reads is ignored with a warning instead. Each configuration of a grid computes what a separate call with its settings computes". Principle 2 of `README.md` says that the library "refuses a call only when it cannot give it a meaningful answer". None of these sentences has a limit on the number of configurations.
+
+**Change.** `_configurations` gives every configuration of the grid, one after the other. `check_grid` ends at the first configuration after which each key of the grid has been read by a configuration. `warn_ineffective_settings` ends when no written setting is left that no configuration has read. Both read every configuration only for a key or a setting that no configuration reads.
+
+**Tests.** `tests/test_settings_not_read.py`, class `TestAGridOfManyConfigurations`. Three grids of 2176 configurations are accepted. In each of them the first 1088 configurations do not read a key and the last 1088 read it. A grid of 1088 configurations in which none reads the key is refused. The warning names a fixed setting that no configuration of 1088 reads. It names nothing when the last 1088 of 2176 configurations read the setting. The tests call the two checks themselves, so they train nothing. Four of the six tests fail on the code before the step.
+
+**Pages.** `reference/TESTING.md` names the tests in the row of the file. No page states the bound, so no other page changes.
+
+**Numbers.** None. A grid of more than 1024 configurations can run where it was refused. It can lose a warning that was wrong.
+
+**Done when.** The six tests pass. The three scripts of the grid of F-67 print what they printed before the step. The two records of calls are the same before and after the step.
+
+**As executed.** `established/audit_before_release_probes/grid_of_many_configurations.py` asks the two checks about twelve grids. Its docstring holds the output on the code before the step and after it. Five lines differ.
+
+- `{'critic': ['concat', 'separable'], 'embedding_dim': [8, 16]}` with 544 configurations of `hidden_dim` and `learning_rate` behind it has 2176 configurations. It stopped with "sweep_grid varies 'embedding_dim', but nothing in this call reads Model(embedding_dim=...)". It is accepted. The same keys with `critic` last and the grid with `['separable', 'concat']` were accepted before and are accepted now.
+- `{'split_method': ['random', 'blocked'], 'n_test_blocks': [3, 5]}` and `{'estimator': ['ksg', 'infonce'], 'embedding_dim': [8, 16]}` before the same 544 configurations were refused and are accepted.
+- `Model(n_heads=2)` beside `{'encoder': ['mlp', 'transformer'], ...}` and `Split(n_test_blocks=3)` beside `{'split_method': ['random', 'blocked'], ...}`, each with 2176 configurations, were listed in the warning and are not listed.
+
+A grid in which no configuration reads the key is refused as before, and the warning lists a fixed setting that no configuration reads as before. The check reads such a grid in full. It takes 2.9 s for a grid of 100000 configurations and 1.5 s for the warning on a grid of 50000 configurations, on the owner's machine. The other grids of the script take 0.04 s at most.
+
+The three scripts of the grid of F-67 (`grid_and_the_settings_that_it_reads.py`, `grid_and_the_settings_that_it_reads_edges.py` and `warning_with_and_without_a_grid.py`) print the same 168 lines on the code before the step and after it. The whole suite passes after the step (3868 passed, 2 skipped). The records of `established/rules_as_checks.py` and of `established/wider_record_of_calls.py` are the same before and after the step in all 638 and all 142 calls.

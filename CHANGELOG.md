@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the check of a grid reads every configuration of a large grid (F-69)
+
+- The check of a grid and the warning about settings without effect read the first 1024 configurations of a grid and no more. A larger grid was refused for a key that only a later configuration reads. `sweep_grid={'critic': ['concat', 'separable'], 'embedding_dim': [8, 16], 'hidden_dim': [...], 'learning_rate': [...]}` with 32 values of `hidden_dim` and 17 values of `learning_rate` has 2176 configurations. The separable critic of the last 1088 reads `embedding_dim`. The grid stopped with "sweep_grid varies 'embedding_dim', but nothing in this call reads Model(embedding_dim=...)". The same grid with the key `critic` last was accepted.
+- `_configurations` of `validation.py` gives every configuration. `check_grid` ends at the first configuration after which each key has been read. `warn_ineffective_settings` ends when no written setting is left that no configuration has read. Both read the whole grid only for a key or a setting that no configuration reads.
+- A grid of at most 1024 configurations is judged as before. The three scripts of the grid of the step F-67 print the same 168 lines on the code before the step and after it.
+- The check of a grid that it refuses takes 2.9 s for 100000 configurations on the owner's machine.
+
 ### Tests: the test of the start method of a pool holds on every supported Python (F-68)
 
 - `test_a_pool_leaves_the_start_method_and_the_temporary_folder_of_the_process` of `tests/test_parallel.py` failed under Python 3.11 and passed under Python 3.13. It asserted that a process that chose no start method has none after a pool. The standard library of Python 3.11 and of Python 3.12 reads `get_start_method()` when it starts a spawned worker (`multiprocessing/spawn.py:187`). That read fixes the default of the platform as the start method of the process. Python 3.13 reads `get_start_method(allow_none=True)` there and fixes nothing.
