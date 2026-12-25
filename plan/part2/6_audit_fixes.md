@@ -3208,3 +3208,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 
 - [x] F-66 The data layer reads spike trains that are not sorted, tensors of any type and lists as it reads the other forms
 - [x] F-67 A call checks every signal, reads every form of a number and judges a grid by its configurations
+- [x] F-68 The test of the start method of a pool holds on every supported Python

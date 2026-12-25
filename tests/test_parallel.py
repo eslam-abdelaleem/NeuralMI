@@ -1,8 +1,10 @@
 # tests/test_parallel.py
 """Tests for the lists of tasks: run_tasks (neural_mi/analysis/runner.py) and the workers of worker_pool
 (neural_mi/parallel.py)."""
+import multiprocessing
 import os
 
+import pytest
 import torch
 
 from neural_mi.analysis.runner import run_tasks, workers_for
@@ -79,20 +81,33 @@ def test_a_worker_knows_that_it_is_one_and_uses_its_share_of_the_cores():
     assert parallel.process_threads() == parallel.threads_per_worker(1)
 
 
-def test_a_pool_leaves_the_start_method_and_the_temporary_folder_of_the_process():
-    """A pool opens its own spawn context. It sets no start method for the process and no TMPDIR. The pool opens in
-    a fresh process, so that no earlier pool of the tests can hide such a change."""
+# The start method that the script of the test below chooses before it opens a pool. It chooses none, or one other
+# than spawn where the platform has one.
+_CHOICES = [None] + [method for method in multiprocessing.get_all_start_methods() if method != 'spawn'][:1]
+
+
+@pytest.mark.parametrize('choice', _CHOICES)
+def test_a_pool_leaves_the_start_method_and_the_temporary_folder_of_the_process(choice):
+    """A pool opens its own spawn context and sets no TMPDIR. A start method that the script chose before the pool
+    stays. A script that chose none has none after the pool or has the default of the platform, because the standard
+    library of Python 3.11 and of Python 3.12 fixes that default when a process starts a spawned worker. The pool
+    opens in a fresh process, so that no earlier pool of the tests can hide such a change."""
     import subprocess
     import sys
-    code = ("import multiprocessing, os\n"
+    code = ("import multiprocessing, os, sys\n"
             "from neural_mi.parallel import worker_pool\n"
-            "before = (multiprocessing.get_start_method(allow_none=True), os.environ.get('TMPDIR'))\n"
             "if __name__ == '__main__':\n"
+            "    if sys.argv[1] != 'None':\n"
+            "        multiprocessing.set_start_method(sys.argv[1])\n"
+            "    folder = os.environ.get('TMPDIR')\n"
             "    with worker_pool(1) as pool:\n"
             "        assert pool.map(abs, [-1]) == [1]\n"
-            "    print((multiprocessing.get_start_method(allow_none=True), os.environ.get('TMPDIR')) == before)\n")
-    done = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=120)
-    assert done.stdout.strip().splitlines()[-1] == 'True', done.stdout + done.stderr
+            "    print(multiprocessing.get_start_method(allow_none=True), os.environ.get('TMPDIR') == folder)\n")
+    done = subprocess.run([sys.executable, '-c', code, str(choice)], capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stdout + done.stderr
+    method, same_folder = done.stdout.split()[-2:]
+    left = {choice} if choice else {'None', multiprocessing.get_all_start_methods()[0]}
+    assert method in left and same_folder == 'True', done.stdout + done.stderr
 
 
 class TestTheValuesOfAList:

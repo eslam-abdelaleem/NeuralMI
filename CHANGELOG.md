@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Tests: the test of the start method of a pool holds on every supported Python (F-68)
+
+- `test_a_pool_leaves_the_start_method_and_the_temporary_folder_of_the_process` of `tests/test_parallel.py` failed under Python 3.11 and passed under Python 3.13. It asserted that a process that chose no start method has none after a pool. The standard library of Python 3.11 and of Python 3.12 reads `get_start_method()` when it starts a spawned worker (`multiprocessing/spawn.py:187`). That read fixes the default of the platform as the start method of the process. Python 3.13 reads `get_start_method(allow_none=True)` there and fixes nothing.
+- The test now has two cases. A start method that the script chose before the pool stays. A script that chose none has none after the pool or has the default of the platform. `TMPDIR` is the same before and after the pool in both cases.
+- No file of the package changes. A pool of `worker_pool` and a pool of the standard library with a spawn context leave the same start method in each of the four choices that `start_method_of_a_pool.py` of `plan/part2/established/audit_before_release_probes/` runs, on Python 3.11.13 and on Python 3.13.18.
+- The jobs of GitHub for Python 3.11, for Python 3.12 and for the dependency floors had failed on the commit `c263679` in the step of the tests. Their logs need a sign-in, so the session reproduced the failure with Python 3.11.13 on the owner's machine. The whole suite passes there with the new test (3796 passed, 68 skipped).
+
 ### Fixed: a call checks every signal, reads every form of a number and judges a grid by its configurations (F-67)
 
 - A transform returns floats for a tensor of integers or of bools (`_like` of `transforms.py`). The transformed values were cut to whole numbers without a message. `nmi.mi(x, y, preprocessing=nmi.Preprocessing(channel_transform='std'), estimator=nmi.Estimator('gaussian'))` on counts as tensors of `torch.int64` returned 0.4623 bits and now returns the 0.7534 bits of the arrays. A tensor of floats keeps its type.
