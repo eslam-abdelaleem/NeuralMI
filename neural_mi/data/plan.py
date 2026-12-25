@@ -62,7 +62,7 @@ from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular
 from neural_mi.data.processors.categorical import ENCODINGS, READINGS, category_width, warn_if_encoding_is_wide
 from neural_mi.data.processors.continuous import (KINDS, ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
                                                   interpolation_reach)
-from neural_mi.data.processors.spikes import spike_population_extent
+from neural_mi.data.processors.spikes import sorted_trains, spike_population_extent
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
 from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, attach,
                                      prep_shift_side, stream_spec)
@@ -307,8 +307,9 @@ def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None,
 
     A record of a signal (``nmi.Continuous``, ``nmi.Spikes``, ``nmi.Categorical``) gives its data, its clock, its
     kind and its settings, and the window ``window`` joins its settings. A plain array of one or two dimensions that
-    the window cuts is a continuous signal without a clock. The data of one channel become a column. None for a
-    signal whose rows the call takes as given.
+    the window cuts is a continuous signal without a clock. The data of one channel become a column. The samples of
+    a record that are a list become an array, so the data of a stream are an array, a tensor or a list of spike
+    trains. None for a signal whose rows the call takes as given.
 
     A record is checked first (:func:`check_record`). ``where`` names it in a message. A spike record whose bin is
     longer than the window warns. ``over_time`` says that the window is the shortest time step of the signals of a
@@ -322,10 +323,14 @@ def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None,
             data = [train if isinstance(train, np.ndarray) else np.asarray(train, dtype=float) for train in data]
             _warn_long_bin(signal.bin_size, window.get('window_size'), where, over_time)
         else:
+            # A list of samples is read as an array, so that a list is a list of spike trains for every later
+            # reader. A column of time stamps gives one time for each sample, as a list or as an array.
+            if isinstance(data, list):
+                data = np.asarray(data)
             if np.ndim(data) == 1:
                 data = _column(data)
             if clock is not None and np.ndim(clock) == 2:
-                clock = clock[:, 0]
+                clock = (clock if hasattr(clock, 'ndim') else np.asarray(clock))[:, 0]
         return (data, clock, signal.kind, {**signal.settings(), **window})
     if 'window_size' in window and getattr(signal, 'ndim', None) in (1, 2):
         return (_column(signal) if signal.ndim == 1 else signal, None, 'continuous', dict(window))
@@ -1135,13 +1140,14 @@ def _cut_in_time(stream: Stream, start: float, end: float, window: float, clock=
 
     A spike stream keeps its spikes in ``[start, end)`` and the spikes up to the tolerance of an edge of a window
     before ``start`` (:func:`neural_mi.data.grid.edge_tolerance`). Its readers count a spike that close to the start
-    of a window in that window (:func:`neural_mi.data.processors.spikes.spikes_in_windows`). A stream of samples keeps its samples in
-    ``[start, end)`` and the samples around them (:func:`_samples_around` and :func:`_margin`). ``clock`` is the
-    clock that the plan reads the stream on (:class:`Stream`). The part keeps the times of its own samples on that
-    clock."""
+    of a window in that window (:func:`neural_mi.data.processors.spikes.spikes_in_windows`). The trains are searched
+    in the order of time, as the readers search them (:func:`neural_mi.data.processors.spikes.sorted_trains`). A
+    stream of samples keeps its samples in ``[start, end)`` and the samples around them (:func:`_samples_around` and
+    :func:`_margin`). ``clock`` is the clock that the plan reads the stream on (:class:`Stream`). The part keeps the
+    times of its own samples on that clock."""
     if stream.processor == 'spike':
         first = start - float(edge_tolerance(window, start))
-        neurons = [np.asarray(neuron) for neuron in stream.data]
+        neurons = sorted_trains(stream.data)
         return replace(stream, data=[neuron[np.searchsorted(neuron, first, side='left'):
                                             np.searchsorted(neuron, end, side='left')] for neuron in neurons])
     stamps = _stamps(stream)

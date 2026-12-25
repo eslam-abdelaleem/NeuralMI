@@ -334,3 +334,52 @@ Each point below changes which samples a call reads or which number it returns, 
 Three other names need no answer of the owner. `plan/part2/names.md:784` gives `use_bias` for `bias` (finding 14). The rest of the library says encoder for the networks that the critics call `embedding_net` (finding 15). Three of the four augmentations say `prob`. Only `channel_dropout` says `p` (R33).
 
 The points from before the audit are in the section above (F-64, `max_gradient_norm`, the steps of the release and the commits that are not pushed).
+
+## The answers of the owner of 25 Dec 2026
+
+The owner read the report of the audit on 25 Dec 2026 and answered: "yes, push streamlined, commit the audit and start the fixes that require no input from me as they're either obvious or have a rule that settles them. The rest, let's discuss them first. Second, for the final cleaning and pushing and deciding versions and all of that, leave that for later. i want the core of the library to be complete first, then the final cleaning and packaging comes later."
+
+The session did three things with this answer.
+
+1. It committed this file and its scripts (`c263679`) and pushed `streamlined` to GitHub. GitHub had `f2a49a2` before and has every commit of the branch since.
+2. It fixes the entries that a written rule settles. Each fix is a step of the part "The fixes" below. The steps continue the numbers of `6_audit_fixes.md` and have its form.
+3. It leaves three groups alone. The ten points of the part "The points that wait for the owner" are discussed first. The steps of the release, the tag, the versions, `MANIFEST.in` (R123) and the files of the release (R122) come after the core of the library. The stored outputs of the notebooks (N1 to N4) are stored again once the points that change numbers are decided.
+
+## The fixes
+
+A step names the entries that it fixes, quotes the written rule and says what changes. The session runs the calls of a step on the code before the fix and on the code after it. The paragraph **As executed** gives the result.
+
+### F-66 The data layer reads spike trains that are not sorted, tensors of any type and lists as it reads the other forms
+
+**Why.** The entries R1 to R5 of this file.
+
+1. *R1.* A cut of a plan searches the spike trains of the caller as if they were sorted. A rigorous call on trains that are not sorted loses spikes in its chunks.
+2. *R2.* A plan that cuts by sample number keeps the type of a tensor. A continuous signal as a tensor of 64 bits stops the training.
+3. *R3 and R4.* A record whose samples are a list of lists is read as spike trains by `pairwise`. A record whose time stamps are a column in a list of lists stops with an error of Python.
+4. *R5.* The rows of spike times get one slot more than a window fills when spikes lie exactly one window apart.
+
+**Rule.** For item 1, `reference/MESSAGES.md:396` says "The library sorts the spike times automatically, so the message is harmless". The two datasets of spike times sort (`SpikeTrains._set_trains`). The cut is the path that does not. For item 2, the rows of every other path are floats of 32 bits: an array on both routes, a tensor on the grid in time and the rows built already (`float_tensor`, "``data`` as a float32 tensor"). `reference/TESTING.md:184` says that a value "beyond the range of numbers of 32 bits stops the call". For item 3, the refusal of a wrong type names a list as a form of a signal ("must be an np.ndarray, a torch.Tensor, a list or a record of a signal"), and a call with two signals reads a list of samples as it reads the array (37.7976 bits for both in the example of **As executed**). The docstring of `clock_of` says "A column of shape (samples, 1) gives one time for each sample, as a vector does". For item 4, `reference/MESSAGES.md:142` says "A window of spike times gives each neuron as many slots as the fullest window needs".
+
+**Change.**
+1. One function sorts the trains, `sorted_trains` of `data/processors/spikes.py`. `SpikeTrains._set_trains` and `_cut_in_time` of `data/plan.py` call it.
+2. `prep_shift_side` of `data/shifters.py` takes a continuous stream through `float_tensor`.
+3. `signal_entry` of `data/plan.py` is the one place where a record becomes a stream. It reads the samples of a record that are a list as an array. It takes the first column of time stamps of two dimensions from a list as it takes it from an array.
+4. No change. See **As executed**.
+
+**Tests.** `tests/test_plan.py`: a chunk of trains that are not sorted holds the rows of the whole plan, for spike times and for binned spikes. A tensor of 64 bits, of integers and of 32 bits gives rows of 32 bits on both routes, with and without the offset of the windows, and a call on a tensor of 64 bits trains. `tests/test_signals.py`: a record gives the same numbers for a list and for an array of samples and of time stamps, with two signals, with `pairwise=True` on a continuous and on a categorical record and in the rows of `create_dataset`. Each test fails on the code before the step.
+
+**Pages.** `reference/TESTING.md` names the three tests in the rows of the two files.
+
+**Numbers.** A rigorous call on spike trains that are not sorted returns what it returns for the sorted trains. No other number changes.
+
+**Done when.** The three tests pass. The two records of calls are the same before and after the step.
+
+**As executed.** Item 1. The call of R1, `nmi.mi(nmi.Spikes(x), nmi.Spikes(x), window_size=1.0, estimator=nmi.Estimator('ksg'), rigorous=nmi.Rigorous(n_chunks=[1, 2, 3]))`, returns 1.1096 bits for the sorted trains and for the same trains in a random order. Before the step the second call returned 1.1424 bits. The cut of the rows 20 to 59 holds 580 spikes for both orders, where it held 206 for the random order.
+
+Item 2. `nmi.mi(a, a.clone(), window_size=4)` on a tensor of `torch.float64` trains. A tensor of `torch.int64` gives rows of `torch.float32`, where it gave rows of `torch.int64`.
+
+Item 3. The session ran the 41 calls of `established/audit_before_release_probes/lists_and_arrays_of_a_record.py` on the code before and after the change (lists, arrays and tensors of samples, of labels and of time stamps, with two signals, with pairs, in a function over time and in `create_dataset`). Eight calls differ. Seven stopped before and now return what the array returns: three calls with `pairwise` on a list of samples or of labels, and four calls with a column of time stamps as a list. The eighth is a list of labels of text. It is refused as before, now with the message of the array ("`x` must contain numeric data and holds type <U1"), because the list is read as the array. `reference/USING.md:360` says "Text labels are refused". A tuple of samples is refused as before.
+
+Item 4 is not made. The count of `max_events_in_window` takes two spikes that lie exactly one window apart as spikes of one window. A count over a half-open window gives the slot back. The session measured both counts on 168 regular trains (spikes every 1, 0.1, 0.25, 0.01, 1/3, 0.3 and 0.07 s from four start times, windows of 1 to 10 spikes), against the fullest window that the reader of the library fills at 205 phases of the windows. The count of today is never too small. It has one slot too many in 93 trains. The half-open count is one slot too small in 6 trains. In each of them a window starts exactly one edge tolerance after a spike, and the rounding of the end of the window lets the spike one window later in. A window that holds more spikes than slots drops a spike without a message. Decision 2 of `CLAUDE.md` says that the library says so when it loses samples. The count therefore stays, and the point goes to the owner with the points of R8 and R12.
+
+The whole suite passes after the step (3799 passed, 2 skipped). The records of `established/rules_as_checks.py` and of `established/wider_record_of_calls.py` are the same before and after the step in all 638 and all 142 calls.

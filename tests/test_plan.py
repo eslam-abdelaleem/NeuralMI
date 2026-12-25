@@ -220,6 +220,31 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
         assert len(series['x']) == 1200 and missing is None
 
 
+@pytest.mark.parametrize('kind', ['float64', 'int64', 'float32'])
+@pytest.mark.parametrize('late', [0.0, 0.6])
+def test_a_tensor_of_any_type_gives_rows_of_32_bits_on_every_route(kind, late):
+    """The rows of a continuous signal hold floats of 32 bits, as a tensor and as an array of the same values, when
+    the plan cuts by sample number and when it reads a grid in time. A call on a tensor of 64 bits trains."""
+    values = (np.random.default_rng(0).normal(size=(400, 2)) * 10).astype(kind)
+    t = np.arange(400.0)
+    rows = {}
+    for form, data in (('array', values), ('tensor', torch.tensor(values))):
+        for shift in (False, True):
+            plan = RowPlan(OrderedDict(x=resolve_stream(data, t, 'continuous', {'window_size': 4}),
+                                       y=resolve_stream(data, t + late, 'continuous', {'window_size': 4})),
+                           shift=shift)
+            assert plan.route == ('grid' if late else 'unfold')
+            rows[form, shift] = plan.rows()['windows']['x']
+            assert rows[form, shift].dtype == torch.float32
+    for shift in (False, True):
+        np.testing.assert_array_equal(rows['tensor', shift].numpy(), rows['array', shift].numpy())
+    if kind == 'float64' and not late:
+        x = torch.tensor(values)
+        result = nmi.mi(x, x.clone(), window_size=4, training=nmi.Training(max_epochs=1), seed=0,
+                        show_progress=False, device='cpu')
+        assert result.estimate is not None
+
+
 def _record(kind, data, time, params):
     """The record of a signal of the kind ``kind`` with the settings of ``params`` but the window, which the call
     takes."""
@@ -498,6 +523,19 @@ class TestAChunkContainsTheRowsOfItsParent:
         times = np.sort(np.concatenate([np.nextafter(starts[1:], -np.inf), t + 0.004]))
         self._chunks_hold_the_rows_of_the_whole(nmi.data.create_dataset(spikes(times), clock, window_size=window).plan,
                                                 'x', 50, 37)
+
+    @pytest.mark.parametrize('binned', [True, False])
+    def test_a_chunk_of_trains_that_are_not_sorted_holds_the_rows_of_the_whole(self, binned):
+        # The readers of spike times sort a train that is not sorted. The cut of a plan searches the same order, so
+        # a chunk holds the spikes that the whole plan holds in its rows.
+        rng = np.random.default_rng(0)
+        trains = [rng.permutation(train) for train in _spikes(rng, 0.0, end=100.0)]
+        spikes = (lambda times: nmi.Spikes(times, bin_size=0.1)) if binned else nmi.Spikes
+        plan = nmi.data.create_dataset(spikes(trains), spikes(trains), window_size=1.0).plan
+        in_order = nmi.data.create_dataset(spikes([np.sort(train) for train in trains]),
+                                           spikes([np.sort(train) for train in trains]), window_size=1.0).plan
+        np.testing.assert_array_equal(plan.rows()['windows']['x'].numpy(), in_order.rows()['windows']['x'].numpy())
+        self._chunks_hold_the_rows_of_the_whole(plan, 'x', 40, 13)
 
     @staticmethod
     def _late(kind, late, window, n=6000):

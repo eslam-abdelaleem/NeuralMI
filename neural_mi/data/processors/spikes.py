@@ -80,18 +80,25 @@ def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float
     return window, place, np.maximum(since_start, 0.0)
 
 
+def sorted_trains(spike_times) -> list:
+    """One array of spike times for each neuron, in the order of time. A train that is not sorted is sorted, and the
+    log says so. Every reader of spike times searches the trains in this order: the two datasets of spike times
+    (:class:`SpikeTrains`) and the cut of a plan (:func:`neural_mi.data.plan._cut_in_time`)."""
+    trains = [np.array(train) for train in spike_times]
+    for i, train in enumerate(trains):
+        if len(train) > 1 and not np.all(train[:-1] <= train[1:]):
+            logger.debug(f"Neuron {i}: its spike times are not sorted. The library sorts them.")
+            trains[i] = np.sort(train)
+    return trains
+
+
 class SpikeTrains:
     """What the two datasets of spike times share (:class:`SpikeWindowDataset`, and ``BinnedSpikeDataset`` of
     binned.py): the sorted trains, the extent of the population and the windows that hold a spike."""
 
     def _set_trains(self, spike_times) -> None:
-        """One sorted array of spike times for each neuron. A train that is not sorted is sorted, and the log says
-        so."""
-        self.data_orig = [np.array(st) for st in spike_times]
-        for i, st in enumerate(self.data_orig):
-            if len(st) > 1 and not np.all(st[:-1] <= st[1:]):
-                logger.debug(f"Neuron {i}: its spike times are not sorted. The library sorts them.")
-                self.data_orig[i] = np.sort(st)
+        """One sorted array of spike times for each neuron (:func:`sorted_trains`)."""
+        self.data_orig = sorted_trains(spike_times)
 
     def get_temporal_extent(self):
         """``(t_start, t_end)`` of the spikes (:func:`spike_population_extent`). With ``duration`` the extent ends

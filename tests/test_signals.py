@@ -257,6 +257,32 @@ def test_timestamps_of_one_column_and_data_of_one_channel_read_as_vectors():
                                  window_size=0.1, **_GAUSSIAN).estimate
 
 
+def test_a_record_reads_a_list_of_samples_and_of_time_stamps_as_the_array():
+    """The samples and the time stamps of a record give the same numbers as a list and as an array: with two signals,
+    with the pairs of the channels of one signal and in the rows of create_dataset. A column of time stamps as a list
+    gives one time for each sample, as the column as an array does."""
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(400, 3))
+    x[:, 1] += x[:, 0]
+    labels, t = rng.integers(0, 3, size=(400, 3)), np.arange(400.0)
+    column = t[:, None].tolist()
+    as_arrays = nmi.mi(nmi.Continuous(x, timestamps=t), nmi.Continuous(x[:, :1], timestamps=t), window_size=4,
+                       **_GAUSSIAN).estimate
+    as_lists = nmi.mi(nmi.Continuous(x.tolist(), timestamps=column),
+                      nmi.Continuous(x[:, :1].tolist(), timestamps=t.tolist()), window_size=4, **_GAUSSIAN).estimate
+    assert as_lists == as_arrays
+    for record, data, estimator in ((nmi.Continuous, x, 'gaussian'), (nmi.Categorical, labels, 'ksg')):
+        settings = dict(pairwise=True, window_size=4, estimator=nmi.Estimator(estimator), show_progress=False, seed=0)
+        of_array = nmi.mi(record(data, timestamps=t), **settings).get('estimate_matrix')
+        of_list = nmi.mi(record(data.tolist(), timestamps=column), **settings).get('estimate_matrix')
+        assert np.shape(of_array) == (3, 3)
+        np.testing.assert_array_equal(np.asarray(of_list), np.asarray(of_array))
+    rows = create_dataset(nmi.Continuous(x.tolist(), timestamps=column), nmi.Continuous(x), window_size=4)
+    np.testing.assert_array_equal(
+        np.asarray(rows.stream('x').data),
+        np.asarray(create_dataset(nmi.Continuous(x, timestamps=t), nmi.Continuous(x), window_size=4).stream('x').data))
+
+
 def test_a_spike_bin_longer_than_the_window_warns():
     caught = _warned(lambda: create_dataset(nmi.Spikes(_SPIKES, bin_size=0.05), window_size=0.01))
     assert any("bin_size=0.05 in nmi.Spikes() of 'x' is longer than window_size=0.01" in w for w in caught)

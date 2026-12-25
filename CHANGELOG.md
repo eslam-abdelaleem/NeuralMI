@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the data layer reads unsorted spike trains, tensors of any type and lists as it reads the other forms (F-66)
+
+- A cut of a row plan searches the spike trains in the order of time (`sorted_trains` of `data/processors/spikes.py`, which the two datasets of spike times call as well). The chunks of a rigorous call searched the trains of the caller as if they were sorted. `nmi.mi(nmi.Spikes(x), nmi.Spikes(x), window_size=1.0, estimator=nmi.Estimator('ksg'), rigorous=nmi.Rigorous(n_chunks=[1, 2, 3]))` on three trains in a random order returned 1.1424 bits and now returns the 1.1096 bits of the sorted trains.
+- A continuous signal as a tensor gives rows of floats of 32 bits when the plan cuts by sample number (`prep_shift_side` calls `float_tensor`). A tensor of 64 bits stopped the training with "mat1 and mat2 must have the same dtype". A tensor of integers gave rows of integers.
+- A record reads a list of samples and a list of time stamps as the arrays (`signal_entry` of `data/plan.py`). `nmi.mi(nmi.Continuous(x.tolist()), pairwise=True, window_size=4)` read the list as spike trains and stopped. `nmi.Continuous(x, timestamps=[[0.0], [1.0], ...])` stopped with "list indices must be integers or slices, not tuple". Both now return what the arrays return. A list of labels of text is refused with the message of the array.
+
 ### Changed: the sampler of the oracle takes its size as n_samples (F-61)
 
 - `LatentGaussian.sample` takes `n_samples` in place of `T`, without an alias. Every function of the library now takes its size as `n_samples`, as `generate_shared_latent_gaussian` and the other generators do. The owner decided this on 15 Dec 2026. The example of `reference/USING.md`, the docstring of `LatentGaussian` and the tutorials 03, 04 and 05 follow.
