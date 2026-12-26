@@ -27,7 +27,7 @@ from neural_mi.places import Place, name_error
 from neural_mi.training.epochs import band_floor
 from neural_mi.units import LN2
 from neural_mi.visualize.animate import animate_training
-from neural_mi.visualize.figures import (FIGURES, OVERLAYS, finite, fit_errors, scalar,
+from neural_mi.visualize.figures import (FIGURES, OVERLAYS, cells_without_estimate, finite, fit_errors, scalar,
                                          unreliable_reasons)
 from neural_mi.visualize.plot import plot_sweep_bar, plot_sweep_curve, plot_sweep_heatmap, read_figsize
 
@@ -78,16 +78,27 @@ def next_smaller_fitted(reading, fitted) -> Optional[int]:
     return max(below)
 
 
+def reported_dimension(reading) -> str:
+    """The reading of dimensionality() in a message: "at most 3 embedding dimensions", in the number that the reading
+    asks for, or "no reported dimension" for a result whose splits all have none."""
+    if reading is None:
+        return "no reported dimension"
+    return f"at most {reading} embedding dimension" + ("" if reading == 1 else "s")
+
+
 def _summary_dimensionality(result: 'Results', units: str, n_cfg: int) -> List[str]:
     lines = []
     for cid in result.config_ids:
         entry = result.details.get(cid, {})
+        reading = entry.get('dimension_at_most')
         spread = entry.get('dimension_at_most_std')
         spread = f" ± {spread:.1f} over splits" if spread is not None else ""
-        lines.append(f"  At most {entry.get('dimension_at_most')} embedding dimensions carry "
-                     f"{entry.get('plateau_fraction', 0.95):.0%} of the MI{spread}"
-                     + (f"  (configuration {cid})" if n_cfg > 1 else ""))
-        below = next_smaller_fitted(entry.get('dimension_at_most'), entry.get('embedding_dims'))
+        line = f"  {reported_dimension(reading).capitalize()}"
+        if reading is not None:
+            share = f"{entry.get('plateau_fraction', 0.95):.0%}"
+            line += f" {'carries' if reading == 1 else 'carry'} {share} of the MI{spread}"
+        lines.append(line + (f"  (configuration {cid})" if n_cfg > 1 else ""))
+        below = next_smaller_fitted(reading, entry.get('embedding_dims'))
         if below is not None:
             lines.append(f"  The next smaller embedding_dim that was fitted is {below}.")
         lines.append(f"  Participation ratio at embedding_dim={entry.get('reference_dim')}: "
@@ -96,15 +107,18 @@ def _summary_dimensionality(result: 'Results', units: str, n_cfg: int) -> List[s
 
 
 def _summary_precision(result: 'Results', units: str, n_cfg: int) -> List[str]:
+    """The MI on the clean data, the coding precision and the MI at its threshold, for each configuration. The two
+    values of MI are in the units of the result. The precision is a corruption level."""
     lines = []
-    for key, label in (('baseline_mi', 'Baseline MI'), ('coding_precision', 'Coding precision τ'),
-                       ('threshold_mi', 'Threshold MI')):
-        try:
-            value = result.get(key)
-        except ValueError:
-            value = None
-        if value is not None:
-            lines.append(f"  {label:<12}: {value:.4g}")
+    for cid in result.config_ids:
+        entry = result.details.get(cid, {})
+        named = f"  (configuration {cid})" if n_cfg > 1 else ""
+        for key, label, unit in (('baseline_mi', 'Baseline MI', f" {units}"),
+                                 ('coding_precision', 'Coding precision τ', ""),
+                                 ('threshold_mi', 'Threshold MI', f" {units}")):
+            value = entry.get(key)
+            if value is not None:
+                lines.append(f"  {label:<12}: {value:.4g}{unit}{named}")
     return lines
 
 
@@ -136,14 +150,23 @@ def _summary_training(result: 'Results', units: str, n_cfg: int) -> List[str]:
 
 
 def _summary_matrix(result: 'Results', units: str, n_cfg: int) -> List[str]:
-    matrix = result.get('estimate_matrix') if n_cfg == 1 else None
-    if matrix is None:
-        return []
-    values = matrix[np.isfinite(matrix)]
-    if not len(values):
-        return []
-    return [f"  MI matrix   : {matrix.shape[0]} × {matrix.shape[1]}, range "
-            f"{values.min():.4f} to {values.max():.4f} {units}"]
+    """The size of the matrix of the pairs and the range of its values, for each configuration. The range covers the
+    cells in which the figure of the matrix writes a number
+    (:func:`neural_mi.visualize.figures.cells_without_estimate`)."""
+    lines = []
+    for cid in result.config_ids:
+        entry = result.details.get(cid, {})
+        matrix = entry.get('estimate_matrix')
+        if matrix is None:
+            continue
+        frame = result.dataframe[result.dataframe['config_id'] == cid] if result.dataframe is not None else None
+        written = ~cells_without_estimate(matrix, entry, frame, *result._view_of(cid)['axis'])
+        values = matrix[written & np.isfinite(matrix)]
+        if len(values):
+            lines.append(f"  MI matrix   : {matrix.shape[0]} × {matrix.shape[1]}, range "
+                         f"{values.min():.4f} to {values.max():.4f} {units}"
+                         + (f"  (configuration {cid})" if n_cfg > 1 else ""))
+    return lines
 
 
 def _summary_directions(result: 'Results', units: str, n_cfg: int) -> List[str]:
@@ -369,7 +392,8 @@ class Results:
         (:func:`neural_mi.training.epochs.band_floor`). Each row gives ``config_id``, the swept settings, the
         held-out MI, the estimate (``estimate_mean``) and ``train_minus_held_out``, the estimate minus the held-out MI.
         A row of ``dataframe`` is one configuration, or one configuration and one value of its axis, in every
-        analysis.
+        analysis. A row of an analysis with an axis also gives its value of the axis, under the keys of the axis
+        (``settings['axis_keys']``), such as the two channels of a pair.
 
         The best value is the highest of several values measured on the same held-out rows, so it is optimistic. Values
         for later analyses come from running the chosen configuration again. No theory chooses among the
@@ -392,7 +416,9 @@ class Results:
         rows = self.repeats.loc[self.repeats['config_id'] == top['config_id'], 'test_eval_rows'].dropna()
         floor = band_floor(top['test_mi_mean'] * to_nats, int(rows.mean()) if len(rows) else None,
                            _top_se(self, top)) / to_nats
+        # The columns that say which row of dataframe a row is, in the order of dataframe (analysis.assemble).
         keys = [k for k in self.settings.get('config_keys') or [] if k in df.columns]
+        keys += [k for k in self.settings.get('axis_keys') or [] if k in df.columns and k not in keys]
         near = df[df['test_mi_mean'] >= floor].sort_values('test_mi_mean', ascending=False, kind='stable')
         near = near.assign(train_minus_held_out=near['estimate_mean'] - near['test_mi_mean'])
         return near[['config_id', *keys, 'test_mi_mean', 'estimate_mean', 'train_minus_held_out']].reset_index(drop=True)
@@ -691,10 +717,11 @@ class Results:
             raise ValueError("results_list is empty.")
         if len(results_list) < 2:
             raise ValueError("results_list must contain at least two Results objects to compare.")
-        overlays = [r.view.get('overlay') for r in results_list]
+        # A result whose view names no overlay draws one curve over its one swept key.
+        overlays = [r.view.get('overlay') or 'curves' for r in results_list]
         if len(set(overlays)) > 1:
             raise ValueError(f"compare() overlays results that draw the same figure. These results draw "
-                             f"{', '.join(sorted(str(o) for o in set(overlays)))}.")
+                             f"{', '.join(sorted(set(overlays)))}.")
         if labels is None:
             labels = [f"Result {i}" for i in range(len(results_list))]
         if len(labels) != len(results_list):
@@ -709,8 +736,7 @@ class Results:
             _, ax = plt.subplots(1, 1, figsize=figsize or (10, 6))
         colours = [p['color'] for p in plt.rcParams['axes.prop_cycle']]
 
-        # A result whose view names no overlay draws one curve over its one swept key.
-        OVERLAYS[results_list[0].view.get('overlay') or 'curves'](results_list, labels, ax, colours, units, kwargs)
+        OVERLAYS[overlays[0]](results_list, labels, ax, colours, units, kwargs)
 
         if show:
             plt.tight_layout()
@@ -774,12 +800,19 @@ class Results:
         return obj
 
     def to_dict(self) -> dict:
-        """A JSON-ready dict: arrays as nested lists, tables as lists of records."""
+        """A JSON-ready dict: arrays as nested lists, tables as lists of records.
+
+        JSON has no value for NaN or for an infinity, so a number that is not finite becomes ``None``. One of them is
+        ``estimate_std`` of a result with one repeat.
+        """
+        def number(value):
+            return None if isinstance(value, float) and not math.isfinite(value) else value
+
         def cvt(obj):
             if obj is None or isinstance(obj, (bool, int, float, str)):
-                return obj
+                return number(obj)
             if isinstance(obj, np.generic):
-                return obj.item()
+                return number(obj.item())
             if isinstance(obj, dict):
                 return {str(k): cvt(v) for k, v in obj.items()}
             if isinstance(obj, (list, tuple)):
@@ -787,11 +820,12 @@ class Results:
             if isinstance(obj, pd.DataFrame):
                 return [{str(k): cvt(v) for k, v in rec.items()} for rec in obj.to_dict(orient='records')]
             if hasattr(obj, 'tolist'):
-                return obj.tolist()
+                # The numbers of an array go through the conversion of a list.
+                return cvt(obj.tolist())
             return f"<{type(obj).__name__}>"
 
         return {
-            'estimate': self.estimate,
+            'estimate': cvt(self.estimate),
             'settings': cvt(self.settings or {}),
             'dataframe': cvt(self.dataframe) if self.dataframe is not None else None,
             'repeats': cvt(self.repeats) if self.repeats is not None else None,

@@ -51,9 +51,14 @@ REPEAT_KEYS: Tuple[str, ...] = ('repeat_id', 'noise_sample')
 # caller asked for bits. Ceilings arrive already in the requested units, and
 # saturations and participation ratios have none.
 # The key of every term of every quantity is one of them (neural_mi/analysis/quantity.py).
+# The coefficients of a fit of the MI against gamma are MI values for each step of gamma: the slope of the linear fit
+# and the two coefficients of the quadratic fit with the standard error of its quadratic term (analysis/ladder.py).
+# The test statistic curvature_t is the absolute value of the quadratic coefficient divided by its standard error, so
+# it has no unit.
 MI_KEYS: Tuple[str, ...] = tuple(dict.fromkeys((
     'estimate', 'estimate_raw', 'train_mi', 'test_mi', 'train_mi_raw', 'train_mi_at_peak', 'band_train_mi_low', 'band_train_mi_high',
-    'estimate_error', 'estimate_prediction_error', 'slope', 'estimate_reverse', 'estimate_reverse_raw', 'estimate_reverse_error',
+    'estimate_error', 'estimate_prediction_error', 'slope', 'curvature_slope', 'curvature_coefficient', 'curvature_se',
+    'estimate_reverse', 'estimate_reverse_raw', 'estimate_reverse_error',
     *(term.key for kind in QUANTITIES.values() for term in kind.terms),
 )))
 MI_HISTORY_KEYS: Tuple[str, ...] = ('test_mi_history', 'train_mi_history')

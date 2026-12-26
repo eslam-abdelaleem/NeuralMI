@@ -273,6 +273,24 @@ def _draw_precision(result: 'Results', ax, panel):
     return ax, False
 
 
+def cells_without_estimate(matrix: np.ndarray, entry: Dict[str, Any], frame, first: str, second: str) -> np.ndarray:
+    """The cells of the matrix of the pairs that hold no estimate, as a mask. The figure of the matrix leaves them
+    empty and the summary of the result leaves them out of its range.
+
+    The pairs of one signal hold no estimate of a channel with itself, so the cells of the diagonal hold none. The
+    entry gives one number of channels for the pairs of one signal and two for the pairs of two signals
+    (analysis.pairwise.produce_pairwise). A cell of the diagonal holds an estimate where the rows hold its pair, as
+    the pair of a channel with itself under a lag. ``frame`` holds the rows of the configuration in ``dataframe``,
+    and ``first`` and ``second`` are the columns of the two channels of a pair.
+    """
+    mask = np.zeros_like(matrix, dtype=bool)
+    if np.ndim(entry.get('n_channels')) == 0:
+        estimated = set() if frame is None else {int(i) for i, j in zip(frame[first], frame[second]) if i == j}
+        for i in range(min(matrix.shape)):
+            mask[i, i] = i not in estimated
+    return mask
+
+
 def _draw_matrix(result: 'Results', ax, panel):
     """The MI of every pair of channels, as a heatmap."""
     entry, units, kwargs = panel.entry, panel.units, panel.kwargs
@@ -295,15 +313,8 @@ def _draw_matrix(result: 'Results', ax, panel):
     names_of_rows = entry.get(channel_names_key(first)) or [str(i) for i in range(n_rows)]
     names_of_columns = entry.get(channel_names_key(second)) or [str(i) for i in range(n_cols)]
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid] if result.dataframe is not None else None
-    # The pairs of one signal hold no estimate of a channel with itself, so the cells of the diagonal stay empty.
-    # The entry gives one number of channels for the pairs of one signal and two for the pairs of two signals
-    # (analysis.pairwise.produce_pairwise). A cell of the diagonal keeps its number where the rows hold its pair,
-    # as the pair of a channel with itself under a lag.
-    mask = np.zeros_like(matrix, dtype=bool)
-    if np.ndim(entry.get('n_channels')) == 0:
-        estimated = set() if frame is None else {int(i) for i, j in zip(frame[first], frame[second]) if i == j}
-        for i in range(min(n_rows, n_cols)):
-            mask[i, i] = i not in estimated
+    # The cells of the diagonal of the pairs of one signal stay empty where the result holds no estimate for them.
+    mask = cells_without_estimate(matrix, entry, frame, first, second)
     # With the rigorous correction each cell also gives the half-width of the fit of its pair. The cell of a
     # reverse direction gives the half-width of the fit of that direction.
     errors = None

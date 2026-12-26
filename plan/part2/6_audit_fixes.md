@@ -3214,3 +3214,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-71 The test of the initializer of a worker puts back the mark of a worker
 - [x] F-72 The figures of a result write every estimate, read the keywords that their docstrings name and say why a call stops
 - [x] F-73 The test of the message of an unknown encoder runs where torchvision is installed
+- [x] F-74 A result names its best rows, prints a summary for every configuration, exports values that JSON can store and gives every coefficient of a fit in its units

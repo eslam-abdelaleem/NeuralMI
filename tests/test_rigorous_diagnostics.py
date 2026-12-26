@@ -317,6 +317,44 @@ class TestTheLadder:
 # Tests for decoder infrastructure
 # ─────────────────────────────────────────────────────────────────────────────
 
+class TestTheUnitsOfAFit:
+    """reference/PARAMETERS.md says that ``units`` holds for every MI value in the result. The slope of the fit and
+    the coefficients of its quadratic are MI values for each step of gamma."""
+
+    IN_UNITS = ('estimate', 'estimate_error', 'estimate_prediction_error', 'slope', 'curvature_slope',
+                'curvature_coefficient', 'curvature_se')
+    WITHOUT_A_UNIT = ('curvature_t', 'r_squared', 'max_residual', 'leverage')
+
+    def test_the_values_of_a_fit_that_are_mi_values_are_converted(self):
+        from neural_mi.analysis.assemble import convert_record
+        from neural_mi.units import NATS_TO_BITS
+        fit = {key: 0.25 * (i + 1) for i, key in enumerate(self.IN_UNITS + self.WITHOUT_A_UNIT)}
+        in_bits, in_nats = convert_record(fit, True), convert_record(fit, False)
+        assert in_nats == fit
+        for key in self.IN_UNITS:
+            assert in_bits[key] == pytest.approx(fit[key] * NATS_TO_BITS), key
+        for key in self.WITHOUT_A_UNIT:
+            assert in_bits[key] == fit[key], key
+
+    def test_a_call_in_bits_and_a_call_in_nats_give_one_fit(self):
+        import neural_mi as nmi
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(300, 2))
+        y = x + rng.normal(size=(300, 2))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            bits, nats = (nmi.mi(x, y, rigorous=Rigorous(n_chunks=[1, 2, 3, 4]), estimator=nmi.Estimator('ksg'),
+                                 output=nmi.Output(units=units), seed=0, show_progress=False).repeats.iloc[0]
+                          for units in ('bits', 'nats'))
+        for key in self.IN_UNITS:
+            assert nats[key] != 0 and bits[key] == pytest.approx(nats[key] / np.log(2), rel=1e-9), key
+        for key in self.WITHOUT_A_UNIT:
+            assert bits[key] == pytest.approx(nats[key], rel=1e-9), key
+        # The test statistic is the absolute value of the quadratic coefficient over its standard error in either unit.
+        for row in (bits, nats):
+            assert row['curvature_t'] == pytest.approx(abs(row['curvature_coefficient'] / row['curvature_se']))
+
+
 class TestDecoderModels:
     """Test that all decoder classes produce the correct output shape."""
 

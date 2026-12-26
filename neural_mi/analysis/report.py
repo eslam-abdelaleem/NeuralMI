@@ -131,7 +131,8 @@ def _one(unit: str) -> str:
 
 def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[dict] = None,
                       streams: Optional[dict] = None, sweep_grid: Optional[dict] = None,
-                      encoder_scales: Optional[Dict[str, bool]] = None, dropped: Optional[str] = None) -> None:
+                      encoder_scales: Optional[Dict[str, bool]] = None, dropped: Optional[str] = None, *,
+                      advise_rigorous: bool) -> None:
     """The warning for a small dataset, whether the caller passed arrays or the
     library windowed the data (``unit`` is 'samples' or 'windows'): too few rows
     in all. The rows' part of the data check (:func:`report_rows`) is reported
@@ -141,7 +142,10 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
     names the count (:func:`neural_mi.training.epochs.warn_about_curve`). The
     advice reads the settings of every configuration of `sweep_grid`. The warning
     adds ``dropped``, the sentence about the windows that the call dropped
-    (:func:`neural_mi.data.plan.drop_note`)."""
+    (:func:`neural_mi.data.plan.drop_note`). It names ``rigorous=True`` when
+    ``advise_rigorous`` says that the call can still turn the correction on
+    (``engine.Call.can_add_rigorous``), as it names only the regularisation
+    that the call does not use yet."""
     report_rows(n_samples, unit, settings, rows, streams, sweep_grid, encoder_scales)
     warn_rows_below = setting(settings, 'warn_rows_below')
     if not 0 < n_samples < warn_rows_below:
@@ -169,8 +173,8 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
         f"roughly as N ~ d^2/I (tutorial 02, section 2). Here d is the number of latent "
         f"dimensions that carry the shared information and I is the information itself. "
         f"Neither is known before estimating. A few latent dimensions that carry several bits need "
-        f"few samples. Many dimensions or little information need far more. "
-        f"rigorous=True tests whether the estimate still moves with the sample size."
+        f"few samples. Many dimensions or little information need far more."
+        + (" rigorous=True tests whether the estimate still moves with the sample size." if advise_rigorous else "")
         + (f" At this size regularisation also helps: {listed_as(tips)}." if tips else "")
         + (f" {dropped}" if dropped else ""),
         UserWarning, stacklevel=user_stacklevel(),

@@ -6,6 +6,7 @@ top of one curve holds the epochs within band_within_se standard errors of its m
 """
 import warnings
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -80,3 +81,53 @@ def test_best_reads_the_top_se_of_the_call():
         result = nmi.mi(x, y, sweep_grid={'hidden_dim': [4, 8, 32]}, training=nmi.Training(max_epochs=3),
                         show_progress=False, seed=0, verbose=False, evaluation=nmi.Evaluation(band_within_se=0.0))
     assert len(result.best) == 1
+
+
+def _with_an_axis(view, axis, values):
+    """Two configurations of an analysis with an axis of two keys, each with two values of the axis."""
+    dataframe = pd.DataFrame({'config_id': [0, 0, 1, 1], 'hidden_dim': [8, 8, 16, 16],
+                              axis[0]: [v[0] for v in values], axis[1]: [v[1] for v in values],
+                              'estimate_mean': [0.6, 1.1, 1.05, 0.3], 'test_mi_mean': [0.5, 1.0, 0.95, 0.2]})
+    runs = pd.DataFrame({'config_id': [0, 0, 1, 1], 'test_eval_rows': [100] * 4})
+    settings = {'config_keys': ['hidden_dim'], 'axis_keys': list(axis), 'units': 'bits', 'band_within_se': 1.0}
+    return Results(settings=settings, dataframe=dataframe, repeats=runs, view=view_of(view))
+
+
+@pytest.mark.parametrize('view, axis', [('pairwise', ('channel_x', 'channel_y')),
+                                        ('dimensionality', ('channel_split_id', 'embedding_dim'))])
+def test_a_row_of_an_analysis_with_an_axis_gives_its_value_of_the_axis(view, axis):
+    """A row of dataframe is one configuration and one value of the axis. best gives the keys of the axis after the
+    swept settings, in the order of dataframe, so each row says which row of dataframe it is."""
+    best = _with_an_axis(view, axis, [(0, 1), (1, 0), (0, 1), (1, 0)]).best
+    assert list(best.columns) == ['config_id', 'hidden_dim', *axis, 'test_mi_mean', 'estimate_mean',
+                                  'train_minus_held_out']
+    assert best[['config_id', *axis]].values.tolist() == [[0, 1, 0], [1, 0, 1]]
+    assert best['test_mi_mean'].tolist() == [1.0, 0.95]
+
+
+def test_a_result_without_an_axis_keeps_its_columns():
+    best = Results(settings={'config_keys': ['hidden_dim'], 'axis_keys': [], 'units': 'bits', 'band_within_se': 1.0},
+                   dataframe=_sweep([0.5, 1.0]).dataframe, repeats=_sweep([0.5, 1.0]).repeats, view=view_of('estimate')).best
+    assert list(best.columns) == ['config_id', 'hidden_dim', 'test_mi_mean', 'estimate_mean', 'train_minus_held_out']
+
+
+@pytest.mark.parametrize('call, axis', [
+    (lambda x, y: nmi.mi(x, y, pairwise=True, sweep_grid={'hidden_dim': [8, 16]},
+                         model=nmi.Model(n_layers=1, embedding_dim=4), training=nmi.Training(max_epochs=3, batch_size=64),
+                         seed=0, n_workers=1, show_progress=False), ['channel_x', 'channel_y']),
+    (lambda x, y: nmi.dimensionality(np.hstack([x, y]), embedding_dims=[1, 2], reference_dim=3, n_restarts=1,
+                                     n_channel_splits=1, training=nmi.Training(max_epochs=3, batch_size=64), seed=0,
+                                     n_workers=1, show_progress=False), ['channel_split_id', 'embedding_dim']),
+], ids=['pairs over a grid', 'dimensionality'])
+def test_each_row_of_best_of_a_call_is_a_row_of_its_dataframe(call, axis):
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(300, 2))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = call(x, x + rng.normal(size=(300, 2)))
+    best, keys = result.best, ['config_id', *result.settings['config_keys'], *axis]
+    assert list(best.columns) == [*keys, 'test_mi_mean', 'estimate_mean', 'train_minus_held_out']
+    table = result.dataframe.set_index(keys)
+    assert not best.duplicated(keys).any()
+    for _, row in best.iterrows():
+        assert table.loc[tuple(row[k] for k in keys), 'test_mi_mean'] == row['test_mi_mean']

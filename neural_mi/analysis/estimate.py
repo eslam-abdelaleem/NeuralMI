@@ -636,7 +636,7 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     report_dropped(rows, setting(params, 'warn_retained_window_fraction_below'), unit='rows', over_time=True)
     report.warn_small_sample(n_rows, 'rows', params, rows=dict(rows['windows']), streams=call.streams,
                              sweep_grid=call.grid, encoder_scales=scaled_inputs(params),
-                             dropped=drop_note(rows, unit='rows'))
+                             dropped=drop_note(rows, unit='rows'), advise_rigorous=call.can_add_rigorous())
     return plan, ctx
 
 

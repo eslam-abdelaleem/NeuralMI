@@ -21,7 +21,7 @@ from neural_mi.analysis import report
 from neural_mi.analysis.assemble import build_results, merge_results
 from neural_mi.analysis.estimate import estimated_kind, offsets_of, prepare_offsets, stream_plan
 from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation, written_twice
-from neural_mi.analysis.analyses import ANALYSES, named, networks_of, produce, view_of
+from neural_mi.analysis.analyses import ANALYSES, named, networks_of, produce, refusal, view_of
 from neural_mi.analysis.pairwise import channel_pairs, check_pairs, n_channels, pair_rows
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room,
                                           permutation_nulls)
@@ -842,6 +842,12 @@ class Call:
         """The stream X: the stream named ``'x'``, or the first stream of a mapping without one."""
         return self.streams['x'] if 'x' in self.streams else next(iter(self.streams.values()))
 
+    def can_add_rigorous(self) -> bool:
+        """Whether the call can still turn on the rigorous correction: its analysis accepts the correction
+        (:func:`neural_mi.analysis.analyses.refusal`) and the call does not use it. A message names ``rigorous=True``
+        as a next step only then."""
+        return self.rigorous is None and refusal(self.analysis, 'rigorous') is None
+
 
 def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, evaluation, split,
                  estimator, output, sweep_grid, correction: Optional[Rigorous], n_workers: int, n_repeats: int,
@@ -1273,7 +1279,8 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             record_rows(settings, plan.geometry())
         report.warn_small_sample(n_rows, 'windows' if windowed else 'rows', settings,
                                       rows=dict(built['windows']), streams=streams, sweep_grid=grid,
-                                      encoder_scales=scaled_inputs(settings), dropped=dropped)
+                                      encoder_scales=scaled_inputs(settings), dropped=dropped,
+                                      advise_rigorous=call.can_add_rigorous())
     report.warn_if_shift_windows_dead(settings, asked or (offsets and int(parameters.get('stride') or 1) > 1),
                                 user_set_keys=call.set_by_caller, offsets=offsets)
 

@@ -173,6 +173,24 @@ class TestTheWarnings:
         assert said and 'Model(dropout' not in said[0] and said[0].endswith(
             "rigorous=True tests whether the estimate still moves with the sample size.")
 
+    @pytest.mark.parametrize('call, names_it', [
+        (lambda: nmi.mi(X[:150], Y[:150], **KSG), True),
+        (lambda: nmi.mi(X[:150], Y[:150], rigorous=False, **KSG), True),
+        (lambda: nmi.transfer_entropy(source=X[:150], target=Y[:150], history_window=1, **KSG), True),
+        (lambda: nmi.mi(X[:150], Y[:150], rigorous=True, **KSG), False),
+        (lambda: nmi.mi(X[:150], Y[:150], rigorous=nmi.Rigorous(n_chunks=[1, 2]), **KSG), False),
+        (lambda: nmi.dimensionality(X[:150], embedding_dims=[1], reference_dim=2, n_restarts=1, n_channel_splits=1,
+                                    training=nmi.Training(max_epochs=1), show_progress=False, seed=0), False),
+        (lambda: nmi.coding_precision(X[:150], Y[:150], corruption_levels=[0.5], n_noise_draws=1, **FAST), False),
+    ], ids=['mi', 'mi with rigorous=False', 'transfer_entropy', 'mi with rigorous=True', 'mi with Rigorous(...)',
+            'dimensionality', 'coding_precision'])
+    def test_the_small_sample_warning_names_rigorous_where_the_call_can_turn_it_on(self, call, names_it):
+        """dimensionality() and coding_precision() take no ``rigorous``, and a call with the correction uses it."""
+        said = [text for text in _warnings(call) if text.startswith('Only ')]
+        assert len(said) == 1
+        assert ("rigorous=True tests whether the estimate still moves with the sample size." in said[0]) == names_it
+        assert "Many dimensions or little information need far more." in said[0]
+
     def test_a_count_of_one_is_singular(self):
         stream = io.StringIO()
         handler = logging.StreamHandler(stream)

@@ -251,6 +251,73 @@ class TestTheNextSmallerValue:
         assert next_smaller_fitted(reading, fitted) == below
 
 
+def _summary_of_a_reading(reading, n_configs=1, spread=None):
+    """The lines of summary() on the reported dimension of a result whose configurations all read ``reading``."""
+    from neural_mi.results import _summary_dimensionality
+    from tests.results_factory import make_results
+    rows = [{'config_id': cid, 'hidden_dim': 8 * (cid + 1), 'channel_split_id': 0, 'embedding_dim': 2, 'repeat_id': 0,
+             'estimate': 1.0} for cid in range(n_configs)]
+    entry = {'dimension_at_most': reading, 'dimension_at_most_std': spread, 'embedding_dims': [1, 2, 3],
+             'reference_dim': 3, 'participation_ratio_singular': 2.0}
+    result = make_results('dimensionality', rows, config_keys=('hidden_dim',) if n_configs > 1 else (),
+                          axis_keys=('channel_split_id', 'embedding_dim'), details={cid: dict(entry) for cid in range(n_configs)})
+    return [line for line in _summary_dimensionality(result, 'bits', n_configs) if 'Participation' not in line]
+
+
+class TestTheTextsOfTheReportedDimension:
+    """The line of the log and the summary write the reported dimension with one text (results.reported_dimension):
+    a count of one in the singular, and the words of the warning for a result without a reported dimension."""
+
+    @pytest.mark.parametrize('reading, text', [(None, 'no reported dimension'), (1, 'at most 1 embedding dimension'),
+                                               (3, 'at most 3 embedding dimensions'),
+                                               (2.5, 'at most 2.5 embedding dimensions')])
+    def test_the_text_of_a_reading(self, reading, text):
+        from neural_mi.results import reported_dimension
+        assert reported_dimension(reading) == text
+
+    @pytest.mark.parametrize('curve, line', [
+        (lambda k, s, r: 0.0, '--- Dimensionality: no reported dimension ---'),
+        (saturating_at(1), '--- Dimensionality: at most 1 embedding dimension ---'),
+        (saturating_at(3), '--- Dimensionality: at most 3 embedding dimensions ---'),
+    ])
+    def test_the_line_of_the_log(self, monkeypatch, xy, caplog, curve, line):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            with caplog.at_level(logging.INFO, logger='neural_mi'):
+                analyse(monkeypatch, FakeFits(curve), *xy, embedding_dims=range(1, 6))
+        assert line in [record.getMessage() for record in caplog.records]
+        assert 'None' not in caplog.text
+
+    @pytest.mark.parametrize('reading, spread, line', [
+        (None, None, '  No reported dimension'),
+        (1, None, '  At most 1 embedding dimension carries 95% of the MI'),
+        (3, None, '  At most 3 embedding dimensions carry 95% of the MI'),
+        (2.5, 0.7, '  At most 2.5 embedding dimensions carry 95% of the MI ± 0.7 over splits'),
+    ])
+    def test_the_line_of_the_summary(self, reading, spread, line):
+        assert _summary_of_a_reading(reading, spread=spread) == [line]
+
+    def test_the_summary_names_each_configuration(self):
+        assert _summary_of_a_reading(None, n_configs=2) == ['  No reported dimension  (configuration 0)',
+                                                            '  No reported dimension  (configuration 1)']
+        assert _summary_of_a_reading(1, n_configs=2)[1] == ('  At most 1 embedding dimension carries 95% of the MI'
+                                                            '  (configuration 1)')
+
+    def test_a_call_whose_networks_learn_nothing_says_that_it_reports_no_dimension(self, capsys):
+        """A learning rate of 1e-9 leaves the networks where they start, so no curve rises above 0."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = nmi.dimensionality(np.random.default_rng(3).normal(size=(300, 4)), embedding_dims=[1, 2],
+                                        reference_dim=3, n_restarts=1, n_channel_splits=1, seed=0, n_workers=1,
+                                        training=nmi.Training(max_epochs=2, batch_size=64, learning_rate=1e-9),
+                                        show_progress=False)
+        assert any('they have no reported dimension' in str(w.message) for w in caught)
+        assert result.get('dimension_at_most') is None
+        result.summary()
+        out = capsys.readouterr().out
+        assert '  No reported dimension\n' in out and 'None' not in out
+
+
 class TestWarnings:
     def test_restarts_that_disagree_below_the_reading_warn(self, monkeypatch, xy):
         fake = FakeFits(lambda k, s, r: TOTAL * min(k, 3) / 3 * (0.5 if r == 0 and k < 3 else 1.0))

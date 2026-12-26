@@ -533,3 +533,190 @@ class TestPlotWithoutTrainingHistory:
         r.dataframe['estimate_mean'] = float('nan')
         with pytest.raises(ValueError, match='no training history'):
             r.plot(show=False)
+
+
+def _summary(result, capsys):
+    result.summary()
+    return capsys.readouterr().out
+
+
+def _pairs(matrix, pairs, n_channels, lags=(0,), units='bits'):
+    """A result of pairs with one configuration for each lag. The matrix of configuration ``c`` holds ``matrix``
+    times ``c + 1``. ``n_channels`` is one number for the pairs of one signal and two for the pairs of two signals,
+    as the call writes it."""
+    matrix = np.asarray(matrix, dtype=float)
+    rows = [{'config_id': cid, 'lag': lag, 'channel_x': i, 'channel_y': j, 'repeat_id': 0,
+             'estimate': float(matrix[i, j]) * (cid + 1)} for cid, lag in enumerate(lags) for i, j in pairs]
+    details = {cid: {'estimate_matrix': matrix * (cid + 1), 'n_channels': n_channels} for cid in range(len(lags))}
+    return rf.make_results('pairwise', rows, config_keys=('lag',) if len(lags) > 1 else (),
+                           axis_keys=('channel_x', 'channel_y'), details=details, units=units)
+
+
+class TestTheSummaryOfThePairs:
+    """summary() gives the size of the matrix of the pairs and the range of the cells in which the figure of the
+    matrix writes a number (visualize.figures.cells_without_estimate)."""
+
+    ONE_SIGNAL = [[0.0, 0.2, 0.5], [0.2, 0.0, 0.3], [0.5, 0.3, 0.0]]
+
+    def test_the_range_of_the_pairs_of_one_signal_leaves_out_the_diagonal(self, capsys):
+        out = _summary(rf.pairwise(np.array(self.ONE_SIGNAL)), capsys)
+        assert "  MI matrix   : 3 × 3, range 0.2000 to 0.5000 bits\n" in out
+
+    def test_a_cell_of_the_diagonal_counts_where_the_rows_hold_its_pair(self, capsys):
+        # Under a lag the pair of a channel with itself is estimated. The other two cells of the diagonal hold nothing.
+        matrix = [[0.1, 0.2, 0.5], [0.2, 0.0, 0.3], [0.5, 0.3, 0.0]]
+        out = _summary(_pairs(matrix, [(0, 0), (0, 1), (0, 2), (1, 2)], 3), capsys)
+        assert "  MI matrix   : 3 × 3, range 0.1000 to 0.5000 bits\n" in out
+
+    def test_the_pairs_of_two_signals_count_every_cell(self, capsys):
+        matrix = [[0.4, 0.2, 0.5], [0.2, 0.1, 0.3], [0.5, 0.3, 0.6]]
+        pairs = [(i, j) for i in range(3) for j in range(3)]
+        assert "  MI matrix   : 3 × 3, range 0.1000 to 0.6000 bits\n" in _summary(_pairs(matrix, pairs, (3, 3)), capsys)
+
+    def test_the_entries_that_a_list_of_pairs_leaves_at_0_count(self, capsys):
+        """reference/USING.md says of a list of pairs that the other entries of the matrix stay 0. The figure of
+        the matrix writes them, and the range covers them."""
+        matrix = np.zeros((3, 3))
+        matrix[0, 0] = 0.5821
+        assert "  MI matrix   : 3 × 3, range 0.0000 to 0.5821 bits\n" in _summary(_pairs(matrix, [(0, 0)], (3, 3)), capsys)
+
+    def test_the_range_is_in_the_units_of_the_result(self, capsys):
+        out = _summary(rf.pairwise(np.array(self.ONE_SIGNAL), units='nats'), capsys)
+        assert "  MI matrix   : 3 × 3, range 0.2000 to 0.5000 nats\n" in out
+
+    def test_each_configuration_has_its_line(self, capsys):
+        out = _summary(_pairs(self.ONE_SIGNAL, [(0, 1), (0, 2), (1, 2)], 3, lags=(0, 1)), capsys)
+        assert "  MI matrix   : 3 × 3, range 0.2000 to 0.5000 bits  (configuration 0)\n" in out
+        assert "  MI matrix   : 3 × 3, range 0.4000 to 1.0000 bits  (configuration 1)\n" in out
+
+    def test_the_summary_and_the_figure_read_the_same_cells(self, capsys):
+        """The numbers that the figure writes are the values that the range covers."""
+        for result in (rf.pairwise(np.array(self.ONE_SIGNAL)),
+                       _pairs([[0.1, 0.2, 0.5], [0.2, 0.0, 0.3], [0.5, 0.3, 0.0]], [(0, 0), (0, 1), (0, 2), (1, 2)], 3),
+                       _pairs([[0.4, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.6]], [(0, 0), (2, 2)], (3, 3))):
+            ax = result.plot(show=False, fmt='.4f')
+            written = [float(t.get_text()) for t in ax.texts]
+            plt.close('all')
+            assert f"range {min(written):.4f} to {max(written):.4f} bits" in _summary(result, capsys)
+
+
+def _precision(configs, units='bits'):
+    """A result of coding_precision() with one configuration for each entry of ``configs``, the details of that
+    configuration."""
+    rows = [{'config_id': cid, 'hidden_dim': 8 * (cid + 1), 'corruption_level': tau, 'estimate': 1.0}
+            for cid in range(len(configs)) for tau in (0.0, 0.5)]
+    return rf.make_results('coding_precision', rows, config_keys=('hidden_dim',) if len(configs) > 1 else (),
+                           axis_keys=('corruption_level',), details=dict(enumerate(configs)), units=units)
+
+
+class TestTheSummaryOfCodingPrecision:
+    """summary() gives the MI on the clean data and the MI at the threshold with the units of the result, and the
+    lines of each configuration."""
+
+    ENTRY = {'baseline_mi': 1.2, 'coding_precision': 0.005, 'threshold_mi': 1.08}
+
+    @pytest.mark.parametrize('units', ['bits', 'nats'])
+    def test_the_two_values_of_mi_have_the_units_of_the_result(self, capsys, units):
+        out = _summary(_precision([self.ENTRY], units=units), capsys)
+        assert f"  Baseline MI : 1.2 {units}\n" in out and f"  Threshold MI: 1.08 {units}\n" in out
+        # The precision is a corruption level, so it has no unit of information.
+        assert "  Coding precision τ: 0.005\n" in out
+
+    def test_each_configuration_has_its_lines(self, capsys):
+        out = _summary(_precision([self.ENTRY, {'baseline_mi': 0.9, 'coding_precision': 0.02, 'threshold_mi': 0.81}]), capsys)
+        for line in ("  Baseline MI : 1.2 bits  (configuration 0)", "  Coding precision τ: 0.005  (configuration 0)",
+                     "  Threshold MI: 1.08 bits  (configuration 0)", "  Baseline MI : 0.9 bits  (configuration 1)",
+                     "  Coding precision τ: 0.02  (configuration 1)", "  Threshold MI: 0.81 bits  (configuration 1)"):
+            assert line + "\n" in out
+
+    def test_a_configuration_without_a_precision_gives_no_line_for_it(self, capsys):
+        out = _summary(_precision([{'baseline_mi': 1.2, 'coding_precision': None, 'threshold_mi': None}]), capsys)
+        assert "  Baseline MI : 1.2 bits\n" in out and 'Coding precision' not in out and 'Threshold MI' not in out
+
+
+class TestCompareNamesTheFiguresThatItsResultsDraw:
+    """compare() refuses results that draw different figures and names the figure of each. A result over a swept key
+    names no overlay in its view and draws curves."""
+
+    @pytest.mark.parametrize('results, drawn', [
+        (lambda: [rf.estimate(), rf.sweep()], 'curves, training'),
+        (lambda: [rf.sweep(), rf.rigorous()], 'curves, extrapolations'),
+        (lambda: [rf.estimate(), rf.rigorous()], 'extrapolations, training'),
+    ])
+    def test_the_refusal_names_each_figure(self, results, drawn):
+        with pytest.raises(ValueError) as refused:
+            Results.compare(results(), show=False)
+        assert str(refused.value) == ("compare() overlays results that draw the same figure. These results draw "
+                                      f"{drawn}.")
+        plt.close('all')
+
+
+def _strict(text):
+    """``text`` read as JSON by a reader that takes neither NaN nor an infinity."""
+    def refuse(word):
+        raise ValueError(f"{word} is no value of JSON")
+    return json.loads(text, parse_constant=refuse)
+
+
+class TestTheExportHoldsValuesThatJSONCanStore:
+    """reference/USING.md says that to_dict() converts every field into values that JSON can store. JSON has no value
+    for NaN or for an infinity, so a number that is not finite becomes None."""
+
+    @staticmethod
+    def _with_numbers_that_are_not_finite():
+        rows = [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.5, 'curvature_t': float('inf')}]
+        details = {0: {'plateau_mi': [float('nan'), 0.3], 'cells': np.array([[0.1, np.nan], [-np.inf, 0.2]]),
+                       'one_number': np.float64('nan')}}
+        return rf.make_results('estimate', rows, details=details, warn_held_out_shortfall_above=float('inf'))
+
+    def test_a_number_that_is_not_finite_becomes_none(self):
+        exported = self._with_numbers_that_are_not_finite().to_dict()
+        # The spread of one repeat is NaN in the result.
+        assert exported['dataframe'][0]['estimate_std'] is None
+        assert exported['repeats'][0]['curvature_t'] is None
+        assert exported['settings']['warn_held_out_shortfall_above'] is None
+        assert exported['details']['0']['plateau_mi'] == [None, 0.3]
+        assert exported['details']['0']['cells'] == [[0.1, None], [None, 0.2]]
+        assert exported['details']['0']['one_number'] is None
+        json.dumps(exported, allow_nan=False)
+
+    def test_the_other_values_stay(self):
+        exported = self._with_numbers_that_are_not_finite().to_dict()
+        assert exported['estimate'] == 0.5 and exported['dataframe'][0]['estimate_mean'] == 0.5
+        assert exported['dataframe'][0]['n_repeats'] == 1 and exported['settings']['units'] == 'bits'
+
+    def test_the_result_keeps_its_numbers(self):
+        result = self._with_numbers_that_are_not_finite()
+        result.to_dict()
+        assert math.isnan(result.dataframe['estimate_std'].iloc[0])
+        assert result.settings['warn_held_out_shortfall_above'] == float('inf')
+        assert np.isnan(result.details[0]['cells'][0, 1])
+
+    @pytest.mark.parametrize('result', [
+        lambda: rf.estimate(), lambda: rf.sweep(), lambda: rf.rigorous(), lambda: rf.precision(coding_precision=None),
+        lambda: rf.pairwise(np.array([[0.0, 0.3], [0.3, 0.0]])),
+        lambda: rf.difference('conditional_mi', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82),
+    ], ids=['estimate', 'grid', 'rigorous', 'coding_precision', 'pairs', 'difference'])
+    def test_a_strict_reader_takes_the_export_of_every_analysis(self, result, tmp_path):
+        result = result()
+        json.dumps(result.to_dict(), allow_nan=False)
+        with open(result.to_json(str(tmp_path))) as f:
+            assert set(_strict(f.read())) == {'estimate', 'settings', 'details', 'dataframe', 'repeats', 'view'}
+
+    def test_a_strict_reader_takes_the_file_of_a_call(self, tmp_path):
+        """One repeat of a call gives a spread of NaN, and a threshold that the caller turned off is an infinity."""
+        import neural_mi as nmi
+        import warnings
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(300, 2))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.mi(x, x + rng.normal(size=(300, 2)), training=nmi.Training(max_epochs=2, batch_size=64),
+                            model=nmi.Model(hidden_dim=8, n_layers=1, embedding_dim=2), seed=0, show_progress=False,
+                            evaluation=nmi.Evaluation(warn_held_out_shortfall_above=float('inf')))
+        assert math.isnan(result.dataframe['estimate_std'].iloc[0])
+        with open(result.to_json(str(tmp_path))) as f:
+            data = _strict(f.read())
+        assert data['dataframe'][0]['estimate_std'] is None
+        assert data['settings']['warn_held_out_shortfall_above'] is None
+        assert data['estimate'] == pytest.approx(result.estimate)
