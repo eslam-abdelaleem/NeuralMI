@@ -321,7 +321,7 @@ result.get('coding_precision_by_threshold')           # one entry per fraction
 result.plot()
 ```
 
-`coding_precision()` trains one network on the clean data, freezes it and evaluates it on data corrupted at each level $\tau$ of `corruption_levels`. Every $\tau$ scores the training rows behind the reported estimate (`Evaluation(train_eval_rows=...)`), in the blocks of the baseline, so the value at $\tau = 0$ is the reported estimate. The `'rounding'` method moves every value to the centre of its bin of width $\tau$. The `'noise'` method adds uniform jitter on $[-\tau/2, \tau/2]$ and averages over `n_noise_draws` draws. The coding precision is the smallest $\tau$ at which the MI falls below `threshold_fraction` times the baseline ([THEORY.md](THEORY.md#spike-timing-precision)). `corrupted_signal` sets whether X, Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the split on which the baseline is trained.
+`coding_precision()` trains one network on the clean data, freezes it and evaluates it on data corrupted at each level $\tau$ of `corruption_levels`. The frozen network is the one of the epoch at which the call reports the estimate. With `Evaluation(peak_fraction=...)` below 1 this epoch can come before the best one. Every $\tau$ scores the training rows behind the reported estimate (`Evaluation(train_eval_rows=...)`), in the blocks of the baseline, so the value at $\tau = 0$ is the reported estimate. The `'rounding'` method moves every value to the centre of its bin of width $\tau$. The `'noise'` method adds uniform jitter on $[-\tau/2, \tau/2]$ and averages over `n_noise_draws` draws. The coding precision is the smallest $\tau$ at which the MI falls below `threshold_fraction` times the baseline ([THEORY.md](THEORY.md#spike-timing-precision)). `corrupted_signal` sets whether X, Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the split on which the baseline is trained.
 
 Both methods corrupt only the entries that contain a measurement. A spike window stores its spike times in a fixed number of slots and fills the unused slots with `padding_value`. A pad set with `start_pad_fraction` is taken off a stored time before the corruption and added back after it, so the pad does not move the bins of the rounding. These unused slots, empty bins and the zeros that pad a gap in a continuous recording stay as they are. Neither method creates a spike or moves one onto the empty value. On spike data with `bin_size`, the function degrades the counts in each bin and leaves the spike times alone. To measure timing precision, use the spike-time representation without `bin_size`.
 
@@ -642,7 +642,7 @@ Each row of `repeats` describes the fit of one repeat:
 - the fit used fewer than `min_fit_points` values of $\gamma$
 - no linear region was found
 - leaving out $\gamma = 1$ shifts the intercept by more than `warn_leverage_above`
-- for plain MI, a value of $\gamma$ in the fit lies at the ceiling of its estimator
+- a value of $\gamma$ in the fit lies at the ceiling of its estimator (for a quantity of several terms, its joint term does)
 
 The rungs that are left out are removed before these checks, so a ladder whose deep chunks are too small for their networks ends up with too few values of $\gamma$ instead of a fit through noise. Do not report an unreliable fit, even with a caveat. A reliable fit means that the part of the bias that shrinks with more data has been removed and that the fit is well determined. A bias that is the same at every chunk size passes through the extrapolation unchanged ([THEORY.md](THEORY.md#correcting-it)).
 
@@ -990,7 +990,7 @@ training = Training(augmentation_params_x={'gaussian_noise': {'std': 0.1}},
 | `gaussian_blur` | `{'kernel_size': 3, 'sigma': 1.0}` | blur each channel |
 | `custom` | a callable or a list of them | any function from a batch to a batch of the same shape |
 
-The flips, the rotation, the crop, the erase, the masks and the blur need input of shape `(N, C, H, W)`. On any other input they are skipped with a warning. Within a batch, the image augmentations run first, then the others and then the custom ones. An augmentation given as `True` takes the defaults that the table shows (`neural_mi.defaults.AUGMENTATION_DEFAULTS`). One given as a dict takes them for the settings that it leaves out. A mask without its width or height covers up to a quarter of the width or of the height.
+The flips, the rotation, the crop, the erase, the masks and the blur need input of shape `(N, C, H, W)`. On any other input they are skipped with a warning. The rotation needs rows whose height equals their width. The crop pads the rows by reflection, so its `padding` must be smaller than their height and their width. A call whose rows do not meet these two conditions stops with a message that gives their size. A blur with an even `kernel_size` uses a kernel one larger and warns, because a kernel of an even size cannot centre on its sample. Within a batch, the image augmentations run first, then the others and then the custom ones. An augmentation given as `True` takes the defaults that the table shows (`neural_mi.defaults.AUGMENTATION_DEFAULTS`). One given as a dict takes them for the settings that it leaves out. A mask without its width or height covers up to a quarter of the width or of the height.
 
 ---
 

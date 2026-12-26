@@ -141,6 +141,10 @@ def run_precision_analysis(
     run = baseline_results.pop(TRAINED_KEY)
     trainer = run.trainer
     device = trainer.device
+    # The sweep scores the network that gives the reported estimate. The run left the network of the best epoch
+    # loaded, and Evaluation(peak_fraction=...) below 1 can read the estimate at an earlier epoch.
+    if run.estimate_state is not None:
+        trainer.load_state(run.estimate_state)
     baseline_mi = baseline_results['train_mi']
     model_path = baseline_results.get('model_path')
     scale, unit = mi_report_units(settings)

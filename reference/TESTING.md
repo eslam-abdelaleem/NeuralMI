@@ -161,7 +161,8 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_trainer.py` | the training loop, chunked evaluation, spectral tracking, custom smoothing, the default stopping rule, and the index tensor of each partition |
 | `test_epoch_selection.py` | the epoch that the library picks for the estimate, the diagnosis of the held-out curve and the band at its top, on many noisy draws of curves of each shape, more epochs suggested only when training ran to `max_epochs`, and the `Training(...)` settings that set every threshold of them |
 | `test_best_epoch.py` | that the network evaluated is the one at the reported best epoch, for each epoch rule and `peak_fraction`, and that the estimate at each end of the band is computed from the network at that epoch. A call chooses its epoch from `Evaluation(custom_smoothing_fn=...)`, the function is checked before any work, and the two filters beside it warn |
-| `test_held_out.py` | the held-out rows counted once, and a held-out set smaller than one training batch named in the data check and in every warning about the curve, without a warning of its own |
+| `test_training_of_a_network.py` | the network that a later step reads and the rules of the training around it. Every level of `coding_precision()` scores the network of the reported estimate. This network can be the one of an earlier epoch than the best one when `peak_fraction` is below 1. The class `ReduceLROnPlateau` follows the held-out curve as its name does. A blocked split whose blocks have no room in the rows warns and splits the rows at random, for every combination of a grid of row counts, shares and gaps. A split whose share of training rows is less than one row stops the call with the reason. The decoders of the reported loss are those of the best epoch. The rotation and the crop of images refuse rows that they cannot use. The blur warns once about an even kernel. InfoNCE is the one estimator with a ceiling at the logarithm of the scored rows. Only a call with InfoNCE warns about a value near this ceiling, whether the value belongs to a single estimate, to a ladder of the rigorous correction or to `dimensionality()`. A call with another estimator names the two thresholds of these warnings as settings without effect. A random split warns about each row that shares samples with a held-out row. It counts the rows that a training row reaches when it moves |
+| `test_held_out.py` | the held-out rows counted once, and a held-out set smaller than one training batch named in the data check and in every warning about the curve, without a warning of its own. The warning names the low ceiling of such a set for InfoNCE only |
 | `test_blocked_evaluation.py` | which rows the trainer evaluates, and an evaluation set larger than `max_eval_rows` scored in blocks |
 | `test_mixed_precision.py` | mixed-precision training, `Training(use_mixed_precision=...)` |
 | `test_channel_names.py` | the channel names of the records of a signal and the names of the rows and the columns of a result of pairs |
@@ -264,9 +265,9 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | a column, row or field of `Results` missing or misplaced | `test_contract.py`, `test_results.py` |
 | a reference page that no longer matches the code | `test_docs_drift.py` |
 | a permutation null or p-value | `test_permutation.py` |
-| windowing, alignment or a split | `test_data_processors.py`, `test_random_window_offset.py` |
+| windowing, alignment or a split | `test_data_processors.py`, `test_random_window_offset.py`, `test_training_of_a_network.py` |
 | an encoder's output shape or gradients | `test_models.py`, `test_cnn2d.py`, `test_branched_encoder.py` |
-| the training loop | `test_trainer.py` |
+| the training loop, a scheduler, a decoder or an augmentation | `test_trainer.py`, `test_optim.py`, `test_decoders.py`, `test_augmentations.py`, `test_training_of_a_network.py` |
 | the epoch that the library picks for an estimate, or a warning about the held-out curve | `test_epoch_selection.py`, `test_best_epoch.py`, `test_held_out.py` |
 | a setting that does not reach the network, or a default | `test_network_settings.py`, `test_settings_are_read.py`, `test_schema_defaults.py` |
 | units, scaling or preprocessing | `test_preprocessing.py`, `test_input_scaling.py` |

@@ -31,7 +31,7 @@ from neural_mi.training.epochs import (EvalRows, Reading, band_floor, choose_epo
 from neural_mi.training.spectrum import (compute_cross_covariance_rotation, compute_cross_covariance_spectrum,
                                          compute_spectral_metrics)
 from neural_mi.training.augmentations import apply_augmentations
-from neural_mi.training.split import blocks_of, evaluated_rows, split_rows, subset_rows
+from neural_mi.training.split import blocks_of, check_training_rows, evaluated_rows, split_rows, subset_rows
 from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
 from neural_mi.estimators import ESTIMATORS
 
@@ -135,7 +135,7 @@ def _detach_clone(x):
 
 
 class _Checkpoints:
-    """Copies of the network at every epoch that can still turn out to be one that is evaluated: the peak of the
+    """Copies of the networks at every epoch that can still turn out to be one that is evaluated: the peak of the
     held-out curve smoothed after training, the first epoch to reach a threshold below it (epoch_selection_method
     'plateau_start', peak_fraction < 1, the band's first epoch), and the band's last epoch (epochs.top_band).
 
@@ -155,8 +155,9 @@ class _Checkpoints:
         self._record, self._band_ep = -np.inf, None
 
     def keep(self, epoch: int, state: Dict[str, Any], history: List[float]) -> None:
-        """Keep a copy of ``state``, the network after ``epoch``, and drop the copy of the epoch that just became
-        final when it can no longer be evaluated. ``history`` is the held-out curve up to ``epoch``."""
+        """Keep a copy of ``state``, the networks after ``epoch`` (:meth:`Trainer.state`), and drop the copy of the
+        epoch that just became final when it can no longer be evaluated. ``history`` is the held-out curve up to
+        ``epoch``."""
         self.states[epoch] = copy.deepcopy(state)
         final = epoch - self.reach if self.reach is not None else -1
         if (final >= 0 and len(history) >= self.curve_median_window
@@ -284,8 +285,11 @@ class TrainingRun:
     the split. ``x`` and ``y`` are the rows that evaluation read. When the training rows moved between epochs
     (``use_random_window_offset``), they are a copy of the rows as they were before training. Otherwise they are the rows of
     the dataset. ``estimate_rows`` indexes the training rows behind the reported estimate (``train_eval_rows``)
-    in ``x`` and ``y``, in the order in which evaluation read them. ``trainer`` is the trainer itself when the task
-    keeps its network (``Task.keep_trained``). ``coding_precision()`` keeps it to evaluate the network again on
+    in ``x`` and ``y``, in the order in which evaluation read them. ``estimate_state`` is the state of the networks
+    at the epoch of the reported estimate (:meth:`Trainer.state`) when the run left the networks of another epoch
+    loaded, else None. A run leaves the networks of the best epoch loaded, and ``peak_fraction`` below 1 can read
+    the estimate at an earlier epoch. ``trainer`` is the trainer itself when the task keeps its network
+    (``Task.keep_trained``). ``coding_precision()`` keeps it to evaluate the network of the estimate again on
     corrupted copies of the rows behind its estimate.
     """
     results: Dict[str, Any]
@@ -293,6 +297,7 @@ class TrainingRun:
     x: Any
     y: Any
     estimate_rows: Any = None
+    estimate_state: Optional[Dict[str, Any]] = None
     trainer: Optional['Trainer'] = None
 
 
@@ -472,6 +477,7 @@ class Trainer:
         # draws from the generator of the run. Every epoch therefore scores the same rows, and the terms of a
         # difference (same split_seed) score the same rows whatever their other settings.
         train_idx, test_idx = split_rows(len(dataset), settings, rows, dataset.shifter, self._rng)
+        check_training_rows(len(train_idx), len(dataset), setting(settings, 'train_fraction'))
         batch_size = _capped_batch_size(batch_size, len(train_idx))
         train_indices = _sorted_indices(train_idx)
         test_rows, train_rows, curve_rows = evaluated_rows(train_idx, test_idx, settings, rows, self._rng)
@@ -543,7 +549,7 @@ class Trainer:
             nan_count = _count_nan(mi_nats, nan_count, epoch, max_nan_epochs,
                                    lambda: _why_nan(len(test_rows), x_source, y_source))
             history.append(mi_nats)
-            states.keep(epoch, self.model.state_dict(), history)
+            states.keep(epoch, self.state(), history)
 
             # Smoothing (Custom or Default)
             smoothed_nats = (self.custom_smoothing_fn(history) if self.custom_smoothing_fn
@@ -589,7 +595,7 @@ class Trainer:
                 f"The training MI is evaluated on all {n_train_rows} rows in {n_blocks} blocks of at most "
                 f"{per_block} rows, averaged. A single evaluation is limited to "
                 f"Evaluation(max_eval_rows={max_eval_rows}). Each block uses its own rows as negatives, so the "
-                f"ceiling is log({per_block}) and the precision is that of all {n_train_rows} rows. Raise "
+                f"InfoNCE ceiling is log({per_block}) and the precision is that of all {n_train_rows} rows. Raise "
                 f"Evaluation(max_eval_rows=...) to evaluate in fewer, larger blocks if memory allows."
             )
 
@@ -614,14 +620,15 @@ class Trainer:
         # The concat critic has no embeddings to take a spectrum of.
         if embeds_each_side(self.model):
             if read_ep != reading.best_epoch:
-                self.model.load_state_dict(states[read_ep])
+                self.load_state(states[read_ep])
             results.update(self._extract_spectral_metrics(train_x, train_y))
             if read_ep != reading.best_epoch:
-                self.model.load_state_dict(best_state)
+                self.load_state(best_state)
         # A later read of the rows (the embeddings of task.py, the corrupted rows of coding_precision()) reads
         # x_source and y_source. After a shift the rows of the dataset hold the windows of the last shift drawn,
         # not the rows that the network was scored on.
-        return TrainingRun(results, train_idx, x_source, y_source, estimate_rows=train_eval)
+        return TrainingRun(results, train_idx, x_source, y_source, estimate_rows=train_eval,
+                           estimate_state=states[read_ep] if read_ep != reading.best_epoch else None)
 
     def _read_curve(self, history: List[float], states: _Checkpoints, reach: Optional[int],
                     settings: Mapping[str, Any], train: Tuple[Any, torch.Tensor], test: Tuple[Any, torch.Tensor],
@@ -633,7 +640,8 @@ class Trainer:
         The networks at the two ends of the top band (:func:`neural_mi.training.epochs.top_band`) and at the
         conservative epoch (``peak_fraction``) are evaluated on the training rows ``train`` behind the estimate. The
         network of the epoch read is evaluated on ``train`` and on the ``n_rows`` held-out rows ``test`` and stays
-        loaded. Returns the reading and the state of that network. :meth:`train` reads the settings that it shares
+        loaded, with the decoders of that epoch. Returns the reading and the state of these networks
+        (:meth:`state`). :meth:`train` reads the settings that it shares
         with the loop (``smoothing`` is ``curve_smoothing_sigma`` and ``curve_median_window``). The settings of the
         reading alone come from ``settings``.
         """
@@ -656,11 +664,11 @@ class Trainer:
         band_first, band_last = top_band(smoothed, n_rows, band_within_se)
         at_band = {}
         for ep in sorted({band_first, band_last} - {best_ep}):
-            self.model.load_state_dict(states[ep])
+            self.load_state(states[ep])
             with torch.no_grad():
                 at_band[ep], _ = self._train_side(*train, max_eval_rows)
         best_state = states[best_ep]
-        self.model.load_state_dict(best_state)
+        self.load_state(best_state)
         with torch.no_grad():
             test_mi = self.evaluate(*test, max_eval_rows)
             train_mi, train_se = self._train_side(*train, max_eval_rows)
@@ -675,10 +683,10 @@ class Trainer:
             conservative_ep = (min(best_ep, int(np.flatnonzero(smoothed >= peak_fraction * peak)[0]))
                                if peak > 0 else best_ep)
             if conservative_ep != best_ep:
-                self.model.load_state_dict(states[conservative_ep])
+                self.load_state(states[conservative_ep])
                 with torch.no_grad():
                     conservative_mi, conservative_se = self._train_side(*train, max_eval_rows)
-                self.model.load_state_dict(best_state)
+                self.load_state(best_state)
             else:
                 conservative_mi = train_mi
         reading = Reading(history, smoothed, best_ep, peak_ep, diagnosis, (band_first, band_last),
@@ -687,8 +695,23 @@ class Trainer:
                           conservative_se=conservative_se)
         return reading, best_state
 
+    def _networks(self) -> Dict[str, nn.Module]:
+        """The networks that a run trains, by name: the critic and each decoder that the run has."""
+        networks = {'critic': self.model, 'decoder_x': self.decoder_x, 'decoder_y': self.decoder_y}
+        return {name: network for name, network in networks.items() if network is not None}
+
+    def state(self) -> Dict[str, Any]:
+        """The state of the critic and of each decoder as they are loaded. A decoder trains with the critic, so the
+        networks of one epoch are the critic and the decoders of that epoch."""
+        return {name: network.state_dict() for name, network in self._networks().items()}
+
+    def load_state(self, state: Dict[str, Any]) -> None:
+        """Load the critic and each decoder from ``state``, a state that :meth:`state` gave."""
+        for name, network in self._networks().items():
+            network.load_state_dict(state[name])
+
     def _reconstruction_loss(self, x, y: torch.Tensor) -> float:
-        """The reconstruction loss of the decoders on the rows ``x`` and ``y``, weighted as in training."""
+        """The reconstruction loss of the loaded decoders on the rows ``x`` and ``y``, weighted as in training."""
         with torch.no_grad():
             x, y = to_device(x, self.device), y.to(self.device)
             zx, zy = self.model.get_embeddings(x, y)

@@ -27,8 +27,17 @@ def _step(optimizer, max_epochs: int, params: Dict[str, Any]):
     return _lr_sched.StepLR(optimizer, **{'step_size': max(1, max_epochs // 3), **params})
 
 
-def _plateau(optimizer, max_epochs: int, params: Dict[str, Any]):
-    return _lr_sched.ReduceLROnPlateau(optimizer, **{'mode': 'max', **params})
+def _plateau(optimizer, max_epochs: int, params: Dict[str, Any], cls: type = _lr_sched.ReduceLROnPlateau):
+    """The scheduler that lowers the learning rate when the held-out MI stops rising: ``ReduceLROnPlateau`` or a
+    class of it. The trainer steps it with the held-out MI of each epoch, a value that rises while the network
+    learns, so its mode is ``'max'`` unless ``params`` sets the mode. A class of the caller that takes no ``mode``
+    or sets the mode itself is built from ``params`` alone."""
+    if 'mode' not in params:
+        try:
+            return cls(optimizer, mode='max', **params)
+        except TypeError:
+            pass
+    return cls(optimizer, **params)
 
 
 # The settings of the warm-up and of the cosine schedule that Training(scheduler='cosine_warmup') joins.
@@ -159,7 +168,9 @@ def build_optimizer_and_scheduler(
     if _sched_val is not None:
         _sched_params = setting(params, 'scheduler_params')
         max_epochs = params['max_epochs']
-        if isinstance(_sched_val, type):
+        if isinstance(_sched_val, type) and issubclass(_sched_val, _lr_sched.ReduceLROnPlateau):
+            scheduler = _plateau(optimizer, max_epochs, _sched_params, _sched_val)
+        elif isinstance(_sched_val, type):
             scheduler = _sched_val(optimizer, **_sched_params)
         else:
             scheduler = _SCHEDULERS[_sched_val](optimizer, max_epochs, _sched_params)

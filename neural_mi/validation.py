@@ -24,7 +24,7 @@ from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, CHECK_SETTINGS, P
                                 PROCESSOR_PARAMS_SCHEMA, PROCESSOR_SETTINGS, RIGOROUS_SETTINGS, base_settings,
                                 default_of, rigorous_settings, setting)
 from neural_mi.devices import check_device
-from neural_mi.estimators import ESTIMATORS, options_of, trains_network
+from neural_mi.estimators import ESTIMATORS, has_log_n_ceiling, options_of, trains_network
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.places import (Place, check_value, estimator_place, grid_place, listed_as, name_error, setting_place,
@@ -541,6 +541,9 @@ def named_settings(names) -> str:
 
 _DECODER_SETTINGS = ('reconstruction_weight', 'reconstruction_weight_x', 'reconstruction_weight_y',
                      'decoder_output_activation_x', 'decoder_output_activation_y')
+# The thresholds that only the warnings about the log(n) ceiling of an estimator read. A network of any estimator
+# reads saturated_above_ceiling_fraction for the saturated_epoch_fraction of its result.
+_CEILING_THRESHOLDS = ('warn_ceiling_fraction_above', 'warn_saturated_epoch_fraction_above')
 
 
 def _rotation_settings_ignored(output: Optional[Output], chosen: Optional[set] = None) -> List[Tuple[List[str], str]]:
@@ -829,6 +832,10 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
                                     f"held-out curve in their place)"))
     if set_away(training, 'scheduler_params') and training.scheduler is None:
         groups.append((['scheduler_params'], "Training(scheduler_params=...) (Training(scheduler=...) only)"))
+    thresholds = [key for key in _CEILING_THRESHOLDS if set_away(evaluation, key)]
+    if thresholds and not has_log_n_ceiling((estimator and estimator.name) or default_of('estimator')):
+        bounded = [f"Estimator('{name}')" for name in ESTIMATORS if has_log_n_ceiling(name)]
+        groups.append((thresholds, f"{named_settings(thresholds)} ({listed_as(bounded, 'or')} only)"))
     return groups
 
 

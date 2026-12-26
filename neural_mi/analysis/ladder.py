@@ -21,7 +21,7 @@ from neural_mi.data.plan import RowPlan, TermRows
 from neural_mi.data.rows import Roles
 from neural_mi.data.rows import kept_rows, rows_in_time
 from neural_mi.defaults import default_of, setting
-from neural_mi.estimators import trains_network
+from neural_mi.estimators import has_log_n_ceiling, trains_network
 from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import with_model_labels
@@ -425,7 +425,7 @@ def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
 
 
 def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int], warn_ceiling_fraction_above: float,
-                                   where: str = 'Fit for this call: ') -> Dict[str, Any]:
+                                   where: str = 'Fit for this call: ', log_n_ceiling: bool = True) -> Dict[str, Any]:
     """Per-gamma diagnostics the extrapolation currently has no visibility into.
 
     Both are blind spots for the same underlying reason: ``_find_linear_region``
@@ -445,7 +445,8 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int]
         therefore its own ceiling; the deepest gammas have the smallest
         chunks (lowest ceilings) while most influencing the fitted slope.
         Warns by name when the gammas actually used in the fit are, on
-        average, saturated.
+        average, saturated. An estimator without ``log_n_ceiling`` can
+        exceed this ceiling, so none of its gammas counts as saturated.
     """
     # A rung counts as saturated above the ceiling fraction of the call (Evaluation(warn_ceiling_fraction_above=...)).
     fraction = float(warn_ceiling_fraction_above)
@@ -467,7 +468,7 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int]
             mean_sat = float(sat_vals.mean()) if len(sat_vals) else float('nan')
             out['per_gamma_ceiling_mi'][g] = mean_ceil
             out['per_gamma_saturation'][g] = mean_sat
-            if g in n_chunks_used and mean_sat == mean_sat and mean_sat > fraction:
+            if log_n_ceiling and g in n_chunks_used and mean_sat == mean_sat and mean_sat > fraction:
                 saturated_gammas.append(g)
     if saturated_gammas:
         warnings.warn(
@@ -485,7 +486,7 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int]
 
 
 def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
-               warn_ceiling_fraction_above: Optional[float] = None) -> Dict[str, Any]:
+               warn_ceiling_fraction_above: Optional[float] = None, log_n_ceiling: bool = True) -> Dict[str, Any]:
     """Fit the rungs of one configuration and repeat, and return the fit with its diagnostics.
 
     ``rungs`` holds one row for each rung: ``gamma``, ``chunk`` and ``train_mi``, with the diagnostics of its
@@ -499,6 +500,8 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
     rungs for the line, the fit uses every value of gamma and is unreliable. The diagnostics of the fit and of
     each value of gamma come in every case. A value of gamma is saturated when the mean saturation of its rungs is
     above ``warn_ceiling_fraction_above``, the setting of ``nmi.Evaluation`` (its default when None).
+    ``log_n_ceiling`` says whether the estimator of the rungs cannot exceed the log of the rows that it scores. No
+    value of gamma is saturated for another estimator.
     """
     if warn_ceiling_fraction_above is None:
         warn_ceiling_fraction_above = default_of('warn_ceiling_fraction_above')
@@ -508,7 +511,8 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
     counts = {'n_zero_chunks': n_zero_chunks, 'n_unresolved_chunks': n_unresolved_chunks}
     unfittable = _unfittable_ladder(kept, where, n_zero_chunks == n_rungs)
     if unfittable is not None:
-        return {**unfittable, **counts, **_compute_per_gamma_diagnostics(kept, [], warn_ceiling_fraction_above, where)}
+        return {**unfittable, **counts,
+                **_compute_per_gamma_diagnostics(kept, [], warn_ceiling_fraction_above, where, log_n_ceiling)}
     min_fit_points = settings['min_fit_points']
     n_chunks_used, is_linear, curvature_stats = _find_linear_region(
         kept, settings['max_fit_curvature_t'], min_fit_points)
@@ -526,7 +530,7 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
         estimate, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(kept, n_chunks_used, settings['confidence_level'])
     diagnostics = _compute_fit_diagnostics(kept, n_chunks_used, settings['warn_residual_above'],
                                            settings['warn_leverage_above'])
-    per_gamma = _compute_per_gamma_diagnostics(kept, n_chunks_used, warn_ceiling_fraction_above, where)
+    per_gamma = _compute_per_gamma_diagnostics(kept, n_chunks_used, warn_ceiling_fraction_above, where, log_n_ceiling)
 
     has_enough_fit_points = len(n_chunks_used) >= min_fit_points
     is_reliable = has_enough_fit_points and is_linear
@@ -683,13 +687,17 @@ def fit_ladders(ladders: List[tuple], tables: List[pd.DataFrame], settings: Mapp
     """One fit (:func:`fit_ladder`) for each ladder of :func:`ladder_tasks`, with the values of its grid,
     ``chunk_method``, ``n_tasks`` (the number of its rungs) and ``rungs`` (the table that the fit
     read). ``params`` are the settings that the tasks of the ladders were made from. Each fit reads
-    ``warn_ceiling_fraction_above`` of its configuration from them. The messages of a fit name the values of its
-    grid and of ``axis``, such as its lag. ``direction`` names the reverse direction of transfer entropy."""
-    return [{**values, CONFIG_KEY: place,
-             **fit_ladder(table, settings, _fit_label({**(axis or {}), **values}, direction),
-                          setting(merge_grid_values(params, values), 'warn_ceiling_fraction_above')),
-             'chunk_method': mode, 'n_tasks': len(rungs), 'rungs': table}
-            for (values, mode, rungs, place), table in zip(ladders, tables)]
+    ``warn_ceiling_fraction_above`` and the estimator of its configuration from them. The messages of a fit name the
+    values of its grid and of ``axis``, such as its lag. ``direction`` names the reverse direction of transfer
+    entropy."""
+    fits = []
+    for (values, mode, rungs, place), table in zip(ladders, tables):
+        config = merge_grid_values(params, values)
+        fit = fit_ladder(table, settings, _fit_label({**(axis or {}), **values}, direction),
+                         setting(config, 'warn_ceiling_fraction_above'),
+                         has_log_n_ceiling(setting(config, 'estimator')))
+        fits.append({**values, CONFIG_KEY: place, **fit, 'chunk_method': mode, 'n_tasks': len(rungs), 'rungs': table})
+    return fits
 
 
 def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str, Any],

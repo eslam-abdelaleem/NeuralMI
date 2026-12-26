@@ -67,7 +67,8 @@ def check_augmentations(setting: str, params) -> None:
     ``augmentation_params_x``. The custom augmentation takes a function or a list of functions. An unknown name gets
     the message of the rule on a name (``places.name_error``). A value of a setting takes the one check of its entry
     (``defaults.AUGMENTATION_SETTINGS``). The range of the area of an erased rectangle and the range of a scale are
-    pairs whose first value is no larger than the second."""
+    pairs whose first value is no larger than the second. A blur with a kernel of an even size runs with a kernel
+    one larger (:func:`_gaussian_blur`), and the check warns that it does."""
     where = setting_place(setting)
     names = Place(f"{where} has no augmentation `{{name}}`.", tuple(sorted(_VALID_KEYS)),
                   "reference/USING.md lists the augmentations.")
@@ -93,6 +94,12 @@ def check_augmentations(setting: str, params) -> None:
                                                            or value['scale'][0] > value['scale'][1]):
             raise ValueError(wrong_value(_place(where, key, 'scale'), value['scale'],
                                          "a pair of shares from 0 to 1, the first no larger than the second"))
+        if key == 'gaussian_blur' and _settings(key, value)['kernel_size'] % 2 == 0:
+            size = _settings(key, value)['kernel_size']
+            warnings.warn(
+                f"The augmentation 'gaussian_blur' of {where} has kernel_size={size}. A kernel of an even size "
+                f"cannot centre on its sample, so a kernel of {size + 1} takes its place.",
+                UserWarning, stacklevel=user_stacklevel())
         if key == 'intensity_scale':
             given = _settings(key, value)
             if given['lo'] > given['hi']:
@@ -234,7 +241,13 @@ def _random_flip(x: torch.Tensor, dim: int, prob: float = 0.5) -> torch.Tensor:
 
 
 def _random_rotation_90(x: torch.Tensor) -> torch.Tensor:
-    """Rotate each sample by 0 / 90 / 180 / 270 degrees independently."""
+    """Rotate each sample by 0 / 90 / 180 / 270 degrees independently. A row keeps its shape under a rotation by
+    90 degrees only when its height equals its width, so rows of another shape are refused."""
+    if x.shape[2] != x.shape[3]:
+        raise ValueError(
+            f"The augmentation 'random_rotation_90' rotates each row by a multiple of 90 degrees. A row keeps its "
+            f"shape under such a rotation only when its height equals its width. The rows have a height of "
+            f"{x.shape[2]} and a width of {x.shape[3]}.")
     ks = torch.randint(0, 4, (x.shape[0],))
     result = x.clone()
     for k in range(1, 4):  # k=0 is identity
@@ -245,8 +258,14 @@ def _random_rotation_90(x: torch.Tensor) -> torch.Tensor:
 
 
 def _random_crop(x: torch.Tensor, padding: int) -> torch.Tensor:
-    """Pad by *padding* pixels with reflect mode, then random-crop back to original size."""
+    """Pad by *padding* pixels with reflect mode, then random-crop back to original size. A reflection reads at
+    most all rows but one, so a padding of the height or of the width of the rows, or more, is refused."""
     N, C, H, W = x.shape
+    if padding >= min(H, W):
+        raise ValueError(
+            f"The augmentation 'random_crop' pads each row by reflection, so its padding must be smaller than the "
+            f"height and the width of the rows. The padding is {padding} and the rows have a height of {H} and a "
+            f"width of {W}.")
     padded = F.pad(x, [padding] * 4, mode='reflect')
     tops  = torch.randint(0, 2 * padding + 1, (N,))
     lefts = torch.randint(0, 2 * padding + 1, (N,))
@@ -302,9 +321,10 @@ def _freq_mask(x: torch.Tensor, max_height: int) -> torch.Tensor:
 
 
 def _gaussian_blur(x: torch.Tensor, kernel_size: int, sigma: float) -> torch.Tensor:
-    """Apply depthwise 2-D Gaussian blur."""
+    """Apply depthwise 2-D Gaussian blur. A kernel of an even size cannot centre on its sample, so it grows by
+    one. :func:`check_augmentations` warns about it before any work."""
     if kernel_size % 2 == 0:
-        kernel_size += 1  # ensure odd for symmetric padding
+        kernel_size += 1
     C = x.shape[1]
     coords = torch.arange(kernel_size, dtype=x.dtype, device=x.device) - kernel_size // 2
     g = torch.exp(-coords ** 2 / (2 * sigma ** 2))

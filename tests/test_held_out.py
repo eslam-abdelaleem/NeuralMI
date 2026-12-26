@@ -94,6 +94,19 @@ class TestTheCurveWarningsNameIt:
         noted, plain = (str(w.message) for w in caught)
         assert 'scores only 29 held-out rows' in noted and 'held-out rows' not in plain
 
+    @pytest.mark.parametrize('estimator, clause', [('infonce', ' and its ceiling of log(30) low'), ('smile', ''),
+                                                   ('tuba', ''), ('nwj', '')])
+    def test_only_an_estimator_with_the_ceiling_hears_that_it_is_low(self, estimator, clause):
+        """The table of ``reference/USING.md`` gives the ceiling log(N) for InfoNCE and none for SMILE."""
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((300, 2)).astype(np.float32)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            nmi.mi(x, x + 0.1 * rng.standard_normal((300, 2)).astype(np.float32), estimator=nmi.Estimator(estimator),
+                   training=nmi.Training(max_epochs=30), show_progress=False, verbose=False, seed=0)
+        said = [str(w.message) for w in caught if 'scores only 30 held-out rows' in str(w.message)]
+        assert said and all(f'so its noise is large{clause}. More data' in text for text in said)
+
     def test_the_trainer_passes_the_count_only_when_it_is_small(self, monkeypatch):
         from neural_mi.training import epochs as epochs_module
         seen = []

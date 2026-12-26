@@ -77,3 +77,10 @@ def trains_network(name: Optional[str]) -> bool:
     """Whether the estimator ``name`` trains a network. A name that no record has counts as one that does."""
     spec = ESTIMATORS.get(name)
     return True if spec is None else spec.trains_network
+
+
+def has_log_n_ceiling(name: Optional[str]) -> bool:
+    """Whether the estimator ``name`` cannot exceed the log of the number of rows that it scores. The checks of a
+    value against that ceiling read only such an estimator."""
+    spec = ESTIMATORS.get(name)
+    return spec is not None and spec.log_n_ceiling

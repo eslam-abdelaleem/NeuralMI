@@ -8,7 +8,7 @@ The first check turns sentences of the pages into comparisons of two calls. `ref
 configuration of a grid computes what a separate call with its settings computes". It also says "A configuration
 also gives the same number alone or in a grid, in any order, and whether a setting is passed in the call or as a
 grid value." The script builds its calls from the twelve functions of a quantity, from eleven keys that a call can
-vary and from six arguments that a call can add to a list. It has fourteen kinds of check.
+vary and from six arguments that a call can add to a list. It has twenty-one kinds of check.
 
 - a list against separate calls: each value of a list returns what the call with that value returns
 - the order of a list: the list written the other way returns the same values
@@ -30,6 +30,19 @@ vary and from six arguments that a call can add to a list. It has fourteen kinds
   or infinite with the text of the call of the library on the same rows
 - the mean of a signal far from zero: under a channel transform, a call on signals far from zero returns the estimate
   and the warnings of the call on the same signals with the mean of each channel subtracted before the call
+- the level zero of a precision sweep: the row of `coding_precision` at the level 0 is the estimate that the call
+  reports, for each `Evaluation(peak_fraction=...)`
+- a scheduler by its class: a scheduler of the learning rate given as a class of torch returns the estimate of the
+  call that gives its name and the same arguments
+- the decoders of the best epoch: the reconstruction loss of a call is the one of the call that ends at the best epoch
+- the ceiling of an estimator: a call warns about the ceiling of its values when its estimator is InfoNCE. A call with
+  another estimator gives no such warning and names the threshold of these warnings as a setting without effect
+- blocks without room: a blocked split whose blocks have no room in the rows returns an estimate and warns about the
+  rows as a random split does
+- rows that share samples: a random split and a blocked split without a gap warn about rows that share samples for
+  the same windows
+- the error of a call that stops: a call on few rows returns a result or stops with an error that the library raises
+  itself, whose message gives the reason
 
 The step F-78 of `7_audit_before_release.md` added the ninth kind on 26 Dec 2026. The page says "`pairwise=True`
 estimates the quantity for each pair of channels". The eight kinds had no call that compares a pair with its two
@@ -67,8 +80,21 @@ transforms subtract the mean of a channel or read its ranks, so the comparison i
 On commit 76964f9 the kind fails for 144 of its 192 comparisons. They are the comparisons of the nine quantities over
 time. A quantity over time read an array and a record of a continuous signal in 32 bits until that step.
 
-Every call uses the Gaussian estimator or KSG. Nothing is trained, so two calls can be compared digit by digit. A
-failure names the step of `6_audit_fixes.md` that has it, or it says that no step has it.
+The step F-83 added the last seven kinds on 26 Dec 2026. The fourteen kinds trained no network. `reference/USING.md`
+says of `coding_precision` that the value at the level 0 "is the reported estimate". It says of a decoder
+"`decoder_recon_loss` in `repeats` is the weighted reconstruction term at the best epoch." It says of a row that
+shifts "The leak check of the split takes this into account." `reference/PARAMETERS.md` says of a scheduler
+"`'plateau'` follows the held-out curve instead." `reference/MESSAGES.md` says of the held-out blocks "The requested
+blocks do not fit the dataset, so the split fell back to a random split." The table of the estimators in
+`reference/USING.md` gives a ceiling for InfoNCE alone. The decisions of `CLAUDE.md` say "The library refuses only what
+it cannot do. The message of a refusal gives the reason." On commit 2e14548 the seven kinds fail for 146 of their 352
+checks. In the order of the list they fail for 24 of 36, 4 of 12, 6 of 8, 15 of 20, 18 of 18, 8 of 18 and 71 of 240.
+
+The calls of the first fourteen kinds use the Gaussian estimator or KSG. Nothing is trained, so two calls can be
+compared digit by digit. The calls of the next six kinds train a small network. Two trainings with one seed on one
+machine do the same arithmetic, so they can be compared as well. The last kind compares nothing. It reads the error
+of each call that stops. A failure names the step of `6_audit_fixes.md` or of `7_audit_before_release.md` that has it,
+or it says that no step has it.
 
 The second check is a record. `record FILE` writes what each call of the first check returned: the rows that it
 read and its estimates, or the text of its refusal. It adds calls on four kinds of labels and on spikes on the
@@ -76,10 +102,10 @@ edges of bins. `compare FILE FILE` lists the calls that return something else in
 two commits show what the commits between them changed. One question then checks a fix: does its step name every
 changed line?
 
-Both checks see only the calls that they contain. They hold no trained network, no call of `dimensionality` or of
-`coding_precision`, no figure and few kinds of data.
+Both checks see only the calls that they contain. They contain few calls of `dimensionality`, no figure, few kinds of
+data and no trained network outside the last seven kinds.
 
-Run the checks with `python plan/part2/established/rules_as_checks.py 2>/dev/null`. They take about 30 seconds.
+Run the checks with `python plan/part2/established/rules_as_checks.py 2>/dev/null`. They take about 85 seconds.
 `--all` lists every failure. Record a commit with `python plan/part2/established/rules_as_checks.py record FILE`.
 For another commit, set `PYTHONPATH` to a clone of that commit. Compare two records with
 `python plan/part2/established/rules_as_checks.py compare FILE FILE`.
@@ -114,10 +140,13 @@ CHANGED | create_dataset | one label every 2 s | majority_vote | 19 of 79 window
 CHANGED | create_dataset | one label every 2 s | probability | 19 of 79 windows, sum of the rows 19.0, weighted sum 37.0 | 79 of 79 windows, sum of the rows 79.0, weighted sum 154.0
 """
 import json
+import linecache
 import logging
 import math
+import os
 import re
 import sys
+import traceback
 import warnings
 
 import numpy as np
@@ -366,7 +395,11 @@ STEP_OF = (('F-42', lambda check, cell, text: (" bin_size " in cell or " sample_
            ('F-79', lambda check, cell, text: check == 'the null of a pair against the null of its two channels'),
            ('F-80', lambda check, cell, text: check == 'one description of each signal'),
            ('F-81', lambda check, cell, text: check in ('the value of a constant channel', 'the refusal of a direct call')),
-           ('F-82', lambda check, cell, text: check == 'the mean of a signal far from zero'))
+           ('F-82', lambda check, cell, text: check == 'the mean of a signal far from zero'),
+           ('F-83', lambda check, cell, text: check in ('the level zero of a precision sweep', 'a scheduler by its class',
+                                                        'the decoders of the best epoch', 'the ceiling of an estimator',
+                                                        'blocks without room', 'rows that share samples',
+                                                        'the error of a call that stops')))
 
 
 class Checks:
@@ -741,6 +774,178 @@ def far_from_zero(check):
                           f"a warning of one of the two calls only: {differs[:110]!r}")
 
 
+def trainings(check):
+    """Calls that train a small network, each against a second value that the pages say is the same. Two trainings
+    with one seed on one machine do the same arithmetic, so their values can be compared.
+
+    The value at the level 0 of coding_precision() is the estimate that the call reports, for each
+    Evaluation(peak_fraction=...). A scheduler given as its class gives the estimate of its name with the same
+    arguments. The reconstruction loss of a call is the one of the call that ends at its best epoch. A blocked split
+    whose blocks have no room returns an estimate and warns about the rows as a random split does. A random split and
+    a blocked split without a gap warn about rows that share samples for the same windows. A call warns about the
+    ceiling of its values when its estimator is InfoNCE. A call with another estimator names the threshold of these
+    warnings as a setting without effect."""
+    from torch.optim import lr_scheduler
+    rng = np.random.default_rng(11)
+    x = rng.standard_normal((N, 2))
+    y = x + 0.5 * rng.standard_normal((N, 2))
+    small = dict(embedding_dim=4, hidden_dim=16, n_layers=1)
+
+    def called(fn, *signals_of_the_call, **settings):
+        """The result of a call, or the text of its refusal, and the texts of its warnings."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            try:
+                value = getattr(nmi, fn)(*signals_of_the_call, **settings, **QUIET)
+            except Exception as e:                                            # a refusal is a value of a check
+                value = f"{type(e).__name__}: {' '.join(str(e).split())[:110]}"
+        return value, [' '.join(str(w.message).split()) for w in caught]
+
+    def estimate(value):
+        return value if isinstance(value, str) else float(value.dataframe['estimate_mean'].iloc[0])
+
+    def agree(a, b):
+        return not isinstance(a, str) and not isinstance(b, str) and bool(np.isclose(a, b, rtol=1e-6, atol=1e-8))
+
+    for estimator in ('infonce', 'smile'):
+        for peak_fraction in (1.0, 0.8, 0.5):
+            for method in ('rounding', 'noise'):
+                for signal in ('x', 'y', 'both'):
+                    result, _ = called('coding_precision', x, y, corruption_levels=[0.5], corrupted_signal=signal,
+                                       corruption_method=method, **({'n_noise_draws': 2} if method == 'noise' else {}),
+                                       estimator=nmi.Estimator(estimator), model=nmi.Model(**small),
+                                       training=nmi.Training(max_epochs=20),
+                                       evaluation=nmi.Evaluation(peak_fraction=peak_fraction))
+                    cell = f"coding_precision, '{estimator}', peak_fraction={peak_fraction}, '{method}', corrupted_signal='{signal}'"
+                    at_zero, reported = ((result, result) if isinstance(result, str)
+                                         else (estimate(result), float(result.details[0]['baseline_mi'])))
+                    check.record[f"trainings | {cell}"] = f"the level 0: {at_zero}, the estimate: {reported}"
+                    check('the level zero of a precision sweep', cell, agree(at_zero, reported),
+                          f"the value at the level 0: {at_zero} | the reported estimate: {reported}")
+
+    epochs = 40
+    classes = {'plateau': (lr_scheduler.ReduceLROnPlateau, {}, ({}, {'factor': 0.5, 'patience': 2})),
+               'step': (lr_scheduler.StepLR, {'step_size': epochs // 3}, ({}, {'gamma': 0.5})),
+               'cosine': (lr_scheduler.CosineAnnealingLR, {'T_max': epochs}, ({}, {'eta_min': 1e-4}))}
+    for name, (cls, set_by_the_library, given) in classes.items():
+        for params in given:
+            for estimator in ('infonce', 'smile'):
+                values = {}
+                for form, scheduler, arguments_of_it in (('name', name, params), ('class', cls, {**set_by_the_library, **params})):
+                    training = nmi.Training(max_epochs=epochs, scheduler=scheduler,
+                                            **({'scheduler_params': arguments_of_it} if arguments_of_it else {}))
+                    result, _ = called('mi', x, y, estimator=nmi.Estimator(estimator), model=nmi.Model(**small), training=training)
+                    values[form] = estimate(result)
+                cell = f"mi, '{estimator}', scheduler='{name}' and {cls.__name__}, arguments {params}"
+                check.record[f"trainings | {cell}"] = str(values)
+                check('a scheduler by its class', cell, agree(values['name'], values['class']),
+                      f"the name: {values['name']} | the class: {values['class']}")
+
+    peak = dict(epoch_selection_method='peak', curve_smoothing_sigma=0.0, curve_median_window=1)
+    for estimator in ('infonce', 'smile'):
+        for weight in (0.1, 1.0):
+            for variational in (False, True):
+                def reconstructed(n):
+                    result, _ = called('mi', x, y, estimator=nmi.Estimator(estimator), evaluation=nmi.Evaluation(**peak),
+                                       model=nmi.Model(**small, use_decoder=True, reconstruction_weight=weight, use_variational=variational),
+                                       training=nmi.Training(max_epochs=n, patience=n, learning_rate=1e-2))
+                    row = result.repeats.iloc[0]
+                    return int(row['best_epoch']), float(row['decoder_recon_loss'])
+                best, loss = reconstructed(60)
+                last, ends_there = reconstructed(best + 1)
+                cell = f"mi, '{estimator}', reconstruction_weight={weight}, use_variational={variational}"
+                check.record[f"trainings | {cell}"] = f"best epoch {best} of 60, loss {loss}"
+                check('the decoders of the best epoch', cell, last == best and agree(loss, ends_there),
+                      f"60 epochs with the best epoch {best}: {loss} | {best + 1} epochs with the best epoch {last}: {ends_there}")
+
+    wide = np.random.default_rng(12)
+    a, given = wide.standard_normal((N, 2)), wide.standard_normal((N, 1))
+    b = a + 0.3 * wide.standard_normal((N, 2))
+    ladder = dict(rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2))
+    low = dict(training=nmi.Training(max_epochs=40, learning_rate=5e-3), evaluation=nmi.Evaluation(warn_ceiling_fraction_above=0.01))
+    calls = {'mi': ('mi', (a, b), {}), 'mi, rigorous': ('mi', (a, b), ladder),
+             'conditional_mi, rigorous': ('conditional_mi', (a, b), {'given': given, **ladder}),
+             'coding_precision': ('coding_precision', (a, b), {'corruption_levels': [0.5]}),
+             'dimensionality': ('dimensionality', (a, b), dict(embedding_dims=[1, 2], reference_dim=3, n_restarts=1))}
+    for name, (fn, signals_of_it, more) in calls.items():
+        for estimator in ('infonce', 'smile', 'tuba', 'nwj'):
+            model = nmi.Model(**{key: value for key, value in small.items() if fn != 'dimensionality' or key != 'embedding_dim'})
+            value, texts = called(fn, *signals_of_it, estimator=nmi.Estimator(estimator), model=model, **more, **low)
+            without_effect = [text for text in texts if 'have no effect' in text and 'warn_ceiling_fraction_above' in text]
+            about = [text for text in texts if 'ceiling' in re.sub(r'Evaluation\(\w*ceiling\w*', '', text)]
+            has_it = estimator == 'infonce'
+            cell = f"{name}, '{estimator}', warn_ceiling_fraction_above=0.01"
+            check.record[f"trainings | {cell}"] = (f"{value if isinstance(value, str) else 'returns'}, {len(about)} warnings about a "
+                                                   f"ceiling, {len(without_effect)} about a threshold without effect")
+            check('the ceiling of an estimator', cell, not isinstance(value, str) and bool(about) == has_it
+                  and bool(without_effect) != has_it,
+                  f"warnings about a ceiling: {[text[:70] for text in about][:3]} | the threshold has no effect: {bool(without_effect)}")
+
+    def about_the_rows(texts):
+        """The warnings about rows that share samples, without the words that name the split."""
+        words = ("Split(split_method='random') draws", "The random split of this call draws",
+                 " Split(split_method='blocked') holds out contiguous blocks with a gap around each.")
+        said_ = [text for text in texts if 'share samples' in text]
+        for word in words:
+            said_ = [text.replace(word, '') for text in said_]
+        return said_
+
+    for window in (1, 5, 10):
+        for step in (5, 10, 20):
+            for moves in (True, False):
+                settings = dict(window_size=window, step_size=step, model=nmi.Model(**small))
+                training = nmi.Training(max_epochs=1, use_random_window_offset=moves)
+                cell = f"mi, window_size={window}, step_size={step}, use_random_window_offset={moves}"
+                random, of_random = called('mi', np.tile(x, (2, 1)), np.tile(y, (2, 1)), training=training,
+                                           split=nmi.Split(split_method='random', train_fraction=0.2), **settings)
+                crowded, of_crowded = called('mi', np.tile(x, (2, 1)), np.tile(y, (2, 1)), training=training,
+                                             split=nmi.Split(train_fraction=0.2, n_test_blocks=N), **settings)
+                blocked, of_blocked = called('mi', np.tile(x, (2, 1)), np.tile(y, (2, 1)), training=training,
+                                             split=nmi.Split(train_fraction=0.2, split_gap_fraction=0.0), **settings)
+                check.record[f"trainings | {cell}"] = {name: f"{estimate(value)}, {len(about_the_rows(texts))} warnings about the rows"
+                                                       for name, value, texts in (('random', random, of_random), ('without room', crowded, of_crowded),
+                                                                                  ('without a gap', blocked, of_blocked))}
+                check('blocks without room', cell, not isinstance(random, str) and not isinstance(crowded, str)
+                      and about_the_rows(of_random) == about_the_rows(of_crowded),
+                      f"a random split: {estimate(random)}, {about_the_rows(of_random)[:1]} | blocks without room: {estimate(crowded)}, "
+                      f"{about_the_rows(of_crowded)[:1]}")
+                check('rows that share samples', cell, bool(about_the_rows(of_random)) == bool(about_the_rows(of_blocked)),
+                      f"a random split: {about_the_rows(of_random)[:1]} | a blocked split without a gap: {about_the_rows(of_blocked)[:1]}")
+
+
+def stops(check):
+    """Calls on 1, 3 and 15 rows. Each returns a result or stops with an error that the library raises itself. An
+    error of numpy or of torch names no setting of the call and gives no reason in the words of the library. The
+    calls with a network split the rows at random and in blocks, with a share of training rows of 0.05 and of 0.9."""
+    home = os.path.dirname(os.path.abspath(nmi.__file__))
+    network = dict(model=nmi.Model(hidden_dim=8, n_layers=1), training=nmi.Training(max_epochs=1))
+    splits = [(f"'infonce', '{method}', train_fraction={share}",
+               dict(estimator=nmi.Estimator('infonce'), split=nmi.Split(split_method=method, train_fraction=share), **network))
+              for method in ('blocked', 'random') for share in (0.05, 0.9)]
+    without = [(f"'{name}'", dict(estimator=nmi.Estimator(name))) for name in ('gaussian', 'ksg')]
+    for n in (1, 3, 15):
+        x, y, w = (values[:n] for values in series(1))
+        calls = {fn: (*arguments(fn, {'x': x, 'y': y, 'w': w}, False), splits + without) for fn in WINDOW + TIME}
+        calls['coding_precision'] = ((x, y), {'corruption_levels': [0.5]}, splits)
+        calls['dimensionality'] = ((x, y), dict(embedding_dims=[1], reference_dim=2, n_restarts=1), splits)
+        for fn, (args, kwargs, ways) in calls.items():
+            own = {'history_window': 1} if fn in TIME and fn != 'custom_quantity' else {}
+            for name, settings in ways:
+                own_error, said_ = True, 'returns a result'
+                with warnings.catch_warnings():
+                    warnings.simplefilter('ignore')
+                    try:
+                        getattr(nmi, fn)(*args, **{**kwargs, **own}, **settings, **QUIET, device='cpu')
+                    except Exception as e:                                    # a refusal is a value of a check
+                        last = traceback.extract_tb(e.__traceback__)[-1]
+                        own_error = (last.filename.startswith(home) and
+                                     linecache.getline(last.filename, last.lineno).strip().startswith('raise'))
+                        said_ = f"{type(e).__name__}: {' '.join(str(e).split())[:110]}"
+                cell = f"{fn}, {n} {'row' if n == 1 else 'rows'}, {name}"
+                check.record[f"few rows | {cell}"] = said_
+                check('the error of a call that stops', cell, own_error, said_)
+
+
 def labels(check):
     """Calls on kinds of data that the checks above do not have. They go into the record only."""
     rng = np.random.default_rng(3)
@@ -792,6 +997,8 @@ def main(arguments_of_the_run):
     constants(check)
     refusals(check)
     far_from_zero(check)
+    trainings(check)
+    stops(check)
     labels(check)
     if arguments_of_the_run[:1] == ['record']:
         json.dump(check.record, open(arguments_of_the_run[1], 'w'), indent=0, sort_keys=True, default=str)

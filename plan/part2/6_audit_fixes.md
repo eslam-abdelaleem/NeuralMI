@@ -3223,3 +3223,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-80 A call of the pairs of one recording describes the recording once and counts each of its windows once
 - [x] F-81 The library refuses a value that is NaN or infinite in a direct call of an estimator and judges a channel of one value as constant whatever its value
 - [x] F-82 A quantity over time preprocesses and checks its signals in the precision of the caller
+- [x] F-83 The training follows the written rules on the network of an epoch, the scheduler, the split, the augmentations and the ceiling of InfoNCE

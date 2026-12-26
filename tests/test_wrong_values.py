@@ -455,5 +455,5 @@ def test_rows_too_few_for_the_split_of_dimensionality_are_refused_with_the_reaso
     no split, and the refusal names the lag."""
     _refused(lambda: nmi.dimensionality(X[:200], channel_split_method='lagged', temporal_lag=199, embedding_dims=[1],
                                         n_restarts=1, reference_dim=2, **NET),
-             ValueError, r"The fits of dimensionality\(\) read 1 row, too few to hold out rows and to train on the "
-                         r"others. dimensionality\(temporal_lag=199\) leaves 1 pair of samples.")
+             ValueError, r"Split\(train_fraction=0.9\) of 1 row is less than one row, so no row is left to train on. "
+                         r"More data leaves training rows. dimensionality\(temporal_lag=199\) leaves 1 pair of samples.")

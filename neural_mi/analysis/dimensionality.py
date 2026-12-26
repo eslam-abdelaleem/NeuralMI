@@ -27,6 +27,7 @@ from neural_mi.analysis.estimate import produced, grid_tasks, pair_plan, stream_
 from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.units import units_of
 from neural_mi.defaults import setting
+from neural_mi.estimators import has_log_n_ceiling
 from neural_mi.analysis.runner import Batch, drive
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
@@ -40,7 +41,7 @@ from neural_mi.data.arrays import ensure_cpu
 from neural_mi.data.plan import TermRows
 from neural_mi.data.rows import PAIR
 from neural_mi.data.rows import row_geometry
-from neural_mi.training.split import split_rows
+from neural_mi.training.split import check_training_rows, split_rows
 from neural_mi.results import next_smaller_fitted, reported_dimension
 
 # How the function chooses the sizes that it fits when the call leaves embedding_dims and reference_dim to it
@@ -77,8 +78,11 @@ def _warn_if_near_ceiling(fits: List[Dict[str, Any]], warn_ceiling_fraction_abov
     ``Evaluation(warn_ceiling_fraction_above=...)``, which every call reads.
 
     The ceiling is the trainer's: the log of the held-out rows in one block of the evaluation, which is
-    smaller than the log of all the held-out rows when they are scored in several blocks.
+    smaller than the log of all the held-out rows when they are scored in several blocks. An estimator that can
+    exceed it gets no warning.
     """
+    if not has_log_n_ceiling(setting(settings or {}, 'estimator')):
+        return
     pairs = []
     for f in fits:
         if f.get('test_mi') is None or not f.get('test_eval_rows'):
@@ -624,10 +628,11 @@ def dimensionality_steps(
     first = pair_plan(first_a, first_b if y_data is not None else None, params)
     train_idx, test_idx = _get_or_create_shared_split(params, len(first),
                                                       first.rows().get('shifter') if first.shift else None)
-    if len(train_idx) == 0 or len(test_idx) == 0:
-        n = len(first)
-        lagged = (f" dimensionality(temporal_lag={temporal_lag}) leaves {n} {'pair' if n == 1 else 'pairs'} of samples."
-                  if channel_split_method == 'lagged' and y_data is None else '')
+    n = len(first)
+    lagged = (f" dimensionality(temporal_lag={temporal_lag}) leaves {n} {'pair' if n == 1 else 'pairs'} of samples."
+              if channel_split_method == 'lagged' and y_data is None else '')
+    check_training_rows(len(train_idx), n, setting(params, 'train_fraction'), lagged)
+    if len(test_idx) == 0:
         raise ValueError(f"The fits of dimensionality() read {n} {'row' if n == 1 else 'rows'}, too few to hold out "
                          f"rows and to train on the others.{lagged}")
     views = [(i, replace(a, data=ensure_cpu(a.data)), replace(b, data=ensure_cpu(b.data)),

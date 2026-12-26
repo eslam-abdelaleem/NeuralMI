@@ -182,19 +182,20 @@ def warn_about_curve(diagnosis: str, epoch: int, peak: int, reach: Optional[int]
                      still_rising_noise: float = default_of('still_rising_noise'), still_rising_epochs: int = default_of('still_rising_epochs'),
                      too_fast_fall_noise: float = default_of('too_fast_fall_noise'), too_fast_fall_epochs: int = default_of('too_fast_fall_epochs'),
                      band_within_se: float = default_of('band_within_se'), flat_top_change_fraction: float = default_of('flat_top_change_fraction'),
-                     ran_to_limit: bool = True, moved: bool = False) -> None:
+                     ran_to_limit: bool = True, moved: bool = False, log_n_ceiling: bool = True) -> None:
     """Warn when the diagnosis is not 'ok'. The texts differ between networks only in their numbers, so the
     library shows each kind once per call and counts the rest.
     ``held_out`` is the count of held-out rows the curve scores, given when it is smaller than one training
-    batch (``split.too_few_held_out``), and each message then names it. ``values`` are the reported
+    batch (``split.too_few_held_out``), and each message then names it. For an estimator with ``log_n_ceiling`` the
+    message also names the ceiling that so few rows give. ``values`` are the reported
     estimate, the measured one and the held-out value of the network at the chosen epoch, in ``units``. The
     'not_resolved' and 'flat_top' messages state them. ``band`` is the band's first and last epoch and the estimate
     at each, in ``units`` (:func:`top_band`). ``ran_to_limit`` is whether training ran to ``max_epochs``. More
     epochs are suggested only then, since a run that stopped earlier had stopped improving. Each message names
     the settings that determined its diagnosis."""
+    ceiling = f" and its ceiling of log({held_out}) low" if log_n_ceiling else ""
     note = (f" The curve scores only {held_out} held-out rows, fewer than one training batch, so its noise is "
-            f"large and its ceiling of log({held_out}) low. More data, or a lower Split(train_fraction=...), "
-            f"gives it more." if held_out else "")
+            f"large{ceiling}. More data, or a lower Split(train_fraction=...), gives it more." if held_out else "")
     if diagnosis == 'not_resolved':
         remedy = ("More data, more epochs or another network may resolve it." if ran_to_limit else
                   f"More data or another network may resolve it. Training stopped before max_epochs={max_epochs} "
@@ -409,7 +410,8 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
         valid = smoothed[~np.isnan(smoothed)]
         if valid.size > 0:
             trace_saturated = float(np.mean((valid * scale) > saturated_above_ceiling_fraction * test_ceiling))
-            if trace_saturated > warn_saturated_epoch_fraction_above:
+            # The warning is for a bound that cannot exceed its ceiling, as the two warnings of the ceiling below.
+            if log_n_ceiling and trace_saturated > warn_saturated_epoch_fraction_above:
                 warnings.warn(
                     f"The chosen epoch may be unreliable. "
                     f"{trace_saturated:.0%} of the epochs of the smoothed held-out "
@@ -507,7 +509,7 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
                          resolved_above_noise=resolved_above_noise, above_zero_se=above_zero_se, still_rising_noise=still_rising_noise,
                          still_rising_epochs=still_rising_epochs, too_fast_fall_noise=too_fast_fall_noise, too_fast_fall_epochs=too_fast_fall_epochs,
                          band_within_se=band_within_se, flat_top_change_fraction=flat_top_change_fraction, ran_to_limit=ran_to_limit,
-                         moved=rows.moved)
+                         moved=rows.moved, log_n_ceiling=log_n_ceiling)
     train_ceiling_fraction = (final_train_mi * scale / train_ceiling) if train_ceiling else None
     ceiling_side = None
     if log_n_ceiling and final_train_mi > 0:
