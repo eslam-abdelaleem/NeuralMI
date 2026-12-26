@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Tests: the test of the null of spike trains in any order asserts what its docstring claims (F-75)
+
+- `test_trains_in_any_order_get_the_null_of_the_sorted_trains` of `tests/test_permutation.py` failed in four jobs of GitHub for the commit `a483f36`, in its case of spike times with the block shuffle. For the sorted trains it asserted that every value of the null lies below the estimate. On the Mac of the session the estimate of this call is 0.0823 bits and the largest value of its null is 0.0811 bits. In the jobs of GitHub the estimate was at most 0.0811 bits.
+- The test now asserts what its docstring claims. The null is no copy of the estimate. Trains in a random order and in descending order return the estimate, the null and the p-value of the sorted trains. No file of the package changes.
+- `established/audit_before_release_probes/the_last_bit_of_a_quantile_and_the_ksg_estimate.py` measures the cause on one machine. With `gaussianize=True` KSG reads the standard normal quantiles of the ranks, so distances between rows can be equal in exact arithmetic and differ by rounding. The last bit of a quantile then decides whether KSG counts a row. The finding is the entry R139 of `plan/part2/7_audit_before_release.md`. It waits for the owner.
+- The repaired test fails on the code before the step F-70 in its four cases and passes on the current code. A run of GitHub has not confirmed it yet.
+
 ### Fixed: a result names its best rows, prints a summary for every configuration, exports values that JSON can store and gives every coefficient of a fit in its units (F-74)
 
 - The step repairs the faults R44, R46, R47, R105 and R132 of the audit before the release and all of R45 but one part. Each concerns what a result gives back: `result.best`, `result.summary()`, `result.to_dict()`, `result.to_json()`, the warning of few rows, the refusal of `Results.compare` and three values of a rigorous result. Three values of a rigorous result in bits change. No estimate changes.
