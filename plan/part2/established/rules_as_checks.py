@@ -8,7 +8,7 @@ The first check turns sentences of the pages into comparisons of two calls. `ref
 configuration of a grid computes what a separate call with its settings computes". It also says "A configuration
 also gives the same number alone or in a grid, in any order, and whether a setting is passed in the call or as a
 grid value." The script builds its calls from the twelve functions of a quantity, from eleven keys that a call can
-vary and from six arguments that a call can add to a list. It has ten kinds of check.
+vary and from six arguments that a call can add to a list. It has eleven kinds of check.
 
 - a list against separate calls: each value of a list returns what the call with that value returns
 - the order of a list: the list written the other way returns the same values
@@ -22,6 +22,8 @@ vary and from six arguments that a call can add to a list. It has ten kinds of c
   channels as two signals returns
 - the null of a pair against the null of its two channels: the permutation test of each pair of a call with `pairwise`
   on two signals returns the p-value and the trials of the test of the call of its two channels
+- one description of each signal: no message of a call with `pairwise` on one recording repeats a sentence that names
+  a signal or lists one signal twice
 
 The step F-78 of `7_audit_before_release.md` added the ninth kind on 26 Dec 2026. The page says "`pairwise=True`
 estimates the quantity for each pair of channels". The eight kinds had no call that compares a pair with its two
@@ -32,6 +34,12 @@ The step F-79 added the tenth kind on 26 Dec 2026. `reference/INTERNALS.md` says
 "The null is therefore built from exactly the rows that the observed value was built from." The nine kinds had no call
 with a permutation test. A trial of the pairs of two signals of a quantity over time moved the series of X with its
 rows that have no sample until that step.
+
+The step F-80 added the eleventh kind on 26 Dec 2026. `reference/MESSAGES.md` says of the message about dropped
+windows "The message gives the number of the dropped windows of each signal with its cause." It says of the data
+check "For each signal, the check gives the channel count and the range of the channel scales." The ten kinds read
+no message of a call. Under a lag the pairs of one recording described the recording twice in these two messages
+until that step. On commit 1bfdfde the kind fails for the 16 of its 32 calls that have a lag.
 
 Every call uses the Gaussian estimator or KSG. Nothing is trained, so two calls can be compared digit by digit. A
 failure names the step of `6_audit_fixes.md` that has it, or it says that no step has it.
@@ -80,7 +88,9 @@ CHANGED | create_dataset | one label every 2 s | majority_vote | 19 of 79 window
 CHANGED | create_dataset | one label every 2 s | probability | 19 of 79 windows, sum of the rows 19.0, weighted sum 37.0 | 79 of 79 windows, sum of the rows 79.0, weighted sum 154.0
 """
 import json
+import logging
 import math
+import re
 import sys
 import warnings
 
@@ -327,7 +337,8 @@ STEP_OF = (('F-42', lambda check, cell, text: (" bin_size " in cell or " sample_
             or (' lag as ' in cell and 'pairwise=True' in cell and check in ('a list against separate calls', 'a list of one value'))),
            ('F-41', lambda check, cell, text: check == 'equalize_rows' and 'pairwise' in cell),
            ('F-78', lambda check, cell, text: check == 'a pair against the call of its two channels'),
-           ('F-79', lambda check, cell, text: check == 'the null of a pair against the null of its two channels'))
+           ('F-79', lambda check, cell, text: check == 'the null of a pair against the null of its two channels'),
+           ('F-80', lambda check, cell, text: check == 'one description of each signal'))
 
 
 class Checks:
@@ -544,6 +555,59 @@ def nulls(check):
                           f"{len(wrong)} of {len(got)} pairs differ, the first at {wrong[:1]}: the pair {[said(got[p]) for p in wrong[:1]]} | its two channels {[said(alone_[p]) for p in wrong[:1]]}")
 
 
+def said(fn, *args, **kwargs):
+    """The warnings, the lines of the log and the refusal of one call, each as one line."""
+    logger, lines = logging.getLogger('neural_mi'), []
+    handler = logging.Handler()
+    handler.emit = lambda record: lines.append(' '.join(record.getMessage().split()))
+    level = logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            try:
+                getattr(nmi, fn)(*args, **kwargs)
+            except Exception as e:                                            # a refusal is a message of the call
+                lines.append(' '.join(str(e).split()))
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(level)
+    return [' '.join(str(w.message).split()) for w in caught] + lines
+
+
+def described_twice(text):
+    """Whether one message repeats a sentence that names a signal or lists one signal twice: in a list of names, as in
+    "`x`, `given` and `x`", in two parts "`x`: " of the line of the data check or in two counts "`x` has ..."."""
+    sentences = [sentence for sentence in re.split(r"(?<=[.]) ", text) if re.search(r"`\w+`", sentence)]
+    lists = [re.findall(r"`\w+`", found) for found in re.findall(r"`\w+`(?:, `\w+`)* and `\w+`", text)]
+    lists += [re.findall(r"(`\w+`): ", text), re.findall(r"(`\w+`) has \d+", text)]
+    return len(sentences) != len(set(sentences)) or any(len(names) != len(set(names)) for names in lists)
+
+
+def descriptions(check):
+    """The messages of each call with ``pairwise`` on one recording. The recording is read on one clock and with a
+    pause of 201 sample periods, without a lag and with one. Under a lag the pairs read the recording as X and, the
+    lag later, as Y. No message describes the recording twice."""
+    x, y, w = series(1)
+    stacked, third = np.hstack([x, y, w]), series(2)[0]
+    clocks = {'on one clock': np.arange(N) / 50.0,
+              'with a pause': np.concatenate([np.arange(N // 2), np.arange(N // 2) + N]) / 50.0}
+    for clock, t in clocks.items():
+        for fn in WITH_PAIRS:
+            own = {'window_size': 0.04} if fn in WINDOW else {'history_window': 2}
+            for name in ('gaussian', 'ksg'):
+                for lag in (0, 0.04 if fn in WINDOW else 1):
+                    settings = {**own, 'lag': lag, 'estimator': nmi.Estimator(name), 'show_progress': False, 'seed': 0}
+                    if fn.startswith('conditional'):
+                        settings['given'] = nmi.Continuous(third, timestamps=t)
+                    texts = said(fn, nmi.Continuous(stacked, timestamps=t), pairwise=True, **settings)
+                    twice = [text for text in texts if described_twice(text)]
+                    check('one description of each signal', f"{fn}, a recording {clock}, lag={lag}, '{name}'",
+                          not twice, f"{len(twice)} of {len(texts)} messages describe a signal twice, the first: "
+                                     f"{[text[:200] for text in twice[:1]]}")
+
+
 def labels(check):
     """Calls on kinds of data that the checks above do not have. They go into the record only."""
     rng = np.random.default_rng(3)
@@ -591,6 +655,7 @@ def main(arguments_of_the_run):
     signs(check)
     pairs(check)
     nulls(check)
+    descriptions(check)
     labels(check)
     if arguments_of_the_run[:1] == ['record']:
         json.dump(check.record, open(arguments_of_the_run[1], 'w'), indent=0, sort_keys=True, default=str)

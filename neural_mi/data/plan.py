@@ -66,7 +66,7 @@ from neural_mi.data.processors.spikes import sorted_trains, spike_population_ext
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
 from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, attach,
                                      prep_shift_side, stream_spec)
-from neural_mi.messages import logger, signal_name, user_stacklevel
+from neural_mi.messages import logger, signal_name, streams_of_each_signal, user_stacklevel
 
 
 @dataclass(frozen=True)
@@ -638,10 +638,11 @@ class RowPlan:
         stream covers, from the latest start to the earliest end (:func:`_sample_times`). ``starts`` are the starts
         of the windows of the grid in time at lag 0. A window of spike times can read beyond the stretch, so a
         sample that a window reaches, a moved window included, is not counted. Without ``starts`` the windows lie
-        inside the stretch, as the windows cut by sample number do. Returns the stretch and, for each stream,
-        ``(outside the stretch, after its duration, all samples, the word for its samples)``. A chunk of a plan,
-        rows built already and streams that mix a clock with none give None. The engine reports the counts once
-        for a call (:func:`say_unread_samples`)."""
+        inside the stretch, as the windows cut by sample number do. Returns the stretch and, for each signal,
+        ``(outside the stretch, after its duration, all samples, the word for its samples)`` under the name of its
+        first stream. A sample of a signal that several streams read (:func:`streams_of_each_signal`) is counted
+        when the windows of none of them reach it. A chunk of a plan, rows built already and streams that mix a
+        clock with none give None. The engine reports the counts once for a call (:func:`say_unread_samples`)."""
         if self._times is not None or self._periods is not None:
             return None
         timed = [s.processor == 'spike' or s.time is not None or s.params.get('sample_rate') is not None
@@ -654,12 +655,13 @@ class RowPlan:
         start = max(t[1][0] for t in times.values())
         end = min(t[1][1] for t in times.values())
         counts = OrderedDict()
-        for name, (at, _, word, half) in times.items():
+        for name, reads in streams_of_each_signal(self.streams).items():
+            at, _, word, half = times[name]
             low, high = start, end
             if starts is not None and len(starts):
-                lag = float(self.streams[name].lag)
-                low = min(low, float(starts[0]) + lag)
-                high = max(high, float(starts[-1]) + self.window + (self.step if self.shift else 0.0) + lag)
+                lags = [float(self.streams[read].lag) for read in reads]
+                low = min(low, float(starts[0]) + min(lags))
+                high = max(high, float(starts[-1]) + self.window + (self.step if self.shift else 0.0) + max(lags))
             tolerance = half if half else float(edge_tolerance(self.window or 1.0, high))
             after = int(np.sum(at >= high - tolerance))
             beyond_duration = 0
@@ -699,14 +701,19 @@ class RowPlan:
             window, step = samples_in(self.window, period), samples_in(self.step, period)
             # A lag moves the windows of a stream to the sample that a start at that time reads.
             offsets[name] = nearest_index(s.lag / period) if s.lag else 0
-            notes[name] = _samples_note(s, self.window, self.step, period, step_samples=step,
-                                        lag_samples=offsets[name] if s.lag else None)
             if s.processor == 'categorical':
                 widths[name] = category_width(s.data, raw.numpy(), s.width)
                 if s.params.get('encoding_method') == 'full_trajectory':
                     warn_if_encoding_is_wide(widths[name]['n_categories'], window,
                                              s.params['warn_encoding_width_above'])
             specs[name] = stream_spec(raw, window, step, encoder, period)
+        # One note for each signal. A signal that several streams read (messages.streams_of_each_signal) has the note
+        # of the stream that the lag moves, because that note names the lag as well.
+        for name, reads in streams_of_each_signal(self.streams).items():
+            moved = next((stream for stream in reads if self.streams[stream].lag), name)
+            notes[name] = _samples_note(self.streams[moved], self.window, self.step, specs[moved]['period'],
+                                        step_samples=specs[moved]['step_size'],
+                                        lag_samples=offsets[moved] if self.streams[moved].lag else None)
         _say_samples(notes)
         # Row i of a stream starts at its sample offset + i * step. A negative lag leaves the first rows without a
         # sample in a lagged stream, so every stream starts at the first row that all of them hold.
@@ -788,31 +795,40 @@ class RowPlan:
             unread = self._unread(times)
         attach(datasets, managers, times, lags)
         periods = [ds.period for ds in datasets.values() if getattr(ds, 'period', None)]
-        read, notes = OrderedDict(), OrderedDict()
+        read, samples = OrderedDict(), OrderedDict()
         for name, ds in datasets.items():
             period = getattr(ds, 'period', None)
             # A stream that is read by its samples reads a lag at the sample that a start at that time reads.
             # Spike times and a stream read with an interpolation read it as it is.
-            samples = (nearest_index(lags[name] / period) if lags[name] and period and
-                       _reads_samples(self.streams[name]) else None)
+            samples[name] = (nearest_index(lags[name] / period) if lags[name] and period and
+                             _reads_samples(self.streams[name]) else None)
+            read[name] = _lag_read(lags[name], period, samples[name]) if samples[name] is not None else lags[name]
+        # A message describes each signal once. A signal that several streams read
+        # (messages.streams_of_each_signal) has the note of the stream that the lag moves, because that note names
+        # the lag as well. The note gives the largest distance of a window of these streams from its first sample.
+        signals, notes = streams_of_each_signal(datasets), OrderedDict()
+        for name, reads in signals.items():
+            moved = next((stream for stream in reads if lags[stream]), name)
+            period = getattr(datasets[moved], 'period', None)
             if period:
-                notes[name] = _samples_note(self.streams[name], self.window, self.step, period,
-                                            distance=getattr(ds, 'start_distance', None), fit=_fitting_step(periods),
-                                            lag_samples=samples)
+                distance = max(getattr(datasets[stream], 'start_distance', None) or 0.0 for stream in reads)
+                notes[name] = _samples_note(self.streams[moved], self.window, self.step, period, distance=distance,
+                                            fit=_fitting_step(periods), lag_samples=samples[moved])
             elif self.streams[name].processor == 'spike' and self.streams[name].params.get('bin_size'):
                 notes[name] = _bins_note(self.window, self.streams[name].params['bin_size'])
-            read[name] = _lag_read(lags[name], period, samples) if samples is not None else lags[name]
         _say_samples(notes)
         retention, drop = None, None
         if self._times is None and not self.keep_every_window:
             valid = OrderedDict((name, ds.validate_window_coverage()) for name, ds in datasets.items())
             kept = np.logical_and.reduce(list(valid.values()))
             built, retained = int(kept.size), int(kept.sum())
-            retention, drop = (built, retained, retained / built if built else 0.0), _drops(datasets, valid, kept)
+            once = _each_window_once(signals, times, read, {name: kept for name in datasets}, self.step)
+            retention = (built, retained, retained / built if built else 0.0)
+            drop = _drops(datasets, valid, kept, once)
             if not kept.any():
                 raise ValueError(f"No window is left. {drop_message(retention, drop)}")
-            _warn_filled(datasets, kept)
-            _warn_labels_off_clock(datasets, kept)
+            _warn_filled(datasets, once)
+            _warn_labels_off_clock(datasets, once)
             times = times[kept]
             # Each processor keeps its own rows and reports what it keeps
             # (a continuous window mostly bridged across a gap, for one).
@@ -824,16 +840,27 @@ class RowPlan:
             windows = OrderedDict((name, ds.data) for name, ds in datasets.items())
         else:
             if self._times is None:
-                _warn_filled(datasets)
-                _warn_labels_off_clock(datasets)
+                # A plan that keeps every window counts the windows of a stream that are not missing.
+                counted = OrderedDict((name, np.ones(len(times), dtype=bool) if getattr(ds, 'missing', None) is None
+                                       else ~ds.missing) for name, ds in datasets.items())
+                once = _each_window_once(signals, times, read, counted, self.step)
+                _warn_filled(datasets, once)
+                _warn_labels_off_clock(datasets, once)
             windows = OrderedDict((name, ds.data) for name, ds in datasets.items())
-        # The spikes that each stream of spike times stores as its padding value, counted on the rows at
-        # offset 0, before any shift moves them (warn_spikes_at_window_start).
-        at_start = OrderedDict((name, ds.spikes_at_window_start()) for name, ds in datasets.items()
-                               if hasattr(ds, 'spikes_at_window_start'))
-        # The spikes that max_spikes_per_window drops from the same rows (warn_spikes_beyond_the_cap).
-        capped = OrderedDict((name, ds.spikes_beyond_the_cap()) for name, ds in datasets.items()
-                             if hasattr(ds, 'spikes_beyond_the_cap') and ds.spikes_beyond_the_cap() is not None)
+        # The spikes that each signal of spike times stores as its padding value, counted on the rows at
+        # offset 0, before any shift moves them (warn_spikes_at_window_start), and the spikes that
+        # max_spikes_per_window drops from the same rows (warn_spikes_beyond_the_cap). A window of a signal that
+        # several streams read counts once (_each_window_once).
+        once = _each_window_once(signals, times, read, {name: np.ones(len(times), dtype=bool) for name in datasets},
+                                 self.step)
+        at_start, capped = OrderedDict(), OrderedDict()
+        for name, reads in signals.items():
+            if hasattr(datasets[name], 'spikes_at_window_start'):
+                counts = [datasets[stream].spikes_at_window_start(once[stream]) for stream in reads]
+                at_start[name] = (sum(empty for empty, _ in counts), sum(stored for _, stored in counts))
+            if hasattr(datasets[name], 'spikes_beyond_the_cap') and datasets[name].spikes_beyond_the_cap() is not None:
+                counts = [datasets[stream].spikes_beyond_the_cap(once[stream]) for stream in reads]
+                capped[name] = (sum(count[0] for count in counts), sum(count[1] for count in counts), *counts[0][2:])
         shifter = (GridShifter(datasets, managers, times, windows, self.step, lags, offsets=self.offsets())
                    if self.shift else None)
         # A grid that keeps every window marks the windows of a stream that have no sample of their own
@@ -1031,9 +1058,9 @@ def _bins_note(window: float, bin_size: float) -> Optional[Tuple[str, str, str, 
 
 
 def _say_samples(notes) -> None:
-    """Warn that a window, a step or a lag is no whole number of the samples of a stream, with the samples that the
-    call uses (:func:`_samples_note`). ``notes`` holds the text of each stream by its name. One warning names every
-    stream with the same text. The messages of a call group the repeats of this warning."""
+    """Warn that a window, a step or a lag is no whole number of the samples of a signal, with the samples that the
+    call uses (:func:`_samples_note`). ``notes`` gives the text of each signal under the name of its first stream.
+    One warning names every signal with the same text. The messages of a call group the repeats of this warning."""
     grouped = OrderedDict()
     for name, note in notes.items():
         if note is not None:
@@ -1074,7 +1101,8 @@ def _at_lag(lags) -> str:
 def _longer_than_a_stream(datasets, streams, window: float, step: float, lags) -> str:
     """The reason why a window of a grid in time is longer than every sample of a stream."""
     text = f"The signals hold no window of {window:g} with a step of {step:g}{_at_lag(lags)}."
-    for name, ds in datasets.items():
+    for name in streams_of_each_signal(datasets):
+        ds = datasets[name]
         period = getattr(ds, 'period', None)
         if period and samples_in(window, period) > len(getattr(ds, 'timestamps', ())):
             rate = streams[name].params.get('sample_rate')
@@ -1192,31 +1220,57 @@ def _samples_around(time: np.ndarray, start: float, end: float, margin: int = 1)
     return max(0, int(a) - margin), min(len(time), int(b) + margin)
 
 
-def _warn_filled(datasets, kept: Optional[np.ndarray] = None) -> None:
-    """Warn for each stream read with an interpolation when more than ``warn_bridged_fraction_above`` of the values of a kept
-    window are filled. A value is filled when it lies in a pause longer than 1.5 periods. ``kept`` marks the
-    windows that every stream keeps. A plan that keeps every window counts the windows that are not missing."""
-    for name, ds in datasets.items():
-        created = getattr(ds, 'created_values', None)
-        if created is None:
+def _each_window_once(signals, times, lags, rows, step: float) -> 'OrderedDict[str, np.ndarray]':
+    """For each stream, the rows among its ``rows`` whose window counts for its signal. ``signals`` gives the streams
+    that read each signal (:func:`neural_mi.messages.streams_of_each_signal`). A signal that one stream reads counts
+    every row of ``rows``. Under a lag the pairs of one recording read the recording through two streams. The window
+    of one of them in a row can then be the window of the other in another row. The window of the row at the time t
+    starts at t plus the lag that the stream reads (``lags``). Two windows of a signal are the same window when their
+    starts differ by a hundredth of a step at most, as a whole number of steps is judged
+    (:func:`neural_mi.data.grid.whole_number`). Such a window counts once, for the first of the streams that reads it
+    in one of its rows. ``times`` gives the time of each row and ``rows`` the rows of each stream that count."""
+    times, close = np.asarray(times, dtype=float), WHOLE_TOLERANCE * float(step)
+    once = OrderedDict()
+    for reads in signals.values():
+        for at, name in enumerate(reads):
+            counted = np.array(rows[name], dtype=bool)
+            for earlier in reads[:at] if len(times) else ():
+                theirs, mine = times + lags[earlier], times + lags[name]
+                near = np.clip(np.searchsorted(theirs, mine - close), 0, len(theirs) - 1)
+                counted &= ~(np.asarray(rows[earlier], dtype=bool)[near] & (np.abs(theirs[near] - mine) <= close))
+            once[name] = counted
+    return once
+
+
+def _warn_filled(datasets, once) -> None:
+    """Warn for each signal read with an interpolation when more than ``warn_bridged_fraction_above`` of the values of
+    a kept window are filled. A value is filled when it lies in a pause longer than 1.5 periods. ``once`` marks the
+    windows of each stream that count: the windows that every stream keeps or, in a plan that keeps every window, the
+    windows that are not missing. A window of a signal that several streams read counts once
+    (:func:`_each_window_once`)."""
+    for name, reads in streams_of_each_signal(datasets).items():
+        ds = datasets[name]
+        if getattr(ds, 'created_values', None) is None:
             continue
-        rows = kept if kept is not None else (np.ones(len(created), dtype=bool) if ds.missing is None
-                                              else ~ds.missing)
-        n_rows, n = int(rows.sum()), ds.max_samples_per_window
-        bridged = int(np.sum(ds.filled_values[rows] > ds.warn_bridged_fraction_above * n)) if n_rows else 0
+        n, n_rows, bridged, unrecorded = ds.max_samples_per_window, 0, 0, 0
+        for stream in reads:
+            read, rows = datasets[stream], once[stream]
+            n_rows += int(rows.sum())
+            bridged += int(np.sum(read.filled_values[rows] > ds.warn_bridged_fraction_above * n))
+            unrecorded += int(np.sum(read.created_values[rows] == n))
         if bridged:
             warnings.warn(
                 f"{bridged} of the {n_rows} kept windows of the signal {signal_name(name)} have more than "
                 f"nmi.Continuous(warn_bridged_fraction_above={ds.warn_bridged_fraction_above:g}) of their values filled across a pause longer than {ONE_MISSING:g} periods. "
-                f"{int(np.sum(created[rows] == n))} kept windows hold no recorded value. "
+                f"{unrecorded} kept windows hold no recorded value. "
                 f"nmi.Continuous(interpolation_method={ds.interpolation_method!r}) fills every pause of up to "
                 f"nmi.Continuous(gap_factor={ds.gap_factor:g}) periods. A gap_factor that is shorter than a window "
                 f"keeps windows that consist of filled values out.",
                 UserWarning, stacklevel=user_stacklevel())
 
 
-def _warn_labels_off_clock(datasets, kept: Optional[np.ndarray] = None) -> None:
-    """Warn for each categorical stream that is read on a clock when its kept windows hold labels that are stamped
+def _warn_labels_off_clock(datasets, once) -> None:
+    """Warn for each categorical signal that is read on a clock when its kept windows hold labels that are stamped
     far from the time of their slot (``CategoricalWindowDataset.far_labels``). On a clock a slot reads a label
     from 0.55 slots before its time to 0.45 slots after it. A stamp of a clock lies less than a quarter of a period
     off it. A label stamped farther away lies on no clock, so reading it at its time stamp
@@ -1228,23 +1282,27 @@ def _warn_labels_off_clock(datasets, kept: Optional[np.ndarray] = None) -> None:
     stamps. A stream is read on a clock when it is a continuous stream without an interpolation or a categorical
     stream with ``reading_method='clock'``. The place of slot k is the sample k label periods after the first
     sample of the window, rounded to a whole sample of that stream. Two time stamps are the same within a millionth
-    of a label period. A call without another stream on a clock counts every far label. ``kept`` marks the windows
-    that every stream keeps. A plan that keeps every window counts all of them."""
-    for name, ds in datasets.items():
-        far = getattr(ds, 'far_labels', None)
-        if far is None:
+    of a label period. A call without another stream on a clock counts every far label. ``once`` marks the windows
+    of each stream that count: the windows that every stream keeps or, in a plan that keeps every window, all of
+    them. A signal that several streams read (:func:`neural_mi.messages.streams_of_each_signal`) has one warning,
+    and each of its windows counts once (:func:`_each_window_once`)."""
+    for name, reads in streams_of_each_signal(datasets).items():
+        if getattr(datasets[name], 'far_labels', None) is None:
             continue
-        rows = np.ones(len(ds.filled_slots), dtype=bool) if kept is None else np.asarray(kept, dtype=bool)
-        on_kept = rows[far[0]]
-        window, slot, sample = far[0][on_kept], far[1][on_kept], far[2][on_kept]
-        stamp, beside = ds.timestamps[sample], np.zeros(len(window), dtype=bool)
-        others = [other for key, other in datasets.items() if key != name and hasattr(other, 'stamps_held')]
-        held = [other.stamps_held(window, np.clip(np.rint(slot * ds.period / other.period).astype(np.int64), 0,
-                                                  other.max_samples_per_window - 1)) for other in others]
-        held = [stamps for stamps in held if stamps is not None]
-        if held:
-            beside = np.logical_and.reduce([np.abs(stamps - stamp) <= 1e-6 * ds.period for stamps in held])
-        n_far, n_held = int(np.sum(~beside)), int(ds.filled_slots[rows].sum())
+        n_far, n_held = 0, 0
+        for stream in reads:
+            ds = datasets[stream]
+            others = [other for key, other in datasets.items() if key != stream and hasattr(other, 'stamps_held')]
+            far, rows = ds.far_labels, once[stream]
+            on_kept = rows[far[0]]
+            window, slot, sample = far[0][on_kept], far[1][on_kept], far[2][on_kept]
+            stamp, beside = ds.timestamps[sample], np.zeros(len(window), dtype=bool)
+            held = [other.stamps_held(window, np.clip(np.rint(slot * ds.period / other.period).astype(np.int64), 0,
+                                                      other.max_samples_per_window - 1)) for other in others]
+            held = [stamps for stamps in held if stamps is not None]
+            if held:
+                beside = np.logical_and.reduce([np.abs(stamps - stamp) <= 1e-6 * ds.period for stamps in held])
+            n_far, n_held = n_far + int(np.sum(~beside)), n_held + int(ds.filled_slots[rows].sum())
         if n_far:
             warnings.warn(
                 f"{n_far} of the {n_held} labels of the kept windows of the signal {signal_name(name)} are stamped "
@@ -1302,35 +1360,48 @@ class StreamDrop:
                     or self.slipped or self.created)
 
 
-def _drops(datasets, valid, kept) -> list:
-    """The :class:`StreamDrop` of each stream of a grid in time: why the windows that it is not valid on were
+def _drops(datasets, valid, kept, once=None) -> list:
+    """The :class:`StreamDrop` of each signal of a grid in time: why the windows that it is not valid on were
     dropped, and what fills its holes. ``valid`` holds the windows that each stream is valid on and ``kept``
-    those that every stream is valid on."""
+    those that every stream is valid on.
+
+    A signal that several streams read (:func:`neural_mi.messages.streams_of_each_signal`) has one record, under
+    the name of its first stream. A window counts for a cause when one of these streams gives the cause. The setting
+    that fills the holes of the signal fills them for each of these streams, so ``rescued`` counts the windows that
+    the call keeps with it. ``once`` marks the kept windows of each stream that count for its signal, each window of
+    the signal once (:func:`_each_window_once`). Without it every signal has one stream."""
+    once = OrderedDict((name, kept) for name in datasets) if once is None else once
     out = []
-    for name, ds in datasets.items():
-        invalid = ~np.asarray(valid[name], dtype=bool)
+    for name, reads in streams_of_each_signal(datasets).items():
+        ds = datasets[name]
+        invalid = [~np.asarray(valid[stream], dtype=bool) for stream in reads]
         drop = StreamDrop(name)
         if isinstance(ds, ContinuousWindowDataset):
-            outside = invalid & ds.outside
-            drop.outside, drop.hole = int(outside.sum()), int((invalid & ~outside).sum())
+            outside = [bad & datasets[stream].outside for bad, stream in zip(invalid, reads)]
+            drop.outside = int(np.logical_or.reduce(outside).sum())
+            drop.hole = int(np.logical_or.reduce([bad & ~out_of for bad, out_of in zip(invalid, outside)]).sum())
             drop.common, drop.longest = ds.common_hole, ds.longest_pause
             drop.gap_factor, drop.interpolation = ds.gap_factor, ds.interpolation_method
             drop.rate = getattr(ds, 'rate_beside_stamps', None)
-            drop.slipped = int((ds.slipped & kept).sum()) if ds.slipped is not None else 0
-            drop.created = int(ds.created_values[kept].sum()) if ds.created_values is not None else 0
-            remedy = ds.remedy() if drop.hole else None
-            if remedy is not None:
+            drop.slipped = sum(int((datasets[stream].slipped & once[stream]).sum()) for stream in reads
+                               if datasets[stream].slipped is not None)
+            drop.created = sum(int(datasets[stream].created_values[once[stream]].sum()) for stream in reads
+                               if datasets[stream].created_values is not None)
+            remedies = [datasets[stream].remedy() if drop.hole else None for stream in reads]
+            if all(remedy is not None for remedy in remedies):
                 others = np.logical_and.reduce([np.asarray(v, dtype=bool) for other, v in valid.items()
-                                                if other != name] or [np.ones(len(kept), dtype=bool)])
-                drop.gap, drop.rescued = remedy[0], int((remedy[1] & others).sum())
+                                                if other not in reads] or [np.ones(len(kept), dtype=bool)])
+                filled = np.logical_and.reduce([remedy[1] for remedy in remedies])
+                drop.gap, drop.rescued = remedies[0][0], int((filled & others).sum())
         elif getattr(ds, 'min_coverage_fraction', None) is not None:
             # A window without any label is a cause of its own, because no min_coverage_fraction keeps it.
-            unlabelled = invalid & (np.asarray(ds.filled_slots) == 0)
-            drop.unlabelled, drop.labels = int(unlabelled.sum()), int((invalid & ~unlabelled).sum())
+            unlabelled = [bad & (np.asarray(datasets[stream].filled_slots) == 0) for bad, stream in zip(invalid, reads)]
+            drop.unlabelled = int(np.logical_or.reduce(unlabelled).sum())
+            drop.labels = int(np.logical_or.reduce([bad & ~none for bad, none in zip(invalid, unlabelled)]).sum())
             drop.min_coverage = ds.min_coverage_fraction
             drop.min_labels, drop.slots = ds.min_labels(), ds.max_samples_per_window
         else:
-            drop.empty = int(invalid.sum())
+            drop.empty = int(np.logical_or.reduce(invalid).sum())
         if drop.any:
             out.append(drop)
     return out
@@ -1490,7 +1561,9 @@ def _sample_times(stream: Stream) -> Tuple[np.ndarray, Tuple[float, float], str,
 def warn_lengths_without_clock(lengths: Dict[str, int]) -> None:
     """Warn that the signals without a clock ``lengths`` (their names and their numbers of samples) differ in
     length. The call reads them on one clock from their first samples. Two signals of different length can also
-    come from different sample rates, and the call cannot know which of the two holds."""
+    come from different sample rates, and the call cannot know which of the two holds. A signal that several
+    streams read (:func:`neural_mi.messages.streams_of_each_signal`) is listed once."""
+    lengths = OrderedDict((name, lengths[name]) for name in streams_of_each_signal(lengths))
     if len(set(lengths.values())) < 2:
         return
     shortest = min(lengths.values())
@@ -1543,7 +1616,8 @@ def warn_unread_record_settings(plan: 'RowPlan') -> None:
     pause. Neither has a signal that the call cuts by sample number, because the time stamps of every signal then lie
     on one regular clock. ``warn_bridged_fraction_above`` counts the values that an interpolation fills, so a signal
     without an interpolation does not read it. A call plans its rows once and warns there."""
-    for name, stream in plan.streams.items():
+    for name in streams_of_each_signal(plan.streams):
+        stream = plan.streams[name]
         if stream.processor != 'continuous':
             continue
         reasons = []

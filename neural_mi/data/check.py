@@ -15,7 +15,7 @@ import torch
 from neural_mi.config import SIGNALS
 from neural_mi.data.arrays import not_finite, not_finite_text
 from neural_mi.defaults import CHECK_SETTINGS, setting
-from neural_mi.messages import logger, signal_name, user_stacklevel
+from neural_mi.messages import logger, signal_name, streams_of_each_signal, user_stacklevel
 from neural_mi.data.processors import builds_its_rows
 from neural_mi.transforms import ARWhitening, constant_channels, describe
 
@@ -108,7 +108,10 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     For each regularly sampled stream or array of rows: its channels, their
     scales, whether its encoder scales it and, for a rate quantity on a series,
     how much of each channel's variance its own past predicts linearly. The
-    report is logged at the info level. A value that is NaN or infinite stops
+    report is logged at the info level. A signal that several streams read
+    (:func:`neural_mi.messages.streams_of_each_signal`) is reported once, from
+    its first stream, and the warnings below read that stream. A value that is
+    NaN or infinite in any stream stops
     the call, because the signals hold none and a transform made it. The check
     warns about constant channels, about channels far from unit scale or zero
     when the encoder leaves them as they are, about channel scales that spread
@@ -133,12 +136,17 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     warn_scale_spread_above, warn_offset_above = setting(checks, 'warn_scale_spread_above'), setting(checks, 'warn_offset_above')
     warn_heavy_tail_above, warn_constant_fraction_above = setting(checks, 'warn_heavy_tail_above'), setting(checks, 'warn_constant_fraction_above')
     parts, any_scaled = [], False
+    # A signal that several streams read is described once, by its first stream. Under a lag the pairs of one
+    # recording read the recording through two streams (messages.streams_of_each_signal).
+    firsts = set(streams_of_each_signal([name for name, data in streams.items() if data is not None]))
     for name, data in streams.items():
         if data is None:
             continue
         processor = processors.get(name)
         if builds_its_rows(processor, data):
-            parts.append(f"{signal_name(name)}: the rows that nmi.{SIGNALS[processor or 'spike'].__name__}() builds")
+            if name in firsts:
+                parts.append(f"{signal_name(name)}: the rows that nmi.{SIGNALS[processor or 'spike'].__name__}() "
+                             f"builds")
             continue
         series = np.ndim(data) <= 2
         marks = None if missing is None else missing.get(name)
@@ -154,6 +162,8 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             raise ValueError(f"After its preprocessing, {signal_name(name)} holds {not_finite_text(count, where)}. "
                              f"The signal itself holds none, so a transform of Preprocessing(...) made "
                              f"{'it' if count == 1 else 'them'}. A transform must give finite values.")
+        if name not in firsts:
+            continue
         constant = np.flatnonzero(constant_channels(std)).tolist()
         if constant:
             warnings.warn(

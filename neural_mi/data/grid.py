@@ -17,7 +17,7 @@ import numpy as np
 
 from neural_mi.defaults import PROCESSOR_DEFAULTS
 from neural_mi.exceptions import DataShapeError
-from neural_mi.messages import signal_name
+from neural_mi.messages import signal_name, streams_of_each_signal
 from neural_mi.places import listed_as
 
 # A duration within this share of a period of a whole number of periods counts as that number of periods.
@@ -454,17 +454,19 @@ def refuse_mixed_streams(built, windowed) -> None:
 
 
 def _the_signals(names) -> str:
-    """The start of a sentence about the signals ``names``, in the words of the call."""
-    named = listed_as([signal_name(name) for name in names])
-    return f"The signal {named} is" if len(names) == 1 else f"The signals {named} are"
+    """The start of a sentence about the signals of the streams ``names``, in the words of the call. A signal that
+    several streams read (:func:`neural_mi.messages.streams_of_each_signal`) is named once."""
+    signals = [signal_name(name) for name in streams_of_each_signal(names)]
+    return f"The signal {listed_as(signals)} is" if len(signals) == 1 else f"The signals {listed_as(signals)} are"
 
 
 def rows_line_up(counts: Dict[str, int]) -> int:
-    """The one count of the rows of streams built already, or a refusal when their counts differ."""
+    """The one count of the rows of streams built already, or a refusal when their counts differ. The refusal gives
+    the count of a signal that several streams read once (:func:`neural_mi.messages.streams_of_each_signal`)."""
     if len(set(counts.values())) > 1:
+        each = listed_as([f"{signal_name(name)} has {counts[name]}" for name in streams_of_each_signal(counts)])
         raise DataShapeError(
-            f"The signals given as rows built already differ in their number of rows. "
-            f"{listed_as([f'{signal_name(name)} has {count}' for name, count in counts.items()])}. Rows built "
+            f"The signals given as rows built already differ in their number of rows. {each}. Rows built "
             f"before the call must come one per row of every other signal. Pass the signals raw, as records or "
             f"with a window of the call, to put them on one grid."
         )

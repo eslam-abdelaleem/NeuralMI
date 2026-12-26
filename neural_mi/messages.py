@@ -16,6 +16,7 @@ import logging
 import multiprocessing
 import os
 import sys
+from collections import OrderedDict
 from contextlib import contextmanager as _contextmanager
 from typing import Dict, Optional, Union
 
@@ -86,6 +87,18 @@ def signal_words(words: Dict[str, str]):
 def signal_name(stream: str) -> str:
     """The name of the stream ``stream`` in a message: the argument of the call that took its signal."""
     return f"`{SIGNAL_WORDS.get(stream, stream)}`"
+
+
+def streams_of_each_signal(streams) -> 'OrderedDict[str, list]':
+    """The streams ``streams`` by the signal that a message names: the first stream of each signal with every stream
+    that reads this signal, in their order. Two streams read one signal when one argument of the call took the signal
+    of both (:func:`signal_name`). The pairs of the channels of one recording read the recording as X and as Y
+    (neural_mi/analysis/pairwise.py), and under a lag the call reads it as Y the lag later
+    (engine._run_preparation_grid). A message describes such a signal once."""
+    first, out = {}, OrderedDict()
+    for name in streams:
+        out.setdefault(first.setdefault(signal_name(name), name), []).append(name)
+    return out
 
 
 def function_name(value) -> str:

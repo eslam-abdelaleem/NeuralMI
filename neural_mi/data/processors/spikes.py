@@ -263,20 +263,23 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
             self._beyond_per_window = self._beyond_per_window[kept]
         super().remove_invalid_windows()
 
-    def spikes_beyond_the_cap(self) -> Optional[Tuple[int, int, int, int]]:
+    def spikes_beyond_the_cap(self, rows=None) -> Optional[Tuple[int, int, int, int]]:
         """``(dropped, held, needed, kept)`` where ``max_spikes_per_window`` keeps fewer slots than the fullest
         window needs, else None: the spikes of the windows beyond the cap, all spikes of the windows, the slots
         that the fullest window needs and the slots that the cap keeps. A spike in two overlapping windows counts
-        once for each."""
+        once for each. ``rows`` marks the windows that are counted. Without it every window is counted."""
         if self._slots_needed is None:
             return None
-        return (int(self._beyond_per_window.sum()), int(self._held_per_window.sum()), int(self._slots_needed),
-                int(self.max_samples_per_window))
+        rows = slice(None) if rows is None else np.asarray(rows, dtype=bool)
+        return (int(self._beyond_per_window[rows].sum()), int(self._held_per_window[rows].sum()),
+                int(self._slots_needed), int(self.max_samples_per_window))
 
-    def spikes_at_window_start(self):
+    def spikes_at_window_start(self, rows=None):
         """``(read as empty, stored)``: the stored spikes of the windows that equal the padding value, and
-        all stored spikes. A spike in two overlapping windows counts once for each."""
-        return int(self._empty_per_window.sum()), int(self._stored_per_window.sum())
+        all stored spikes. A spike in two overlapping windows counts once for each. ``rows`` marks the windows that
+        are counted. Without it every window is counted."""
+        rows = slice(None) if rows is None else np.asarray(rows, dtype=bool)
+        return int(self._empty_per_window[rows].sum()), int(self._stored_per_window[rows].sum())
 
     def _windows_with_spikes(self) -> np.ndarray:
         """The windows that a spike fell in when the windows were cut (:meth:`move_data_to_windows`)."""

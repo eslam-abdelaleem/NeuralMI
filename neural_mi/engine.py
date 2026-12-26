@@ -43,7 +43,8 @@ from neural_mi.data.streams import prepare as _prepare_streams
 from neural_mi.defaults import (ARGUMENTS, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, RIGOROUS_SETTINGS,
                                 default_of, processor_setting, resolved as resolved_settings, setting)
 from neural_mi.estimators import ESTIMATORS, trains_network
-from neural_mi.messages import call_verbosity, function_name, logger, signal_name, signal_words, user_stacklevel
+from neural_mi.messages import (call_verbosity, function_name, logger, signal_name, signal_words,
+                                streams_of_each_signal, user_stacklevel)
 from neural_mi.models.embeddings import ENCODERS, encoder_class
 from neural_mi.models.factory import check_custom_critic, library_encoders
 from neural_mi.training.epochs import check_custom_smoothing
@@ -1223,9 +1224,9 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
     if estimator_spec is not None and estimator_spec.reads_covariance and times:
         warnings.warn(
             f"nmi.Estimator('{estimator_spec.name}') reads the covariance of the rows. The rows of "
-            f"{listed_as([signal_name(name) for name in times])} hold spike times padded to a common length, so "
-            f"their covariance has no meaning. Give the spikes a bin_size, as in nmi.Spikes(data, bin_size=...), so "
-            f"that the rows hold counts.",
+            f"{listed_as([signal_name(name) for name in streams_of_each_signal(times)])} hold spike times padded to "
+            f"a common length, so their covariance has no meaning. Give the spikes a bin_size, as in "
+            f"nmi.Spikes(data, bin_size=...), so that the rows hold counts.",
             UserWarning, stacklevel=user_stacklevel())
     # The streams as Preprocessing(...) asks, before any rows are built from them, and the data check, which
     # changes nothing (neural_mi/transforms.py). A quantity defined by time offsets takes both on its series,
