@@ -604,8 +604,8 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     ctx = {'both_directions': bool(parameters.get('both_directions'))}
     if 'pairs' in call.analysis_settings:
         # A call of the pairs of channels (the setting `pairs`) builds the rows of each pair by offset from the two
-        # channels of the pair (analysis/pairwise.py). The plan holds the series, so that a permutation trial
-        # moves the series of X.
+        # channels of the pair (analysis/pairwise.py). The plan contains the series. A permutation trial moves the
+        # rows of X that each pair builds (analysis/permutation.py, _trial).
         ctx['offsets'] = (parameters, kinds, missing, reach, lags)
         logger.info(f"{kind.label}: the rows of each pair of channels are built from its own two channels.")
         return RowPlan(OrderedDict((name, Stream(values)) for name, values in series.items())), ctx

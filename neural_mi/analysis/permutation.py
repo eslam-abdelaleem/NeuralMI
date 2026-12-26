@@ -59,7 +59,8 @@ def circular_room(length: int, min_shift: float) -> Tuple[int, int]:
 def check_circular_room(plan: RowPlan, min_shift: float) -> None:
     """Refuse a circular shuffle whose X leaves no whole shift between its two bounds (:func:`circular_room`). Every
     trial would then run the observed call again. A spike population moves by a time. A time always lies between
-    the bounds, so a spike population has room. ``plan`` is the plan of the call. Its processor of X says whether
+    the bounds, so a spike population has room. ``plan`` is the plan whose X a trial moves: the plan of the call, or
+    the plan of a pair of a quantity that builds the rows of its pairs by offset. Its processor of X says whether
     X is a spike population, so rows that a caller gives as a list move as rows."""
     stream = plan.streams['x']
     if stream.processor == 'spike':
@@ -190,7 +191,8 @@ def _reorder_rows(x: Any, order: np.ndarray) -> Any:
 
 
 def shift_x(plan: RowPlan, settings: Dict[str, Any], shuffle_method: str, *, min_shift: float) -> RowPlan:
-    """The plan of the call with X shifted once, drawn from numpy's global generator.
+    """A plan with X shifted once, drawn from numpy's global generator. The plan is the plan of the call, or the plan
+    of one pair of a quantity that builds the rows of its pairs by offset (:func:`_trial`).
 
     See the module docstring for the two shuffles. A spike population is moved in time. Any other X is moved along
     its first (time or sample) axis. The processor of X in the plan says which of the two X is.
@@ -229,6 +231,11 @@ def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_s
 # One trial
 # ---------------------------------------------------------------------------
 
+# The key of a producer's ctx that gives the move of a permutation trial to a producer that builds the rows of X
+# itself (:func:`_trial`).
+TRIAL_KEY = 'trial'
+
+
 def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
     """A producer's repeats summarised into one ``(mi, estimate_raw)`` per ``dataframe`` row, by ``aggregate`` as
     the observed call's rows are. ``estimate_raw`` is the mean of the repeats' measured values where they carry
@@ -241,12 +248,29 @@ def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
             for row in frame.to_dict(orient='records')}
 
 
+def moved_by_trial(plan: RowPlan, settings: Dict[str, Any], trial: Tuple[int, str, float]) -> RowPlan:
+    """The plan with X moved once as a permutation trial moves it (:func:`shift_x`). ``trial`` gives the seed of the
+    draw of the trial, its shuffle and the smallest share of a circular shift. The draw starts from the seed, so two
+    plans of as many rows move alike in one trial."""
+    seed, shuffle_method, min_shift = trial
+    np.random.seed(seed)
+    return shift_x(plan, settings, shuffle_method, min_shift=min_shift)
+
+
 def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
     """One permutation trial: the producer of the analysis on the data with X moved. Module-level, so that it can run
     in a worker process."""
     produce, analysis, plan, settings, grid, ctx, to_bits, seed, shuffle_method, min_shift = args
+    trial = (seed, shuffle_method, min_shift)
     np.random.seed(seed)
-    moved = shift_x(plan, settings, shuffle_method, min_shift=min_shift)
+    if 'offsets' in ctx:
+        # The plan of the pairs of a quantity that builds its rows by offset contains the series, and each pair
+        # builds its rows from its two channels afterwards. A trial moves the rows of X that the estimator reads, so
+        # each pair moves the rows of X that it built (neural_mi.analysis.pairwise._plan_of_a_pair). The series stay
+        # where they are.
+        moved, ctx = plan, {**ctx, TRIAL_KEY: trial}
+    else:
+        moved = moved_by_trial(plan, settings, trial)
     try:
         # A trial's networks train on data whose dependence was destroyed on
         # purpose, so the warnings they raise (an estimate near or below zero,

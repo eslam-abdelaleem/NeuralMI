@@ -8,7 +8,7 @@ The first check turns sentences of the pages into comparisons of two calls. `ref
 configuration of a grid computes what a separate call with its settings computes". It also says "A configuration
 also gives the same number alone or in a grid, in any order, and whether a setting is passed in the call or as a
 grid value." The script builds its calls from the twelve functions of a quantity, from eleven keys that a call can
-vary and from six arguments that a call can add to a list. It has nine kinds of check.
+vary and from six arguments that a call can add to a list. It has ten kinds of check.
 
 - a list against separate calls: each value of a list returns what the call with that value returns
 - the order of a list: the list written the other way returns the same values
@@ -20,11 +20,18 @@ vary and from six arguments that a call can add to a list. It has nine kinds of 
 - no value below zero: a quantity that cannot be negative is not reported below zero on independent series
 - a pair against the call of its two channels: each pair of a call with `pairwise` returns what the call of its two
   channels as two signals returns
+- the null of a pair against the null of its two channels: the permutation test of each pair of a call with `pairwise`
+  on two signals returns the p-value and the trials of the test of the call of its two channels
 
 The step F-78 of `7_audit_before_release.md` added the ninth kind on 26 Dec 2026. The page says "`pairwise=True`
 estimates the quantity for each pair of channels". The eight kinds had no call that compares a pair with its two
 channels, and no recording with a pause. The pairs of one recording kept a row that reads a missing sample until
 that step.
+
+The step F-79 added the tenth kind on 26 Dec 2026. `reference/INTERNALS.md` says of a trial of the permutation test
+"The null is therefore built from exactly the rows that the observed value was built from." The nine kinds had no call
+with a permutation test. A trial of the pairs of two signals of a quantity over time moved the series of X with its
+rows that have no sample until that step.
 
 Every call uses the Gaussian estimator or KSG. Nothing is trained, so two calls can be compared digit by digit. A
 failure names the step of `6_audit_fixes.md` that has it, or it says that no step has it.
@@ -319,7 +326,8 @@ STEP_OF = (('F-42', lambda check, cell, text: (" bin_size " in cell or " sample_
            ('F-48', lambda check, cell, text: (check == 'the view of a result' and 'values 0 and 2' in cell)
             or (' lag as ' in cell and 'pairwise=True' in cell and check in ('a list against separate calls', 'a list of one value'))),
            ('F-41', lambda check, cell, text: check == 'equalize_rows' and 'pairwise' in cell),
-           ('F-78', lambda check, cell, text: check == 'a pair against the call of its two channels'))
+           ('F-78', lambda check, cell, text: check == 'a pair against the call of its two channels'),
+           ('F-79', lambda check, cell, text: check == 'the null of a pair against the null of its two channels'))
 
 
 class Checks:
@@ -471,6 +479,71 @@ def pairs(check):
                           f"{len(wrong)} of {len(got)} pairs differ, the first at {wrong[:1]}: the pair {[got[p] for p in wrong[:1]]} | its two channels {[alone_[p] for p in wrong[:1]]}")
 
 
+def nulls(check):
+    """The permutation test of each pair of a call with ``pairwise`` on two signals against the test of the call of
+    its two channels as two signals. Both calls draw the moves of their trials from the seed of the call. The two
+    recordings are read on one clock and with a pause of 201 sample periods. Every call runs with each shuffle."""
+    x, y, _ = series(1)
+    first_signal, second_signal, third = np.hstack([x, series(2)[2]]), np.hstack([series(3)[2], y]), series(2)[0]
+    clocks = {'on one clock': np.arange(N) / 50.0,
+              'with a pause': np.concatenate([np.arange(N // 2), np.arange(N // 2) + N]) / 50.0}
+
+    def null_of(result, pair=None):
+        """The p-value, the values of the trials and their measured values, of one pair or of a call without pairs."""
+        table = result.dataframe
+        if pair is not None:
+            first, second = [c for c in table.columns if c in AXES]
+            table = table[(table[first] == pair[0]) & (table[second] == pair[1])]
+        entry = result.details[int(table['config_id'].iloc[0])]
+        trials, measured = entry['null_distribution'], entry['null_distribution_raw']
+        if pair is not None:
+            trials, measured = trials[pair], measured[pair]
+        return float(table['p_value'].iloc[0]), [float(v) for v in trials], [float(v) for v in measured]
+
+    def close(a, b):
+        return (not isinstance(a, str) and not isinstance(b, str) and len(a[1]) == len(b[1])
+                and all(np.allclose(u, v, rtol=1e-6, atol=1e-8, equal_nan=True) for u, v in zip(a, b)))
+
+    def said(null):
+        return null if isinstance(null, str) else f"p_value {null[0]:.4f}, trials {[round(v, 6) for v in null[1]]}"
+
+    for clock, t in clocks.items():
+        def record(values):
+            return nmi.Continuous(values, timestamps=t)
+        for fn in WITH_PAIRS:
+            own = {'window_size': 0.04} if fn in WINDOW else {'history_window': 2}
+            names = ('x', 'y') if fn in WINDOW else ('source', 'target')
+            for name in ('gaussian', 'ksg'):
+                for method in ('circular', 'block'):
+                    test = nmi.Permutation(n_permutations=3, shuffle_method=method, warn_permutations_below=1)
+                    settings = {**own, 'estimator': nmi.Estimator(name), 'permutation': test, **QUIET}
+                    if fn.startswith('conditional'):
+                        settings['given'] = record(third)
+                    cell = f"{fn}, two recordings {clock}, '{method}', '{name}'"
+
+                    def of_two(i, j):
+                        two = {names[0]: record(first_signal[:, [i]]), names[1]: record(second_signal[:, [j]])}
+                        try:
+                            return null_of(getattr(nmi, fn)(**two, **settings))
+                        except Exception as e:                                # a refusal is a value of a check
+                            return f"{type(e).__name__}: {' '.join(str(e).split())[:110]}"
+
+                    with warnings.catch_warnings():
+                        warnings.simplefilter('ignore')
+                        try:
+                            whole = getattr(nmi, fn)(**{names[0]: record(first_signal), names[1]: record(second_signal)},
+                                                     pairwise=True, **settings)
+                            got = {(i, j): null_of(whole, (i, j)) for i in range(2) for j in range(2)}
+                        except Exception as e:                                # a refusal is a value of a check
+                            got = {(i, j): f"{type(e).__name__}: {' '.join(str(e).split())[:110]}" for i in range(2) for j in range(2)}
+                        alone_ = {pair: of_two(*pair) for pair in got}
+                    check.record[f"nulls | {cell}"] = {f"{i},{j}": said(null) for (i, j), null in sorted(got.items())}
+                    wrong = [pair for pair in sorted(got) if not (close(got[pair], alone_[pair]) or
+                                                                 (isinstance(got[pair], str) and isinstance(alone_[pair], str)))]
+                    check('the null of a pair against the null of its two channels', cell, not wrong,
+                          f"{len(wrong)} of {len(got)} pairs differ, the first at {wrong[:1]}: the pair {[said(got[p]) for p in wrong[:1]]} | its two channels {[said(alone_[p]) for p in wrong[:1]]}")
+
+
 def labels(check):
     """Calls on kinds of data that the checks above do not have. They go into the record only."""
     rng = np.random.default_rng(3)
@@ -517,6 +590,7 @@ def main(arguments_of_the_run):
     two_keys(check)
     signs(check)
     pairs(check)
+    nulls(check)
     labels(check)
     if arguments_of_the_run[:1] == ['record']:
         json.dump(check.record, open(arguments_of_the_run[1], 'w'), indent=0, sort_keys=True, default=str)

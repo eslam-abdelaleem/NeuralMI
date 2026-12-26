@@ -8,8 +8,10 @@ the pair, the number of its rows, the number of its rows with a value that is no
 the other direction of the pair. The line "says" gives the start of the message, the numbers of rows inside a pause
 that it gives, how often it names a signal with a pause, the counts of its remedies and how often it says that values
 are no recorded sample. Part 7 runs a permutation test of the pairs of two signals (the entry R155). Its trials build
-their rows where the other calls build them, so their rows are in "rows of each pair" as well. Run it from the root of
-the repository:
+their rows where the other calls build them, so their rows are in "rows of each pair" as well. The step F-79 repairs
+that entry. Since that step the four calls of part 7 on the pairs of two signals of transfer_entropy return the trials
+of the call of the two channels (trials_of_the_pairs_of_a_quantity_over_time.py). The two outputs below are the
+outputs of the step F-78. Run it from the root of the repository:
 
     python plan/part2/established/audit_before_release_probes/pairs_of_one_recording_with_a_pause.py
 

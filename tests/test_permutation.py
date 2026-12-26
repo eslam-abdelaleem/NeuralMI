@@ -659,3 +659,163 @@ class TestRowsGivenAsAList:
                             estimator=nmi.Estimator('gaussian'), show_progress=False, seed=0)
             nulls.append(np.asarray(result.details[0]['null_distribution'], dtype=float))
         np.testing.assert_allclose(nulls[1], nulls[0])
+
+
+class TestThePairsOfAQuantityOverTime:
+    """The pairs of two signals of a quantity over time build the rows of each pair from its two channels. A trial
+    moves the rows of X that the pair built, as it moves them for the call of the two channels as two signals. The
+    null of a pair is therefore the null of that call, and no trial reads a row of the grid without a sample."""
+
+    CLOCKS = {'one clock': np.arange(600.0),
+              'a pause': np.concatenate([np.arange(0.0, 300.0), np.arange(700.0, 1000.0)])}
+    CASES = {'no lag': {}, 'a lag': {'lag': 2}, 'a stride': {'stride': 2}, 'a third signal': {'given': True},
+             'ksg': {'estimator': nmi.Estimator('ksg', exclusion_window=0)}}
+
+    @classmethod
+    def _signals(cls, clock, seed=3):
+        """Two recordings of two channels on one clock or with one pause of 401 sample periods. Channel 1 of the
+        second follows channel 0 of the first by one sample. Returns the two recordings, the two channels of the
+        pair (0, 1) as two signals and a third signal."""
+        t = cls.CLOCKS[clock]
+        rng = np.random.default_rng(seed)
+        first, second = rng.normal(size=(len(t), 2)), rng.normal(size=(len(t), 2))
+        for i in range(1, len(t)):
+            first[i] += 0.5 * first[i - 1]
+        second[1:, 1] += 0.8 * first[:-1, 0]
+        third = np.random.default_rng(seed + 2).normal(size=(len(t), 1))
+
+        def record(values):
+            return nmi.Continuous(values, timestamps=t)
+        return record(first), record(second), record(first[:, [0]]), record(second[:, [1]]), record(third)
+
+    @staticmethod
+    def _run(extra, **signals):
+        """The call of ``signals`` with the settings of a case: ``transfer_entropy``, or
+        ``conditional_transfer_entropy`` when the case has a third signal."""
+        settings = {**dict(history_window=3, estimator=nmi.Estimator('gaussian'), seed=1, show_progress=False), **extra}
+        function = nmi.conditional_transfer_entropy if 'given' in settings else nmi.transfer_entropy
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            return function(**signals, **settings)
+
+    @staticmethod
+    def _null(result, pair=None):
+        """The p-value, the values of the trials and their measured values, of one pair or of a call without pairs."""
+        entry = result.details[0]
+        trials, measured = entry['null_distribution'], entry['null_distribution_raw']
+        if pair is not None:
+            trials, measured = trials[pair], measured[pair]
+        return float(result.dataframe['p_value'].iloc[0]), np.asarray(trials, float), np.asarray(measured, float)
+
+    @pytest.mark.parametrize('case', list(CASES))
+    @pytest.mark.parametrize('method', ['circular', 'block'])
+    @pytest.mark.parametrize('clock', list(CLOCKS))
+    def test_the_null_of_a_pair_is_the_null_of_its_two_channels(self, clock, method, case):
+        """A pair returns the p-value and the value of every trial that the call of its two channels returns, on one
+        clock and with a pause, for both shuffles. Every trial has a value."""
+        x, y, a, b, w = self._signals(clock)
+        extra = {**self.CASES[case], 'permutation': nmi.Permutation(n_permutations=4, shuffle_method=method)}
+        if extra.get('given'):
+            extra['given'] = w
+        of_pair = self._null(self._run(extra, source=x, target=y, pairwise=[(0, 1)]), (0, 1))
+        of_two = self._null(self._run(extra, source=a, target=b))
+        assert np.isfinite(of_pair[1]).all() and len(of_pair[1]) == 4
+        assert of_pair[0] == of_two[0]
+        np.testing.assert_allclose(of_pair[1], of_two[1], rtol=1e-9, atol=1e-12)
+        np.testing.assert_allclose(of_pair[2], of_two[2], rtol=1e-9, atol=1e-12)
+
+    @pytest.mark.parametrize('method', ['circular', 'block'])
+    @pytest.mark.parametrize('clock', list(CLOCKS))
+    def test_a_trial_of_a_pair_reads_the_rows_of_the_observed_value(self, monkeypatch, clock, method):
+        """A trial moves the rows of X of a pair along their first axis. Its rows of X are the rows of X of the
+        observed value in another order, its rows of the target are the rows of the observed value in their order,
+        and none of its rows has a value that is no number."""
+        from neural_mi.analysis import pairwise
+        built = []
+        original = pairwise._plan_of_a_pair
+
+        def keep(series, pair, cross, kind, params, ctx):
+            out = original(series, pair, cross, kind, params, ctx)
+            built.append({name: np.asarray(rows) for name, rows in out[0].rows()['windows'].items()})
+            return out
+
+        monkeypatch.setattr(pairwise, '_plan_of_a_pair', keep)
+        x, y, *_ = self._signals(clock)
+        self._run({'permutation': nmi.Permutation(n_permutations=3, shuffle_method=method)},
+                  source=x, target=y, pairwise=[(0, 1)])
+        # The call builds the rows of the pair for its messages and for the observed value, then once in each trial.
+        assert len(built) == 5
+        observed, trials = built[1], built[2:]
+        n_rows = {'one clock': 597, 'a pause': 594}[clock]
+        assert len(observed['x']) == n_rows and np.array_equal(built[0]['x'], observed['x'])
+
+        def in_order(rows):
+            flat = rows.reshape(len(rows), -1)
+            return flat[np.lexsort(flat.T[::-1])]
+
+        for moved in trials:
+            assert all(np.isfinite(rows).all() for rows in moved.values())
+            assert all(np.array_equal(moved[name], observed[name]) for name in moved if name != 'x')
+            assert not np.array_equal(moved['x'], observed['x'])
+            np.testing.assert_array_equal(in_order(moved['x']), in_order(observed['x']))
+            if method == 'circular':
+                shift = int(np.flatnonzero((observed['x'] == moved['x'][0]).all(axis=(1, 2)))[0])
+                np.testing.assert_array_equal(moved['x'], np.roll(observed['x'], -shift, axis=0))
+                assert math.ceil(MIN_SHIFT * n_rows) <= n_rows - shift <= math.floor((1 - MIN_SHIFT) * n_rows)
+
+    def test_the_null_of_a_pair_with_a_pause_tests_its_transfer(self):
+        """A known answer on a recording with a pause. The target of the pair (0, 1) follows its source, so its
+        value lies above each of 19 trials and its p-value is 1/20. Every trial of every pair has a value."""
+        x, y, *_ = self._signals('a pause')
+        result = self._run({'permutation': nmi.Permutation(n_permutations=19)}, source=x, target=y, pairwise=True)
+        null = result.details[0]['null_distribution']
+        assert sorted(null) == [(0, 0), (0, 1), (1, 0), (1, 1)]
+        assert all(len(trials) == 19 and np.isfinite(trials).all() for trials in null.values())
+        frame = result.dataframe.set_index(['channel_source', 'channel_target'])
+        assert frame.loc[(0, 1), 'estimate_mean'] > 10 * max(null[(0, 1)])
+        assert frame.loc[(0, 1), 'p_value'] == pytest.approx(1 / 20)
+        assert frame['p_value'].notna().all()
+
+    def test_every_pair_of_a_call_gets_the_null_of_the_pair_alone(self):
+        """A pair has the trials of the call that lists it alone, so the pairs of one call share no draw."""
+        x, y, *_ = self._signals('a pause')
+        test = {'permutation': nmi.Permutation(n_permutations=4)}
+        every = self._run(test, source=x, target=y, pairwise=True)
+        for pair in [(0, 1), (1, 0)]:
+            alone = self._run(test, source=x, target=y, pairwise=[pair])
+            assert np.isfinite(every.details[0]['null_distribution'][pair]).all()
+            np.testing.assert_allclose(every.details[0]['null_distribution'][pair],
+                                       alone.details[0]['null_distribution'][pair], rtol=1e-9, atol=1e-12)
+        assert not np.allclose(every.details[0]['null_distribution'][(0, 1)],
+                               every.details[0]['null_distribution'][(1, 0)])
+
+    def test_the_bounds_of_the_shift_count_the_rows_that_a_trial_moves(self):
+        """The log gives the bounds of the circular shift of a pair as it gives them for its two channels. A pair
+        whose rows leave no whole shift between the bounds stops with the reason, as its two channels do."""
+        import io
+        import logging
+
+        def logged(**signals):
+            stream = io.StringIO()
+            handler = logging.StreamHandler(stream)
+            nmi.logger.addHandler(handler)
+            nmi.set_verbosity('info')
+            try:
+                self._run({'permutation': nmi.Permutation(n_permutations=3)}, **signals)
+            finally:
+                nmi.set_verbosity('warning')
+                nmi.logger.removeHandler(handler)
+            return [line for line in stream.getvalue().splitlines() if 'shifts the' in line]
+
+        x, y, a, b, _ = self._signals('a pause')
+        of_pair, of_two = logged(source=x, target=y, pairwise=[(0, 1)]), logged(source=a, target=b)
+        assert len(of_pair) == 1 and of_pair == of_two
+        assert 'shifts the 594 ' in of_pair[0] and 'by 60 to 534 samples' in of_pair[0]
+
+        short = np.random.default_rng(12).normal(size=(12, 2))
+        test = {'permutation': nmi.Permutation(n_permutations=4, min_shift_fraction=0.45)}
+        for signals in (dict(source=short, target=short[::-1].copy(), pairwise=[(0, 1)]),
+                        dict(source=short[:, [0]], target=short[::-1][:, [1]].copy())):
+            with pytest.raises(ValueError, match=r"Permutation\(min_shift_fraction=0\.45\) leaves no circular shift "
+                                                 r"of the 9 .*from 5 to 4 samples"):
+                self._run(test, **signals)

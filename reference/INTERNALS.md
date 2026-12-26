@@ -149,7 +149,7 @@ A check or a message that runs once per call reads its settings from every confi
 
 ### The permutation null
 
-A null trial reruns the producer of the analysis, with X moved in time, through the same `produce()` call as the observed value. The null is therefore built from exactly the rows that the observed value was built from. Moving the source leaves Y and W in place, so Y's history in transfer entropy and the link between Y and W in the conditional quantities are kept. The trials run through `run_tasks`, like every other list of independent work.
+A null trial reruns the producer of the analysis, with X moved in time, through the same `produce()` call as the observed value. The null is therefore built from exactly the rows that the observed value was built from. The pairs of a quantity defined by time offsets build the rows of each pair inside the producer (`pairwise._plan_of_a_pair`). A trial of such a call gives its move to the producer. Each pair then moves the rows of X that it built. Moving the source leaves Y and W in place, so Y's history in transfer entropy and the link between Y and W in the conditional quantities are kept. The trials run through `run_tasks`, like every other list of independent work.
 
 ### Parallelism and seeds
 

@@ -1306,6 +1306,7 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
     # defined by time offsets (estimate.prepare_offsets) and the settings of the analysis. The declaration of the
     # analysis prepares its own settings from the record (analysis/analyses.py, ANALYSES).
     ctx = {'rigorous': call.rigorous, 'quantity': kind}
+    of_a_pair = None
     if offsets:
         # The messages about the rows by offset name the function of the call.
         where = f"{call.function or kind.name}()"
@@ -1319,7 +1320,7 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             if rows_only:
                 return pair_rows(plan, kind, settings, of_pairs)
             # The pairs say once for the call which rows they drop and whether few rows reach the estimator.
-            report_pair_rows(plan, kind, settings, of_pairs, call)
+            of_a_pair = report_pair_rows(plan, kind, settings, of_pairs, call)
         if rows_only:
             return len(plan)
         ctx.update(built_ctx)
@@ -1327,8 +1328,9 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         ctx.update(spec.prepare(call))
     to_bits = settings['units'] == 'bits'
     if call.permutation is not None and call.permutation['shuffle_method'] == 'circular':
-        # The shift moves the samples of X in the plan, so its room is known once the plan is built.
-        check_circular_room(plan, call.permutation['min_shift_fraction'])
+        # The shift moves the rows of X that the estimator reads: the samples of X in the plan, or the rows of X of a
+        # pair of a quantity whose pairs build their rows afterwards. Its room is known once these rows are built.
+        check_circular_room(plan if of_a_pair is None else of_a_pair, call.permutation['min_shift_fraction'])
     return _Value(call, plan, settings, grid, ctx, record, to_bits)
 
 

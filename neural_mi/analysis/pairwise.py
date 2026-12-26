@@ -33,6 +33,7 @@ import pandas as pd
 from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.estimate import (Part, estimate_steps, offsets_plan, pair_plan, report_offset_rows,
                                          stream_records)
+from neural_mi.analysis.permutation import TRIAL_KEY, moved_by_trial
 from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.data.plan import RowPlan, Stream, select_channels
@@ -179,7 +180,9 @@ def _plan_of_a_pair(series, pair: Tuple[int, int], cross: bool, kind, params: Di
     i of X as X and channel j of Y (or of X, without Y) as Y, with a stream W whole. Returns the plan, the plan of
     the reverse direction with ``both_directions`` (or None) and the parameters that the tasks of the pair read.
     ``ctx['rows_at_most']`` cuts the rows of each plan to its first ones, the number that ``equalize_rows`` gives
-    every point of a grid (engine._equalized, :func:`pair_rows`)."""
+    every point of a grid (engine._equalized, :func:`pair_rows`). In a permutation trial ``ctx['trial']`` gives the
+    move of the trial, and the rows of X of the plan are moved
+    (:func:`neural_mi.analysis.permutation.moved_by_trial`)."""
     parameters, kinds, missing, reach, lags = ctx['offsets']
     cap = ctx.get('rows_at_most')
     i, j = pair
@@ -198,6 +201,10 @@ def _plan_of_a_pair(series, pair: Tuple[int, int], cross: bool, kind, params: Di
     if cap is not None:
         plan = plan.cut(np.arange(cap)) if len(plan) > cap else plan
         reverse = reverse.cut(np.arange(cap)) if reverse is not None and len(reverse) > cap else reverse
+    if ctx.get(TRIAL_KEY) is not None:
+        # A permutation trial moves the rows of X that the estimator reads, as it moves them for the call of the two
+        # channels as two signals. The rows of Y and of W stay, so the null reads the rows of the observed value.
+        plan = moved_by_trial(plan, {**params, **built}, ctx[TRIAL_KEY])
     return plan, reverse, built
 
 
@@ -214,14 +221,16 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
     return plans, shape, cross
 
 
-def report_pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any], call) -> None:
+def report_pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any], call) -> RowPlan:
     """Say once for a call of the pairs of a quantity that builds its rows by offset how many rows a pair reads,
     which rows the pairs dropped and whether few rows reach the estimator, as a call without pairs says it
     (:func:`neural_mi.analysis.estimate.report_offset_rows`). Every pair builds its rows from the same series with
-    the same offsets, so the rows of the first pair stand for the rows of each."""
+    the same offsets, so the rows of the first pair stand for the rows of each. Returns the plan of the first pair.
+    Its rows of X are as many as a permutation trial moves for each pair."""
     series, pairs, _, cross = _pairs_by_offset(series_plan, ctx)
     plan = _plan_of_a_pair(series, pairs[0], cross, kind, params, ctx)[0]
     report_offset_rows(plan, kind, params, call, of_each_pair=True)
+    return plan
 
 
 def pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any]) -> int:
