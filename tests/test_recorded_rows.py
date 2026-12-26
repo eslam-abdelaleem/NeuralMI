@@ -2,6 +2,7 @@
 """A quantity over time reads recorded samples. A row of the grid holds the sample of each stream that
 is nearest to its time. Each sample belongs to one row, and a row without a sample of its own is missing. A row of
 the quantity that reads a missing row is dropped."""
+import dataclasses
 import logging
 import warnings
 from collections import OrderedDict
@@ -197,3 +198,139 @@ def test_the_rows_that_linear_keeps_for_a_slower_stream_are_those_of_a_call_with
     _, drops = kept()
     promised = next(d for d in drops if d.name == 'x').linear_keeps
     assert promised == kept(interpolation_method='linear')[0]
+
+
+# ---------------------------------------------------------------------------
+# The pairs of the channels of one recording
+# ---------------------------------------------------------------------------
+
+def _recording_with_a_pause(n_channels=3, seed=3):
+    """The values and the time stamps of a recording of 600 samples with one pause of 401 sample periods after its
+    first 300 samples. Channel 1 follows channel 0 by one sample."""
+    rng = np.random.default_rng(seed)
+    t = np.concatenate([np.arange(0, 300), np.arange(700, 1000)]).astype(float)
+    values = rng.normal(size=(len(t), n_channels))
+    values[1:, 1] += 0.8 * values[:-1, 0]
+    return values, t
+
+
+def test_a_series_that_is_a_part_of_a_stream_reads_the_marks_of_that_stream():
+    """A pair of the channels of one recording reads its second channel as the series `y`, a part of the stream
+    `x`. The pair builds the rows of the same two channels as two streams, and the drops count the rows for the
+    stream `x`."""
+    values, t = _recording_with_a_pause(2)
+    spec = {'A': [('x', s) for s in range(-3, 0)], 'B': [('y', 0)], 'C': [('y', s) for s in range(-3, 0)]}
+    one, missing, _ = one_step_series(OrderedDict(x=_continuous(values, t, 1.0)), 'test')
+    pair = OrderedDict(x=one['x'][:, [0]], y=one['x'][:, [1]])
+    as_part = dataclasses.replace(missing, parts={'y': 'x'})
+    two, of_two, _ = one_step_series(OrderedDict(x=_continuous(values[:, [0]], t, 1.0),
+                                                 y=_continuous(values[:, [1]], t, 1.0)), 'test')
+    rows, wanted = build_offset_arrays(pair, spec, missing=as_part), build_offset_arrays(two, spec, missing=of_two)
+    for got, want in zip(rows, wanted):
+        assert np.isfinite(got.numpy()).all()
+        np.testing.assert_array_equal(got.numpy(), want.numpy())
+    retention, drops = offset_drops(spec, len(one['x']), as_part)
+    assert retention == offset_drops(spec, len(two['x']), of_two)[0]
+    assert [d.name for d in drops] == ['x'] and drops[0].hole == retention[0] - retention[1]
+    # The remedy fills the pause of the recording, so it keeps the rows of both channels.
+    assert drops[0].rescued == retention[0]
+    # A series `y` that is no part of a stream has no marks. One row then reads the pause through it.
+    kept = build_offset_arrays(pair, spec, missing=missing)
+    assert len(kept[0]) == len(rows[0]) + 1 and int(np.isnan(kept[1].numpy()).sum()) == 1
+
+
+@pytest.mark.parametrize('estimator', ['ksg', 'gaussian'])
+def test_the_pairs_of_one_recording_return_what_their_channels_return_as_two_signals(estimator):
+    """A pair of the channels of a recording with a pause drops the rows that read the pause through either
+    channel. Each pair therefore returns the estimate of its two channels as two signals, in both directions, for
+    a listed pair and with a third signal. Channel 1 follows channel 0, so the transfer from channel 0 to
+    channel 1 is 0.5 log2(1.64) = 0.357 bits."""
+    values, t = _recording_with_a_pause(3)
+    given = nmi.Continuous(np.random.default_rng(4).normal(size=(len(t), 1)), timestamps=t)
+    settings = dict(history_window=3, estimator=nmi.Estimator(estimator), seed=0, show_progress=False, verbose=False)
+
+    def record(*channels):
+        return nmi.Continuous(values[:, list(channels)], timestamps=t)
+
+    def of_pair(frame, i, j, column='estimate_mean'):
+        return float(frame[(frame['channel_source'] == i) & (frame['channel_target'] == j)][column].iloc[0])
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        both = nmi.transfer_entropy(record(0, 1, 2), pairwise=True, both_directions=True, **settings).dataframe
+        listed = nmi.transfer_entropy(record(0, 1, 2), pairwise=[(1, 0)], **settings).dataframe
+        with_given = nmi.conditional_transfer_entropy(record(0, 1, 2), given=given, pairwise=True,
+                                                      **settings).dataframe
+        for i, j in ((0, 1), (0, 2), (1, 2)):
+            forward = nmi.transfer_entropy(source=record(i), target=record(j), **settings).estimate
+            backward = nmi.transfer_entropy(source=record(j), target=record(i), **settings).estimate
+            conditional = nmi.conditional_transfer_entropy(source=record(i), target=record(j), given=given,
+                                                           **settings).estimate
+            assert np.isfinite([forward, backward, conditional]).all()
+            assert of_pair(both, i, j) == pytest.approx(forward, abs=1e-9)
+            assert of_pair(both, i, j, 'estimate_reverse_mean') == pytest.approx(backward, abs=1e-9)
+            assert of_pair(with_given, i, j) == pytest.approx(conditional, abs=1e-9)
+            if (i, j) == (0, 1):
+                assert of_pair(listed, 1, 0) == pytest.approx(backward, abs=1e-9)
+    known = 0.5 * np.log2(1.64)
+    assert abs(of_pair(both, 0, 1) - known) < (0.05 if estimator == 'gaussian' else 0.15)
+    assert of_pair(both, 0, 1, 'estimate_reverse_mean') < 0.05
+
+
+@pytest.mark.parametrize('extra', [{}, {'both_directions': True}, {'lag': 2}, {'stride': 2},
+                                   {'history_window': [2, 4]}, {'given': True}],
+                         ids=['no lag', 'both directions', 'a lag', 'a stride', 'two histories', 'a third signal'])
+def test_no_row_of_a_pair_of_one_recording_reads_a_missing_row(monkeypatch, extra):
+    """Each pair of the channels of one recording builds the rows that the same pair of two signals builds, in
+    each direction, and none of these rows has a value that is no number."""
+    from neural_mi.analysis import pairwise
+    built = []
+    original = pairwise._plan_of_a_pair
+
+    def keep(series, pair, *args, **kwargs):
+        out = original(series, pair, *args, **kwargs)
+        for plan in out[:2]:
+            if plan is not None:
+                windows = plan.rows()['windows']
+                built.append((pair, tuple(np.asarray(rows).tobytes() for rows in windows.values())))
+                assert all(np.isfinite(np.asarray(rows)).all() for rows in windows.values())
+        return out
+
+    monkeypatch.setattr(pairwise, '_plan_of_a_pair', keep)
+    values, t = _recording_with_a_pause(3)
+    extra = dict(extra)
+    function = nmi.transfer_entropy
+    if extra.pop('given', False):
+        function = nmi.conditional_transfer_entropy
+        extra['given'] = nmi.Continuous(np.random.default_rng(4).normal(size=(len(t), 1)), timestamps=t)
+    settings = {**dict(history_window=3, estimator=nmi.Estimator('gaussian'), seed=0, show_progress=False,
+                       verbose=False), **extra}
+
+    def record():
+        return nmi.Continuous(values, timestamps=t)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        function(record(), pairwise=True, **settings)
+        of_one, built[:] = list(built), []
+        function(source=record(), target=record(), pairwise=True, **settings)
+    assert {pair for pair, _ in of_one} == {(0, 1), (0, 2), (1, 2)}
+    assert all(entry in built for entry in of_one)
+
+
+def test_a_pair_of_one_recording_that_keeps_no_row_stops_with_the_reason():
+    """A recording at half the rate of the third signal has a sample in every second row of the grid. With a
+    history of one row, every row of a pair reads a row without a sample through one of its two channels. The
+    call stops and names the recording, as the call of the same two channels as two signals stops."""
+    slow_t, fast_t = np.arange(0, 120, 1.0), np.arange(0, 120, 0.5)
+    values = np.random.default_rng(1).normal(size=(len(slow_t), 2))
+    fast = nmi.Continuous(np.random.default_rng(2).normal(size=(len(fast_t), 1)), timestamps=fast_t)
+    settings = dict(given=fast, history_window=1, estimator=nmi.Estimator('ksg'), show_progress=False, verbose=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        with pytest.raises(ValueError, match=r"No row of the quantity is left.*no sample of its own in the signal "
+                                             r"`x`\. The signal `x` has one sample every 1\."):
+            nmi.conditional_transfer_entropy(nmi.Continuous(values, timestamps=slow_t), pairwise=True, **settings)
+        with pytest.raises(ValueError, match=r"No row of the quantity is left.*`source` and `target`"):
+            nmi.conditional_transfer_entropy(source=nmi.Continuous(values[:, [0]], timestamps=slow_t),
+                                             target=nmi.Continuous(values[:, [1]], timestamps=slow_t), **settings)

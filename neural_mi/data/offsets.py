@@ -45,6 +45,13 @@ class MissingRows:
     ``interpolation_method`` of each stream. ``between`` marks the missing rows
     between the samples of a stream that is slower than the grid, and ``linear``
     the rows of such a stream that ``'linear'`` keeps.
+
+    ``parts`` gives the stream of each series that is a part of a stream of
+    another name. A pair of the channels of one recording reads its second
+    channel as the series ``y``, a part of the stream ``x``
+    (:func:`neural_mi.analysis.pairwise._plan_of_a_pair`). The rows of such a
+    series are missing where the rows of its stream are, and a message counts
+    the rows that the series reads with the rows of its stream.
     """
     rows: Dict[str, np.ndarray]
     periods: Dict[str, float]
@@ -58,6 +65,7 @@ class MissingRows:
     methods: Dict[str, Any] = dataclasses.field(default_factory=dict)
     linear: Dict[str, np.ndarray] = dataclasses.field(default_factory=dict)
     approximate: frozenset = frozenset()
+    parts: Dict[str, str] = dataclasses.field(default_factory=dict)
 
     def after_preprocessing(self, rows: Dict[str, np.ndarray]) -> 'MissingRows':
         """The same grid with the marks ``rows`` after a preprocessing
@@ -100,12 +108,13 @@ def _named(names) -> str:
     return f"the signal {names[0]}" if len(names) == 1 else f"the signals {', '.join(names[:-1])} and {names[-1]}"
 
 
-def _reads(groups) -> 'OrderedDict[str, set]':
-    """The offsets at which a spec reads each process."""
+def _reads(groups, parts: Optional[Dict[str, str]] = None) -> 'OrderedDict[str, set]':
+    """The offsets at which a spec reads each stream. A series that is a part of a stream (``MissingRows.parts``)
+    adds its offsets to the offsets of that stream."""
     read = OrderedDict()
     for entries in groups.values():
         for name, offset in entries:
-            read.setdefault(name, set()).add(offset)
+            read.setdefault((parts or {}).get(name, name), set()).add(offset)
     return read
 
 
@@ -151,7 +160,7 @@ def offset_drops(spec: Dict[str, Any], total_rows: int, missing: 'MissingRows', 
     ``'linear'`` keeps when it fills the most frequent hole of that stream. ``total_rows`` is the length of
     the series."""
     groups = {g: list(spec.get(g) or []) for g in ('A', 'B', 'C')}
-    read = _reads(groups)
+    read = _reads(groups, missing.parts)
     offsets = [o for entries in groups.values() for _, o in entries]
     start, n_positions = -min(offsets), total_rows - max(offsets) + min(offsets)
     marks = {name: rows for name, rows in missing.rows.items() if name in read}
@@ -190,7 +199,7 @@ def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows'
                     stride: int, phases: int) -> np.ndarray:
     """The reference positions whose row reads no missing row (:func:`_rows_left`). The call stops when none
     is left."""
-    read = _reads(groups)
+    read = _reads(groups, missing.parts)
     positions, total, kept = _rows_left(_touches(read, marks, start, n_positions), stride, phases)
     streams = _named([name for name in read if name in marks])
     if kept == 0:
@@ -387,7 +396,9 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     # Reference positions are start, start+stride, ... within n_positions, so
     # the count is the number of strided steps that still fit.
     n_valid = (n_positions - 1) // stride + 1
-    marks = {} if missing is None else {name: rows for name, rows in missing.rows.items() if name in requested}
+    # The streams whose marks the spec reads. A series that is a part of a stream reads the marks of that stream.
+    marked = () if missing is None else _reads(groups, missing.parts)
+    marks = {} if missing is None else {name: rows for name, rows in missing.rows.items() if name in marked}
     positions = None
     if marks:
         positions = torch.as_tensor(_kept_positions(groups, marks, missing, start, n_positions, stride, phases))

@@ -24,6 +24,7 @@ with the rigorous correction. :func:`pair_plans` gives the plan of every pair.
    if you know your channels are single-time-bin and need speed.
 """
 from collections import OrderedDict
+from dataclasses import replace
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -187,6 +188,10 @@ def _plan_of_a_pair(series, pair: Tuple[int, int], cross: bool, kind, params: Di
         streams['w'] = series['w']
     pair_kinds = {name: kinds.get('y' if name == 'y' and cross else ('x' if name == 'y' else name))
                   for name in streams}
+    if missing is not None and not cross:
+        # The second channel of a pair of one recording is the series `y` and a part of the stream X. A row of the
+        # pair that reads a missing row of X through either channel is dropped, and a message counts it for X.
+        missing = replace(missing, parts={'y': 'x'})
     plan, built = offsets_plan(streams, kind, parameters, params, pair_kinds, missing=missing, reach=reach, lags=lags)
     reverse = (offsets_plan(streams, QUANTITIES[kind.reverse], parameters, params, pair_kinds, missing=missing,
                             reach=reach, lags=lags)[0] if ctx.get('both_directions') else None)

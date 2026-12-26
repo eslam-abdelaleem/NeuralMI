@@ -249,7 +249,7 @@ def test_a_threshold_above_one_is_refused():
 # ---------------------------------------------------------------------------
 
 def _signals_with_a_pause(seed=0):
-    """A source, a target and a third signal of 60 samples, each with one pause of 370 sample periods after its
+    """A source, a target and a third signal of 60 samples, each with one pause of 371 sample periods after its
     first 30 samples."""
     rng = np.random.default_rng(seed)
     t = np.concatenate([np.arange(0, 30), np.arange(400, 430)]).astype(float)
@@ -291,12 +291,37 @@ def test_the_pairs_of_one_recording_and_of_a_conditional_quantity_say_which_rows
     settings = dict(history_window=5, estimator=nmi.Estimator('ksg'), seed=1, show_progress=False)
     dropped, small = _said_about_rows(lambda: nmi.transfer_entropy(source, pairwise=True, **settings))
     assert len(dropped) == 1 and len(small) == 1
-    assert '374 of 425 rows were dropped (88%). The signal `x` has a pause' in dropped[0]
+    assert '375 of 425 rows were dropped (88%). The signal `x` has a pause' in dropped[0]
+    assert 'Only 50 rows reach the estimator' in small[0]
     whole = _said_about_rows(lambda: nmi.conditional_transfer_entropy(source=source, target=target, given=given,
                                                                       **settings))
     of_pairs = _said_about_rows(lambda: nmi.conditional_transfer_entropy(source=source, target=target, given=given,
                                                                          pairwise=True, **settings))
     assert of_pairs == whole and '`source`' in whole[0][0] and '`target`' in whole[0][0] and '`given`' in whole[0][0]
+
+
+@pytest.mark.parametrize('lag, first', [(0, '375 of 425'), (2, '377 of 423')])
+def test_the_pairs_of_one_recording_count_its_rows_once_with_the_rows_that_the_remedy_keeps(lag, first):
+    """Both channels of a pair are parts of the recording `x` with a lag and without one. The message counts the
+    rows that a pause of the recording drops once. The call drops as many rows as the same two channels drop as two
+    signals. The remedy fills the pause for both channels, so its count is the count of the call with the remedy."""
+    values = np.random.default_rng(0).normal(size=(60, 2))
+    t = np.concatenate([np.arange(0, 30), np.arange(400, 430)]).astype(float)
+    settings = dict(history_window=5, lag=lag, estimator=nmi.Estimator('ksg'), seed=1, show_progress=False)
+    dropped, _ = _said_about_rows(lambda: nmi.transfer_entropy(nmi.Continuous(values, timestamps=t), pairwise=True,
+                                                                **settings))
+    of_two, _ = _said_about_rows(lambda: nmi.transfer_entropy(
+        source=nmi.Continuous(values[:, [0]], timestamps=t), target=nmi.Continuous(values[:, [1]], timestamps=t),
+        **settings))
+    head = f"{first} rows were dropped"
+    assert len(dropped) == 1 and dropped[0].startswith(head) and of_two[0].startswith(head)
+    assert dropped[0].count('The signal `x` has a pause') == 1 and dropped[0].count('nmi.Continuous(data, ') == 1
+    assert f"inside {first.split()[0]} of them" in dropped[0]
+    promised, built = map(int, re.search(r"gap_factor=371.5\) keeps (\d+) of the (\d+) rows", dropped[0]).groups())
+    filled = nmi.Continuous(values, timestamps=t, interpolation_method='linear', gap_factor=371.5)
+    line = _logged_message(lambda: nmi.transfer_entropy(filled, pairwise=True, **settings), 'The call keeps all')
+    assert promised == built and f"The call keeps all {built} rows." in line
+    assert line.count('of the signal `x` are no recorded sample') == 1
 
 
 def test_every_pair_of_a_quantity_over_time_reads_the_rows_of_the_first(monkeypatch):

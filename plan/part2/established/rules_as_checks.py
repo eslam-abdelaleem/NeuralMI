@@ -8,7 +8,7 @@ The first check turns sentences of the pages into comparisons of two calls. `ref
 configuration of a grid computes what a separate call with its settings computes". It also says "A configuration
 also gives the same number alone or in a grid, in any order, and whether a setting is passed in the call or as a
 grid value." The script builds its calls from the twelve functions of a quantity, from eleven keys that a call can
-vary and from six arguments that a call can add to a list. It has eight kinds of check.
+vary and from six arguments that a call can add to a list. It has nine kinds of check.
 
 - a list against separate calls: each value of a list returns what the call with that value returns
 - the order of a list: the list written the other way returns the same values
@@ -18,6 +18,13 @@ vary and from six arguments that a call can add to a list. It has eight kinds of
 - equalize_rows: every value of a list has the rows of the value with the fewest
 - two keys against separate calls: a call that varies two keys returns what its four separate calls return
 - no value below zero: a quantity that cannot be negative is not reported below zero on independent series
+- a pair against the call of its two channels: each pair of a call with `pairwise` returns what the call of its two
+  channels as two signals returns
+
+The step F-78 of `7_audit_before_release.md` added the ninth kind on 26 Dec 2026. The page says "`pairwise=True`
+estimates the quantity for each pair of channels". The eight kinds had no call that compares a pair with its two
+channels, and no recording with a pause. The pairs of one recording kept a row that reads a missing sample until
+that step.
 
 Every call uses the Gaussian estimator or KSG. Nothing is trained, so two calls can be compared digit by digit. A
 failure names the step of `6_audit_fixes.md` that has it, or it says that no step has it.
@@ -311,7 +318,8 @@ STEP_OF = (('F-42', lambda check, cell, text: (" bin_size " in cell or " sample_
            ('F-45', lambda check, cell, text: check == 'no value below zero'),
            ('F-48', lambda check, cell, text: (check == 'the view of a result' and 'values 0 and 2' in cell)
             or (' lag as ' in cell and 'pairwise=True' in cell and check in ('a list against separate calls', 'a list of one value'))),
-           ('F-41', lambda check, cell, text: check == 'equalize_rows' and 'pairwise' in cell))
+           ('F-41', lambda check, cell, text: check == 'equalize_rows' and 'pairwise' in cell),
+           ('F-78', lambda check, cell, text: check == 'a pair against the call of its two channels'))
 
 
 class Checks:
@@ -413,6 +421,56 @@ def signs(check):
                 check('no value below zero', f"{fn} with '{name}' on independent series", value >= 0, f"estimate {value:.6f}")
 
 
+def pairs(check):
+    """Each pair of a call with ``pairwise`` against the call of its two channels as two signals. The recording
+    is read on one clock and with a pause of 201 sample periods, so that a pair also has rows that read a missing
+    sample. Every call runs without a lag and with one."""
+    x, y, w = series(1)
+    stacked, third = np.hstack([x, y, w]), series(2)[0]
+    clocks = {'on one clock': np.arange(N) / 50.0,
+              'with a pause': np.concatenate([np.arange(N // 2), np.arange(N // 2) + N]) / 50.0}
+    for clock, t in clocks.items():
+        def record(values):
+            return nmi.Continuous(values, timestamps=t)
+        for fn in WITH_PAIRS:
+            own = {'window_size': 0.04} if fn in WINDOW else {'history_window': 2}
+            first, second = ('channel_x', 'channel_y') if fn in WINDOW else ('channel_source', 'channel_target')
+            for name in ('gaussian', 'ksg'):
+                for lag in (0, 0.04 if fn in WINDOW else 1):
+                    settings = {**own, 'lag': lag, 'estimator': nmi.Estimator(name), **QUIET}
+                    if fn.startswith('conditional'):
+                        settings['given'] = record(third)
+                    cell = f"{fn}, a recording {clock}, lag={lag}, '{name}'"
+
+                    def of_two(i, j):
+                        a, b = record(stacked[:, [i]]), record(stacked[:, [j]])
+                        try:
+                            out = getattr(nmi, fn)(a, b, **settings) if fn in WINDOW else getattr(nmi, fn)(source=a, target=b, **settings)
+                        except Exception as e:                                # a refusal is a value of a check
+                            return f"{type(e).__name__}: {' '.join(str(e).split())[:110]}"
+                        return rows_of(out, 0), float(out.dataframe['estimate_mean'].iloc[0])
+
+                    with warnings.catch_warnings():
+                        warnings.simplefilter('ignore')
+                        try:
+                            whole = getattr(nmi, fn)(record(stacked), pairwise=True, **settings)
+                        except Exception as e:                                # a refusal is a value of a check
+                            whole = f"{type(e).__name__}: {' '.join(str(e).split())[:110]}"
+                        if isinstance(whole, str):
+                            alone_ = of_two(0, 1)
+                            check.record[f"pairs | {cell}"] = whole
+                            check('a pair against the call of its two channels', cell, isinstance(alone_, str), f"the pairs: {whole} | channels 0 and 1 alone: {alone_}")
+                            continue
+                        got = {(int(row[first]), int(row[second])): (rows_of(whole, 0), float(row['estimate_mean']))
+                               for _, row in whole.dataframe.iterrows()}
+                        alone_ = {pair: of_two(*pair) for pair in got}
+                    check.record[f"pairs | {cell}"] = {f"{i},{j}": f"{rows} rows, {value:.6f}" for (i, j), (rows, value) in sorted(got.items())}
+                    wrong = [pair for pair in sorted(got) if isinstance(alone_[pair], str) or got[pair][0] != alone_[pair][0]
+                             or not np.isclose(got[pair][1], alone_[pair][1], rtol=1e-6, atol=1e-8, equal_nan=True)]
+                    check('a pair against the call of its two channels', cell, not wrong,
+                          f"{len(wrong)} of {len(got)} pairs differ, the first at {wrong[:1]}: the pair {[got[p] for p in wrong[:1]]} | its two channels {[alone_[p] for p in wrong[:1]]}")
+
+
 def labels(check):
     """Calls on kinds of data that the checks above do not have. They go into the record only."""
     rng = np.random.default_rng(3)
@@ -458,6 +516,7 @@ def main(arguments_of_the_run):
     lists(check)
     two_keys(check)
     signs(check)
+    pairs(check)
     labels(check)
     if arguments_of_the_run[:1] == ['record']:
         json.dump(check.record, open(arguments_of_the_run[1], 'w'), indent=0, sort_keys=True, default=str)
