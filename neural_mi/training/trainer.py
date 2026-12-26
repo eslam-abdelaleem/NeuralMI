@@ -804,7 +804,8 @@ class Trainer:
             For ``activation='softmax'`` this is a probability distribution over
             channels (already post-softmax).
         target : torch.Tensor
-            Ground-truth input, same shape as *recon*.
+            Ground-truth input, same shape as *recon*. An image ``(batch, channels, height, width)`` is compared
+            with a reconstruction ``(batch, channels, height * width)`` value by value.
         activation : str
             Output activation used by the decoder: ``'linear'``, ``'sigmoid'``,
             or ``'softmax'``.
@@ -818,6 +819,10 @@ class Trainer:
             losses = [Trainer._decoder_loss(r, x, activation) for r, x in zip(recon, target)]
             sizes = [float(x.numel()) for x in target]
             return sum(loss * size for loss, size in zip(losses, sizes)) / sum(sizes)
+        if target.ndim > recon.ndim:
+            # A decoder of flat rows gives the values of each channel of an image on one axis, in the order in which
+            # its encoder reads them (MLPDecoder).
+            target = target.flatten(recon.ndim - 1)
         if activation == 'softmax':
             # recon: (B, C, W), probability over C channels for each time step.
             # target: (B, C, W), ground-truth (one-hot or soft target over channels).

@@ -21,6 +21,7 @@ import numpy as np
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
 from neural_mi.messages import user_stacklevel
 from neural_mi.places import check_value
+from neural_mi.transforms import columns_without_variance
 
 
 def _flat(rows) -> np.ndarray:
@@ -39,9 +40,13 @@ def _check_options(function: str, ridge_fraction, warn_rows_per_dimension_below)
 
 def _correlation(parts: Sequence[np.ndarray], ridge_fraction: float) -> np.ndarray:
     """The correlation matrix of the channels of ``parts`` side by side, with ``ridge_fraction`` added to its
-    diagonal. A channel without variance keeps a row and a column of zeros, so the ridge alone is its entry on the
-    diagonal."""
-    covariance = np.atleast_2d(np.cov(np.hstack(parts), rowvar=False))
+    diagonal. A channel without variance (:func:`neural_mi.transforms.columns_without_variance`) has a row and a
+    column of zeros, so the ridge alone is its entry on the diagonal."""
+    rows = np.hstack(parts)
+    covariance = np.atleast_2d(np.cov(rows, rowvar=False))
+    flat = columns_without_variance(rows)
+    covariance[flat, :] = 0.0
+    covariance[:, flat] = 0.0
     scale = np.sqrt(np.diag(covariance))
     scale = np.where(scale > 0, scale, 1.0)
     return covariance / np.outer(scale, scale) + ridge_fraction * np.eye(len(covariance))

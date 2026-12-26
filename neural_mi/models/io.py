@@ -190,6 +190,15 @@ def _trained_rows(build_params: Dict[str, Any], side: str) -> str:
     return f"rows of {name} with {_channels_of(channels, values)}"
 
 
+def _has_trained_channels(rows: torch.Tensor, channels: int, values: int) -> bool:
+    """Whether ``rows`` have the channels of the rows of the training. Those rows had ``channels`` channels and
+    ``values`` values in all. Rows with a channel axis, ``(rows, channels, ...)``, must have that many channels.
+    Flat rows, ``(rows, values)``, must have that many values. An array of one axis has no rows of either form."""
+    if rows.ndim >= 3:
+        return rows.shape[1] == channels
+    return rows.ndim == 2 and rows.shape[1] == values
+
+
 def extract_embeddings(
     model_path: str,
     x,
@@ -208,7 +217,9 @@ def extract_embeddings(
     architecture hyperparameter, so the critic is reconstructed automatically. A
     file without these keys, such as a bare state dict, raises ``ValueError``.
     Rows of another form than the rows of the training raise ``ValueError`` with
-    the form of both. A saved network is a pickle. Loading a pickle can run code
+    the form of both. A row that the network cannot read stops the call in this
+    way. So do rows with other channels than the rows of the training, for which
+    some networks return values. A saved network is a pickle. Loading a pickle can run code
     that the file holds, so load only files from a source that you trust.
 
     Parameters
@@ -289,31 +300,42 @@ def extract_embeddings(
             raise ValueError(f"`x` and `y` must have the same number of rows. They have {part.shape[0]} and "
                              f"{y_t.shape[0]}.")
 
-    # Rows of another form than the rows of the training stop in torch. The first row shows it, so the call
-    # stops here with the form of both.
-    try:
-        with torch.no_grad():
-            critic.get_embeddings(tuple(part[:1].to(_device) for part in x_t) if pair else x_t[:1].to(_device),
-                                  y_t[:1].to(_device))
-    except RuntimeError as error:
+    def another_form() -> ValueError:
         shapes = (tuple(tuple(part.shape) for part in x_t) if pair else tuple(x_t.shape), tuple(y_t.shape))
-        raise ValueError(
+        return ValueError(
             f"The network of '{model_path}' cannot read rows of the shapes {shapes[0]} and {shapes[1]}. It was "
             f"trained on {_trained_rows(bp, 'x')} and {_trained_rows(bp, 'y')}. extract_embeddings() cuts no "
             f"window, so the rows must have the form of the rows of the training, as "
-            f"nmi.data.create_dataset(x, y, window_size=...) builds them."
-        ) from error
+            f"nmi.data.create_dataset(x, y, window_size=...) builds them.")
+
+    def embed(start: int, end: int):
+        """The embeddings of the rows from ``start`` to ``end``. A row that the network cannot read stops in torch,
+        with an error about its sizes or about its axes, and the call stops with the form of both."""
+        bx = tuple(part[start:end].to(_device) for part in x_t) if pair else x_t[start:end].to(_device)
+        try:
+            with torch.no_grad():
+                return critic.get_embeddings(bx, y_t[start:end].to(_device))
+        except (RuntimeError, IndexError) as error:
+            raise another_form() from error
+
+    # The first row shows most rows of another form, so the call reads it before the others.
+    embed(0, 1)
+
+    # Rows with other channels than the rows of the training stop here. Some networks return values for them. The
+    # scaling of the input repeats a row of one channel for every channel of the training. An encoder that flattens
+    # its rows reads the values of other channels in the place of its own.
+    sizes = {side: (bp.get(f'n_channels_{side}'), bp.get(f'input_dim_{side}')) for side in ('x', 'y')}
+    given = list(zip(x_t, *sizes['x'])) if pair else [(x_t, *sizes['x'])]
+    for rows, channels, values in given + [(y_t, *sizes['y'])]:
+        if isinstance(channels, int) and isinstance(values, int) and not _has_trained_channels(rows, channels, values):
+            raise another_form()
 
     # --- Extract embeddings in mini-batches, preserving sample order ---
     n = y_t.shape[0]
     zx_parts, zy_parts = [], []
-    with torch.no_grad():
-        for start in range(0, n, EMBEDDING_BATCH):
-            end = min(start + EMBEDDING_BATCH, n)
-            bx = (tuple(part[start:end].to(_device) for part in x_t) if pair
-                  else x_t[start:end].to(_device))
-            bzx, bzy = critic.get_embeddings(bx, y_t[start:end].to(_device))
-            zx_parts.append(bzx.detach().cpu())
-            zy_parts.append(bzy.detach().cpu())
+    for start in range(0, n, EMBEDDING_BATCH):
+        bzx, bzy = embed(start, min(start + EMBEDDING_BATCH, n))
+        zx_parts.append(bzx.detach().cpu())
+        zy_parts.append(bzy.detach().cpu())
 
     return torch.cat(zx_parts, dim=0).numpy(), torch.cat(zy_parts, dim=0).numpy()

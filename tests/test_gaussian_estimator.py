@@ -130,6 +130,24 @@ def test_a_copy_of_a_channel_leaves_the_value_unchanged_at_any_scale():
     assert gaussian_cmi(a, b, np.hstack([z, z])) == pytest.approx(gaussian_cmi(a, b, z), abs=1e-5)
 
 
+@pytest.mark.parametrize('dtype', [np.float64, np.float32])
+def test_a_constant_channel_leaves_the_value_unchanged(dtype):
+    """A channel of one value takes no part in the correlation, in 64 bits as in 32 bits. The mean of 2000 values
+    of 0.1 in 64 bits is not 0.1, so such a channel has a standard deviation of 1.4e-17. An estimator that takes
+    only a standard deviation of exactly zero as constant returns 6.56 nats for the independent rows below."""
+    rng = np.random.default_rng(66)
+    n = 2000
+    a, b, c = (rng.standard_normal((n, 1)) for _ in range(3))
+    constant = lambda value: np.full((n, 1), value)
+    x, y, z = (np.hstack([part, constant(value)]).astype(dtype) for part, value in ((a, 0.1), (b, 0.3), (c, 0.7)))
+    assert gaussian_mi(x, y) == pytest.approx(gaussian_mi(x[:, :1], y[:, :1]), abs=1e-9)
+    assert gaussian_cmi(x, y, z) == pytest.approx(gaussian_cmi(x[:, :1], y[:, :1], z[:, :1]), abs=1e-9)
+    dependent = np.hstack([a + b, constant(0.3)]).astype(dtype)
+    assert gaussian_mi(x, dependent) == pytest.approx(gaussian_mi(x[:, :1], dependent[:, :1]), abs=1e-9)
+    # Two signals that never vary share nothing.
+    assert gaussian_mi(constant(0.7).astype(dtype), constant(0.3).astype(dtype)) == pytest.approx(0.0, abs=1e-9)
+
+
 @pytest.mark.parametrize('options, error, match', [
     ({'ridge_fraction': -1.0}, ValueError, r"nmi.Estimator\('gaussian', ridge_fraction=...\) must be a number of at least "
                                             r"0.0. It is -1.0."),

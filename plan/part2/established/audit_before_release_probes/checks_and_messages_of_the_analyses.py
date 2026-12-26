@@ -5,7 +5,9 @@ reads, the networks that dimensionality() announces and two settings that a call
 
 Each section runs real calls and prints what a user reads. The sections follow the entries R52 to R60 of
 plan/part2/7_audit_before_release.md and the entries R140, R141 and R146 that the step F-76 found. The step does not
-change the lines of R54 and of R146. Run it from the root of the repository:
+change the lines of R54 and of R146. The step F-77 changes the lines of R146. The function autocorrelation_time()
+then refuses rows without a column that varies, and the first line of that section prints the refusal. Run the
+script from the root of the repository:
 
     python plan/part2/established/audit_before_release_probes/checks_and_messages_of_the_analyses.py
 
@@ -698,11 +700,17 @@ def a_term_of_constant_columns():
     a = rng.normal(size=(300, 2))
     flat = a.copy()
     flat[:, 1] = 3.0
+    def time_of(*rows):
+        try:
+            return autocorrelation_time(*rows)
+        except ValueError as error:
+            return f"ValueError: {str(error)[:150]}"
+
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        print(f"  autocorrelation_time of 298 rows of one constant column: {autocorrelation_time(np.ones((298, 1)))}")
+        print(f"  autocorrelation_time of 298 rows of one constant column: {time_of(np.ones((298, 1)))}")
         print(f"  autocorrelation_time of 298 rows of one constant column and one column of white noise: "
-              f"{autocorrelation_time(np.ones((298, 1)), rng.normal(size=(298, 1)))}")
+              f"{time_of(np.ones((298, 1)), rng.normal(size=(298, 1)))}")
     settings = dict(seed=0, **QUIET)
     without = nmi.Estimator('ksg', exclusion_window=0)
     calls = {

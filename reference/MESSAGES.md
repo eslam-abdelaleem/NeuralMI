@@ -209,7 +209,7 @@ Every message of a fit begins with the configuration and repeat that the fit is 
 
 **`bin_size=... in ... is longer than ...`** A window shorter than the bin of a spike record holds one bin as wide as the window, so the spikes are counted in narrower bins than the record asks for. In a function over time the window is the shortest time step of the signals. A `window_size` of at least the `bin_size` keeps the bins of the record.
 
-**`Model(...='...') received 4-D input`** The warning names the encoder with the setting of its side, `encoder` or `encoder_y`. The encoder flattens the spatial axes. Use `cnn2d` or a network of torchvision, such as `resnet18`, for image-shaped input.
+**`Model(...='...') received 4-D input`** The warning names the encoder with the setting of its side, `encoder` or `encoder_y`. The encoder of X also embeds the third signal of a quantity of three signals, so an image as that signal gives the warning with `encoder`. The encoder flattens the spatial axes. Use `cnn2d` or a network of torchvision, such as `resnet18`, for image-shaped input.
 
 **`The images are ...x.... The encoder resizes them to ...x... with a bilinear upsampling before the network ... of torchvision reads them`** A network of torchvision as the encoder reads images of 224 by 224 pixels. Images of another size are resized on the first forward pass. The upsampling adds no detail, so the pretrained features of very small images can be of lower quality.
 

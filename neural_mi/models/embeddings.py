@@ -551,6 +551,9 @@ class LockedDropout(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if not self.training or self.p == 0:
             return x
+        if self.p == 1:
+            # Every unit is dropped, as nn.Dropout(1.0) drops it. The mask below would divide zero by zero.
+            return x * 0.0
         mask = x.new_empty(x.size(0), 1, x.size(2), requires_grad=False).bernoulli_(1 - self.p) / (1 - self.p)
         return x * mask.expand_as(x)
 
@@ -679,7 +682,8 @@ class TCN(BaseEncoder):
             self.chomp_size = chomp_size
 
         def forward(self, x):
-            return x[:, :, :-self.chomp_size].contiguous()
+            # A kernel of one sample pads nothing, so there is nothing to remove.
+            return x[:, :, :-self.chomp_size].contiguous() if self.chomp_size else x
 
     # Inner class for a TCN block
     class TemporalBlock(nn.Module):
@@ -779,7 +783,8 @@ class Transformer(BaseEncoder):
             div_term = torch.exp(torch.arange(0, self.d_model, 2) * (-math.log(10000.0) / self.d_model))
             pe = torch.zeros(length, 1, self.d_model)
             pe[:, 0, 0::2] = torch.sin(position * div_term)
-            pe[:, 0, 1::2] = torch.cos(position * div_term)
+            # An odd width has one cosine fewer than sines.
+            pe[:, 0, 1::2] = torch.cos(position * div_term[:self.d_model // 2])
             return pe
 
         def forward(self, x):

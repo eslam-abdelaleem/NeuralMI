@@ -45,7 +45,7 @@ from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
 from neural_mi.messages import user_stacklevel
 from neural_mi.parallel import in_worker, process_threads
 from neural_mi.places import check_value
-from neural_mi.transforms import Copula, Standardize
+from neural_mi.transforms import Copula, Standardize, columns_without_variance
 
 NOISE = 1e-8              # tie-breaking noise, in standard deviations of each column
 # The seed of the tie-breaking noise of a call that gives none, so that every such call reads the same noise.
@@ -92,9 +92,21 @@ def autocorrelation_time(*arrays) -> int:
 
     The first lag at which the correlation of each column with itself that many
     rows later, averaged over the columns, falls below 1/e; the value returned is
-    one less, the largest separation still excluded.
+    one less, the largest separation still excluded. A column without variance
+    (:func:`neural_mi.transforms.columns_without_variance`) has no correlation with
+    itself, so it takes no part in the average. Two or more rows without a column
+    that varies have no autocorrelation time and raise ``ValueError``.
     """
     a = np.hstack([np.asarray(x, dtype=float).reshape(len(x), -1) for x in arrays])
+    if len(a) < 2:
+        return 0
+    a = a[:, ~columns_without_variance(a)]
+    if not a.shape[1]:
+        raise ValueError(
+            "KSG takes its exclusion window from the autocorrelation time of the rows (nmi.Estimator('ksg', "
+            "exclusion_window='auto'), the default). No column of these rows varies, so the rows have no "
+            "autocorrelation time. Rows that do not vary carry no information. Give the call rows that vary, or a "
+            "number as exclusion_window in nmi.Estimator('ksg', ...).")
     a = a - a.mean(axis=0)
     var = (a ** 2).mean(axis=0)
     a = a[:, var > 0] / np.sqrt(var[var > 0])

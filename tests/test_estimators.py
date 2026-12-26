@@ -32,6 +32,23 @@ class TestEstimators:
         with pytest.raises(ValueError, match=r"must be a number of at least 0.0 or 'none'. It is 'off'."):
             nmi.mi(x, x, estimator=nmi.Estimator('smile', clip='off'), **fast)
 
+    @pytest.mark.parametrize('clip, error', [
+        (True, TypeError), ([5.0], TypeError), (torch.tensor(5.0), TypeError), (-1.0, ValueError),
+        (float('nan'), ValueError), ('None', ValueError), ('off', ValueError)])
+    def test_a_direct_call_of_smile_refuses_a_clip_that_its_entry_does_not_take(self, scores, clip, error):
+        """The function checks clip as a call through nmi.Estimator('smile', clip=...) checks it
+        (places.check_value). A negative clip otherwise returns a number without a message."""
+        with pytest.raises(error, match=r"smile_lower_bound\(clip=...\) must be a number of at least 0.0 or 'none'. "
+                                        r"It is "):
+            smile_lower_bound(scores, clip=clip)
+
+    def test_a_direct_call_of_smile_takes_every_form_of_a_clip_that_its_entry_takes(self, scores):
+        default = smile_lower_bound(scores)
+        for clip in (5.0, 5, None, np.float32(5.0), np.int64(5)):
+            assert torch.equal(smile_lower_bound(scores, clip=clip), default)
+        assert torch.isclose(smile_lower_bound(scores, clip='none'), smile_lower_bound(scores, clip=float('inf')))
+        assert torch.isfinite(smile_lower_bound(scores, clip=0.0))
+
     def test_smile_clips_only_the_unpaired_scores(self):
         """Song and Ermon's form: the clip enters the normalising term only. The paired scores count in full,
         so the estimate can exceed twice the clip, and they keep the gradient of the Jensen-Shannon bound."""

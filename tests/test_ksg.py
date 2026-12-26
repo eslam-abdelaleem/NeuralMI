@@ -113,6 +113,46 @@ class TestEstimator:
         assert K.autocorrelation_time(rng.standard_normal((5000, 2))) == 0
         assert K.autocorrelation_time(_slow(20000, 0.9, rng)) in range(8, 11)   # 0.9^lag < 1/e from lag 10
 
+    def test_a_constant_column_takes_no_part_in_the_autocorrelation_time(self):
+        """A column of one value has no correlation with itself, whatever the value and in 64 bits as in 32 bits.
+        In 64 bits the values of such a column minus their mean can leave the same small residue in every row.
+        Read as a signal, that residue is equal at every lag. Independent rows then get an exclusion window of
+        half the rows, and the estimate stops for too few neighbours."""
+        rng = np.random.default_rng(66)
+        noise, other, third = (rng.standard_normal((2000, 1)) for _ in range(3))
+        for value in (0.1, 0.3, 0.7, 5.0, 1e6 + 0.1):
+            for dtype in (np.float64, np.float32):
+                constant = np.full((2000, 1), value, dtype=dtype)
+                assert K.autocorrelation_time(np.hstack([noise, constant])) == 0
+                assert K.autocorrelation_time(noise, constant) == 0
+        slow = _slow(20000, 0.9, rng)
+        assert K.autocorrelation_time(slow, np.full(20000, 0.1)) == K.autocorrelation_time(slow)
+        x, y, z = (np.hstack([part, np.full((2000, 1), value)]) for part, value in ((noise, 0.1), (other, 0.3), (third, 0.7)))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')        # the warning about the tied values of the constant columns
+            assert abs(ksg_mi(x, y)) < 0.05 and abs(ksg_cmi(x, y, z)) < 0.05
+            assert ksg_mi(x, y) == pytest.approx(ksg_mi(x.astype(np.float32), y.astype(np.float32)), abs=1e-3)
+
+    def test_rows_without_a_column_that_varies_have_no_autocorrelation_time(self):
+        """The window of exclusion_window='auto' is the autocorrelation time of the rows. Rows that never vary have
+        none, so the function refuses them with that reason and gives no warning of NumPy. The same rows run with a
+        number as exclusion_window, and so do rows with one column that varies."""
+        reason = (r"KSG takes its exclusion window from the autocorrelation time of the rows \(nmi.Estimator\('ksg', "
+                  r"exclusion_window='auto'\), the default\). No column of these rows varies, so the rows have no "
+                  r"autocorrelation time.")
+        for dtype in (np.float32, np.float64):
+            first, second = np.full((300, 1), 0.7, dtype=dtype), np.full((300, 1), 0.3, dtype=dtype)
+            for call in (lambda: K.autocorrelation_time(first), lambda: K.autocorrelation_time(first, second),
+                         lambda: ksg_mi(first, second), lambda: ksg_cmi(first, second, first)):
+                with warnings.catch_warnings():
+                    warnings.simplefilter('error')
+                    with pytest.raises(ValueError, match=reason):
+                        call()
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore')    # the warning about the tied values
+                assert np.isfinite(ksg_mi(first, second, exclusion_window=0))
+                assert np.isfinite(ksg_mi(np.random.default_rng(146).standard_normal((300, 1)), second))
+
     def test_the_window_keeps_neighbours_in_time_from_reading_as_dependence(self):
         rng = np.random.default_rng(0)
         a, b = _slow(5000, 0.98, rng), _slow(5000, 0.98, rng)          # independent, slow
@@ -125,6 +165,30 @@ class TestThroughRun:
         x, y = _pair()
         r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
         assert r.estimate == pytest.approx(ksg_mi(x, y) / LN2, abs=1e-9)
+
+    def test_a_call_on_signals_that_never_vary_stops_with_the_reason(self):
+        """The message names the setting that reads the autocorrelation time and what the rows lack. No warning of
+        NumPy leaves the call. The same call with a number as exclusion_window runs, and so does a call with one
+        signal that varies."""
+        constant = np.full((300, 1), 3.0, dtype=np.float32)
+        noise = np.random.default_rng(146).standard_normal((300, 1)).astype(np.float32)
+        quiet = dict(seed=0, show_progress=False, verbose=False)
+        auto, zero = nmi.Estimator('ksg'), nmi.Estimator('ksg', exclusion_window=0)
+        reason = "No column of these rows varies, so the rows have no autocorrelation time"
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            with pytest.raises(ValueError, match=reason):
+                nmi.mi(constant, constant.copy(), estimator=auto, **quiet)
+            with pytest.raises(ValueError, match=reason):
+                nmi.active_information_storage(constant, history_window=2, estimator=auto, **quiet)
+            with pytest.raises(ValueError, match=reason):
+                nmi.transfer_entropy(source=noise, target=constant, history_window=2, estimator=auto, **quiet)
+            assert np.isfinite(nmi.mi(noise, constant, estimator=auto, **quiet).estimate)
+            assert np.isfinite(nmi.mi(constant, constant.copy(), estimator=zero, **quiet).estimate)
+            assert np.isfinite(nmi.active_information_storage(constant, history_window=2, estimator=zero,
+                                                              **quiet).estimate)
+        said = [str(w.message) for w in caught]
+        assert not any('Mean of empty slice' in text or 'invalid value' in text for text in said)
 
     def test_the_options_reach_the_estimator(self):
         x, y = _pair()

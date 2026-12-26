@@ -434,6 +434,75 @@ class TestTheEncoderOfEachSide:
             self._mi(self.IMAGE, self.ROWS, encoder='cnn2d')
         assert np.isfinite(self._mi(self.IMAGE, self.ROWS, encoder='cnn2d', encoder_y='mlp').estimate)
 
+    WINDOWS = np.random.default_rng(2).normal(size=(120, 2, 5)).astype(np.float32)
+
+    def _of_three(self, function, *signals, given=None, **model):
+        import neural_mi as nmi
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            return function(*signals, **({} if given is None else {'given': given}),
+                            model=nmi.Model(hidden_dim=8, embedding_dim=4, **model),
+                            training=nmi.Training(max_epochs=1, batch_size=32), seed=0, show_progress=False)
+
+    def test_an_mlp_reads_an_image_in_any_place_of_a_quantity_of_three_signals(self):
+        """The encoder of X embeds every part of the X of a term, so it also embeds the third signal. The MLP reads
+        the C×H×W values of an image as one flat row, as it reads them for a single X."""
+        import neural_mi as nmi
+        for x, w in ((self.IMAGE, self.WINDOWS), (self.WINDOWS, self.IMAGE), (self.IMAGE, self.IMAGE)):
+            assert np.isfinite(self._of_three(nmi.conditional_mi, x, self.WINDOWS, given=w, encoder='mlp').estimate)
+            assert np.isfinite(self._of_three(nmi.interaction_information, x, self.WINDOWS, w, encoder='mlp').estimate)
+
+    def test_an_image_among_three_signals_is_refused_for_an_encoder_that_reads_none(self):
+        """The message names the signal of the image by its argument and the setting of the side of X."""
+        import neural_mi as nmi
+        for function, signals, given, name in (
+                (nmi.conditional_mi, (self.WINDOWS, self.WINDOWS), self.IMAGE, 'given'),
+                (nmi.conditional_mi, (self.IMAGE, self.WINDOWS), self.WINDOWS, 'x'),
+                (nmi.conditional_mi, (self.IMAGE, self.WINDOWS), self.IMAGE, 'x'),
+                (nmi.interaction_information, (self.WINDOWS, self.WINDOWS, self.IMAGE), None, 'w'),
+                (nmi.interaction_information, (self.IMAGE, self.WINDOWS, self.WINDOWS), None, 'x')):
+            with pytest.raises(ValueError, match=rf"Model\(encoder='cnn'\) reads no images. The rows of `{name}` have "
+                                                 rf"the shape \(120, 1, 6, 6\). Model\(encoder='cnn2d'\) keeps"):
+                self._of_three(function, *signals, given=given, encoder='cnn')
+
+    def test_an_encoder_of_images_refuses_a_third_signal_of_other_rows(self):
+        """Model(encoder='cnn2d') embeds the third signal as well. Rows of that signal that are no images are
+        refused with the setting of the side of X. A call that this encoder already refuses keeps its message."""
+        import neural_mi as nmi
+        with pytest.raises(ValueError, match=r"Model\(encoder='cnn2d'\) reads images, rows of shape \(samples, channels, "
+                                             r"height, width\). The rows of `given` are of the shape \(120, 2, 5\).* "
+                                             r"such as Model\(encoder='mlp'\)"):
+            self._of_three(nmi.conditional_mi, self.IMAGE, self.WINDOWS, given=self.WINDOWS, encoder='cnn2d',
+                           encoder_y='mlp')
+        with pytest.raises(ValueError, match=r"The rows of `w` are of the shape \(120, 2, 5\)"):
+            self._of_three(nmi.interaction_information, self.IMAGE, self.WINDOWS, self.WINDOWS, encoder='cnn2d',
+                           encoder_y='mlp')
+        with pytest.raises(ValueError, match=r"The rows of `y` are of the shape \(120, 2, 5\)"):
+            self._of_three(nmi.conditional_mi, self.IMAGE, self.WINDOWS, given=self.WINDOWS, encoder='cnn2d')
+        assert np.isfinite(self._of_three(nmi.conditional_mi, self.IMAGE, self.WINDOWS, given=self.IMAGE,
+                                          encoder='cnn2d', encoder_y='mlp').estimate)
+
+    def test_each_part_of_a_pair_gets_the_check_of_rows_of_four_axes(self):
+        """The X of a joint term is a pair of rows. Each part of four axes takes the check of a single X, and the
+        message names the stream of the call that gives the part."""
+        from types import SimpleNamespace
+        from neural_mi.analysis.task import _input_sizes
+        from neural_mi.data.rows import Roles
+        pair = SimpleNamespace(x_data=(torch.zeros(8, 2, 5), torch.zeros(8, 1, 6, 6)), y_data=torch.zeros(8, 2, 5))
+        roles = Roles(x=('x', 'w'), y='y')
+        with pytest.raises(ValueError, match=r"Model\(encoder='cnn'\) reads no images. The rows of `w` have the shape "
+                                             r"\(8, 1, 6, 6\). Model\(encoder='cnn2d'\) keeps"):
+            _input_sizes(pair, {'encoder': 'cnn'}, roles)
+        with pytest.warns(UserWarning, match=r"Model\(encoder='tcn'\) received 4-D input of shape \(8, 1, 6, 6\)"):
+            _input_sizes(pair, {'encoder': 'tcn'}, roles)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            assert _input_sizes(pair, {'encoder': 'mlp'}, roles)['input_dim_x'] == (10, 36)
+        # The conditioning term reads the third signal as its X.
+        alone = SimpleNamespace(x_data=torch.zeros(8, 1, 6, 6), y_data=torch.zeros(8, 2, 5))
+        with pytest.raises(ValueError, match=r"The rows of `w` have the shape \(8, 1, 6, 6\)"):
+            _input_sizes(alone, {'encoder': 'cnn'}, Roles(x=('w',), y='y'))
+
     @pytest.mark.parametrize('stream, name, encoder, outcome', [
         ('x', 'encoder', 'cnn', 'refused'), ('y', 'encoder', 'cnn', 'refused'), ('y', 'encoder_y', 'cnn', 'refused'),
         ('x', 'encoder', 'tcn', 'warned'), ('y', 'encoder', 'tcn', 'warned'), ('y', 'encoder_y', 'lru', 'warned'),

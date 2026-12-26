@@ -17,10 +17,11 @@ A transform of your own subclasses :class:`Transform`: it declares its
 ``domain``, learns from a stream in ``fit`` and applies in ``transform``. The
 library cannot check that it preserves information and says so.
 
-The check of the streams, which changes nothing, is in :mod:`neural_mi.data.check`. Two names of the module
+The check of the streams, which changes nothing, is in :mod:`neural_mi.data.check`. Three names of the module
 serve other parts as well. :func:`constant_channels` says which channels are constant for the transforms, for the
-scaling of the input of an encoder and for the data check. :data:`RATE_QUANTITIES` lists the quantities that a time
-transform leaves unchanged.
+scaling of the input of an encoder and for the data check. :func:`columns_without_variance` says which columns have
+one value in every row, for an estimator that divides by the spread of a column. :data:`RATE_QUANTITIES` lists the
+quantities that a time transform leaves unchanged.
 """
 import copy
 import math
@@ -87,6 +88,16 @@ def constant_channels(std: np.ndarray) -> np.ndarray:
     std = np.asarray(std, dtype=float)
     floor = CONSTANT_SHARE * float(std.max()) if std.size and std.max() > 0 else 0.0
     return std <= floor
+
+
+def columns_without_variance(rows: np.ndarray) -> np.ndarray:
+    """Which columns of the 2-D array ``rows`` have one value in every row, for an estimator that divides by the
+    spread of each column. The largest and the smallest value of a column are compared in place of its standard
+    deviation. In 64 bits the mean of 2000 values of 0.1 is not 0.1, so the standard deviation of such a column is
+    1.4e-17 and not zero. A column that varies, however little, is no such column. :func:`constant_channels` is the
+    wider judgement of the transforms. It compares the spread of a channel with the largest of its stream."""
+    rows = np.asarray(rows, dtype=float)
+    return rows.max(axis=0) == rows.min(axis=0) if len(rows) else np.ones(rows.shape[1], dtype=bool)
 
 
 def _spread(std: np.ndarray) -> np.ndarray:

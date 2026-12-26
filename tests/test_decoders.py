@@ -129,6 +129,81 @@ class TestUseDecoderEndToEnd:
         assert np.isfinite(res.estimate)
 
 
+class _Flat(torch.nn.Module):
+    """A class of the caller that reads rows of any shape as one flat row."""
+
+    def __init__(self, input_dim, embedding_dim, **settings):
+        super().__init__()
+        self.net = torch.nn.Linear(input_dim, embedding_dim)
+
+    def forward(self, x):
+        return self.net(x.flatten(1))
+
+
+class TestADecoderOnImages:
+    """Model(use_decoder=True) rebuilds an image under each encoder that reads one. The decoder of flat rows gives
+    the values of each channel on one axis, and the loss compares them with the image value by value."""
+
+    IMAGE = np.random.default_rng(0).standard_normal((80, 1, 4, 9)).astype('float32')
+    OTHER = np.random.default_rng(1).standard_normal((80, 1, 4, 9)).astype('float32')
+    ROWS = np.random.default_rng(2).standard_normal((80, 2, 6)).astype('float32')
+
+    def _fit(self, function, *signals, given=None, **model):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            return function(*signals, **({} if given is None else {'given': given}),
+                            model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_decoder=True, **model),
+                            training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
+
+    @pytest.mark.parametrize('x, y, model', [
+        ('IMAGE', 'ROWS', {'encoder': 'mlp'}), ('ROWS', 'IMAGE', {'encoder': 'mlp'}),
+        ('IMAGE', 'OTHER', {'encoder': 'mlp'}), ('IMAGE', 'OTHER', {'encoder': 'cnn2d', 'encoder_y': 'mlp'}),
+        ('IMAGE', 'OTHER', {'encoder': 'mlp', 'decoder_output_activation_x': 'softmax',
+                            'decoder_output_activation_y': 'softmax'}),
+        ('IMAGE', 'ROWS', {'custom_encoder': _Flat}),
+    ])
+    def test_the_decoder_of_flat_rows_rebuilds_an_image(self, x, y, model):
+        result = self._fit(nmi.mi, getattr(self, x), getattr(self, y), **model)
+        assert np.isfinite(result.estimate)
+        assert np.isfinite(result.repeats['decoder_recon_loss']).all()
+
+    @pytest.mark.parametrize('model', [{'encoder': 'mlp'}, {'encoder': 'cnn2d', 'encoder_y': 'mlp'}])
+    def test_each_part_of_a_pair_gets_a_decoder_of_its_shape(self, model):
+        """The joint term of a conditional MI reads X as a pair. A part that is an image is rebuilt at its height
+        and its width. The image of the test is 4 pixels high and 9 wide."""
+        result = self._fit(nmi.conditional_mi, self.IMAGE, self.ROWS, given=self.OTHER, **model)
+        assert np.isfinite(result.estimate)
+
+    def test_the_loss_compares_an_image_with_flat_rows_value_by_value(self):
+        from neural_mi.training.trainer import Trainer
+        image = torch.randn(4, 2, 3, 5)
+        assert Trainer._decoder_loss(image.flatten(2) + 1.0, image, 'linear').item() == pytest.approx(1.0)
+        assert Trainer._decoder_loss(image.flatten(2), image, 'linear').item() == 0.0
+        # A pair with one image and one part of rows: the loss over the two parts taken together.
+        rows = torch.randn(4, 3, 7)
+        both = Trainer._decoder_loss((image.flatten(2) + 1.0, rows), (image, rows), 'linear').item()
+        assert both == pytest.approx(image.numel() / (image.numel() + rows.numel()))
+        # An image of one row of pixels: the loss of the same values as rows of three axes. The two shapes
+        # broadcast in torch, and the loss would then compare each image with the reconstruction of every row.
+        line = torch.arange(4.0).reshape(4, 1, 1, 1).expand(4, 1, 1, 8)
+        assert Trainer._decoder_loss(line.flatten(2), line, 'linear').item() == 0.0
+        one_hot = torch.nn.functional.one_hot(torch.randint(0, 2, (4, 3, 5)), 2).permute(0, 3, 1, 2).float()
+        uniform = torch.full((4, 2, 15), 0.5)
+        assert Trainer._decoder_loss(uniform, one_hot, 'softmax').item() == pytest.approx(np.log(2))
+        assert Trainer._decoder_loss(one_hot.flatten(2), one_hot, 'softmax').item() == pytest.approx(0.0, abs=1e-6)
+
+    def test_the_sizes_of_a_pair_give_the_height_and_the_width_of_each_image(self):
+        from types import SimpleNamespace
+        from neural_mi.analysis.task import _input_sizes
+        pair = SimpleNamespace(x_data=(torch.zeros(8, 2, 5), torch.zeros(8, 1, 4, 9)), y_data=torch.zeros(8, 2, 5))
+        sizes = _input_sizes(pair, {'encoder': 'mlp'})
+        assert sizes['n_channels_x'] == (2, 1) and sizes['input_dim_x'] == (10, 36)
+        assert sizes['input_height_x'] == (None, 4) and sizes['input_width_x'] == (None, 9)
+        rows = SimpleNamespace(x_data=(torch.zeros(8, 2, 5), torch.zeros(8, 3, 4)), y_data=torch.zeros(8, 2, 5))
+        assert _input_sizes(rows, {'encoder': 'mlp'}) == {'n_channels_x': (2, 3), 'input_dim_x': (10, 12),
+                                                          'n_channels_y': 2, 'input_dim_y': 10}
+
+
 class TestBottleneckWeighting:
     """The reconstruction term sits inside mi_weight's bracket.
 

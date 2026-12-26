@@ -1161,18 +1161,23 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
               if name not in (first, 'y')]
     DataValidator(x_data, y_data, processor_of['x'], processor_of['y'],
                   names=(_argument_of(first, kind), kind.signals[1]), others=others).validate()
-    # Checked per side, since the two sides can name different encoders and are read through their own
-    # processor. Each side is checked against the encoder of the library that embeds it (library_encoders), in
-    # every configuration that a grid over the critic or over an encoder gives. A quantity defined by time offsets
-    # builds its rows from raw (n_samples, n_channels) series. That is the shape that it expects.
-    sides = []
+    # Checked per signal, since the two sides can name different encoders and each signal is read through its own
+    # processor. Each signal is checked against the encoder of the library that embeds it (library_encoders), in
+    # every configuration that a grid over the critic or over an encoder gives. The encoder of X also embeds the
+    # third signal of a quantity of three signals. A quantity defined by time offsets builds its rows from raw
+    # (n_samples, n_channels) series. That is the shape that it expects.
+    data_of = {'x': x_data, 'y': y_data, 'w': w_data}
+    sides, third = [], []
     for params in grid_settings(settings, grid, ('critic', 'encoder', 'encoder_y')):
-        for stream, (name, encoder) in library_encoders(params).items():
-            side = (name, encoder, stream, x_data if stream == 'x' else y_data)
+        for own, (name, encoder) in library_encoders(params).items():
+            side = (name, encoder, own, own, data_of[own])
             # Without a signal Y, the Y side reads rows that the analysis cuts out of X.
-            if side not in sides and not (stream == 'y' and name == 'encoder' and y_data is None):
+            if side not in sides and not (own == 'y' and name == 'encoder' and y_data is None):
                 sides.append(side)
-    for name, encoder, stream, side_data in sides:
+            side = (name, encoder, own, 'w', w_data)
+            if own == 'x' and reads_w and w_data is not None and side not in third:
+                third.append(side)
+    for name, encoder, own, stream, side_data in sides + third:
         # An encoder that reads only images takes rows of four axes. The call passes such rows as they are.
         if (getattr(encoder_class(encoder) if isinstance(encoder, str) else None, 'needs_image', False)
                 and not offsets and (processor_of[stream] is not None or getattr(side_data, 'ndim', 4) != 4)):
@@ -1181,10 +1186,11 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             raise ValueError(
                 f"Model({name}='{encoder}') reads images, rows of shape (samples, channels, height, width). The rows "
                 f"of {signal_name(stream)} are {have}. Pass the images as they are, without a window, or choose an "
-                f"encoder for rows of their shape, such as Model({'encoder' if stream == 'x' else 'encoder_y'}='mlp')."
+                f"encoder for rows of their shape, such as Model({'encoder' if own == 'x' else 'encoder_y'}='mlp')."
             )
-        # The time axis of Y is checked for a Y side that names its encoder.
-        if stream == 'y' and name == 'encoder':
+        # The time axis of Y is checked for a Y side that names its encoder. The time axis of the third signal is
+        # not checked, as the time axis of a signal Y is not checked under the encoder of X.
+        if stream == 'w' or (stream == 'y' and name == 'encoder'):
             continue
         side_time_dim = hasattr(side_data, 'ndim') and side_data.ndim == 3
         if (processor_of[stream] is None and getattr(ENCODERS.get(str(encoder)), 'needs_time_axis', False)

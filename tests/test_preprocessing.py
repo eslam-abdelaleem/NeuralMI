@@ -55,6 +55,21 @@ class TestTransforms:
         assert out[:, 0].mean() == pytest.approx(0, abs=1e-12) and out[:, 0].std() == pytest.approx(1)
         assert np.all(out[:, 1] == 0)
 
+    def test_a_column_of_one_value_has_no_variance_whatever_its_value(self):
+        """The mean of many equal values is not always that value in 64 bits, so the standard deviation of such a
+        column can be above zero. It is 1.4e-17 for 2000 values of 0.1. columns_without_variance() compares the
+        largest and the smallest value of a column, so it finds each such column. A column that varies is none,
+        however little it varies beside another."""
+        from neural_mi.transforms import columns_without_variance
+        noise = np.random.default_rng(0).standard_normal(2000)
+        for value in (0.1, 0.3, 0.7, 5.0, 1e6 + 0.1):
+            column = np.full(2000, value)
+            assert columns_without_variance(np.c_[noise, column]).tolist() == [False, True]
+            assert columns_without_variance(np.c_[column, column]).tolist() == [True, True]
+            assert columns_without_variance(np.c_[column].astype(np.float32)).tolist() == [True]
+        assert columns_without_variance(np.c_[noise, 1e-12 * noise]).tolist() == [False, False]
+        assert columns_without_variance(np.empty((0, 2))).tolist() == [True, True]
+
     def test_zca_spheres(self):
         rng = np.random.default_rng(1)
         data = rng.standard_normal((2000, 3)) @ np.array([[2, 0, 0], [1, 1, 0], [0, 3, 0.5]])

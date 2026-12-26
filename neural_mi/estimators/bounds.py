@@ -23,7 +23,8 @@ import torch
 import torch.nn.functional as F
 from typing import Optional, Union, Tuple
 
-from neural_mi.defaults import default_of
+from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
+from neural_mi.places import check_value
 
 def tuba_lower_bound(scores: torch.Tensor) -> torch.Tensor:
     """Computes the TUBA lower bound on mutual information.
@@ -157,6 +158,9 @@ def smile_lower_bound(scores: torch.Tensor, clip: Union[float, str, None] = defa
         of the Jensen-Shannon bound.
     """
     clip = default_of('clip') if clip is None else clip
+    # A value that the entry of the setting does not take is refused, as a call through nmi.Estimator('smile', ...)
+    # refuses it before any work (places.check_value).
+    check_value("smile_lower_bound(clip=...)", BASE_PARAMS_SCHEMA['clip'], clip)
     scores_clipped = scores if clip == 'none' else torch.clamp(scores, -clip, clip)
     z = logmeanexp_nodiag(scores_clipped, dim=(0, 1))
     dv = scores.diag().mean() - z

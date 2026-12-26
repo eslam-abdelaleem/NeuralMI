@@ -776,6 +776,48 @@ def test_a_built_in_encoder_refuses_a_mistyped_setting(name):
         ENCODERS[name](2, 8, 4, 1, hiden_dim=16)
 
 
+def test_a_tcn_with_a_kernel_of_one_sample_runs():
+    """A kernel of one sample pads nothing, so a layer has nothing to remove after its convolution."""
+    torch.manual_seed(0)
+    encoder = TCN(input_dim=2, hidden_dim=8, embedding_dim=4, n_layers=2, kernel_size=1)
+    out = encoder(torch.randn(5, 2, 10))
+    assert out.shape == (5, 4) and torch.isfinite(out).all()
+    assert TCN(input_dim=2, hidden_dim=8, embedding_dim=4, n_layers=2, kernel_size=3)(torch.randn(5, 2, 10)).shape == (5, 4)
+
+
+@pytest.mark.parametrize('hidden_dim, n_heads', [(15, 3), (9, 3), (5, 1), (5, 5), (1, 1), (16, 4)])
+def test_the_transformer_takes_an_odd_width(hidden_dim, n_heads):
+    """The table of positions has one sine or one cosine for each unit of the width. An odd width has one cosine
+    fewer than sines."""
+    import math
+    torch.manual_seed(0)
+    encoder = Transformer(input_dim=2, hidden_dim=hidden_dim, embedding_dim=4, n_layers=1, n_heads=n_heads)
+    out = encoder(torch.randn(3, 2, 7))
+    assert out.shape == (3, 4) and torch.isfinite(out).all()
+    table = Transformer.PositionalEncoding(hidden_dim)._table(6)
+    position = torch.arange(6).unsqueeze(1)
+    rate = torch.exp(torch.arange(0, hidden_dim, 2) * (-math.log(10000.0) / hidden_dim))
+    assert table.shape == (6, 1, hidden_dim)
+    assert torch.allclose(table[:, 0, 0::2], torch.sin(position * rate))
+    assert torch.allclose(table[:, 0, 1::2], torch.cos(position * rate[:hidden_dim // 2]))
+
+
+def test_the_lru_drops_every_unit_at_a_dropout_of_one():
+    """Model(dropout=1.0) drops every unit, as nn.Dropout(1.0) drops it in the other encoders. The mask of the
+    dropout divides by the share of the units that it keeps, so it is not built for a share of zero."""
+    from neural_mi.models.embeddings import LockedDropout
+    torch.manual_seed(0)
+    x = torch.randn(4, 6, 3)
+    assert torch.equal(LockedDropout(1.0).train()(x), torch.zeros_like(x))
+    assert torch.equal(LockedDropout(1.0).train()(x), nn.Dropout(1.0).train()(x))
+    assert torch.equal(LockedDropout(1.0).eval()(x), x)
+    encoder = LRUEncoder(input_dim=2, hidden_dim=8, embedding_dim=4, n_layers=1, dropout=1.0).train()
+    out = encoder(torch.randn(5, 2, 10))
+    assert out.shape == (5, 4) and torch.isfinite(out).all()
+    out.sum().backward()
+    assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in encoder.parameters())
+
+
 def test_the_transformer_encodes_a_window_of_any_length():
     """The encoder builds its table of positions for the window that it receives, 6000 samples here. The table
     follows from the width of the model, so it is no part of the saved state."""

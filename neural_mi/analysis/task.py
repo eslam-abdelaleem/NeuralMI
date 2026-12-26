@@ -9,7 +9,7 @@ import warnings
 from dataclasses import dataclass, field
 import torch
 import numpy as np
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from neural_mi.analysis.grid import GRID_VALUES_KEY, RESOLVED_SETTINGS
 from neural_mi.devices import free_memory, get_device
@@ -24,7 +24,7 @@ from neural_mi.training.trainer import Trainer
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.places import listed_as, setting_with
 from neural_mi.models.io import EMBEDDING_BATCH, MODEL_LABELS, save_network
-from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_identity
+from neural_mi.data.rows import IDENTITY_KEY, PAIR, Roles, record_rows, row_identity
 from neural_mi.data.processors import scaled_streams, side_scaling, stream_kind_of
 from neural_mi.defaults import default_of, setting, setting_of_y
 from neural_mi.seeds import network_seed, repeat_seed
@@ -150,7 +150,7 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     task_seed, shift_seed = _seed_generators(task)
     device = get_device(settings.get('device'))
     dataset, rows = _dataset(task, device)
-    sizes = _input_sizes(dataset, settings)
+    sizes = _input_sizes(dataset, settings, task.rows.roles)
     if not trains_network(settings.get('estimator')):
         return {**_reported(settings), **_nonparametric(dataset, task), **_retention(dataset), IDENTITY_KEY: rows}
     result = _train(task, dataset, rows, sizes, device, task_seed, shift_seed)
@@ -191,16 +191,19 @@ def _dataset(task: Task, device):
     return dataset, row_identity(dataset, settings)
 
 
-def _check_image_rows(stream: str, name: str, encoder, shape: Tuple[int, ...]) -> None:
-    """Check rows of four axes (N, C, H, W) against the encoder of the library that embeds their side.
-    ``name`` is the setting that names the encoder.
+def _check_image_rows(side: str, name: str, encoder, shape: Tuple[int, ...], stream: Optional[str] = None) -> None:
+    """Check rows of four axes (N, C, H, W) against the encoder of the library that embeds them. ``side`` is the
+    side of the critic that the encoder embeds, ``'x'`` or ``'y'``, and ``name`` is the setting that names the
+    encoder. ``stream`` is the stream of the call that gives the rows, the side itself when None. The encoder of X
+    also embeds the third signal of a quantity of three signals, so the message names the signal of the rows.
 
     An encoder whose class has image_input reads such rows. One that reads its input as a rectangle of known axes
     (needs_rectangular_input) and no image cannot guess them, so it refuses the rows. Any other encoder expects
     3-D input and warns, because it fails at its first batch.
     """
     cls = encoder_class(str(encoder))
-    own = 'encoder' if stream == 'x' else 'encoder_y'
+    own = 'encoder' if side == 'x' else 'encoder_y'
+    stream = side if stream is None else stream
     if cls is not None and cls.needs_rectangular_input and not cls.image_input:
         raise ValueError(
             f"Model({name}='{encoder}') reads no images. The rows of {signal_name(stream)} have the shape {shape}. "
@@ -216,48 +219,54 @@ def _check_image_rows(stream: str, name: str, encoder, shape: Tuple[int, ...]) -
         )
 
 
-def _input_sizes(dataset, settings: Dict[str, Any]) -> Dict[str, Any]:
-    """The sizes of the inputs of the network: the channels and the flat size of each side, and the height and the
-    width of an image. The critic and its saved file read them beside the settings.
+def _flat_size(rows) -> int:
+    """The number of the values of one row: the channels times the values of a channel, and the channels times the
+    height times the width of an image."""
+    return rows.shape[1] * rows.shape[2] * (rows.shape[3] if rows.ndim == 4 else 1)
 
-    The rows of four axes of each side are checked against the encoder of the library that embeds the side
-    (:func:`_check_image_rows`).
+
+def _input_sizes(dataset, settings: Dict[str, Any], roles: Roles = PAIR) -> Dict[str, Any]:
+    """The sizes of the inputs of the network: the channels and the flat size of each side (:func:`_flat_size`), and
+    the height and the width of an image. The critic and its saved file read them beside the settings.
+
+    The rows of four axes of each signal are checked against the encoder of the library that embeds them
+    (:func:`_check_image_rows`). ``roles`` names the streams of the call that the term reads as X and as Y, so that
+    a message names the signal of the rows. The encoder of X embeds every part of X.
     """
     sizes: Dict[str, Any] = {}
     encoders = library_encoders(settings)
+
+    def check(side: str, stream: str, rows) -> None:
+        if rows.ndim == 4 and side in encoders:
+            _check_image_rows(side, *encoders[side], tuple(rows.shape), stream=stream)
+
     if isinstance(dataset.x_data, tuple):
-        # Compound "X-role" data (BranchedEncoder's two-tensor input,
-        # the joint term of a difference) -- dims become a matching
-        # 2-tuple instead of a single int. The hasattr(..., 'shape') guard
-        # below is False for a tuple, so without this branch the whole
-        # dim-computation block would be silently skipped and
-        # BranchedEncoder would never receive the dims it needs.
-        _a, _c = dataset.x_data
-        sizes['n_channels_x'] = (_a.shape[1], _c.shape[1])
-        sizes['input_dim_x'] = (_a.shape[1] * _a.shape[2], _c.shape[1] * _c.shape[2])
+        # The X of the joint term of a difference is a pair of rows (BranchedEncoder), so each size is a pair.
+        for stream, part in zip(roles.x, dataset.x_data):
+            check('x', stream, part)
+        sizes['n_channels_x'] = tuple(part.shape[1] for part in dataset.x_data)
+        sizes['input_dim_x'] = tuple(_flat_size(part) for part in dataset.x_data)
+        if any(part.ndim == 4 for part in dataset.x_data):
+            # The height and the width of each part that is an image, and None for a part that is none.
+            sizes['input_height_x'] = tuple(part.shape[2] if part.ndim == 4 else None for part in dataset.x_data)
+            sizes['input_width_x'] = tuple(part.shape[3] if part.ndim == 4 else None for part in dataset.x_data)
     elif dataset.x_data is not None and hasattr(dataset.x_data, 'shape'):
         _x = dataset.x_data
+        check('x', roles.x[0], _x)
         sizes['n_channels_x'] = _x.shape[1]
+        sizes['input_dim_x'] = _flat_size(_x)
         if _x.ndim == 4:
-            sizes['input_dim_x'] = _x.shape[1] * _x.shape[2] * _x.shape[3]
             sizes['input_height_x'] = _x.shape[2]
             sizes['input_width_x'] = _x.shape[3]
-            if 'x' in encoders:
-                _check_image_rows('x', *encoders['x'], tuple(_x.shape))
-        else:
-            sizes['input_dim_x'] = _x.shape[1] * _x.shape[2]
 
     if dataset.y_data is not None and hasattr(dataset.y_data, 'shape'):
         _y = dataset.y_data
+        check('y', roles.y, _y)
         sizes['n_channels_y'] = _y.shape[1]
+        sizes['input_dim_y'] = _flat_size(_y)
         if _y.ndim == 4:
-            sizes['input_dim_y'] = _y.shape[1] * _y.shape[2] * _y.shape[3]
             sizes['input_height_y'] = _y.shape[2]
             sizes['input_width_y'] = _y.shape[3]
-            if 'y' in encoders:
-                _check_image_rows('y', *encoders['y'], tuple(_y.shape))
-        else:
-            sizes['input_dim_y'] = _y.shape[1] * _y.shape[2]
     return sizes
 
 
@@ -408,8 +417,11 @@ def _decoders(critic, dataset, settings: Dict[str, Any], sizes: Dict[str, Any]):
     # part, each by a decoder of its own shape.
     _act_x = setting(settings, 'decoder_output_activation_x')
     if isinstance(sizes['n_channels_x'], tuple):
-        decoder_x = PairDecoder([_decoder('x', c, d, _act_x, _size_x)
-                                 for c, d in zip(sizes['n_channels_x'], sizes['input_dim_x'])])
+        _no_image = (None,) * len(sizes['n_channels_x'])
+        decoder_x = PairDecoder([_decoder('x', c, d, _act_x, _size_x, h, w)
+                                 for c, d, h, w in zip(sizes['n_channels_x'], sizes['input_dim_x'],
+                                                       sizes.get('input_height_x', _no_image),
+                                                       sizes.get('input_width_x', _no_image))])
     else:
         decoder_x = _decoder('x', sizes['n_channels_x'], sizes['input_dim_x'], _act_x, _size_x,
                              sizes.get('input_height_x'), sizes.get('input_width_x'))

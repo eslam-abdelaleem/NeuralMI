@@ -1,6 +1,7 @@
 # tests/test_embedding_extraction.py
 """Tests for embedding extraction (during training and from a saved model) and plot_embeddings."""
 import os
+import warnings
 
 import matplotlib
 matplotlib.use('Agg')  # non-interactive backend for CI
@@ -378,6 +379,75 @@ def test_rows_of_another_form_are_refused_with_the_form_of_the_training(simple_d
            output=Output(save_best_model_path=path), show_progress=False, seed=0)
     with pytest.raises(ValueError, match="It was trained on rows of X with 5 channels of 3 values"):
         nmi.extract_embeddings(path, x, y)
+
+
+def _network_of_windows(tmp_path, encoder, scaling):
+    """A saved network of X with 3 channels of 6 values and of Y with 2 channels of 6 values."""
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((300, 3)).astype(np.float32)
+    y = (x[:, :2] + rng.standard_normal((300, 2))).astype(np.float32)
+    path = str(tmp_path / f'{encoder}_{scaling}.pt')
+    nmi.mi(x, y, window_size=6, training=Training(max_epochs=1),
+           model=Model(encoder=encoder, hidden_dim=8, embedding_dim=4, n_layers=1, use_input_scaling=scaling),
+           output=Output(save_best_model_path=path), show_progress=False, seed=0)
+    return path
+
+
+@pytest.mark.parametrize('scaling', [True, False])
+@pytest.mark.parametrize('encoder', ['mlp', 'cnn', 'gru', 'tcn', 'transformer', 'lru'])
+def test_rows_with_other_channels_than_the_rows_of_the_training_are_refused(tmp_path, encoder, scaling):
+    """A network reads rows with the channels of the rows of its training. The scaling of the input repeats a
+    row of one channel for each of its channels, and an MLP reads the 18 values of rows with the two axes
+    exchanged as its own. Each such row stops the call with the form of both, before a row is read."""
+    path = _network_of_windows(tmp_path, encoder, scaling)
+    rows_x, rows_y = torch.randn(5, 3, 6), torch.randn(5, 2, 6)
+    zx, zy = nmi.extract_embeddings(path, rows_x, rows_y)
+    assert zx.shape == zy.shape == (5, 4)
+    trained = "It was trained on rows of X with 3 channels of 6 values and rows of Y with 2 channels of 6 values"
+    for other_x, other_y in ((rows_x[:, :1], rows_y), (rows_x, rows_y[:, :1]), (rows_x.transpose(1, 2), rows_y),
+                             (torch.randn(5, 4, 6), rows_y), (rows_x[:, 0], rows_y),
+                             (rows_x[:, 0, 0], rows_y[:, 0, 0])):
+        with pytest.raises(ValueError, match="cannot read rows of the shapes .*" + trained):
+            nmi.extract_embeddings(path, other_x, other_y)
+
+
+@pytest.mark.parametrize('scaling, rows', [(True, (5, 3, 2, 3)), (False, (5, 18))])
+def test_a_row_that_stops_an_encoder_in_torch_stops_the_call_with_the_form_of_both(tmp_path, scaling, rows):
+    """An encoder stops in torch on rows that it cannot read, with an error about their sizes or about their axes.
+    The LRU reads one row of the first shape and stops on five. It stops on the second shape with an IndexError.
+    Each of them stops the call with the message of the library."""
+    path = _network_of_windows(tmp_path, 'lru', scaling)
+    with pytest.raises(ValueError, match="cannot read rows of the shapes .* It was trained on rows of X with 3 "
+                                         "channels of 6 values"):
+        nmi.extract_embeddings(path, torch.randn(5, 3, 6).reshape(rows), torch.randn(5, 2, 6))
+
+
+def test_rows_of_one_axis_are_refused_with_the_form_of_the_training(tmp_path):
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((300, 1)).astype(np.float32)
+    path = str(tmp_path / 'one.pt')
+    nmi.mi(x, x + rng.standard_normal((300, 1)).astype(np.float32), training=Training(max_epochs=1),
+           model=Model(hidden_dim=8, embedding_dim=4, n_layers=1), output=Output(save_best_model_path=path),
+           show_progress=False, seed=0)
+    assert nmi.extract_embeddings(path, torch.randn(5, 1), torch.randn(5, 1))[0].shape == (5, 4)
+    with pytest.raises(ValueError, match=r"cannot read rows of the shapes \(5,\) and \(5,\). It was trained on rows "
+                                         r"of X with 1 channel of 1 value"):
+        nmi.extract_embeddings(path, torch.randn(5), torch.randn(5))
+
+
+def test_a_critic_without_an_embedding_keeps_its_refusal_for_rows_of_another_form(tmp_path):
+    """Model(critic='concat') scores the pair as a whole, so its network gives no embedding of any rows. The call
+    says so for rows of every form. Rows with other channels than the rows of the training get this message too."""
+    rng = np.random.default_rng(0)
+    x, y = rng.standard_normal((300, 3)).astype(np.float32), rng.standard_normal((300, 2)).astype(np.float32)
+    path = str(tmp_path / 'concat.pt')
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        nmi.mi(x, y, window_size=6, model=Model(critic='concat', hidden_dim=8, n_layers=1),
+               training=Training(max_epochs=1), output=Output(save_best_model_path=path), show_progress=False, seed=0)
+    for rows in ((5, 3, 6), (5, 1, 6), (5, 6, 3), (5, 18)):
+        with pytest.raises(ValueError, match=r"Model\(critic='concat'\) gives no embedding of either side"):
+            nmi.extract_embeddings(path, torch.randn(*rows), torch.randn(5, 2, 6))
 
 
 def test_a_network_of_a_joint_term_names_the_two_parts_of_its_rows(tmp_path):
