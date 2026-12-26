@@ -91,8 +91,91 @@ def test_the_number_of_networks_multiplies_every_part_of_a_call():
     assert networks_of('estimate', {'repeat_id': [0, 1]}, {}, n_permutations=10) == ([22], True)
     assert networks_of('pairwise', None, {}, n_pairs=6) == ([6], True)
     assert networks_of('dimensionality', None, {}) == ([4], False)
+    # Without a signal Y the default split draws 5 divisions of the channels of X, or as many as the channels have.
+    assert networks_of('dimensionality', None, {}, has_y=False, n_channels=8) == ([20], False)
+    assert networks_of('dimensionality', None, {}, has_y=False, n_channels=3) == ([12], False)
     assert networks_of('estimate', {'history_window': [0, 2], 'repeat_id': [0, 1]}, {}, n_terms=[1, 2]) == ([2, 4], True)
     assert networks_of('pairwise', {'lag': [0, 2]}, {}, n_pairs=[3, 6]) == ([3, 6], True)
+
+
+@pytest.mark.parametrize('settings, has_y, n_channels, splits', [
+    ({}, True, 8, 1),                                        # with `y` the two views are X and Y
+    ({}, False, 8, 5),                                       # the default number of random splits
+    ({'n_channel_splits': 3}, False, 8, 3),
+    ({}, False, 3, 3),                                       # 3 channels divide in 3 ways
+    ({'n_channel_splits': 10}, False, 4, 3),                 # 4 channels divide in 3 ways
+    ({}, False, 2, 1),
+    ({'channel_split_method': 'spatial'}, False, 8, 1),
+    ({'channel_split_method': 'lagged'}, False, 8, 1),
+    ({'first_side_channels': [0, 1, 2]}, False, 8, 1),
+])
+def test_dimensionality_counts_the_networks_of_every_split(settings, has_y, n_channels, splits):
+    """One estimate of dimensionality() trains ``n_restarts`` networks at the reference dimension and at every value
+    of ``embedding_dims``, for every split of the channels that it fits."""
+    from neural_mi.analysis.analyses import analysis_settings, networks_of
+    from neural_mi.analysis.dimensionality import n_splits
+    assert n_splits(analysis_settings('dimensionality', settings), has_y, n_channels) == splits
+    given = {'embedding_dims': [1, 2, 3], 'n_restarts': 2, **settings}
+    assert networks_of('dimensionality', None, given, has_y=has_y, n_channels=n_channels) == ([2 * 4 * splits], True)
+    assert networks_of('dimensionality', None, {**given, 'embedding_dims': 'auto'}, has_y=has_y,
+                       n_channels=n_channels) == ([2 * splits], False)
+
+
+@pytest.mark.parametrize('kind, settings, announced', [
+    ('rows of 8 channels', {}, 15),
+    ('rows of 8 channels', {'n_channel_splits': 3}, 9),
+    ('rows of 3 channels', {}, 9),
+    ('rows of 4 channels', {'n_channel_splits': 10}, 9),
+    ('rows of 8 channels', {'channel_split_method': 'spatial'}, 3),
+    ('rows of 8 channels', {'first_side_channels': [0, 1, 2]}, 3),
+    ('rows of 8 channels with y', {}, 3),
+    ('spike times of 4 trains', {'window_size': 0.3}, 9),
+    ('record of 4 channels', {'window_size': 0.3}, 9),
+    ('images of 6 channels', {}, 15),
+])
+def test_dimensionality_announces_the_networks_that_it_trains(monkeypatch, kind, settings, announced):
+    """The announced number is the number of the networks that the call trains, for each split of the channels and
+    for each kind of signal."""
+    import logging
+    from neural_mi.analysis import task as task_module
+    rng = np.random.default_rng(0)
+    t = np.arange(0, 60, 0.01)
+    x = {'rows of 8 channels': lambda: rng.normal(size=(300, 8)).astype(np.float32),
+         'rows of 8 channels with y': lambda: rng.normal(size=(300, 8)).astype(np.float32),
+         'rows of 3 channels': lambda: rng.normal(size=(300, 3)).astype(np.float32),
+         'rows of 4 channels': lambda: rng.normal(size=(300, 4)).astype(np.float32),
+         'spike times of 4 trains': lambda: nmi.Spikes([np.sort(rng.uniform(0, 60, 600)) for _ in range(4)],
+                                                       bin_size=0.05),
+         'record of 4 channels': lambda: nmi.Continuous(np.sin(t)[:, None] + 0.1 * rng.normal(size=(len(t), 4)),
+                                                        timestamps=t),
+         'images of 6 channels': lambda: rng.normal(size=(300, 6, 4, 4)).astype(np.float32)}[kind]()
+    y = rng.normal(size=(300, 3)).astype(np.float32) if kind.endswith('with y') else None
+    trained = []
+    train = task_module._train
+
+    def counting(task, *args, **kwargs):
+        # A task that only times training steps trains no network of the result.
+        if not task.time_steps:
+            trained.append(1)
+        return train(task, *args, **kwargs)
+
+    monkeypatch.setattr(task_module, '_train', counting)
+    lines = []
+    handler = logging.Handler()
+    handler.emit = lambda record: lines.append(record.getMessage())
+    nmi.logger.addHandler(handler)
+    nmi.set_verbosity('info')
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            nmi.dimensionality(x, y, embedding_dims=[1, 2], reference_dim=4, n_restarts=1, n_workers=1, seed=0,
+                               model=nmi.Model(hidden_dim=8), training=nmi.Training(max_epochs=1, batch_size=64),
+                               show_progress=False, **settings)
+    finally:
+        nmi.set_verbosity('warning')
+        nmi.logger.removeHandler(handler)
+    assert f"This call trains {announced} networks." in lines
+    assert len(trained) == announced
 
 
 def test_a_call_warns_above_warn_networks_above_and_runs():

@@ -9,7 +9,7 @@ import warnings
 from dataclasses import dataclass, field
 import torch
 import numpy as np
-from typing import Dict, Any
+from typing import Any, Dict, Tuple
 
 from neural_mi.analysis.grid import GRID_VALUES_KEY, RESOLVED_SETTINGS
 from neural_mi.devices import free_memory, get_device
@@ -18,10 +18,10 @@ from neural_mi.models.embeddings import encoder_class
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.split import held_out_rows
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
-from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
+from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic, library_encoders
 from neural_mi.estimators import ESTIMATORS, options_in, trains_network
 from neural_mi.training.trainer import Trainer
-from neural_mi.messages import logger, user_stacklevel
+from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.places import listed_as, setting_with
 from neural_mi.models.io import EMBEDDING_BATCH, MODEL_LABELS, save_network
 from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_identity
@@ -191,15 +191,40 @@ def _dataset(task: Task, device):
     return dataset, row_identity(dataset, settings)
 
 
+def _check_image_rows(stream: str, name: str, encoder, shape: Tuple[int, ...]) -> None:
+    """Check rows of four axes (N, C, H, W) against the encoder of the library that embeds their side.
+    ``name`` is the setting that names the encoder.
+
+    An encoder whose class has image_input reads such rows. One that reads its input as a rectangle of known axes
+    (needs_rectangular_input) and no image cannot guess them, so it refuses the rows. Any other encoder expects
+    3-D input and warns, because it fails at its first batch.
+    """
+    cls = encoder_class(str(encoder))
+    own = 'encoder' if stream == 'x' else 'encoder_y'
+    if cls is not None and cls.needs_rectangular_input and not cls.image_input:
+        raise ValueError(
+            f"Model({name}='{encoder}') reads no images. The rows of {signal_name(stream)} have the shape {shape}. "
+            f"Model({own}='cnn2d') keeps their spatial structure. Model({own}='mlp') reads their C×H×W values as "
+            f"one flat row."
+        )
+    if cls is None or not cls.image_input:
+        warnings.warn(
+            f"Model({name}='{encoder}') received 4-D input of shape {shape}. The encoder flattens the spatial "
+            f"axes H and W. Model({own}='cnn2d') keeps them for data with a spatial structure.",
+            UserWarning,
+            stacklevel=user_stacklevel(),
+        )
+
+
 def _input_sizes(dataset, settings: Dict[str, Any]) -> Dict[str, Any]:
     """The sizes of the inputs of the network: the channels and the flat size of each side, and the height and the
     width of an image. The critic and its saved file read them beside the settings.
 
-    An encoder whose class has image_input reads a 4-D input (N, C, H, W). One that reads its input as a rectangle
-    of known axes (needs_rectangular_input) and no image cannot guess them, so it refuses the input. Any other
-    encoder expects 3-D input and warns, because it fails at its first batch.
+    The rows of four axes of each side are checked against the encoder of the library that embeds the side
+    (:func:`_check_image_rows`).
     """
     sizes: Dict[str, Any] = {}
+    encoders = library_encoders(settings)
     if isinstance(dataset.x_data, tuple):
         # Compound "X-role" data (BranchedEncoder's two-tensor input,
         # the joint term of a difference) -- dims become a matching
@@ -217,22 +242,8 @@ def _input_sizes(dataset, settings: Dict[str, Any]) -> Dict[str, Any]:
             sizes['input_dim_x'] = _x.shape[1] * _x.shape[2] * _x.shape[3]
             sizes['input_height_x'] = _x.shape[2]
             sizes['input_width_x'] = _x.shape[3]
-            _emb = setting(settings, 'encoder')
-            _cls = encoder_class(str(_emb))
-            if _cls is not None and _cls.needs_rectangular_input and not _cls.image_input:
-                raise ValueError(
-                    f"Model(encoder='{_emb}') reads no images. The rows of X have the shape {tuple(_x.shape)}. "
-                    f"Model(encoder='cnn2d') keeps their spatial structure. Model(encoder='mlp') reads their "
-                    f"C×H×W values as one flat row."
-                )
-            elif _cls is None or not _cls.image_input:
-                warnings.warn(
-                    f"Model(encoder='{_emb}') received 4-D input of shape {tuple(_x.shape)}. The encoder "
-                    f"flattens the spatial axes H and W. Model(encoder='cnn2d') keeps them for data with a spatial "
-                    f"structure.",
-                    UserWarning,
-                    stacklevel=user_stacklevel(),
-                )
+            if 'x' in encoders:
+                _check_image_rows('x', *encoders['x'], tuple(_x.shape))
         else:
             sizes['input_dim_x'] = _x.shape[1] * _x.shape[2]
 
@@ -243,6 +254,8 @@ def _input_sizes(dataset, settings: Dict[str, Any]) -> Dict[str, Any]:
             sizes['input_dim_y'] = _y.shape[1] * _y.shape[2] * _y.shape[3]
             sizes['input_height_y'] = _y.shape[2]
             sizes['input_width_y'] = _y.shape[3]
+            if 'y' in encoders:
+                _check_image_rows('y', *encoders['y'], tuple(_y.shape))
         else:
             sizes['input_dim_y'] = _y.shape[1] * _y.shape[2]
     return sizes

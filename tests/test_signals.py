@@ -348,6 +348,36 @@ def test_the_data_layer_names_a_signal_with_the_word_of_the_call():
     assert any("The signal `target` has constant channel(s) [1]" in str(w.message) for w in caught)
 
 
+@pytest.mark.parametrize('call, name', [
+    (lambda a, bad, w, **s: nmi.mi(a, bad, pairwise=True, **s), '`y`'),
+    (lambda a, bad, w, **s: nmi.mi(bad, pairwise=True, **s), '`x`'),
+    (lambda a, bad, w, **s: nmi.conditional_mi(a, bad, given=w, **s), '`y`'),
+    (lambda a, bad, w, **s: nmi.conditional_mi(a, bad, given=w, pairwise=True, **s), '`y`'),
+    (lambda a, bad, w, **s: nmi.conditional_mi(bad, a, given=w, pairwise=True, **s), '`x`'),
+    (lambda a, bad, w, **s: nmi.conditional_mi(a, a[::-1].copy(), given=bad, pairwise=True, **s), '`given`'),
+    (lambda a, bad, w, **s: nmi.transfer_entropy(source=a, target=bad, pairwise=True, history_window=2, **s),
+     '`target`'),
+    (lambda a, bad, w, **s: nmi.transfer_entropy(bad, pairwise=True, history_window=2, **s), '`x`'),
+    (lambda a, bad, w, **s: nmi.conditional_transfer_entropy(source=a, target=bad, given=w, history_window=2, **s),
+     '`target`'),
+    (lambda a, bad, w, **s: nmi.conditional_transfer_entropy(source=a, target=bad, given=w, pairwise=True,
+                                                            history_window=2, **s), '`target`'),
+], ids=['mi with pairs', 'mi of one signal with pairs', 'conditional_mi', 'conditional_mi with pairs',
+        'conditional_mi with pairs, the first signal', 'conditional_mi with pairs, the third signal',
+        'transfer_entropy with pairs', 'transfer_entropy of one signal with pairs', 'conditional_transfer_entropy',
+        'conditional_transfer_entropy with pairs'])
+def test_a_message_names_each_signal_with_the_word_of_its_argument(call, name):
+    """A message names a signal with the word of the argument that took it. It does so with the pairs of the
+    channels and without them, and in a call with a third signal. The pairs of the channels of one signal name the
+    signal `x`."""
+    rng = np.random.default_rng(0)
+    a, w = rng.normal(size=(300, 2)), rng.normal(size=(300, 1))
+    bad = rng.normal(size=(300, 2))
+    bad[5, 1] = np.nan
+    with pytest.raises(ValueError, match=rf"^{name} holds 1 value that is NaN or infinite, in channel 1\."):
+        call(a, bad, w, estimator=nmi.Estimator('ksg'), seed=0, show_progress=False)
+
+
 def test_a_worker_starts_with_the_words_of_the_call():
     """The initializer of a worker of the pool sets the words. The test puts back what it changes in this process:
     the words, the threads, the levels of the log and the mark of a worker (``messages.in_worker``)."""

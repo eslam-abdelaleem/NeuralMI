@@ -301,6 +301,31 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
     return group[~left_out & ~group['gamma'].isin(dropped)], int(zero.sum()), int(unresolved.sum())
 
 
+def _largest_studentized_residual(fit) -> float:
+    """The largest absolute externally studentized residual of a weighted linear fit.
+
+    A weighted fit is an ordinary fit of the rows scaled by the roots of their weights. The externally
+    studentized residual of a row is its residual in that fit, divided by the standard deviation that the fit
+    without the row gives it. The fit without a row needs a residual degree of freedom of its own, so a fit
+    with fewer than two has no such residual and the value is NaN. A row that the fit passes through by
+    construction, such as the only rung of one of two values of gamma, has none either and is left out.
+    """
+    rows = np.asarray(fit.model.wexog, dtype=float)
+    residuals = np.asarray(fit.wresid, dtype=float)
+    dof = int(round(fit.df_resid))
+    if dof < 2:
+        return float('nan')
+    leverage = np.einsum('ij,jk,ik->i', rows, np.linalg.pinv(rows.T @ rows), rows)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        # The residual variance of the fit without each row, from the residuals of the fit with it.
+        without_row = (residuals @ residuals - residuals ** 2 / (1 - leverage)) / (dof - 1)
+        # A line through every rung leaves only the rounding of the fit as residuals. The small constant keeps
+        # their ratio close to 0.
+        studentized = residuals / (np.sqrt(np.clip(without_row, 0.0, None) * (1 - leverage)) + 1e-12)
+    studentized = studentized[np.isfinite(studentized)]
+    return float(np.max(np.abs(studentized))) if studentized.size else float('nan')
+
+
 def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
                                warn_residual_above: float, warn_leverage_above: float) -> Dict[str, Any]:
     """Computes fit diagnostics for the WLS linear extrapolation.
@@ -308,19 +333,22 @@ def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
     Performs two checks:
 
     Check A, Residual quality: fits the WLS line on the final subset and
-    examines externally studentized residuals.  Flags if
+    examines externally studentized residuals
+    (:func:`_largest_studentized_residual`).  Flags if
     ``max(|r_i|) > warn_residual_above``.  R² is computed and returned for
     transparency but does **not** affect ``has_large_residual``: with large N
     the bias across gamma is inherently small (near-flat line) so R² collapses
     toward zero even for a sound fit, making it an unreliable gate here.
     ``has_large_residual`` itself is also informational only, it does **not**
-    affect ``is_reliable`` upstream, because the heteroscedastic WLS structure
-    (low-gamma rows dominating MSE, high-gamma rows having natural noise)
-    routinely produces large studentized residuals for valid fits.
+    affect ``is_reliable`` upstream, because a ladder has one residual for
+    each rung and the largest of that many residuals often lies above the
+    threshold for a valid fit.
 
     Check B, LOO γ=1 stability: refits WLS excluding all rows where
     ``gamma == 1`` and measures the relative shift in the intercept.  Flags
-    if ``|I_full - I_loo| / (|I_full| + 1e-8) > warn_leverage_above``.
+    if ``|I_full - I_loo| / (|I_full| + 1e-8) > warn_leverage_above``.  A
+    line needs two values of gamma, so the check is skipped when fewer are
+    left without ``gamma == 1``.
 
     Parameters
     ----------
@@ -363,14 +391,7 @@ def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
     with np.errstate(divide='ignore', invalid='ignore'):
         r_squared = fit_linear.rsquared
 
-    try:
-        influence = fit_linear.get_influence()
-        ext_resids = influence.resid_studentized_external
-    except Exception:
-        denom = np.sqrt(fit_linear.mse_resid) + 1e-12
-        ext_resids = fit_linear.resid / denom
-
-    max_residual = float(np.max(np.abs(ext_resids)))
+    max_residual = _largest_studentized_residual(fit_linear)
     has_large_residual = (max_residual > warn_residual_above)
 
     # ------------------------------------------------------------------
@@ -382,7 +403,7 @@ def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
     gamma1_mask = final_subset['gamma'] == 1
     if gamma1_mask.any():
         loo_subset = final_subset[~gamma1_mask].copy()
-        if len(loo_subset) >= 2:
+        if loo_subset['gamma'].nunique() >= 2:
             loo_weights = 1 / loo_subset['gamma'].map(loo_subset['gamma'].value_counts())
             X_loo = sm.add_constant(loo_subset['gamma'])
             fit_loo = sm.WLS(loo_subset['train_mi'], X_loo, weights=loo_weights).fit()
@@ -392,7 +413,7 @@ def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
             delta_loo = abs(I_full - I_loo) / (abs(I_full) + 1e-8)
             leverage = float(delta_loo)
             has_high_leverage = delta_loo > warn_leverage_above
-        # else: fewer than 2 points after removing γ=1, skip silently
+        # else: fewer than two values of gamma are left without γ=1, and a line needs two. The check is skipped.
 
     return {
         'has_large_residual': bool(has_large_residual),
@@ -528,8 +549,9 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
     # has_large_residual is informational only; does not affect is_reliable
     if diagnostics['has_large_residual']:
         logger.debug(f"{where}a studentized residual of the fit is above Rigorous(warn_residual_above="
-                     f"{settings['warn_residual_above']:g}) (has_large_residual). The noise of the rungs differs "
-                     f"between the values of gamma, so the flag is informational only.")
+                     f"{settings['warn_residual_above']:g}) (has_large_residual). A ladder has one residual for each "
+                     f"rung. The largest of them often lies above this value for a valid fit, so the flag is "
+                     f"informational only.")
     # Saturation is smooth in gamma, the blind spot of the curvature check and of
     # has_high_leverage. A fit anchored on saturated rungs is unreliable.
     if per_gamma['saturated_gammas']:

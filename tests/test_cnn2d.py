@@ -1,6 +1,7 @@
 # tests/test_cnn2d.py
 """Tests for CNN2D encoder and 4-D input handling throughout the library."""
 import warnings
+import numpy as np
 import pytest
 import torch
 from unittest.mock import MagicMock, patch
@@ -313,7 +314,9 @@ class TestSpatialSplits:
             self._split(torch.randn(20, 4, 8), method)
 
     @pytest.mark.parametrize('method, h, w', [('horizontal', 1, 8), ('row_interleaved', 1, 8),
-                                              ('vertical', 8, 1), ('column_interleaved', 8, 1)])
+                                              ('vertical', 8, 1), ('column_interleaved', 8, 1),
+                                              # An image one pixel high has no pixel below its diagonal.
+                                              ('diagonal', 1, 8), ('antidiagonal', 1, 8)])
     def test_a_single_row_or_column_raises(self, method, h, w):
         with pytest.raises(ValueError, match='needs [HW] of 2 or more'):
             self._split(self._4d(h=h, w=w), method)
@@ -353,3 +356,144 @@ class TestSpatialSplits:
     def test_triangular_splits_refuse_convolutional_encoders(self, model):
         with pytest.raises(ValueError, match='triangles of pixels'):
             self._split(self._4d(), 'diagonal', {'encoder': model})
+
+
+# ---------------------------------------------------------------------------
+# The rows that the encoder of each side reads
+# ---------------------------------------------------------------------------
+
+class _Flat(torch.nn.Module):
+    """A class of the caller that reads rows of any shape as one flat row."""
+
+    def __init__(self, input_dim, embedding_dim, **settings):
+        super().__init__()
+        self.net = torch.nn.Linear(input_dim, embedding_dim)
+
+    def forward(self, x):
+        return self.net(x.flatten(1))
+
+
+class _Scores(torch.nn.Module):
+    """A critic of the caller that scores the flat rows of each pair with two linear maps."""
+
+    def __init__(self, input_dim_x, input_dim_y):
+        super().__init__()
+        self.f, self.g = torch.nn.Linear(input_dim_x, 4), torch.nn.Linear(input_dim_y, 4)
+
+    def forward(self, x, y):
+        return self.f(x.flatten(1)) @ self.g(y.flatten(1)).T, torch.tensor(0.0)
+
+
+class TestTheEncoderOfEachSide:
+    """A call checks the rows of each side against the encoder of the library that embeds the side
+    (models.factory.library_encoders). An encoder that the call does not build stops no call."""
+
+    IMAGE = np.random.default_rng(0).normal(size=(120, 1, 6, 6)).astype(np.float32)
+    ROWS = np.random.default_rng(1).normal(size=(120, 3)).astype(np.float32)
+
+    def _mi(self, x, y, **model):
+        import neural_mi as nmi
+        return nmi.mi(x, y, model=nmi.Model(hidden_dim=8, embedding_dim=4, **model),
+                      training=nmi.Training(max_epochs=1, batch_size=32), seed=0, show_progress=False)
+
+    @pytest.mark.parametrize('settings, sides', [
+        ({}, {'x': ('encoder', 'mlp'), 'y': ('encoder', 'mlp')}),
+        ({'encoder': 'cnn'}, {'x': ('encoder', 'cnn'), 'y': ('encoder', 'cnn')}),
+        ({'encoder': 'cnn2d', 'encoder_y': 'mlp'}, {'x': ('encoder', 'cnn2d'), 'y': ('encoder_y', 'mlp')}),
+        ({'encoder': 'cnn', 'critic': 'hybrid'}, {'x': ('encoder', 'cnn'), 'y': ('encoder', 'cnn')}),
+        ({'encoder': 'cnn', 'critic': 'concat'}, {}),
+        ({'encoder': 'cnn', 'custom_critic': _Scores}, {}),
+        ({'encoder': 'cnn', 'encoder_y': 'gru', 'custom_critic': _Scores}, {}),
+        ({'encoder': 'cnn', 'custom_encoder': _Flat}, {}),
+        ({'encoder': 'cnn', 'custom_encoder': _Flat, 'encoder_y': 'gru'}, {'y': ('encoder_y', 'gru')}),
+        ({'encoder': 'cnn', 'custom_encoder_y': _Flat}, {'x': ('encoder', 'cnn')}),
+    ])
+    def test_the_encoder_of_the_library_that_embeds_each_side(self, settings, sides):
+        """Y follows X unless it has an encoder of its own. A side that a class of the caller embeds is left
+        out. So are both sides under a critic that embeds no side and under a critic that the caller builds."""
+        from neural_mi.models.factory import library_encoders
+        assert library_encoders(settings) == sides
+
+    def test_an_image_is_refused_on_each_side_for_an_encoder_that_reads_none(self):
+        """The message names the signal by its argument and the setting of its side."""
+        with pytest.raises(ValueError, match=r"Model\(encoder='cnn'\) reads no images. The rows of `x` have the shape "
+                                             r"\(120, 1, 6, 6\). Model\(encoder='cnn2d'\) keeps"):
+            self._mi(self.IMAGE, self.ROWS, encoder='cnn')
+        with pytest.raises(ValueError, match=r"Model\(encoder='cnn'\) reads no images. The rows of `y` have the shape "
+                                             r"\(120, 1, 6, 6\). Model\(encoder_y='cnn2d'\) keeps"):
+            self._mi(self.ROWS, self.IMAGE, encoder='cnn')
+        with pytest.raises(ValueError, match=r"Model\(encoder_y='cnn'\) reads no images. The rows of `y`"):
+            self._mi(self.ROWS, self.IMAGE, encoder='mlp', encoder_y='cnn')
+
+    def test_an_encoder_of_images_refuses_other_rows_on_each_side(self):
+        with pytest.raises(ValueError, match=r"Model\(encoder='cnn2d'\) reads images, rows of shape \(samples, "
+                                             r"channels, height, width\). The rows of `x` are of the shape \(120, 3\)"):
+            self._mi(self.ROWS, self.IMAGE, encoder='cnn2d')
+        with pytest.raises(ValueError, match=r"Model\(encoder='cnn2d'\) reads images.* The rows of `y` are of the "
+                                             r"shape \(120, 3\).* such as Model\(encoder_y='mlp'\)"):
+            self._mi(self.IMAGE, self.ROWS, encoder='cnn2d')
+        assert np.isfinite(self._mi(self.IMAGE, self.ROWS, encoder='cnn2d', encoder_y='mlp').estimate)
+
+    @pytest.mark.parametrize('stream, name, encoder, outcome', [
+        ('x', 'encoder', 'cnn', 'refused'), ('y', 'encoder', 'cnn', 'refused'), ('y', 'encoder_y', 'cnn', 'refused'),
+        ('x', 'encoder', 'tcn', 'warned'), ('y', 'encoder', 'tcn', 'warned'), ('y', 'encoder_y', 'lru', 'warned'),
+        ('x', 'encoder', 'mlp', 'read'), ('y', 'encoder', 'mlp', 'read'), ('y', 'encoder_y', 'cnn2d', 'read'),
+    ])
+    def test_rows_of_four_axes_get_one_check_on_each_side(self, stream, name, encoder, outcome):
+        """An encoder that reads its input as a rectangle and no image refuses rows of four axes. An encoder that
+        reads images takes them. Any other encoder warns. The two sides are checked alike."""
+        from neural_mi.analysis.task import _check_image_rows
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            if outcome == 'refused':
+                with pytest.raises(ValueError, match=rf"Model\({name}='{encoder}'\) reads no images. The rows of "
+                                                     rf"`{stream}` have the shape \(120, 1, 6, 6\)"):
+                    _check_image_rows(stream, name, encoder, (120, 1, 6, 6))
+            else:
+                _check_image_rows(stream, name, encoder, (120, 1, 6, 6))
+        said = [str(w.message) for w in caught]
+        assert (outcome == 'warned') == any(f"Model({name}='{encoder}') received 4-D input" in text for text in said)
+
+    @pytest.mark.parametrize('encoder, x, y', [('cnn2d', 'ROWS', 'ROWS'), ('cnn2d', 'ROWS', 'IMAGE'),
+                                               ('cnn', 'IMAGE', 'ROWS'), ('gru', 'ROWS', 'ROWS'),
+                                               ('tcn', 'IMAGE', 'IMAGE')])
+    def test_a_critic_that_builds_no_encoder_stops_for_none(self, encoder, x, y):
+        """The concat critic scores the flattened pair with one MLP. The call runs and names the encoder as a setting
+        without an effect."""
+        with pytest.warns(UserWarning, match=r"have no effect in this call and are ignored: Model\(encoder=...\)"):
+            result = self._mi(getattr(self, x), getattr(self, y), encoder=encoder, critic='concat')
+        assert np.isfinite(result.estimate)
+
+    @pytest.mark.parametrize('encoder, x, y', [('cnn2d', 'ROWS', 'ROWS'), ('cnn2d', 'IMAGE', 'ROWS'),
+                                               ('cnn', 'IMAGE', 'ROWS'), ('cnn', 'ROWS', 'IMAGE'),
+                                               ('gru', 'ROWS', 'ROWS'), ('tcn', 'IMAGE', 'IMAGE')])
+    def test_a_critic_that_the_caller_builds_stops_for_no_encoder(self, encoder, x, y):
+        """The recipe of the caller builds the whole critic. The call runs and names the encoder as a setting without
+        an effect. It gives no warning about rows of four axes."""
+        import neural_mi as nmi
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = nmi.mi(getattr(self, x), getattr(self, y), model=nmi.Model(encoder=encoder, custom_critic=_Scores),
+                            training=nmi.Training(max_epochs=1, batch_size=32), seed=0, show_progress=False)
+        said = [str(w.message) for w in caught]
+        assert np.isfinite(result.estimate)
+        assert any('have no effect in this call and are ignored: Model(encoder=...)' in text for text in said)
+        assert not any('received 4-D input' in text for text in said)
+
+    @pytest.mark.parametrize('encoder, x, y', [('cnn2d', 'ROWS', 'ROWS'), ('cnn', 'IMAGE', 'ROWS'),
+                                               ('gru', 'ROWS', 'ROWS'), ('tcn', 'IMAGE', 'IMAGE')])
+    def test_a_side_that_a_class_of_the_caller_embeds_is_not_checked(self, encoder, x, y):
+        """The class of the caller embeds both sides, so the name of an encoder of the library beside it stops no
+        call and gives no warning about rows of four axes."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = self._mi(getattr(self, x), getattr(self, y), encoder=encoder, custom_encoder=_Flat)
+        assert np.isfinite(result.estimate)
+        assert not any('received 4-D input' in str(w.message) for w in caught)
+
+    def test_a_split_into_triangles_of_an_image_one_pixel_high_is_refused(self):
+        import neural_mi as nmi
+        image = np.random.default_rng(2).normal(size=(60, 1, 1, 8)).astype(np.float32)
+        with pytest.raises(ValueError, match=r"dimensionality\(channel_split_method='diagonal'\) needs H of 2 or more "
+                                             r"in the shape \(N, C, H, W\). `x` has H=1."):
+            nmi.dimensionality(image, channel_split_method='diagonal', show_progress=False)

@@ -118,12 +118,33 @@ def _get_or_create_shared_split(analysis_params: Dict[str, Any], n_samples: int,
     return split_rows(n_samples, analysis_params, rows=row_geometry(analysis_params), shifter=shifter, rng=rng)
 
 
+# The random divisions of the channels of X that a call draws when it names no number (n_channel_splits).
+N_CHANNEL_SPLITS = 5
+
+
+def _possible_divisions(n_channels: int) -> int:
+    """The different pairs of halves that ``n_channels`` channels divide into."""
+    half = n_channels // 2
+    return math.comb(n_channels, half) // (2 if 2 * half == n_channels else 1)
+
+
+def n_splits(settings: Mapping[str, Any], has_y: bool, n_channels: int) -> int:
+    """The splits that one estimate of dimensionality() fits. With `y` the two views are X and Y, so there is one.
+    Without `y`, ``channel_split_method='random'`` draws ``n_channel_splits`` divisions of the channels of X
+    (``N_CHANNEL_SPLITS`` when the call names no number) and at most the different divisions that ``n_channels``
+    channels have (:func:`_distinct_orders`). A list of ``first_side_channels`` and every other split method give
+    one. ``settings`` are the resolved settings of the analysis."""
+    if has_y or settings['first_side_channels'] is not None or settings['channel_split_method'] != 'random':
+        return 1
+    return max(1, min(settings['n_channel_splits'] or N_CHANNEL_SPLITS, _possible_divisions(n_channels)))
+
+
 def _distinct_orders(n_channels: int, n_channel_splits: int, seed, splits_chosen: bool) -> List[np.ndarray]:
     """Random channel orders whose first ``n_channels // 2`` channels form ``n_channel_splits`` different pairs of
     halves, or every possible pair when the channels allow fewer. A repeated pair would count one split
     twice in the median and the spread over splits."""
     half = n_channels // 2
-    possible = math.comb(n_channels, half) // (2 if 2 * half == n_channels else 1)
+    possible = _possible_divisions(n_channels)
     if possible < n_channel_splits:
         text = (f"Dimensionality: {n_channels} channels divide into only {possible} different pairs of "
                 f"halves, so the call runs {possible} splits instead of n_channel_splits={n_channel_splits}.")
@@ -251,7 +272,9 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
             f"splits the channels instead."
         )
     H, W = x_data.shape[2], x_data.shape[3]
-    if channel_split_method in ('horizontal', 'row_interleaved') and H < 2:
+    # A split along H needs two rows of pixels, and so does a split into two triangles: an image one pixel high
+    # has no pixel below its diagonal.
+    if channel_split_method in ('horizontal', 'row_interleaved', 'diagonal', 'antidiagonal') and H < 2:
         raise ValueError(f"{by} needs H of 2 or more in the shape (N, C, H, W). {signal_name('x')} has H={H}.")
     if channel_split_method in ('vertical', 'column_interleaved') and W < 2:
         raise ValueError(f"{by} needs W of 2 or more in the shape (N, C, H, W). {signal_name('x')} has W={W}.")
@@ -566,6 +589,11 @@ def dimensionality_steps(
             f"These settings have no effect in this call and are ignored: "
             f"{listed_as([f'dimensionality({name}=...)' for name in unread])} (with `y` every fit compares `x` and "
             f"`y` and splits no channels).", UserWarning, stacklevel=user_stacklevel())
+    # The lag belongs to the lagged split. Another split does not read it, and the call says so.
+    if y_data is None and 'temporal_lag' in user_set and channel_split_method != 'lagged':
+        warnings.warn(
+            "These settings have no effect in this call and are ignored: dimensionality(temporal_lag=...) "
+            "(dimensionality(channel_split_method='lagged') only).", UserWarning, stacklevel=user_stacklevel())
     if first_side_channels is not None and channel_split_method != 'random':
         raise ValueError(
             f"dimensionality(first_side_channels=...) gives one division of the channels of `x`. "
@@ -586,7 +614,8 @@ def dimensionality_steps(
     if y_data is not None:
         pairs = [(x_data, y_data, params)]
     else:
-        pairs = _halves(x_data, params, channel_split_method, n_channel_splits or 5, first_side_channels, temporal_lag,
+        pairs = _halves(x_data, params, channel_split_method, n_channel_splits or N_CHANNEL_SPLITS,
+                        first_side_channels, temporal_lag,
                         'use_shared_encoder' in user_set,
                         splits_chosen=n_channel_splits is not None)
     # One held-out set for every fit of the call.
@@ -879,15 +908,17 @@ def produce_dimensionality(plan, settings, grid, *, ctx, to_bits):
                      first_cols=('best_restart_mi', 'mi_running_max'))
 
 
-def networks_per_estimate(settings: Mapping[str, Any]) -> Tuple[int, bool]:
+def networks_per_estimate(settings: Mapping[str, Any], has_y: bool, n_channels: int) -> Tuple[int, bool]:
     """The networks that one estimate of dimensionality() trains, and whether that number is exact: ``n_restarts``
-    networks at the reference dimension and at every value of ``embedding_dims`` of every split. With
-    ``embedding_dims='auto'`` the grid comes from the reference fit, so the number is then a lower bound.
-    ``settings`` are the resolved settings of the analysis (analysis.analyses.networks_of)."""
+    networks at the reference dimension and at every value of ``embedding_dims`` of every split (:func:`n_splits`).
+    With ``embedding_dims='auto'`` the grid comes from the reference fit, so the number is then a lower bound.
+    ``settings`` are the resolved settings of the analysis (analysis.analyses.networks_of). ``has_y`` says that the
+    call has a signal Y, and ``n_channels`` gives the channels of X."""
     dims = settings['embedding_dims']
     # 'auto' leaves the grid to the reference fit.
     dims = None if dims is None or isinstance(dims, str) else dims
-    count = settings['n_restarts'] * (1 + (len(dims) if dims is not None else 0)) * (settings['n_channel_splits'] or 1)
+    count = (settings['n_restarts'] * (1 + (len(dims) if dims is not None else 0))
+             * n_splits(settings, has_y, n_channels))
     return count, dims is not None
 
 

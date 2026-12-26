@@ -18,7 +18,7 @@ from neural_mi.analysis.estimate import produce_estimates
 from neural_mi.analysis.grid import split_grid
 from neural_mi.analysis.runner import drive
 from neural_mi.analysis.pairwise import prepare_pairwise, pair_keys, produce_pairwise
-from neural_mi.analysis.precision import prepare_precision, produce_precision
+from neural_mi.analysis.precision import check_precision_settings, prepare_precision, produce_precision
 from neural_mi.analysis.quantity import QUANTITIES, QuantityKind
 from neural_mi.data.corruption import METHODS as CORRUPTION_METHODS
 from neural_mi.defaults import rigorous_settings, resolved
@@ -79,8 +79,9 @@ class Analysis:
     # pair against the second through a copy of X (engine._run_preparation_grid).
     pairs_of_channels: bool = False
     # The networks that one estimate trains and whether that number is exact, from the resolved settings of the
-    # analysis (networks_of). Without it an estimate trains one network for each term of the quantity.
-    networks: Optional[Callable[[Mapping[str, Any]], Tuple[int, bool]]] = None
+    # analysis, whether the call has a signal Y and the channels of X (networks_of). Without it an estimate trains
+    # one network for each term of the quantity.
+    networks: Optional[Callable[[Mapping[str, Any], bool, int], Tuple[int, bool]]] = None
     # The requests: a quantity of several terms (such as conditional MI), repeats (the values of repeat_id in the
     # grid), the rigorous correction, the permutation test and returned embeddings. Every analysis accepts a grid of
     # configurations and custom split indices.
@@ -159,7 +160,7 @@ ANALYSES: Dict[str, Analysis] = {
                                        'threshold_fraction': {'type': (float, list, tuple), 'above': 0.0, 'max': 1.0,
                                                               'items': {'type': float, 'above': 0.0, 'max': 1.0},
                                                               'min_items': 1, 'default': 0.9}},
-                             reads_critic=True, prepare=prepare_precision,
+                             reads_critic=True, prepare=prepare_precision, check=check_precision_settings,
                              figure='precision', summary='precision', draws_per_config=True,
                              several_terms='it evaluates one frozen critic', rigorous=_NO_LADDER, permutation=_NO_NULL,
                              repeats=('it trains one baseline network for each configuration, and its noise draws '
@@ -237,7 +238,8 @@ def refusal(analysis: str, request: str, *, several_terms: bool = False, rigorou
 
 def networks_of(analysis: str, grid, settings: Mapping[str, Any], *, rigorous: Optional[Mapping[str, Any]] = None,
                 both_directions: bool = False, n_pairs: Union[int, Sequence[int]] = 1,
-                n_terms: Union[int, Sequence[int]] = 1, n_permutations: int = 0) -> Tuple[List[int], bool]:
+                n_terms: Union[int, Sequence[int]] = 1, n_permutations: int = 0, has_y: bool = True,
+                n_channels: int = 0) -> Tuple[List[int], bool]:
     """How many networks each configuration of a call trains, in the order of the configurations of ``grid``, and
     whether these numbers are exact.
 
@@ -246,7 +248,9 @@ def networks_of(analysis: str, grid, settings: Mapping[str, Any], *, rigorous: O
     the gamma ladder (``rigorous``, the settings of the correction, or None without it) and the runs of a permutation
     test. ``n_pairs`` and ``n_terms`` give one number for every configuration or a list with the number of each
     configuration. ``settings`` are the settings of the analysis. An analysis that counts the networks of its estimate
-    itself (``Analysis.networks``), such as ``dimensionality()``, gives that number and whether it is exact.
+    itself (``Analysis.networks``), such as ``dimensionality()``, gives that number and whether it is exact. It reads
+    whether the call has a signal Y (``has_y``) and the channels of X (``n_channels``). Their defaults describe a
+    call with a signal Y.
     """
     spec = ANALYSES[analysis]
     configs, repeat_ids = split_grid(grid)
@@ -255,7 +259,7 @@ def networks_of(analysis: str, grid, settings: Mapping[str, Any], *, rigorous: O
         return list(number) if isinstance(number, (list, tuple)) else [number] * len(configs)
 
     if spec.networks is not None:
-        per_estimate, exact = spec.networks(analysis_settings(analysis, settings))
+        per_estimate, exact = spec.networks(analysis_settings(analysis, settings), has_y, n_channels)
         per_estimates = [per_estimate] * len(configs)
     else:
         rungs = sum(rigorous_settings(rigorous)['n_chunks']) if rigorous is not None else 1

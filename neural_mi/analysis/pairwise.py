@@ -30,7 +30,8 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.analysis.assemble import aggregate
-from neural_mi.analysis.estimate import Part, estimate_steps, offsets_plan, pair_plan, stream_records
+from neural_mi.analysis.estimate import (Part, estimate_steps, offsets_plan, pair_plan, report_offset_rows,
+                                         stream_records)
 from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.data.plan import RowPlan, Stream, select_channels
@@ -153,15 +154,9 @@ def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Op
 # The producer of the pairs of channels and its settings
 # ---------------------------------------------------------------------------
 
-def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any]):
-    """The plans of the pairs of a quantity that builds its rows by offset, each from the two channels of its
-    pair: channel i of X as X and channel j of Y (or of X, without Y) as Y, with a stream W whole. With
-    ``both_directions`` each pair also has the plan of the reverse direction. ``ctx['rows_at_most']`` cuts the
-    rows of each plan to its first ones, the number that ``equalize_rows`` gives every point of a grid
-    (engine._equalized, :func:`pair_rows`). Returns the pairs with their plans, the shape of the matrix and whether
-    X and Y are two signals."""
-    parameters, kinds, missing, reach, lags = ctx['offsets']
-    cap = ctx.get('rows_at_most')
+def _pairs_by_offset(series_plan: RowPlan, ctx: Dict[str, Any]):
+    """The series of a call of the pairs of a quantity that builds its rows by offset, the pairs that the call
+    estimates, the shape of the matrix and whether X and Y are two signals."""
     # The plan holds each series as rows of one step, with a window axis of length 1.
     series = {name: (v[..., 0] if v.ndim == 3 and v.shape[-1] == 1 else v)
               for name, v in series_plan.rows()['windows'].items()}
@@ -175,26 +170,53 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
     check_pairs(pairs, shape, cross, bool(ctx.get('one_signal')))
     if pairs is None:
         pairs = channel_pairs(*shape) if cross else channel_pairs(n_x)
+    return series, pairs, shape, cross
+
+
+def _plan_of_a_pair(series, pair: Tuple[int, int], cross: bool, kind, params: Dict[str, Any], ctx: Dict[str, Any]):
+    """The plan of one pair of a quantity that builds its rows by offset, from the two channels of the pair: channel
+    i of X as X and channel j of Y (or of X, without Y) as Y, with a stream W whole. Returns the plan, the plan of
+    the reverse direction with ``both_directions`` (or None) and the parameters that the tasks of the pair read.
+    ``ctx['rows_at_most']`` cuts the rows of each plan to its first ones, the number that ``equalize_rows`` gives
+    every point of a grid (engine._equalized, :func:`pair_rows`)."""
+    parameters, kinds, missing, reach, lags = ctx['offsets']
+    cap = ctx.get('rows_at_most')
+    i, j = pair
+    streams = OrderedDict(x=series['x'][:, [i]], y=(series['y'] if 'y' in series else series['x'])[:, [j]])
+    if 'w' in series:
+        streams['w'] = series['w']
+    pair_kinds = {name: kinds.get('y' if name == 'y' and cross else ('x' if name == 'y' else name))
+                  for name in streams}
+    plan, built = offsets_plan(streams, kind, parameters, params, pair_kinds, missing=missing, reach=reach, lags=lags)
+    reverse = (offsets_plan(streams, QUANTITIES[kind.reverse], parameters, params, pair_kinds, missing=missing,
+                            reach=reach, lags=lags)[0] if ctx.get('both_directions') else None)
+    if cap is not None:
+        plan = plan.cut(np.arange(cap)) if len(plan) > cap else plan
+        reverse = reverse.cut(np.arange(cap)) if reverse is not None and len(reverse) > cap else reverse
+    return plan, reverse, built
+
+
+def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any]):
+    """The plans of the pairs of a quantity that builds its rows by offset, each from the two channels of its
+    pair (:func:`_plan_of_a_pair`). With ``both_directions`` each pair also has the plan of the reverse direction.
+    Returns the pairs with their plans, the shape of the matrix and whether X and Y are two signals."""
+    series, pairs, shape, cross = _pairs_by_offset(series_plan, ctx)
     both = bool(ctx.get('both_directions'))
-    source, target = pair_keys(kind)
     logger.info(f"{kind.label} for {len(pairs)} pairs of channels, each from its first channel to its second"
                 + ('. both_directions=True also estimates the other order of each pair.' if both
                    else ". both_directions=True would also estimate the other order of each pair."))
-    plans = []
-    for i, j in pairs:
-        pair = OrderedDict(x=series['x'][:, [i]], y=(series['y'] if 'y' in series else series['x'])[:, [j]])
-        if 'w' in series:
-            pair['w'] = series['w']
-        pair_kinds = {name: kinds.get('y' if name == 'y' and cross else ('x' if name == 'y' else name))
-                      for name in pair}
-        plan, built = offsets_plan(pair, kind, parameters, params, pair_kinds, missing=missing, reach=reach, lags=lags)
-        reverse = (offsets_plan(pair, QUANTITIES[kind.reverse], parameters, params, pair_kinds, missing=missing,
-                                reach=reach, lags=lags)[0] if both else None)
-        if cap is not None:
-            plan = plan.cut(np.arange(cap)) if len(plan) > cap else plan
-            reverse = reverse.cut(np.arange(cap)) if reverse is not None and len(reverse) > cap else reverse
-        plans.append((i, j, plan, reverse, built))
+    plans = [(i, j, *_plan_of_a_pair(series, (i, j), cross, kind, params, ctx)) for i, j in pairs]
     return plans, shape, cross
+
+
+def report_pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any], call) -> None:
+    """Say once for a call of the pairs of a quantity that builds its rows by offset how many rows a pair reads,
+    which rows the pairs dropped and whether few rows reach the estimator, as a call without pairs says it
+    (:func:`neural_mi.analysis.estimate.report_offset_rows`). Every pair builds its rows from the same series with
+    the same offsets, so the rows of the first pair stand for the rows of each."""
+    series, pairs, _, cross = _pairs_by_offset(series_plan, ctx)
+    plan = _plan_of_a_pair(series, pairs[0], cross, kind, params, ctx)[0]
+    report_offset_rows(plan, kind, params, call, of_each_pair=True)
 
 
 def pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any]) -> int:

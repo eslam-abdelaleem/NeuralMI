@@ -258,7 +258,11 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
     except Exception as exc:
         warnings.warn(f"Permutation trial failed: {exc}", UserWarning, stacklevel=user_stacklevel())
         return None
-    return row_values(produced)
+    # The summary of the repeats of a trial is part of the trial. A repeat of a trial that produced nothing is the
+    # null working as intended as well, and the summary would name columns of the result.
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        return row_values(produced)
 
 
 # ---------------------------------------------------------------------------

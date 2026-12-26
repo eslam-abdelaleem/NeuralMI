@@ -22,7 +22,7 @@ from neural_mi.analysis.assemble import build_results, merge_results
 from neural_mi.analysis.estimate import estimated_kind, offsets_of, prepare_offsets, stream_plan
 from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation, written_twice
 from neural_mi.analysis.analyses import ANALYSES, named, networks_of, produce, refusal, view_of
-from neural_mi.analysis.pairwise import channel_pairs, check_pairs, n_channels, pair_rows
+from neural_mi.analysis.pairwise import channel_pairs, check_pairs, n_channels, pair_rows, report_pair_rows
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room,
                                           permutation_nulls)
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity, takes_a_list
@@ -45,7 +45,7 @@ from neural_mi.defaults import (ARGUMENTS, PERMUTATION_SETTINGS, PROCESSOR_PARAM
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import call_verbosity, function_name, logger, signal_name, signal_words, user_stacklevel
 from neural_mi.models.embeddings import ENCODERS, encoder_class
-from neural_mi.models.factory import check_custom_critic
+from neural_mi.models.factory import check_custom_critic, library_encoders
 from neural_mi.training.epochs import check_custom_smoothing
 from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
 from neural_mi.places import check_value, listed_as, plain, read_as, wrong_value
@@ -126,7 +126,8 @@ def _announce_call(call: 'Call') -> None:
                               n_pairs=_n_pairs(call),
                               n_terms=_terms_of_each(call.quantity, call.quantity_parameters, call.grid,
                                                      'w' in call.streams),
-                              n_permutations=call.permutation['n_permutations'] if call.permutation else 0)
+                              n_permutations=call.permutation['n_permutations'] if call.permutation else 0,
+                              has_y=call.data('y') is not None, n_channels=n_channels(call.x_stream().data))
     estimates = sum(each)
     base = call.settings.get('estimator')
     count = sum(n for n, config in zip(each, configs) if trains_network(config.get('estimator', base)))
@@ -733,9 +734,11 @@ def run(
     test = Permutation() if permutation is True else (permutation or None)
     # Every message of the call names a signal by the argument that took it, from its first check on. One
     # recording that holds the pairs of its channels is the argument x of every function. Under a lag the call reads
-    # a copy of it as Y (pairs_of_one_signal), and a message names that copy `x` as well.
+    # a copy of it as Y (pairs_of_one_signal), and a message names that copy `x` as well. A function with a third
+    # signal gives its signals by name in place of ``x_data`` (_call_quantity).
     words = _words_of(_quantity)
-    if y_data is None and pairwise:
+    second = x_data.get('y') if isinstance(x_data, Mapping) else y_data
+    if second is None and pairwise:
         words = {**words, 'x': 'x', 'y': 'x'}
     with call_verbosity(verbose), collect_repeats(), one_call(), signal_words(words):
         call = resolve_call(
@@ -1159,14 +1162,16 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
     DataValidator(x_data, y_data, processor_of['x'], processor_of['y'],
                   names=(_argument_of(first, kind), kind.signals[1]), others=others).validate()
     # Checked per side, since the two sides can name different encoders and are read through their own
-    # processor. A sequential encoder on Y with a static Y is the same mistake as on X. Every encoder a grid names
-    # is checked. A quantity defined by time offsets builds its rows from raw (n_samples, n_channels) series. That is the
-    # shape that it expects.
-    sides = [('encoder', setting(params, 'encoder'), 'x', x_data)
-             for params in grid_settings(settings, grid, ('encoder',))]
-    sides += [('encoder_y', params['encoder_y'], 'y', y_data)
-              for params in grid_settings(settings, grid, ('encoder_y',))
-              if params.get('encoder_y') is not None]
+    # processor. Each side is checked against the encoder of the library that embeds it (library_encoders), in
+    # every configuration that a grid over the critic or over an encoder gives. A quantity defined by time offsets
+    # builds its rows from raw (n_samples, n_channels) series. That is the shape that it expects.
+    sides = []
+    for params in grid_settings(settings, grid, ('critic', 'encoder', 'encoder_y')):
+        for stream, (name, encoder) in library_encoders(params).items():
+            side = (name, encoder, stream, x_data if stream == 'x' else y_data)
+            # Without a signal Y, the Y side reads rows that the analysis cuts out of X.
+            if side not in sides and not (stream == 'y' and name == 'encoder' and y_data is None):
+                sides.append(side)
     for name, encoder, stream, side_data in sides:
         # An encoder that reads only images takes rows of four axes. The call passes such rows as they are.
         if (getattr(encoder_class(encoder) if isinstance(encoder, str) else None, 'needs_image', False)
@@ -1176,8 +1181,11 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             raise ValueError(
                 f"Model({name}='{encoder}') reads images, rows of shape (samples, channels, height, width). The rows "
                 f"of {signal_name(stream)} are {have}. Pass the images as they are, without a window, or choose an "
-                f"encoder for rows of their shape, such as Model({name}='mlp')."
+                f"encoder for rows of their shape, such as Model({'encoder' if stream == 'x' else 'encoder_y'}='mlp')."
             )
+        # The time axis of Y is checked for a Y side that names its encoder.
+        if stream == 'y' and name == 'encoder':
+            continue
         side_time_dim = hasattr(side_data, 'ndim') and side_data.ndim == 3
         if (processor_of[stream] is None and getattr(ENCODERS.get(str(encoder)), 'needs_time_axis', False)
                 and not side_time_dim and not offsets):
@@ -1301,8 +1309,11 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             # pairs are counted and cut there (pairwise._offset_pairs). The plan holds the series. Any other plan
             # keeps its rows under equalize_rows where it is built (estimate.prepare_offsets).
             built_ctx['rows_at_most'] = settings.get(ROWS_AT_MOST_KEY)
+            of_pairs = {**built_ctx, **(spec.prepare(call) if spec.prepare else {})}
             if rows_only:
-                return pair_rows(plan, kind, settings, {**built_ctx, **(spec.prepare(call) if spec.prepare else {})})
+                return pair_rows(plan, kind, settings, of_pairs)
+            # The pairs say once for the call which rows they drop and whether few rows reach the estimator.
+            report_pair_rows(plan, kind, settings, of_pairs, call)
         if rows_only:
             return len(plan)
         ctx.update(built_ctx)

@@ -629,15 +629,25 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
         plan = plan.cut(np.arange(cap))
         if ctx.get('reverse') is not None:
             ctx['reverse'] = ctx['reverse'].cut(np.arange(min(cap, len(ctx['reverse']))))
+    report_offset_rows(plan, kind, params, call)
+    return plan, ctx
+
+
+def report_offset_rows(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], call,
+                       of_each_pair: bool = False) -> None:
+    """Say once for a call how many rows its quantity builds by offset, which rows it dropped and whether few rows
+    reach the estimator. ``plan`` holds the rows that the estimator reads. With ``of_each_pair`` it holds the rows
+    of one pair of channels, and the line of the count says so
+    (:func:`neural_mi.analysis.pairwise.report_pair_rows`)."""
     rows = plan.rows()
     n_rows = kept_rows(len(plan), params)
-    logger.info(f"{kind.label}: {n_rows} {'row' if n_rows == 1 else 'rows'} with every offset in the series.")
+    logger.info(f"{kind.label}: {n_rows} {'row' if n_rows == 1 else 'rows'} with every offset in the series"
+                f"{' of each pair of channels' if of_each_pair else ''}.")
     # The rows that read a row of the grid without a sample of its own are dropped, and the call says so once.
     report_dropped(rows, setting(params, 'warn_retained_window_fraction_below'), unit='rows', over_time=True)
     report.warn_small_sample(n_rows, 'rows', params, rows=dict(rows['windows']), streams=call.streams,
                              sweep_grid=call.grid, encoder_scales=scaled_inputs(params),
                              dropped=drop_note(rows, unit='rows'), advise_rigorous=call.can_add_rigorous())
-    return plan, ctx
 
 
 def _offset_series(call, where: str):

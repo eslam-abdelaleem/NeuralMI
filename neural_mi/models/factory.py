@@ -14,7 +14,8 @@ from neural_mi.defaults import (BASE_PARAMS_SCHEMA, NO_NORM_LAYER, default_of, n
                                 setting_of_y)
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import check_value, listed_as, setting_place
-from neural_mi.models.critics import CRITICS, BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
+from neural_mi.models.critics import (CRITICS, BaseCritic, ConcatCritic, HybridCritic, SeparableCritic,
+                                      embeds_each_side)
 from neural_mi.models.decoders import OUTPUT_ACTIVATIONS
 from neural_mi.models.embeddings import (ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS, POOLING_METHODS, BranchedEncoder,
                                          FrozenEncoder, InputScaling, TorchvisionEncoder, VariationalWrapper,
@@ -210,6 +211,27 @@ def names(cls, key: str) -> bool:
         return key in inspect.signature(cls.__init__).parameters
     except (TypeError, ValueError):
         return False
+
+
+def library_encoders(settings: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
+    """The encoder of the library that embeds each side of the critic of ``settings``, as ``{side: (setting,
+    encoder)}`` for the sides ``'x'`` and ``'y'``. ``setting`` is the setting that names the encoder of the side.
+    Y follows X unless it has an encoder of its own, as :func:`build_critic` builds the two sides.
+
+    A side that a class of the caller embeds (``custom_encoder``, ``custom_encoder_y``) is left out. So are both
+    sides under a critic that the recipe of the caller builds (``custom_critic``) and under a critic of the library
+    that embeds no side, such as ``'concat'``. The checks of the rows that an encoder reads ask here, so that no
+    call stops because of an encoder that it does not build.
+    """
+    if settings.get('custom_critic') is not None or not embeds_each_side(setting(settings, 'critic')):
+        return {}
+    sides = {}
+    if settings.get('custom_encoder') is None:
+        sides['x'] = ('encoder', setting(settings, 'encoder'))
+    own = settings.get('encoder_y')
+    if settings.get('custom_encoder_y') is None and (own is not None or settings.get('custom_encoder') is None):
+        sides['y'] = ('encoder_y', own) if own is not None else ('encoder', setting(settings, 'encoder'))
+    return sides
 
 
 def build_critic(critic: str, settings: Dict[str, Any],

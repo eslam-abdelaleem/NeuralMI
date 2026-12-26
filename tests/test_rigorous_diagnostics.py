@@ -61,25 +61,86 @@ class TestComputeFitDiagnostics:
             "Extreme gamma=1 outlier should trigger has_high_leverage."
         )
 
-    def test_noisy_data_can_trigger_residual_warning(self):
-        """Highly scattered data (large studentized residuals) should trigger has_large_residual."""
-        # Seed chosen so at least one residual exceeds the default threshold of 2.5.
-        rng = np.random.default_rng(0)
-        gammas = list(range(1, 8))
-        mi_vals = [1.5 + 0.1 * g + rng.normal(0, 2.0) for g in gammas]  # very noisy
-        df = _make_df(gammas, mi_vals)
-        result = self._fn(df, gammas)
-        # R² is still reported regardless.
-        assert result['r_squared'] is not None
-        # has_large_residual is driven only by studentized residuals, not R².
+    def test_a_rung_far_from_the_line_sets_the_residual_flag(self):
+        """One rung far from the line of the others has a large studentized residual. The same ladder with that
+        rung on the line has none."""
+        gammas = list(range(1, 9))
+        scatter = [0.01, -0.01, 0.02, -0.02, 0.0, 0.01, -0.01, 0.02]
+        on_the_line = [1.5 + 0.1 * g + e for g, e in zip(gammas, scatter)]
+        result = self._fn(_make_df(gammas, on_the_line), gammas)
+        assert not result['has_large_residual'] and result['max_residual'] < 2.5
+        with_an_outlier = list(on_the_line)
+        with_an_outlier[4] += 1.0
+        result = self._fn(_make_df(gammas, with_an_outlier), gammas)
+        assert result['has_large_residual'] and result['max_residual'] > 2.5
+
+    @pytest.mark.parametrize('rows_of_gamma', [
+        {g: 1 for g in range(1, 8)},                 # one rung for each gamma
+        {g: g for g in range(1, 6)},                 # the ladder of a call: gamma rungs at each gamma
+        {g: g for g in range(1, 11)},                # the default range of gamma
+        {1: 1, 2: 1, 3: 3, 4: 2, 5: 5, 7: 4},        # rungs and a value of gamma left out of the fit
+    ])
+    def test_the_largest_residual_is_the_externally_studentized_residual_of_the_weighted_fit(self, rows_of_gamma):
+        """``max_residual`` is the largest externally studentized residual of the weighted fit, as the influence
+        measures of statsmodels give it for the ordinary fit of the rows scaled by the roots of their weights."""
+        import statsmodels.api as sm
+        from statsmodels.stats.outliers_influence import OLSInfluence
+        rng = np.random.default_rng(3)
+        for _ in range(20):
+            gammas = np.array([g for g, n in rows_of_gamma.items() for _ in range(n)], dtype=float)
+            values = 1.0 + 0.05 * gammas + rng.normal(0, 0.05, len(gammas))
+            result = self._fn(_make_df(gammas, values), sorted(rows_of_gamma))
+            root = np.sqrt(np.array([1 / rows_of_gamma[int(g)] for g in gammas]))
+            scaled = sm.OLS(root * values, np.column_stack([root, root * gammas])).fit()
+            reference = np.max(np.abs(OLSInfluence(scaled).resid_studentized_external))
+            assert result['max_residual'] == pytest.approx(reference, rel=1e-6)
+            assert result['has_large_residual'] == (reference > 2.5)
+
+    def test_a_line_through_every_rung_has_a_residual_of_zero(self):
+        """A ladder that lies on its line leaves only the rounding of the fit as residuals. The value is then close
+        to 0, far below the threshold, and the fit says nothing."""
+        gammas = [1, 2, 2, 3, 3, 3, 4, 4, 4, 4]
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', RuntimeWarning)
+            result = self._fn(_make_df(gammas, [1.5 + 0.1 * g for g in gammas]), [1, 2, 3, 4])
+        assert result['max_residual'] == pytest.approx(0.0, abs=1e-2) and not result['has_large_residual']
+
+    def test_a_fit_with_one_residual_degree_of_freedom_has_no_studentized_residual(self):
+        """The fit without one rung needs a residual degree of freedom of its own. Three rungs leave none, so the
+        residual is NaN and the flag is off."""
+        result = self._fn(_make_df([1, 2, 3], [1.0, 1.3, 1.2]), [1, 2, 3])
+        assert np.isnan(result['max_residual']) and not result['has_large_residual']
+
+    def test_the_leverage_is_the_shift_of_the_intercept_without_gamma_1(self):
+        """The leverage is the relative shift of the intercept when the rungs at gamma=1 are left out. The second fit
+        takes the weights of the rows that are left."""
+        import statsmodels.api as sm
+        gammas = np.array([1, 2, 2, 3, 3, 3, 4, 4, 4, 4], dtype=float)
+        values = np.array([2.0, 1.72, 1.68, 1.61, 1.58, 1.6, 1.52, 1.49, 1.5, 1.51])
+
+        def intercept(keep):
+            counts = {g: int((gammas[keep] == g).sum()) for g in set(gammas[keep])}
+            weights = np.array([1 / counts[g] for g in gammas[keep]])
+            return sm.WLS(values[keep], sm.add_constant(gammas[keep]), weights=weights).fit().params[0]
+
+        whole, without = intercept(gammas > 0), intercept(gammas > 1)
+        result = self._fn(_make_df(gammas, values), [1, 2, 3, 4])
+        assert result['leverage'] == pytest.approx(abs(whole - without) / (abs(whole) + 1e-8))
+
+    def test_the_leverage_check_needs_two_values_of_gamma_without_gamma_1(self):
+        """A line needs two values of gamma. With the rungs at gamma 1, 2 and 2 the rows without gamma=1 hold one
+        value, so the check is skipped: the leverage is NaN and the flag is off."""
+        result = self._fn(_make_df([1, 2, 2], [1.00, 0.99, 0.99]), [1, 2])
+        assert np.isnan(result['leverage']) and not result['has_high_leverage']
+        result = self._fn(_make_df([1, 2, 2, 2], [1.00, 0.99, 0.99, 0.98]), [1, 2])
+        assert np.isnan(result['leverage']) and not result['has_high_leverage']
 
     def test_low_r2_does_not_trigger_fit_quality_warning(self):
         """Near-flat MI curve (large N, tiny bias) has low R² but must NOT flag has_large_residual."""
-        # Simulate the large-N scenario: slope ≈ 0, all values clustered ≈ 0.93,
-        # residuals small.  R² collapses because SS_tot ≈ noise variance >> signal variance.
-        rng = np.random.default_rng(7)
+        # Simulate the large-N scenario: slope ≈ 0, all values clustered ≈ 0.93, every rung about as far from the
+        # line as every other.  R² collapses because SS_tot ≈ noise variance >> signal variance.
         gammas = list(range(1, 8))
-        mi_vals = [0.93 + 0.002 * g + rng.normal(0, 0.05) for g in gammas]
+        mi_vals = [0.93 + 0.05 * (-1) ** g for g in gammas]
         df = _make_df(gammas, mi_vals)
         result = self._fn(df, gammas)
         assert result['r_squared'] < 0.5, (
@@ -720,6 +781,15 @@ def test_a_ladder_with_no_rung_left_reports_nan_unless_every_rung_produced_nothi
     assert np.isnan(fit['estimate']) and fit['is_reliable'] is False
     assert (fit['n_zero_chunks'], fit['n_unresolved_chunks']) == (1, 2)
     assert any("no value of gamma is left" in m for m in messages)
+
+
+def test_a_fit_through_two_values_of_gamma_gives_no_warning_about_the_rungs_at_gamma_1():
+    """With one value of gamma left without gamma=1 the leverage check is skipped, so the fit gives no warning
+    about leaving out the rungs at gamma=1."""
+    rungs = pd.DataFrame({'gamma': [1, 2, 2], 'train_mi': [1.00, 0.99, 0.99], 'curve_diagnosis': ['ok'] * 3})
+    fit, messages = _fit(rungs, min_fit_points=2)
+    assert np.isnan(fit['leverage']) and fit['has_high_leverage'] is False and fit['is_reliable'] is False
+    assert not any('gamma=1' in m for m in messages)
 
 
 def test_a_ladder_whose_deep_rungs_did_not_resolve_is_not_reliable():

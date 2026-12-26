@@ -209,7 +209,7 @@ Every message of a fit begins with the configuration and repeat that the fit is 
 
 **`bin_size=... in ... is longer than ...`** A window shorter than the bin of a spike record holds one bin as wide as the window, so the spikes are counted in narrower bins than the record asks for. In a function over time the window is the shortest time step of the signals. A `window_size` of at least the `bin_size` keeps the bins of the record.
 
-**`Model(encoder='...') received 4-D input`** The encoder flattens the spatial axes. Use `cnn2d` or a network of torchvision, such as `resnet18`, for image-shaped input.
+**`Model(...='...') received 4-D input`** The warning names the encoder with the setting of its side, `encoder` or `encoder_y`. The encoder flattens the spatial axes. Use `cnn2d` or a network of torchvision, such as `resnet18`, for image-shaped input.
 
 **`The images are ...x.... The encoder resizes them to ...x... with a bilinear upsampling before the network ... of torchvision reads them`** A network of torchvision as the encoder reads images of 224 by 224 pixels. Images of another size are resized on the first forward pass. The upsampling adds no detail, so the pretrained features of very small images can be of lower quality.
 
@@ -281,6 +281,8 @@ None of these messages reports an error. Each means that a setting had no effect
 - `scheduler_params` applies to a `scheduler`.
 - A setting that a group, the estimator or the record of a signal fixes and that a key of `sweep_grid` also sets is listed with its fixed value, as in `Model(hidden_dim=8) (sweep_grid sets hidden_dim in every configuration)`. Every configuration reads the value of the grid. The window and the lag stop the call instead when the grid also sets them.
 - With `y`, `dimensionality()` splits no channels, so `channel_split_method`, `temporal_lag` and `first_side_channels` have no effect. `n_channel_splits` stops such a call instead.
+- `dimensionality(temporal_lag=...)` applies to `channel_split_method='lagged'`.
+- `coding_precision(n_noise_draws=...)` applies to `corruption_method='noise'`.
 
 A setting counts when the call writes it, also at its default value. In a call with a `sweep_grid`, a configuration reads a setting with the settings and the estimator that the grid gives it. A fixed setting is listed when no configuration reads it. `Model(n_heads=2)` beside `sweep_grid={'encoder': ['mlp', 'transformer']}` is therefore not listed, because the transformer reads it. A `sweep_grid` over a setting that no configuration reads is refused before any work, because every configuration would give the same result.
 

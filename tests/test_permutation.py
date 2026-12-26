@@ -539,6 +539,29 @@ def test_a_trial_raises_no_warnings_of_its_own():
     assert values == {(0,): (0.0, -0.01)}
 
 
+def test_a_trial_says_nothing_about_a_repeat_of_its_own_that_produced_nothing():
+    """The summary of the repeats of a trial warns about a repeat that produced nothing and names columns of the
+    result. Such a repeat of a trial is the null working, so the warning stays inside the trial. The value of the
+    trial is the summary of its repeats."""
+    import warnings
+    from neural_mi.analysis import permutation
+    x = torch.as_tensor(np.random.default_rng(0).standard_normal((200, 2, 1)), dtype=torch.float32)
+
+    def two_repeats(*args, **kwargs):
+        return [{'rows': [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.0, 'train_mi_raw': -0.02},
+                          {'config_id': 0, 'repeat_id': 1, 'estimate': 0.4, 'train_mi_raw': 0.38}],
+                 'details': {}, 'axis_keys': []}]
+
+    with pytest.warns(UserWarning, match='1 of 2 repeats produced nothing'):
+        summary = permutation.row_values(two_repeats()[0])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        values = permutation._trial((two_repeats, 'estimate', plan_of(x, x), {}, None, {}, True, 1, 'circular',
+                                     MIN_SHIFT))
+    assert caught == []
+    assert values == summary
+
+
 def test_a_trial_whose_network_fails_to_train_is_left_out_with_a_warning(monkeypatch):
     """A trial's networks train with their warnings off. A trial whose network fails to train gives NaN, the
     p_value leaves it out, and the call says how many trials gave no value."""

@@ -3216,3 +3216,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-73 The test of the message of an unknown encoder runs where torchvision is installed
 - [x] F-74 A result names its best rows, prints a summary for every configuration, exports values that JSON can store and gives every coefficient of a fit in its units
 - [x] F-75 The test of the null of spike trains in any order asserts what its docstring claims
+- [x] F-76 An analysis reports the studentised residual of its fit, says which rows its pairs drop, checks each side against the encoder that embeds it and announces the networks that it trains

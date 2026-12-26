@@ -360,6 +360,14 @@ def _precision_details(out, to_bits) -> Dict[str, Any]:
     return info
 
 
+def check_precision_settings(call) -> None:
+    """The number of the noise draws, reported in a call that draws no noise."""
+    if 'n_noise_draws' in call.set_by_caller and call.analysis_settings.get('corruption_method') != 'noise':
+        warnings.warn(
+            "These settings have no effect in this call and are ignored: coding_precision(n_noise_draws=...) "
+            "(coding_precision(corruption_method='noise') only).", UserWarning, stacklevel=user_stacklevel())
+
+
 def prepare_precision(call) -> Dict[str, Any]:
     """The settings of the analysis, with the empty value and the pad of each side from the records of the call."""
     return {'precision_kwargs': {**call.analysis_settings, **side_padding(call)}}

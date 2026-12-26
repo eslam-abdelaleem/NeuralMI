@@ -242,3 +242,85 @@ def test_a_threshold_above_one_is_refused():
                                          r"at least 0.0 and at most 1.0. It is 1.5."):
         nmi.mi(*_signals(x, t_x, y, t_y), window_size=0.1, estimator=nmi.Estimator('ksg'),
                show_progress=False, evaluation=nmi.Evaluation(warn_retained_window_fraction_below=1.5))
+
+
+# ---------------------------------------------------------------------------
+# The pairs of a quantity over time
+# ---------------------------------------------------------------------------
+
+def _signals_with_a_pause(seed=0):
+    """A source, a target and a third signal of 60 samples, each with one pause of 370 sample periods after its
+    first 30 samples."""
+    rng = np.random.default_rng(seed)
+    t = np.concatenate([np.arange(0, 30), np.arange(400, 430)]).astype(float)
+    return tuple(nmi.Continuous(rng.normal(size=(len(t), channels)), timestamps=t) for channels in (2, 2, 1))
+
+
+def _said_about_rows(call):
+    """The warnings of ``call`` about dropped rows and about a small sample."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        call()
+    texts = [' '.join(str(w.message).split()) for w in caught]
+    return [text for text in texts if 'rows were dropped (' in text], [text for text in texts if 'reach the estimator' in text]
+
+
+@pytest.mark.parametrize('extra, first, n_messages', [
+    ({}, '375 of 425 rows were dropped (88%)', 1),
+    ({'both_directions': True}, '375 of 425 rows were dropped (88%)', 1),
+    ({'lag': 2}, '377 of 423 rows were dropped (89%)', 1),
+    ({'permutation': nmi.Permutation(n_permutations=2)}, '375 of 425 rows were dropped (88%)', 1),
+    # The two values of the list give the message twice. The call shows it once and adds the note of the count.
+    ({'history_window': [3, 5]}, '373 of 427 rows were dropped (87%)', 2)])
+def test_the_pairs_of_a_quantity_over_time_say_which_rows_they_dropped(extra, first, n_messages):
+    """The pairs of the channels build their rows from the series of the call with its offsets. The call says which
+    rows the pairs dropped and that few rows reach the estimator, in the words of the same call without pairs. A
+    permutation test does not repeat the two messages."""
+    source, target, _ = _signals_with_a_pause()
+    settings = {**dict(history_window=5, estimator=nmi.Estimator('ksg'), seed=1, show_progress=False), **extra}
+    dropped, small = _said_about_rows(lambda: nmi.transfer_entropy(source=source, target=target, pairwise=True,
+                                                                   **settings))
+    assert len(dropped) == n_messages and len(small) == n_messages and dropped[0].startswith(first)
+    assert _said_about_rows(lambda: nmi.transfer_entropy(source=source, target=target, **settings)) == (dropped, small)
+
+
+def test_the_pairs_of_one_recording_and_of_a_conditional_quantity_say_which_rows_they_dropped():
+    """The pairs of the channels of one recording name the recording `x`. The pairs of a quantity with a third
+    signal name the three signals as the call without pairs names them."""
+    source, target, given = _signals_with_a_pause()
+    settings = dict(history_window=5, estimator=nmi.Estimator('ksg'), seed=1, show_progress=False)
+    dropped, small = _said_about_rows(lambda: nmi.transfer_entropy(source, pairwise=True, **settings))
+    assert len(dropped) == 1 and len(small) == 1
+    assert '374 of 425 rows were dropped (88%). The signal `x` has a pause' in dropped[0]
+    whole = _said_about_rows(lambda: nmi.conditional_transfer_entropy(source=source, target=target, given=given,
+                                                                      **settings))
+    of_pairs = _said_about_rows(lambda: nmi.conditional_transfer_entropy(source=source, target=target, given=given,
+                                                                         pairwise=True, **settings))
+    assert of_pairs == whole and '`source`' in whole[0][0] and '`target`' in whole[0][0] and '`given`' in whole[0][0]
+
+
+def test_every_pair_of_a_quantity_over_time_reads_the_rows_of_the_first(monkeypatch):
+    """Every pair builds its rows from the same series with the same offsets, so the rows of the first pair stand
+    for the rows of each in the messages of the call."""
+    from neural_mi.analysis import pairwise
+    built = []
+    original = pairwise._plan_of_a_pair
+
+    def keep(series, pair, *args, **kwargs):
+        out = original(series, pair, *args, **kwargs)
+        built.append((pair, len(out[0]), out[0].rows().get('retention')))
+        return out
+
+    monkeypatch.setattr(pairwise, '_plan_of_a_pair', keep)
+    rng = np.random.default_rng(2)
+    t_source = np.concatenate([np.arange(0, 200), np.arange(260, 430)]).astype(float)
+    t_target = np.concatenate([np.arange(0, 100), np.arange(130, 430)]).astype(float)
+    source = nmi.Continuous(rng.normal(size=(len(t_source), 3)), timestamps=t_source)
+    target = nmi.Continuous(rng.normal(size=(len(t_target), 2)), timestamps=t_target)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        nmi.transfer_entropy(source=source, target=target, pairwise=True, history_window=5,
+                             estimator=nmi.Estimator('ksg'), seed=1, show_progress=False)
+    pairs = {pair for pair, _, _ in built}
+    assert pairs == {(i, j) for i in range(3) for j in range(2)}
+    assert len({(rows, retention) for _, rows, retention in built}) == 1 and built[0][1] < 425

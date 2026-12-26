@@ -112,6 +112,37 @@ class TestTheArgumentsOfAFunction:
         assert not any('channel_split_method' in text
                        for text in _said(lambda: nmi.dimensionality(X, channel_split_method='spatial', **options)))
 
+    @pytest.mark.parametrize('method', [None, 'spatial'])
+    def test_the_lag_of_the_lagged_split_with_another_split(self, method):
+        """Only the lagged split reads ``temporal_lag``. The default split and a split that the caller names say
+        so. A call with `y` names the setting with the reason of every setting of a split."""
+        options = dict(embedding_dims=[1, 2], n_restarts=1, n_workers=1, training=nmi.Training(max_epochs=1),
+                       model=nmi.Model(hidden_dim=8), show_progress=False, seed=0)
+        split = {} if method is None else {'channel_split_method': method}
+        said = _said(lambda: nmi.dimensionality(X, temporal_lag=5, **split, **options))
+        assert ("These settings have no effect in this call and are ignored: dimensionality(temporal_lag=...) "
+                "(dimensionality(channel_split_method='lagged') only).") in said
+        said = _said(lambda: nmi.dimensionality(X, Y, temporal_lag=5, **options))
+        assert ("These settings have no effect in this call and are ignored: dimensionality(temporal_lag=...) "
+                "(with `y` every fit compares `x` and `y` and splits no channels).") in said
+        assert not any('(dimensionality(channel_split_method=' in text for text in said)
+        assert _unread(_said(lambda: nmi.dimensionality(X, channel_split_method='lagged', temporal_lag=5,
+                                                        **options))) == []
+        assert _unread(_said(lambda: nmi.dimensionality(X, **split, **options))) == []
+
+    @pytest.mark.parametrize('method', [None, 'rounding'])
+    def test_the_draws_of_noise_with_another_corruption(self, method):
+        """Only the corruption by noise draws ``n_noise_draws`` times. The rounding of the default and a rounding
+        that the caller names say so."""
+        options = dict(corruption_levels=[0.0, 0.5], **FAST)
+        named = {} if method is None else {'corruption_method': method}
+        said = _said(lambda: nmi.coding_precision(X, Y, n_noise_draws=3, **named, **options))
+        assert ("These settings have no effect in this call and are ignored: coding_precision(n_noise_draws=...) "
+                "(coding_precision(corruption_method='noise') only).") in said
+        assert _unread(_said(lambda: nmi.coding_precision(X, Y, corruption_method='noise', n_noise_draws=3,
+                                                          **options))) == []
+        assert _unread(_said(lambda: nmi.coding_precision(X, Y, **named, **options))) == []
+
     def test_equalize_rows_without_a_list_of_lags_or_windows(self):
         said = _said(lambda: nmi.mi(X, Y, equalize_rows=True, **KSG))
         assert any(text.startswith("equalize_rows=True has no effect here.") for text in said)
