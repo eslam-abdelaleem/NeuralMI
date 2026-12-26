@@ -116,6 +116,23 @@ def test_data_in_tiny_units_are_scaled_and_a_constant_channel_is_not():
     assert scaler.shift[1] == pytest.approx(3e-12)
 
 
+@pytest.mark.parametrize('dtype', [torch.float64, torch.float32])
+@pytest.mark.parametrize('value', [0.1, 0.3, 0.7, 5.0])
+def test_a_channel_of_one_value_keeps_a_scale_of_one_whatever_its_value(value, dtype):
+    """A centred channel of one value does not vary, so it keeps a scale of 1. In 64 bits the arithmetic gives such a
+    channel a standard deviation above zero for many values. The channel is alone, beside noise of the scale 1 or
+    beside noise of the scale 1e-9. The channel that varies keeps its standard deviation as its scale."""
+    noise = torch.as_tensor(np.random.default_rng(0).standard_normal(2000))
+    column = torch.full((2000,), value, dtype=torch.float64)
+    for columns in ([column], [column, noise], [column, 1e-9 * noise]):
+        x = torch.stack(columns, dim=1).to(dtype)[:, :, None]
+        scaler = ChannelScaling(len(columns))
+        scaler.fit(x)
+        assert scaler.scale[0] == 1.0 and scaler.shift[0] == pytest.approx(value)
+        if len(columns) == 2:
+            assert float(scaler.scale[1]) == pytest.approx(float(x[:, 1].double().std()), rel=1e-5)
+
+
 # ---------------------------------------------------------------------------
 # Building the networks
 # ---------------------------------------------------------------------------

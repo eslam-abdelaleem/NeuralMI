@@ -13,7 +13,7 @@ import numpy as np
 import torch
 
 from neural_mi.config import SIGNALS
-from neural_mi.data.arrays import not_finite, not_finite_text
+from neural_mi.data.arrays import not_finite, not_finite_text, refuse_not_finite
 from neural_mi.defaults import CHECK_SETTINGS, setting
 from neural_mi.messages import logger, signal_name, streams_of_each_signal, user_stacklevel
 from neural_mi.data.processors import builds_its_rows
@@ -42,15 +42,19 @@ def _channel_view(chunk) -> np.ndarray:
     return np.moveaxis(array, 1, -1).reshape(-1, array.shape[1])
 
 
-def _channel_moments(data, rows: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _channel_moments(data, rows: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Whether every value of each channel is finite, and each channel's mean and standard deviation over
     every row, read in stretches of ``rows`` rows whose moments combine exactly (Chan et al.), so no more
-    than one stretch is copied at a time."""
-    finite, n, mean, m2 = None, 0, None, None
+    than one stretch is copied at a time. The smallest and the largest value of each channel follow, for the
+    judgement of the constant channels (:func:`neural_mi.transforms.constant_channels`)."""
+    finite, n, mean, m2, lowest, highest = None, 0, None, None, None, None
     for start in range(0, len(data), rows):
         block = _channel_view(data[start:start + rows]).astype(float)
         ok = np.isfinite(block).all(axis=0)
         finite = ok if finite is None else finite & ok
+        low, high = block.min(axis=0), block.max(axis=0)
+        lowest = low if lowest is None else np.minimum(lowest, low)
+        highest = high if highest is None else np.maximum(highest, high)
         count, block_mean = len(block), block.mean(axis=0)
         block_m2 = ((block - block_mean) ** 2).sum(axis=0)
         if mean is None:
@@ -60,7 +64,7 @@ def _channel_moments(data, rows: int) -> Tuple[np.ndarray, np.ndarray, np.ndarra
         mean = mean + delta * count / total
         m2 = m2 + block_m2 + delta ** 2 * n * count / total
         n = total
-    return finite, mean, np.sqrt(m2 / max(n, 1))
+    return finite, mean, np.sqrt(m2 / max(n, 1)), lowest, highest
 
 
 def _shapes(columns: np.ndarray, std: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
@@ -92,12 +96,7 @@ def refuse_values_that_are_not_finite(streams) -> None:
     signal. The message gives the argument, the count and the channels (:func:`neural_mi.data.arrays.not_finite`).
     ``streams`` maps the name of each stream to its :class:`neural_mi.data.plan.Stream`."""
     for name, stream in streams.items():
-        spike_times = stream.processor == 'spike'
-        count, channels = not_finite(stream.data, spike_times)
-        if count:
-            what = 'spike time' if spike_times else 'value'
-            raise ValueError(f"{signal_name(name)} holds {not_finite_text(count, channels, spike_times)}. Remove "
-                             f"{'' if spike_times else 'or fill '}each such {what} before the call.")
+        refuse_not_finite(signal_name(name), stream.data, spike_times=stream.processor == 'spike')
 
 
 def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]], *, quantity: str,
@@ -154,7 +153,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             kept = ~np.asarray(marks, dtype=bool)
             data = data[torch.as_tensor(kept)] if torch.is_tensor(data) else np.asarray(data)[kept]
         scaled = bool((encoder_scales or {}).get(name, False))
-        finite, mean, std = _channel_moments(data, rows)
+        finite, mean, std, lowest, highest = _channel_moments(data, rows)
         if not finite.all():
             # The call refused such values in the signals themselves (validation.refuse_values_that_are_not_finite),
             # so a transform of the preprocessing made these.
@@ -164,7 +163,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                              f"{'it' if count == 1 else 'them'}. A transform must give finite values.")
         if name not in firsts:
             continue
-        constant = np.flatnonzero(constant_channels(std)).tolist()
+        constant = np.flatnonzero(constant_channels(std, lowest, highest)).tolist()
         if constant:
             warnings.warn(
                 f"The signal {signal_name(name)} has constant channel(s) {constant}. They carry no information and, under "

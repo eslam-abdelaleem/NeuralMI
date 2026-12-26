@@ -12,12 +12,16 @@ Every log-determinant reads a block of one matrix, the correlation matrix of all
 diagonal. The value is invariant to the scale of each channel, so the correlation matrix gives the value of the
 covariance. The ridge keeps each logarithm finite when channels are collinear. A direction without variance then
 has the ridge as its eigenvalue in every block that holds it, so its logarithm cancels between the blocks.
+
+Rows with a value that is NaN or infinite have no covariance, so :func:`gaussian_mi` and :func:`gaussian_cmi` refuse
+them. The message gives the argument, the count of such values and their channels.
 """
 import warnings
 from typing import Optional, Sequence
 
 import numpy as np
 
+from neural_mi.data.arrays import refuse_rows_that_are_not_finite
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
 from neural_mi.messages import user_stacklevel
 from neural_mi.places import check_value
@@ -97,6 +101,7 @@ def gaussian_mi(x, y, ridge_fraction: float = default_of('ridge_fraction'),
     The task passes it to every estimator.
     """
     _check_options('gaussian_mi', ridge_fraction, warn_rows_per_dimension_below)
+    refuse_rows_that_are_not_finite(x=x, y=y)
     x, y = _flat(x), _flat(y)
     _check_rows(len(x), x.shape[1] + y.shape[1], warn_rows_per_dimension_below)
     matrix = _correlation([x, y], ridge_fraction)
@@ -113,6 +118,7 @@ def gaussian_cmi(x, y, z, ridge_fraction: float = default_of('ridge_fraction'),
     For transfer entropy this value is half the Granger causality statistic.
     """
     _check_options('gaussian_cmi', ridge_fraction, warn_rows_per_dimension_below)
+    refuse_rows_that_are_not_finite(x=x, y=y, z=z)
     x, y, z = _flat(x), _flat(y), _flat(z)
     _check_rows(len(x), x.shape[1] + y.shape[1] + z.shape[1], warn_rows_per_dimension_below)
     matrix = _correlation([x, y, z], ridge_fraction)

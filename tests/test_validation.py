@@ -324,6 +324,76 @@ def test_the_count_reads_parts_that_form_no_single_array():
     assert not_finite((first, second)) == (1, [0])
 
 
+_ROWS = {name: np.random.default_rng(seed).normal(size=(400, 2)) for name, seed in (('x', 11), ('y', 12), ('z', 13))}
+_DIRECT = {
+    'ksg_mi': (nmi.estimators.ksg_mi, ('x', 'y'), [dict(gaussianize=True), dict(gaussianize=False),
+                                                    dict(exclusion_window=0), dict(gaussianize=False, exclusion_window=0)]),
+    'ksg_cmi': (nmi.estimators.ksg_cmi, ('x', 'y', 'z'), [dict(gaussianize=True), dict(gaussianize=False)]),
+    'gaussian_mi': (nmi.estimators.gaussian_mi, ('x', 'y'), [dict()]),
+    'gaussian_cmi': (nmi.estimators.gaussian_cmi, ('x', 'y', 'z'), [dict()]),
+}
+
+
+@pytest.mark.parametrize('value', [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize('function', sorted(_DIRECT))
+def test_a_direct_call_of_an_estimator_refuses_a_value_that_is_not_finite(function, value):
+    """A direct call of an estimator without a network refuses rows with a value that is NaN or infinite in each of
+    its arguments, as a call of the library refuses such a signal. The message gives the argument, the count and the
+    channel. Both values of gaussianize and both kinds of exclusion_window give the refusal."""
+    import warnings
+    fn, arguments, settings = _DIRECT[function]
+    for bad in arguments:
+        rows = [_ROWS[name].copy() for name in arguments]
+        rows[arguments.index(bad)][7, 1] = value
+        for options in settings:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter('always')
+                with pytest.raises(ValueError) as stopped:
+                    fn(*rows, **options)
+            assert str(stopped.value) == (f"`{bad}` holds 1 value that is NaN or infinite, in channel 1. Remove or fill "
+                                          f"each such value before the call.")
+            assert not caught
+
+
+def test_the_refusal_of_a_direct_call_reads_every_form_of_rows():
+    """The rows of a direct call are an array, a tensor or a list, of samples or of windows. The refusal counts the
+    values and names the channels on the second axis."""
+    import torch
+    from neural_mi.estimators import gaussian_mi, ksg_cmi, ksg_mi
+    x, y = _ROWS['x'], _ROWS['y'].copy()
+    y[[7, 8, 300], [0, 1, 1]] = np.nan, np.inf, np.nan
+    message = "`y` holds 3 values that are NaN or infinite, in channels \\[0, 1\\]"
+    for rows in (y, torch.tensor(y), y.tolist(), y.astype(np.float32)):
+        for call in (lambda: ksg_mi(x, rows), lambda: gaussian_mi(x, rows), lambda: ksg_cmi(x, rows, _ROWS['z'])):
+            with pytest.raises(ValueError, match=message):
+                call()
+    windows = np.random.default_rng(14).normal(size=(400, 3, 4))
+    windows[100, 2, 1] = np.nan
+    with pytest.raises(ValueError, match="`x` holds 1 value that is NaN or infinite, in channel 2"):
+        ksg_mi(windows, x)
+    with pytest.raises(ValueError, match="`y` holds 1 value that is NaN or infinite, in channel 2"):
+        gaussian_mi(x, windows)
+    with pytest.raises(ValueError, match="`x` holds 800 values that are NaN or infinite, in channels \\[0, 1\\]"):
+        ksg_mi(np.full((400, 2), np.nan), x)
+
+
+def test_a_direct_call_computes_in_64_bits_and_a_call_passes_rows_of_32_bits():
+    """A value beyond the range of 32 bits is infinite in the rows of a call, so a call refuses it. A direct call of
+    an estimator computes in 64 bits. The value is a finite number there, so the direct call reads it. Rows of
+    integers have no such value."""
+    from neural_mi.data.arrays import not_finite
+    from neural_mi.estimators import gaussian_mi, ksg_mi
+    x, y = _ROWS['x'], _ROWS['y'].copy()
+    y[7, 1] = 1e39
+    assert not_finite(y) == (1, [1]) and not_finite(y, in_single_precision=False) == (0, [])
+    assert np.isfinite(ksg_mi(x, y, exclusion_window=0)) and np.isfinite(gaussian_mi(x, y))
+    with pytest.raises(ValueError, match="`y` holds 1 value that is NaN or infinite, in channel 1"):
+        nmi.mi(x, y, estimator=Estimator('gaussian'), show_progress=False)
+    whole = (100 * x).astype(int)
+    assert not_finite(whole, in_single_precision=False) == (0, [])
+    assert np.isfinite(gaussian_mi(whole, (100 * _ROWS['y']).astype(int)))
+
+
 def test_a_padding_value_that_is_not_finite_is_refused():
     """The value of an empty slot of a spike window reaches the rows, so it is checked as a value of a signal."""
     spikes = [np.sort(np.random.default_rng(4).uniform(0, 4, 60)) for _ in range(2)]

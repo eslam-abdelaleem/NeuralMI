@@ -37,25 +37,28 @@ def is_spike_input(data) -> bool:
     )
 
 
-def not_finite(data, spike_times: bool = False) -> Tuple[int, List[int]]:
+def not_finite(data, spike_times: bool = False, in_single_precision: bool = True) -> Tuple[int, List[int]]:
     """The count of the values of ``data`` that are NaN or infinite in the rows of a call, and the channels that hold
     them.
 
     The rows of a call hold numbers of 32 bits, so a value beyond their range, such as 1e300, is infinite there and
-    counts as well. ``data`` is an array whose second axis holds the channels, of samples ``(n, channels)`` or of rows
-    ``(n, channels, window)``, or, with ``spike_times``, a list with one array of spike times for each channel.
-    A one-dimensional array is one channel. Data of objects is read as numbers, so None counts as NaN. Data that
-    are no numbers have no such values here, because the check of their type refuses them.
+    counts as well. ``in_single_precision=False`` is for a reader that computes in 64 bits, as an estimator without a
+    network does in a direct call. Such a value is finite there and does not count. ``data`` is an array whose second
+    axis holds the channels, of samples ``(n, channels)`` or of rows ``(n, channels, window)``, or, with
+    ``spike_times``, a list with one array of spike times for each channel. A one-dimensional array is one channel.
+    Data of objects is read as numbers, so None counts as NaN. Data that are no numbers have no such values here,
+    because the check of their type refuses them.
     """
+    finite = _in_rows if in_single_precision else np.isfinite
     if spike_times:
-        counts = [int(np.size(times)) - int(_in_rows(np.asarray(times, dtype=float)).sum()) for times in data]
+        counts = [int(np.size(times)) - int(finite(np.asarray(times, dtype=float)).sum()) for times in data]
     else:
         try:
             values = data.detach().cpu().numpy() if torch.is_tensor(data) else np.asarray(data)
         except (ValueError, TypeError):
             # Parts that form no single array, such as the two parts of the rows of a joint term, are read one by
             # one. Their channels are given by their place in each part.
-            parts = [not_finite(part) for part in data]
+            parts = [not_finite(part, in_single_precision=in_single_precision) for part in data]
             return sum(count for count, _ in parts), sorted({c for _, channels in parts for c in channels})
         if values.dtype == object:
             # Data of objects, such as a list that holds None, is read as numbers. None is then NaN.
@@ -65,7 +68,7 @@ def not_finite(data, spike_times: bool = False) -> Tuple[int, List[int]]:
                 return 0, []
         if not np.issubdtype(values.dtype, np.inexact):
             return 0, []
-        bad = ~_in_rows(values)
+        bad = ~finite(values)
         counts = [int(bad.sum())] if bad.ndim < 2 else bad.sum(axis=tuple(a for a in range(bad.ndim) if a != 1)).tolist()
     return int(sum(counts)), [channel for channel, count in enumerate(counts) if count]
 
@@ -87,6 +90,26 @@ def not_finite_text(count: int, channels: List[int], spike_times: bool = False) 
     many = f"1 {kind} that is" if count == 1 else f"{count} {kind}s that are"
     where = f"channel {channels[0]}" if len(channels) == 1 else f"channels {channels}"
     return f"{many} NaN or infinite, in {where}"
+
+
+def refuse_not_finite(named: str, data, spike_times: bool = False, in_single_precision: bool = True) -> None:
+    """Stop when ``data`` has a value that is NaN or infinite (:func:`not_finite`). The message gives the argument
+    that took the data, the count of such values and their channels. ``named`` is the argument as the message writes
+    it, as in '`x`'."""
+    count, channels = not_finite(data, spike_times, in_single_precision)
+    if count:
+        what = 'spike time' if spike_times else 'value'
+        raise ValueError(f"{named} holds {not_finite_text(count, channels, spike_times)}. Remove "
+                         f"{'' if spike_times else 'or fill '}each such {what} before the call.")
+
+
+def refuse_rows_that_are_not_finite(**rows) -> None:
+    """Refuse the rows of a direct call of an estimator without a network when they have a value that is NaN or
+    infinite, as a call of the library refuses such a signal (:func:`refuse_not_finite`). ``rows`` gives the rows
+    under the name of their argument. Such an estimator computes in 64 bits, so a value beyond the range of 32 bits
+    is a finite number for it."""
+    for name, data in rows.items():
+        refuse_not_finite(f"`{name}`", data, in_single_precision=False)
 
 
 def float_tensor(data) -> torch.Tensor:

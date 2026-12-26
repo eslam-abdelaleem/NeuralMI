@@ -30,6 +30,9 @@ the autocorrelation time of the rows: the first lag at which the correlation of
 each column with itself that many rows later, averaged over the columns, falls
 below 1/e.
 
+A value that is NaN or infinite has no distance to another row, so :func:`ksg_mi` and :func:`ksg_cmi` refuse rows
+with such a value. The message gives the argument, the count of such values and their channels.
+
 The implementations checked against are ``bmi`` (Czyż et al., 2023), JIDT
 (Lizier, 2014) and scikit-learn's ``mutual_info_regression``.
 """
@@ -41,6 +44,7 @@ import torch
 from scipy.spatial import cKDTree
 from scipy.special import digamma
 
+from neural_mi.data.arrays import refuse_rows_that_are_not_finite
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
 from neural_mi.messages import user_stacklevel
 from neural_mi.parallel import in_worker, process_threads
@@ -231,6 +235,7 @@ def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool
     """
     _check_options('ksg_mi', n_neighbors=n_neighbors, gaussianize=gaussianize, exclusion_window=exclusion_window,
                    warn_tied_fraction_above=warn_tied_fraction_above)
+    refuse_rows_that_are_not_finite(x=x, y=y)
     rng = np.random.default_rng(_NOISE_SEED if seed is None else seed)
     w = _resolve_exclude(exclusion_window, (x, y))
     _check_rows(len(x), n_neighbors, w)
@@ -251,6 +256,7 @@ def ksg_cmi(x, y, z, n_neighbors: int = default_of('n_neighbors'), gaussianize: 
     """
     _check_options('ksg_cmi', n_neighbors=n_neighbors, gaussianize=gaussianize, exclusion_window=exclusion_window,
                    warn_tied_fraction_above=warn_tied_fraction_above)
+    refuse_rows_that_are_not_finite(x=x, y=y, z=z)
     rng = np.random.default_rng(_NOISE_SEED if seed is None else seed)
     w = _resolve_exclude(exclusion_window, (x, y, z))
     _check_rows(len(x), n_neighbors, w)

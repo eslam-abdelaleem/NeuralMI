@@ -3221,3 +3221,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-78 The pairs of one recording drop a row that reads a missing row through either channel, count the rows of the recording once and stop when no row is left
 - [x] F-79 The permutation test of the pairs of a quantity over time moves the rows that each pair built, reads no row without a sample and checks the room of these rows
 - [x] F-80 A call of the pairs of one recording describes the recording once and counts each of its windows once
+- [x] F-81 The library refuses a value that is NaN or infinite in a direct call of an estimator and judges a channel of one value as constant whatever its value

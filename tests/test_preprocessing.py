@@ -70,6 +70,79 @@ class TestTransforms:
         assert columns_without_variance(np.c_[noise, 1e-12 * noise]).tolist() == [False, False]
         assert columns_without_variance(np.empty((0, 2))).tolist() == [True, True]
 
+    @pytest.mark.parametrize('dtype', [np.float64, np.float32])
+    @pytest.mark.parametrize('value', [0.1, 0.3, 0.7, 5.0, 1e6 + 0.1])
+    def test_std_leaves_a_channel_of_one_value_unscaled_whatever_its_value(self, value, dtype):
+        """A channel of one value is constant, so Standardize centres it and divides it by 1. The channel is then 0 in
+        every row. The arithmetic gives such a channel a mean that is not its value and a standard deviation above
+        zero for many values, as 1.4e-17 for 2000 values of 0.1 in 64 bits. The channel is alone, beside noise of the
+        scale 1 or beside noise of the scale 1e-9."""
+        noise = np.random.default_rng(0).standard_normal(2000)
+        column = np.full(2000, value)
+        for data in (np.c_[column], np.c_[column, noise], np.c_[column, 1e-9 * noise], np.c_[column, column]):
+            data = data.astype(dtype)
+            fitted = Standardize().fit(data)
+            assert fitted.scale_[0] == 1.0 and fitted.mean_[0] == data[0, 0]
+            assert np.all(fitted.transform(data)[:, 0] == 0)
+        varies = np.c_[column, noise].astype(dtype)
+        fitted = Standardize().fit(varies)
+        assert fitted.scale_[1] == pytest.approx(varies[:, 1].std()) and fitted.mean_[1] == varies.mean(axis=0)[1]
+
+    @pytest.mark.parametrize('scale', [1.0, 1e-9])
+    @pytest.mark.parametrize('value', [0.1, 0.3, 0.7, 5.0])
+    def test_zca_and_ar_centre_a_channel_of_one_value_only(self, value, scale):
+        """A channel of one value has no variance to sphere and no past to predict from. ZCA and ARWhitening centre it,
+        so it is 0 in every row, alone and beside noise. Each gives the other channels what it gives them without the
+        channel."""
+        noise = scale * _ar2(n=2000, seed=1)
+        column = np.full((2000, 1), value)
+        for make in (ZCA, ARWhitening, lambda: ARWhitening(order=3)):
+            assert np.all(make().fit(column).transform(column) == 0)
+            out = make().fit(np.hstack([column, noise])).transform(np.hstack([column, noise]))
+            assert np.all(out[:, 0] == 0)
+            assert np.allclose(out[:, 1:], make().fit(noise).transform(noise), rtol=1e-9, atol=0)
+        fitted = ARWhitening().fit(np.hstack([column, noise]))
+        assert len(fitted.coefficients_[0]) == 0 and fitted.predicted_[0] == 0.0 and fitted.predicted_[1] > 0.5
+
+    def test_ar_centres_a_channel_of_one_value_beside_rows_without_a_value(self):
+        """A row without a value (NaN) takes no part in the fit. A channel with one value in every other row is
+        centred only. The filter gives it 0 in each row with a value."""
+        series = _ar2(n=600, seed=2)
+        series[[5, 77, 300]] = np.nan
+        data = np.c_[np.where(np.isnan(series[:, 0]), np.nan, 0.1), series[:, 1]]
+        out = ARWhitening().fit(data).transform(data)
+        assert np.all(out[np.isfinite(data[:, 0]), 0] == 0) and np.isnan(out[[5, 77, 300], 0]).all()
+
+    @pytest.mark.parametrize('value', [0.1, 0.3, 0.7, 5.0, 1e6 + 0.1])
+    @pytest.mark.parametrize('scale', [1.0, 1e-9])
+    def test_pca_gives_a_channel_of_one_value_the_component_without_variance(self, value, scale):
+        """A channel of one value is 0 in every row once it is centred, so it adds no variance to any axis. PCA gives
+        it the last component, 0 in every row. The other components are the components of the other channels alone.
+        The sign of a component is free, so the sizes are compared."""
+        noise = scale * np.random.default_rng(0).standard_normal((2000, 2))
+        data = np.c_[np.full(2000, value), noise]
+        out, alone = PCA().fit(data).transform(data), PCA().fit(noise).transform(noise)
+        assert np.all(out[:, 2] == 0)
+        assert np.allclose(np.abs(out[:, :2]), np.abs(alone), rtol=1e-9, atol=1e-12 * scale)
+        column = np.full((2000, 1), value)
+        assert np.all(PCA().fit(column).transform(column) == 0)
+
+    def test_a_channel_that_varies_a_little_is_judged_by_its_share_of_the_largest_spread(self):
+        """The smallest and the largest value settle only a channel of one value. A channel with two values varies.
+        Alone it is scaled. Beside a channel whose spread is more than 1e8 times its own it counts as constant."""
+        from neural_mi.transforms import CONSTANT_SHARE, constant_channels
+        two = np.where(np.arange(2000) < 1000, 0.1, 0.1 + 1e-12)
+        noise = np.random.default_rng(0).standard_normal(2000)
+        assert Standardize().fit(np.c_[two]).scale_[0] == pytest.approx(5e-13, rel=1e-3)
+        assert Standardize().fit(np.c_[two, noise]).scale_[0] == 1.0
+        assert Standardize().fit(np.c_[two, 1e-6 * noise]).scale_[0] == pytest.approx(5e-13, rel=1e-3)
+        # The judgement itself: the ends of a channel change it only where they are equal.
+        std, low, high = np.array([1.4e-17, 1.0]), np.array([0.1, -3.0]), np.array([0.1, 3.0])
+        assert constant_channels(std[:1]).tolist() == [False] and constant_channels(std[:1], low[:1], high[:1]).tolist() == [True]
+        assert constant_channels(np.array([1e-9, 3e-15]), np.array([-3e-9, 0.1]), np.array([3e-9, 0.1])).tolist() == [False, True]
+        assert constant_channels(std, low, high).tolist() == [True, False] == constant_channels(std).tolist()
+        assert constant_channels(np.array([2 * CONSTANT_SHARE, 1.0]), np.array([0.0, 0.0]), np.array([1.0, 1.0])).tolist() == [False, False]
+
     def test_zca_spheres(self):
         rng = np.random.default_rng(1)
         data = rng.standard_normal((2000, 3)) @ np.array([[2, 0, 0], [1, 1, 0], [0, 3, 0.5]])
@@ -308,6 +381,68 @@ class TestTheRowsPartOfTheCheck:
         assert 'Their scale is x ' in caplog.text
 
 
+class TestTheCheckFindsAChannelOfOneValue:
+    """The check warns about a constant channel. A channel of one value is constant in 64 bits and in 32 bits, whatever
+    the arithmetic gives as its standard deviation, alone and beside another channel."""
+
+    @staticmethod
+    def _signal(value, beside, dtype, shape):
+        noise = np.random.default_rng(3).standard_normal(2000)
+        columns = [np.full(2000, value)] + ([] if beside is None else [beside * noise])
+        data = np.c_[tuple(columns)].astype(dtype)
+        return data if shape == 'rows' else np.repeat(data[:400, :, None], 5, axis=2)
+
+    @pytest.mark.parametrize('shape', ['rows', 'windows'])
+    @pytest.mark.parametrize('dtype', [np.float64, np.float32])
+    @pytest.mark.parametrize('beside', [None, 1.0, 1e-9])
+    @pytest.mark.parametrize('value', [0.1, 0.3, 0.7, 5.0])
+    def test_in_every_precision_and_beside_every_channel(self, value, beside, dtype, shape):
+        _, messages = _caught(check_streams, {'x': self._signal(value, beside, dtype, shape)}, {}, quantity='q',
+                              rate=False)
+        assert any('The signal `x` has constant channel(s) [0]' in m for m in messages)
+        # The warnings about the offset and about one repeated value are for channels that vary.
+        assert not any('channel 0' in m.lower() and 'constant channel' not in m for m in messages)
+
+    @pytest.mark.parametrize('rows_at_once', [300, 500, 2000, 100000])
+    def test_over_several_stretches_of_rows(self, rows_at_once):
+        """The check reads the rows in stretches. A channel of one value over every stretch is constant. A channel
+        with one value in each half of the rows varies."""
+        checks = nmi.Preprocessing(check_rows_at_once=rows_at_once)
+        _, messages = _caught(check_streams, {'x': self._signal(0.1, None, np.float64, 'rows')}, {}, quantity='q',
+                              rate=False, preprocessing=checks)
+        assert any('The signal `x` has constant channel(s) [0]' in m for m in messages)
+        halves = np.where(np.arange(2000)[:, None] < 1000, 0.1, 0.2)
+        _, messages = _caught(check_streams, {'x': halves}, {}, quantity='q', rate=False, preprocessing=checks)
+        assert not any('constant channel' in m for m in messages)
+
+    @pytest.mark.parametrize('call', ['rows as given', 'a window', 'a quantity over time', 'the standard transform',
+                                      'zca', 'the autoregressive whitening'])
+    def test_on_each_route_of_a_call(self, call):
+        """A call warns about the channel on each of its routes: rows as given, a series that the window cuts, a
+        series of a quantity over time and a signal behind each transform that scales or filters a channel. The
+        channel has the value 0.1 in 64 bits and lies beside a channel of the scale 1e-9, so its standard deviation in
+        floating point is more than a share of 1e-8 of the largest. The estimate of the Gaussian estimator is that of
+        the signal without the channel."""
+        rng = np.random.default_rng(5)
+        x = 1e-9 * rng.standard_normal((600, 1))
+        y = 1e9 * x + rng.standard_normal((600, 1))
+        with_channel = np.c_[x, np.full(600, 0.1)]
+        kwargs = dict(estimator=nmi.Estimator('gaussian'), show_progress=False, seed=1)
+        run = {'rows as given': lambda data: nmi.mi(data, y, **kwargs),
+               'a window': lambda data: nmi.mi(data, y, window_size=2, **kwargs),
+               'a quantity over time': lambda data: nmi.transfer_entropy(source=data, target=y, history_window=2, **kwargs),
+               'the standard transform': lambda data: nmi.mi(
+                   data, y, preprocessing=nmi.Preprocessing(channel_transform='std'), **kwargs),
+               'zca': lambda data: nmi.mi(data, y, preprocessing=nmi.Preprocessing(channel_transform='zca'), **kwargs),
+               'the autoregressive whitening': lambda data: nmi.mi(
+                   data, y, window_size=2, preprocessing=nmi.Preprocessing(time_transform='ar'), **kwargs)}[call]
+        result, messages = _caught(run, with_channel)
+        assert any('The signal `' in m and 'has constant channel(s) [1]' in m for m in messages)
+        assert not any('warn_offset_above' in m or 'warn_constant_fraction_above' in m for m in messages)
+        alone, _ = _caught(run, x)
+        assert result.estimate == pytest.approx(alone.estimate, abs=1e-9)
+
+
 class TestTheCheckOnLargeStreams:
 
     def test_it_reads_every_row_one_stretch_at_a_time(self):
@@ -315,8 +450,9 @@ class TestTheCheckOnLargeStreams:
         rng = np.random.default_rng(19)
         x = rng.standard_normal((100, 2))
         x[:40, 1] = 2.0                       # constant over the first stretch only
-        finite, mean, std = _channel_moments(x, 40)
+        finite, mean, std, lowest, highest = _channel_moments(x, 40)
         assert finite.all() and np.allclose(mean, x.mean(axis=0)) and np.allclose(std, x.std(axis=0))
+        assert np.array_equal(lowest, x.min(axis=0)) and np.array_equal(highest, x.max(axis=0))
         _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False,
                               preprocessing=nmi.Preprocessing(check_rows_at_once=40))
         assert not any('constant channel' in m for m in messages)

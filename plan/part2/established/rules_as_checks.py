@@ -8,7 +8,7 @@ The first check turns sentences of the pages into comparisons of two calls. `ref
 configuration of a grid computes what a separate call with its settings computes". It also says "A configuration
 also gives the same number alone or in a grid, in any order, and whether a setting is passed in the call or as a
 grid value." The script builds its calls from the twelve functions of a quantity, from eleven keys that a call can
-vary and from six arguments that a call can add to a list. It has eleven kinds of check.
+vary and from six arguments that a call can add to a list. It has thirteen kinds of check.
 
 - a list against separate calls: each value of a list returns what the call with that value returns
 - the order of a list: the list written the other way returns the same values
@@ -24,6 +24,10 @@ vary and from six arguments that a call can add to a list. It has eleven kinds o
   on two signals returns the p-value and the trials of the test of the call of its two channels
 - one description of each signal: no message of a call with `pairwise` on one recording repeats a sentence that names
   a signal or lists one signal twice
+- the value of a constant channel: a call on a signal with a channel of one value returns the estimate and the
+  warnings of the call with another value of that channel
+- the refusal of a direct call: a direct call of an estimator without a network refuses rows with a value that is NaN
+  or infinite with the text of the call of the library on the same rows
 
 The step F-78 of `7_audit_before_release.md` added the ninth kind on 26 Dec 2026. The page says "`pairwise=True`
 estimates the quantity for each pair of channels". The eight kinds had no call that compares a pair with its two
@@ -40,6 +44,16 @@ windows "The message gives the number of the dropped windows of each signal with
 check "For each signal, the check gives the channel count and the range of the channel scales." The ten kinds read
 no message of a call. Under a lag the pairs of one recording described the recording twice in these two messages
 until that step. On commit 1bfdfde the kind fails for the 16 of its 32 calls that have a lag.
+
+The step F-81 added the twelfth and the thirteenth kind on 26 Dec 2026. `reference/MESSAGES.md` says "A constant
+channel carries no information. The transforms leave it unscaled." The eleven kinds had no signal with a constant
+channel. The twelfth kind gives a channel of 64 bits the value 0.1, 0.3 or 0.7 and compares the call with the call
+for the value 5. The channel lies alone, beside a channel of the scale 1 and beside a channel of the scale 1e-9.
+The calls are `mi` on rows as given, `mi` on windows and `transfer_entropy`, without a transform and under 'std',
+'zca', 'pca', 'copula' and 'ar', for the Gaussian estimator and for KSG. On commit a813f81 the kind fails for 53 of
+its 324 comparisons. `reference/USING.md` says of the direct functions of the two estimators "They refuse rows with
+a value that is NaN or infinite, as a call does." The eleven kinds had no direct call of an estimator. On commit
+a813f81 the thirteenth kind fails for its 30 comparisons.
 
 Every call uses the Gaussian estimator or KSG. Nothing is trained, so two calls can be compared digit by digit. A
 failure names the step of `6_audit_fixes.md` that has it, or it says that no step has it.
@@ -338,7 +352,8 @@ STEP_OF = (('F-42', lambda check, cell, text: (" bin_size " in cell or " sample_
            ('F-41', lambda check, cell, text: check == 'equalize_rows' and 'pairwise' in cell),
            ('F-78', lambda check, cell, text: check == 'a pair against the call of its two channels'),
            ('F-79', lambda check, cell, text: check == 'the null of a pair against the null of its two channels'),
-           ('F-80', lambda check, cell, text: check == 'one description of each signal'))
+           ('F-80', lambda check, cell, text: check == 'one description of each signal'),
+           ('F-81', lambda check, cell, text: check in ('the value of a constant channel', 'the refusal of a direct call')))
 
 
 class Checks:
@@ -608,6 +623,79 @@ def descriptions(check):
                                      f"{[text[:200] for text in twice[:1]]}")
 
 
+def outcome(call):
+    """What one call returns or the text of its refusal, and its warnings in the order of their texts."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        try:
+            value = call()
+            value = f"returns {value:.6f}" if isinstance(value, float) else alone(value)
+        except Exception as e:                                                # a refusal is a value of a check
+            value = f"{type(e).__name__}: {' '.join(str(e).split())}"
+    return value, sorted(' '.join(str(w.message).split()) for w in caught)
+
+
+def constants(check):
+    """The estimate and the warnings of a call on a signal with a channel of one value, for the values 0.1, 0.3 and
+    0.7 against the value 5. In 64 bits the mean of 400 values of 0.1 is not 0.1, so the arithmetic gives such a
+    channel a standard deviation above zero. The mean of 400 values of 5 is 5. The channel lies alone, beside a
+    channel of the scale 1 and beside a channel of the scale 1e-9. Y follows the other channel of X."""
+    rng = np.random.default_rng(5)
+    drive, noise = rng.standard_normal((N, 1)), rng.standard_normal((N, 1))
+    places = {'alone': None, 'beside a channel of the scale 1': 1.0, 'beside a channel of the scale 1e-9': 1e-9}
+    transforms = {'no transform': None, "channel_transform='std'": nmi.Preprocessing(channel_transform='std'),
+                  "channel_transform='zca'": nmi.Preprocessing(channel_transform='zca'),
+                  "channel_transform='pca'": nmi.Preprocessing(channel_transform='pca'),
+                  "channel_transform='copula'": nmi.Preprocessing(channel_transform='copula'),
+                  "time_transform='ar'": nmi.Preprocessing(time_transform='ar')}
+    routes = {'mi on rows as given': ('mi', {}, drive + noise), 'mi with window_size=2': ('mi', {'window_size': 2}, drive + noise),
+              'transfer_entropy with history_window=2': ('transfer_entropy', {'history_window': 2}, np.roll(drive, 1, axis=0) + noise)}
+    for route, (fn, own, y) in routes.items():
+        for transform, preprocessing in transforms.items():
+            for name in ('gaussian', 'ksg'):
+                for place, scale in places.items():
+                    cell, got = f"{route}, {transform}, '{name}', the channel {place}", {}
+                    for value in (5.0, 0.1, 0.3, 0.7):
+                        channel = np.full((N, 1), value)
+                        x = channel if scale is None else np.hstack([channel, scale * drive])
+                        signals_of_the_call = ((x, y), {}) if fn == 'mi' else ((), {'source': x, 'target': y})
+                        settings = {**own, 'preprocessing': preprocessing, 'estimator': nmi.Estimator(name), **QUIET}
+                        got[value] = outcome(lambda: getattr(nmi, fn)(*signals_of_the_call[0], **signals_of_the_call[1], **settings))
+                        check.record[f"a channel of one value | {cell} | the value {value:g}"] = (
+                            f"{shown(got[value][0])} | {len(got[value][1])} warnings")
+                    for value in (0.1, 0.3, 0.7):
+                        (a, said_a), (b, said_b) = got[value], got[5.0]
+                        agree = a == b if isinstance(a, str) or isinstance(b, str) else same(a, b)
+                        differs = next((text for text in said_a + said_b if (text in said_a) != (text in said_b)), '')
+                        check('the value of a constant channel', f"{cell}, the value {value:g}", agree and said_a == said_b,
+                              f"the value {value:g}: {shown(a)[:70]}, the value 5: {shown(b)[:70]}, "
+                              f"a warning of one of the two calls only: {differs[:110]!r}")
+
+
+def refusals(check):
+    """The refusal of a direct call of an estimator without a network against the refusal of the call of the library
+    on the same rows. One value of one argument is NaN, infinite or minus infinite. The call of the library names
+    the third signal `given`, and the direct call names it `z`."""
+    from neural_mi import estimators
+    rng = np.random.default_rng(7)
+    clean = {name: rng.standard_normal((N, 2)) for name in ('x', 'y', 'z')}
+    calls = {'ksg_mi': ('mi', 'ksg', ('x', 'y')), 'ksg_cmi': ('conditional_mi', 'ksg', ('x', 'y', 'z')),
+             'gaussian_mi': ('mi', 'gaussian', ('x', 'y')), 'gaussian_cmi': ('conditional_mi', 'gaussian', ('x', 'y', 'z'))}
+    for direct, (fn, name, names) in calls.items():
+        for bad in names:
+            for value in (np.nan, np.inf, -np.inf):
+                rows = {k: clean[k].copy() for k in names}
+                rows[bad][7, 1] = value
+                third = {'given': rows['z']} if 'z' in names else {}
+                alone_, _ = outcome(lambda: getattr(estimators, direct)(*(rows[k] for k in names)))
+                called, _ = outcome(lambda: getattr(nmi, fn)(rows['x'], rows['y'], **third, estimator=nmi.Estimator(name), **QUIET))
+                alone_, called = (v if isinstance(v, str) else 'returns a result' for v in (alone_, called))
+                cell = f"{direct}, {value} in `{bad}`"
+                check.record[f"the refusal of a direct call | {cell}"] = alone_[:150]
+                check('the refusal of a direct call', cell, alone_ == called.replace('`given`', '`z`') and 'ValueError' in alone_,
+                      f"the direct call: {alone_[:110]} | the call of the library: {called[:110]}")
+
+
 def labels(check):
     """Calls on kinds of data that the checks above do not have. They go into the record only."""
     rng = np.random.default_rng(3)
@@ -656,6 +744,8 @@ def main(arguments_of_the_run):
     pairs(check)
     nulls(check)
     descriptions(check)
+    constants(check)
+    refusals(check)
     labels(check)
     if arguments_of_the_run[:1] == ['record']:
         json.dump(check.record, open(arguments_of_the_run[1], 'w'), indent=0, sort_keys=True, default=str)

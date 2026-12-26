@@ -133,6 +133,26 @@ class TestEstimator:
             assert abs(ksg_mi(x, y)) < 0.05 and abs(ksg_cmi(x, y, z)) < 0.05
             assert ksg_mi(x, y) == pytest.approx(ksg_mi(x.astype(np.float32), y.astype(np.float32)), abs=1e-3)
 
+    def test_the_estimate_does_not_depend_on_the_value_of_a_column_of_one_value(self):
+        """A column of one value is centred to 0 whatever its value, so the search reads its tie-breaking noise alone.
+        In 64 bits the arithmetic gives 2000 values of 0.3 a mean that is not 0.3 and a standard deviation above
+        zero. Divided by that number the column lies at 1. The noise of 1e-8 is resolved more coarsely there than
+        at 0, so two rows can tie. The estimate then depended on the value of the column."""
+        rng = np.random.default_rng(1492)
+        first, second = rng.standard_normal((2000, 1)), rng.standard_normal((2000, 1))
+        y = first + second
+        values = (0.0, 0.1, 0.3, 0.7, 5.0, 1e6 + 0.1)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')        # the warning about the tied values of the constant columns
+            noise = [K.prepare(np.full((2000, 1), value), False, np.random.default_rng(0)) for value in values]
+            assert all(np.array_equal(noise[0], other) for other in noise[1:]) and np.abs(noise[0]).max() < 1e-7
+            for gaussianize in (True, False):
+                given = {ksg_cmi(np.hstack([first, np.full((2000, 1), 0.1)]), y, np.full((2000, 1), value),
+                                 gaussianize=gaussianize, exclusion_window=0) for value in values}
+                beside = {ksg_mi(np.hstack([first, np.full((2000, 1), value)]), y, gaussianize=gaussianize,
+                                 exclusion_window=0) for value in values}
+                assert len(given) == 1 and len(beside) == 1
+
     def test_rows_without_a_column_that_varies_have_no_autocorrelation_time(self):
         """The window of exclusion_window='auto' is the autocorrelation time of the rows. Rows that never vary have
         none, so the function refuses them with that reason and gives no warning of NumPy. The same rows run with a

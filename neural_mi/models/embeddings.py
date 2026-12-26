@@ -1314,7 +1314,12 @@ class ChannelScaling(nn.Module):
         square = ((x - shift.view(view)) ** 2) * real
         if self.mode == 'channel':
             spread = (square.sum(dim=dims) / (count - 1).clamp_min(1)).sqrt()
-            constant = torch.as_tensor(constant_channels(spread.cpu().numpy()), device=spread.device)
+            # A centred spread is the standard deviation, so a channel of one value has none, whatever the arithmetic
+            # gives (constant_channels). Without centring the spread is the root mean square about zero. A channel
+            # of one value that is not 0 has such a spread.
+            ends = ((x.amin(dim=dims).cpu().numpy(), x.amax(dim=dims).cpu().numpy()) if self.centre and x.numel()
+                    else ())
+            constant = torch.as_tensor(constant_channels(spread.cpu().numpy(), *ends), device=spread.device)
             scale = torch.where(constant, torch.ones_like(spread), spread)
         else:
             one = float((square.sum() / real.sum().clamp_min(1)).sqrt())
