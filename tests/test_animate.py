@@ -474,3 +474,155 @@ def test_animate_gives_the_reason_for_a_rigorous_result_and_for_an_estimator_wit
         rigorous.animate(show=False)
     with pytest.raises(ValueError, match="This result holds no training curve"):
         nmi.mi(x, y, estimator=nmi.Estimator('ksg'), show_progress=False).animate(show=False)
+
+
+# ---------------------------------------------------------------------------
+# animate() checks its arguments before it draws
+# ---------------------------------------------------------------------------
+
+def _said(call):
+    """The value of ``call`` and the texts of the warnings of the library that it gave."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        value = call()
+    return value, [str(w.message) for w in caught if 'Animation was deleted' not in str(w.message)]
+
+
+class TestAnimateChecksItsArguments:
+
+    def test_a_panel_that_does_not_exist_is_refused(self):
+        result = _make_result(include_spectrum=True)
+        with pytest.raises(ValueError, match=r"animate\(panels=\.\.\.\) must be a list of the panels 'mi', "
+                                             r"'spectral_metrics', 'spectrum' and 'embeddings'\. It is "
+                                             r"\['mi', 'spectrm'\]\. Did you mean 'spectrum'\?"):
+            animate_training(result, panels=['mi', 'spectrm'], show=False)
+        assert not plt.get_fignums()
+
+    def test_one_panel_can_be_given_by_its_name(self):
+        anim, said = _said(lambda: animate_training(_make_result(), panels='mi', show=False))
+        assert [ax.get_title() for ax in anim._fig.axes] == ['Training History'] and not said
+        plt.close('all')
+
+    @pytest.mark.parametrize('panel', ['spectral_metrics', 'spectrum'])
+    def test_a_panel_without_its_recording_is_left_out_and_the_call_says_so(self, panel):
+        """The repeat holds no spectrum of the embeddings. The embedding panel has the same warning."""
+        anim, said = _said(lambda: animate_training(_make_result(), panels=['mi', panel], show=False))
+        assert [ax.get_title() for ax in anim._fig.axes] == ['Training History']
+        assert said == [f"panels includes '{panel}' but this repeat holds no 'embedding_spectrum_history'. Pass "
+                        f"Output(track_embedding_spectrum=True) to record the spectrum of the embeddings per epoch. "
+                        f"Removing the '{panel}' panel."]
+        plt.close('all')
+
+    def test_the_spectrum_panel_needs_the_spectrum_in_the_recording(self):
+        """A recording with the participation ratio alone draws the spectral metrics and no spectrum."""
+        anim, said = _said(lambda: animate_training(_make_result(include_spectral=True),
+                                                    panels=['spectral_metrics', 'spectrum'], show=False))
+        assert [ax.get_title() for ax in anim._fig.axes] == ['Spectral Dimensionality']
+        assert len(said) == 1 and "panels includes 'spectrum'" in said[0]
+        plt.close('all')
+
+    def test_the_panels_that_hold_their_recordings_are_all_drawn(self):
+        pytest.importorskip('sklearn')
+        result = _make_result(include_spectrum=True, embedding_dim=8)
+        anim, said = _said(lambda: animate_training(
+            result, panels=['mi', 'spectral_metrics', 'spectrum', 'embeddings'], show=False))
+        assert len(anim._fig.axes) == 4 and not said
+        plt.close('all')
+
+    @pytest.mark.parametrize('n_components', [1, 4])
+    def test_n_components_is_2_or_3(self, n_components):
+        with pytest.raises(ValueError,
+                           match=rf"animate\(n_components=\.\.\.\) must be 2 or 3\. It is {n_components}\."):
+            animate_training(_make_result(embedding_dim=8), n_components=n_components, show=False)
+        assert not plt.get_fignums()
+
+    def test_n_components_cannot_exceed_the_embedding_dimension(self):
+        with pytest.raises(ValueError, match=r"animate\(n_components=3\) draws 3 dimensions of the embeddings, but "
+                                             r"the embeddings of this network have only 2\."):
+            animate_training(_make_result(embedding_dim=2), n_components=3, show=False)
+
+    @pytest.mark.parametrize('embedding_dim, panels', [(2, None), (8, None), (8, ['mi'])],
+                             ids=['no reduction is applied', 'a reduction is applied', 'no embedding panel'])
+    def test_a_reduction_that_does_not_exist_is_refused_in_every_call(self, embedding_dim, panels):
+        with pytest.raises(ValueError, match="reduction='pac' is not recognised"):
+            animate_training(_make_result(embedding_dim=embedding_dim), panels=panels, reduction='pac', show=False)
+        assert not plt.get_fignums()
+
+    @pytest.mark.parametrize('embedding_dim, reduction, label', [(2, 'pca', 'Dim 1'), (8, 'none', 'Dim 1'),
+                                                                 (8, 'pca', 'PCA-1')])
+    def test_the_axes_name_the_reduction_that_was_applied(self, embedding_dim, reduction, label):
+        pytest.importorskip('sklearn')
+        anim, _ = _said(lambda: animate_training(_make_result(embedding_dim=embedding_dim), panels=['embeddings'],
+                                                 reduction=reduction, show=False))
+        assert anim._fig.axes[0].get_xlabel() == label
+        plt.close('all')
+
+    def test_the_first_labels_colour_the_rows_that_the_animation_draws(self):
+        """The result holds the embeddings of its first 20 rows. An array with one label for each of 50 rows of the
+        data colours them by its first 20 labels."""
+        result = _make_result(n_tracked=20, embedding_dim=2)
+        labels = np.linspace(0.0, 1.0, 50)
+        anim, _ = _said(lambda: animate_training(result, panels=['embeddings'], embedding_labels=labels, show=False))
+        assert np.allclose(anim._fig.axes[0].collections[0].get_array(), labels[:20])
+        both = {'a': np.arange(50) % 3, 'b': labels}
+        anim, _ = _said(lambda: animate_training(result, panels=['embeddings'], embedding_labels=both, show=False))
+        assert np.allclose(anim._fig.axes[0].collections[0].get_array(), np.arange(20) % 3)
+        assert np.allclose(anim._fig.axes[1].collections[0].get_array(), labels[:20])
+        plt.close('all')
+
+    def test_fewer_labels_than_drawn_rows_are_refused(self):
+        result = _make_result(n_tracked=20, embedding_dim=2)
+        with pytest.raises(ValueError, match=r"animate\(embedding_labels=\.\.\.\) holds 12 labels\. The animation "
+                                             r"draws the first 20 rows of the data"):
+            animate_training(result, panels=['embeddings'], embedding_labels=np.arange(12), show=False)
+        with pytest.raises(ValueError, match=r"animate\(embedding_labels=\.\.\.\) of 'position' holds 12 labels"):
+            animate_training(result, panels=['embeddings'], show=False,
+                             embedding_labels={'kind': np.arange(20), 'position': np.arange(12)})
+        plt.close('all')
+
+
+class TestAnimateWritesItsFile:
+
+    def test_a_path_without_an_extension_is_refused_before_the_figure_is_made(self, tmp_path):
+        with pytest.raises(ValueError, match=r"animate\(output_path=\.\.\.\) must end in the extension of its format"):
+            animate_training(_make_result(), panels=['mi'], output_path=str(tmp_path / 'training'), show=False)
+        assert not plt.get_fignums() and not list(tmp_path.iterdir())
+
+    def test_a_gif_is_written_without_ffmpeg(self, tmp_path):
+        with patch.object(manim.writers, 'is_available', return_value=False):
+            _, said = _said(lambda: animate_training(_make_result(), panels=['mi'], show=False,
+                                                     output_path=str(tmp_path / 'training.gif')))
+        assert not said and (tmp_path / 'training.gif').read_bytes()[:3] == b'GIF'
+        plt.close('all')
+
+    def test_without_ffmpeg_a_video_is_written_as_a_gif_and_the_call_says_where(self, tmp_path):
+        with patch.object(manim.writers, 'is_available', return_value=False):
+            _, said = _said(lambda: animate_training(_make_result(), panels=['mi'], show=False,
+                                                     output_path=str(tmp_path / 'training.mp4')))
+        written = tmp_path / 'training.gif'
+        assert said == [f"FFMpeg was not found and the animation is written with PillowWriter as a GIF, to "
+                        f"'{written}'. Install ffmpeg to export MP4."]
+        assert [path.name for path in tmp_path.iterdir()] == ['training.gif'] and written.read_bytes()[:3] == b'GIF'
+        plt.close('all')
+
+    def test_with_ffmpeg_a_video_goes_to_the_writer_of_ffmpeg(self, tmp_path):
+        path = str(tmp_path / 'training.mp4')
+        with patch.object(manim.writers, 'is_available', return_value=True), \
+                patch.object(manim.FuncAnimation, 'save') as save:
+            _, said = _said(lambda: animate_training(_make_result(), panels=['mi'], show=False, output_path=path))
+        assert not said and save.call_args.args == (path,)
+        assert isinstance(save.call_args.kwargs['writer'], manim.FFMpegWriter)
+        plt.close('all')
+
+
+def test_plot_embeddings_names_the_axes_of_embeddings_without_a_reduction():
+    from neural_mi.visualize.plot import plot_embeddings
+    pytest.importorskip('sklearn')
+    points = np.random.default_rng(0).normal(size=(30, 3))
+    ax = plot_embeddings(points[:, :2], show=False)
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ('Dim 1', 'Dim 2')
+    ax = plot_embeddings(points, method='none', dim=3, show=False)
+    assert (ax.get_xlabel(), ax.get_ylabel(), ax.get_zlabel()) == ('Dim 1', 'Dim 2', 'Dim 3')
+    ax = plot_embeddings(points, method='pca', show=False)
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ('PCA-1', 'PCA-2')
+    plt.close('all')

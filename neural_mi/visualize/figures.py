@@ -8,6 +8,10 @@ a result (``Results.view``) names its figure in :data:`FIGURES` and its overlay 
 gives the quantity, the terms and the axis that the figures name. A figure of one configuration reads the view of that
 configuration (``panel.view``). The public plots that they use are in
 :mod:`neural_mi.visualize.plot`.
+
+A figure stops at a keyword of its call that it does not read, with the message of a name that a place does not have
+(:func:`_reads`). The heatmap of the pairs and the curve over a swept key give their other keywords to matplotlib
+instead. Matplotlib stops at a keyword that it does not know.
 """
 import math
 from typing import Any, Dict, List
@@ -18,6 +22,18 @@ import pandas as pd
 
 from neural_mi.places import channel_names_key
 from neural_mi.visualize import plot as _plot
+
+
+# The keywords that Results.plot() and Results.compare() read themselves for every figure.
+PLOT_READS = ('ax', 'config_id', 'show', 'units', 'figsize')
+COMPARE_READS = ('labels', 'ax', 'show', 'units', 'figsize')
+
+
+def _reads(kwargs: Dict[str, Any], figure: str, *own: str, call: str = 'plot()') -> None:
+    """Stop at a keyword of ``kwargs`` that the figure ``figure`` does not read. ``own`` names the keywords that this
+    figure reads beside the ones that ``call`` reads for every figure."""
+    every = PLOT_READS if call == 'plot()' else COMPARE_READS
+    _plot.refuse_other_keywords(kwargs, f"{call} of {figure}", every + own)
 
 
 def scalar(value: Any) -> Any:
@@ -79,6 +95,7 @@ def _ladder_and_fit(trainings: pd.DataFrame, rep: pd.Series):
 def _draw_training(result: 'Results', ax, panel):
     """The held-out curve of each repeat, with the chosen epoch marked."""
     runs, colours, units, kwargs = panel.repeats, panel.colours, panel.units, panel.kwargs
+    _reads(kwargs, 'a training curve', 'title')
     if (runs is None or runs.empty or 'test_mi_history' not in runs.columns
             or runs['test_mi_history'].isna().all()):
         row = panel.row
@@ -148,6 +165,7 @@ def _draw_axis_curve(result: 'Results', ax, panel):
 def _draw_extrapolation(result: 'Results', ax, panel):
     """Each repeat's ladder and the fit that extrapolates it."""
     runs, entry, colours, units = panel.repeats, panel.entry, panel.colours, panel.units
+    _reads(panel.kwargs, 'an extrapolation', 'title')
     trainings = entry.get('trainings')
     if trainings is None or runs is None or runs.empty:
         raise ValueError("This rigorous result holds no extrapolation to draw.")
@@ -159,7 +177,7 @@ def _draw_extrapolation(result: 'Results', ax, panel):
         _plot.plot_rigorous_fit(ladder, fit, units=units, ax=ax, show=False,
                                  label=label,
                                  color=None if len(runs) == 1 else colours[i % len(colours)],
-                                 **panel.kwargs)
+                                 title=panel.kwargs.get('title'))
         reliable = fit.get('is_reliable')
         prefix = '' if len(runs) == 1 else f"run {rid}: "
         if reliable is False:
@@ -192,6 +210,7 @@ def _bars(ax, labels, values, colours, units, title):
 def _draw_components(result: 'Results', ax, panel):
     """A difference quantity's terms and the quantity itself, as bars, with the names that the view gives."""
     quantity, terms = panel.view['quantity'], panel.view['terms']
+    _reads(panel.kwargs, 'the terms of a quantity', 'title')
     r = panel.row.iloc[0]
     labels = [label for _, label in terms] + [quantity['symbol']]
     values = [r[f'{key}_mean'] for key, _ in terms] + [r['estimate_mean']]
@@ -203,6 +222,7 @@ def _draw_directions(result: 'Results', ax, panel):
     """Transfer entropy each way, with the directionality index when both were estimated. The title names
     the direction that dominates when the index lies more than ``direction_band`` from zero."""
     quantity = panel.view['quantity']
+    _reads(panel.kwargs, 'the two directions of a transfer entropy', 'title', 'direction_band')
     band = panel.kwargs.pop('direction_band', 0.1)
     row = panel.row
     r = row.iloc[0]
@@ -223,6 +243,7 @@ def _draw_directions(result: 'Results', ax, panel):
 def _draw_precision(result: 'Results', ax, panel):
     """The MI against the corruption level, with the threshold and precision τ."""
     entry, units, kwargs = panel.entry, panel.units, panel.kwargs
+    _reads(kwargs, 'the MI against the corruption level', 'title')
     df = panel.row.sort_values('corruption_level')
     ax.plot(df['corruption_level'], df['estimate_mean'], 'o-', color='steelblue', linewidth=2,
             markersize=5, label='MI vs corruption')
@@ -268,18 +289,24 @@ def _draw_matrix(result: 'Results', ax, panel):
             figsize = (max(4, n_cols * 0.65 + 1.2), max(3, n_rows * 0.65 + 1.0))
         _, ax = plt.subplots(1, 1, figsize=figsize)
     symmetric = n_rows == n_cols and np.allclose(matrix, matrix.T, equal_nan=True)
-    mask = np.zeros_like(matrix, dtype=bool)
-    if symmetric:
-        np.fill_diagonal(mask, True)
     # The first channel of a pair is a row of the matrix and the second a column, under the names that the view of
     # the configuration gives (pair_keys).
     first, second = panel.view['axis']
     names_of_rows = entry.get(channel_names_key(first)) or [str(i) for i in range(n_rows)]
     names_of_columns = entry.get(channel_names_key(second)) or [str(i) for i in range(n_cols)]
+    frame = result.dataframe[result.dataframe['config_id'] == panel.cid] if result.dataframe is not None else None
+    # The pairs of one signal hold no estimate of a channel with itself, so the cells of the diagonal stay empty.
+    # The entry gives one number of channels for the pairs of one signal and two for the pairs of two signals
+    # (analysis.pairwise.produce_pairwise). A cell of the diagonal keeps its number where the rows hold its pair,
+    # as the pair of a channel with itself under a lag.
+    mask = np.zeros_like(matrix, dtype=bool)
+    if np.ndim(entry.get('n_channels')) == 0:
+        estimated = set() if frame is None else {int(i) for i, j in zip(frame[first], frame[second]) if i == j}
+        for i in range(min(n_rows, n_cols)):
+            mask[i, i] = i not in estimated
     # With the rigorous correction each cell also gives the half-width of the fit of its pair. The cell of a
     # reverse direction gives the half-width of the fit of that direction.
     errors = None
-    frame = result.dataframe[result.dataframe['config_id'] == panel.cid] if result.dataframe is not None else None
     if frame is not None and fit_errors(result, frame):
         errors = np.full(matrix.shape, np.nan)
         for _, row in frame.iterrows():
@@ -306,6 +333,7 @@ def _label_of_channel(key: str) -> str:
 
 def _draw_dimensionality(result: 'Results', ax, panel):
     """The curve over embedding dimensions."""
+    _reads(panel.kwargs, 'the curve of dimensionality()', 'title')
     return _plot.plot_dimensionality_curve(panel.repeats, panel.entry, ax=ax, show=panel.show, units=panel.units,
                                      **panel.kwargs), True
 
@@ -322,6 +350,7 @@ def _one_repeat_each(results_list, labels, what: str) -> None:
 
 def _overlay_training(results_list, labels, ax, colours, units, kwargs) -> None:
     """One held-out curve per result."""
+    _reads(kwargs, 'training curves', call='compare()')
     _one_repeat_each(results_list, labels, 'training curve')
     for i, (res, label) in enumerate(zip(results_list, labels)):
         network = res._one_network()
@@ -344,6 +373,7 @@ def _overlay_training(results_list, labels, ax, colours, units, kwargs) -> None:
 
 def _overlay_extrapolations(results_list, labels, ax, colours, units, kwargs) -> None:
     """One extrapolation per result."""
+    _reads(kwargs, 'extrapolations', 'title', call='compare()')
     _one_repeat_each(results_list, labels, 'extrapolation')
     lines = []
     for i, (res, label) in enumerate(zip(results_list, labels)):
@@ -354,7 +384,7 @@ def _overlay_extrapolations(results_list, labels, ax, colours, units, kwargs) ->
             raise ValueError(f"Rigorous result '{label}' (index {i}) holds no extrapolation.")
         ladder, fit = _ladder_and_fit(trainings, runs.iloc[0])
         _plot.plot_rigorous_fit(ladder, fit, units=units, ax=ax, label=label,
-                                 color=colours[i % len(colours)], show=False, **kwargs)
+                                 color=colours[i % len(colours)], show=False, title=kwargs.get('title'))
         if fit.get('is_reliable') is False:
             lines.append(f"⚠ {label}: unreliable{_rigorous_unreliable_reason(fit)}")
         elif fit.get('is_reliable') is True:
@@ -367,7 +397,9 @@ def _overlay_extrapolations(results_list, labels, ax, colours, units, kwargs) ->
 
 
 def _overlay_curves(results_list, labels, ax, colours, units, kwargs) -> None:
-    """One curve per result over its one swept key."""
+    """One curve per result over its one swept key, with the band that ``Results.plot`` draws around it. The figure
+    of some analyses is drawn for each configuration and is never a curve over the swept keys (``draws_per_config``
+    of the view), so such a result has no curve to overlay."""
     for i, (res, label) in enumerate(zip(results_list, labels)):
         keys = res._grouped_keys()
         if len(keys) != 1:
@@ -376,8 +408,15 @@ def _overlay_curves(results_list, labels, ax, colours, units, kwargs) -> None:
                 f"compare() overlays results over exactly one swept key. Call "
                 f"result.plot() on each result."
             )
-        _plot.plot_sweep_curve(res.dataframe, param_col=keys[0], units=units, ax=ax,
-                         label=label, color=colours[i % len(colours)], **kwargs)
+        if res.view.get('draws_per_config'):
+            raise ValueError(
+                f"Result '{label}' (index {i}) has a figure for each configuration and no curve over {keys[0]}. "
+                f"compare() overlays curves. Call result.plot() on each result."
+            )
+        # With the rigorous correction the band is the half-width of the fits.
+        errors = {'std_col': 'estimate_error'} if fit_errors(res, res.dataframe) else {}
+        _plot.plot_sweep_curve(res.dataframe, param_col=keys[0], units=units, ax=ax, show=False,
+                         label=label, color=colours[i % len(colours)], **errors, **kwargs)
     ax.legend(fontsize=9)
 
 

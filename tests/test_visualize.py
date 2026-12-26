@@ -766,3 +766,431 @@ class TestPlotEmbeddingsShow:
             plot_embeddings(z)
         mock_show.assert_called_once()
         plt.close('all')
+
+
+# ---------------------------------------------------------------------------
+# The heatmap of the pairs writes every estimate
+# ---------------------------------------------------------------------------
+
+def _written(ax):
+    """The text that a heatmap writes in each cell, by (row, column)."""
+    return {(int(text.get_position()[1]), int(text.get_position()[0])): text.get_text().split('\n')[0]
+            for text in ax.texts}
+
+
+def _pairs(matrix, pairs, n_channels, first='channel_x', second='channel_y', kind=None):
+    """A result of the pairs ``pairs`` with the matrix ``matrix``. ``n_channels`` is one number for the pairs of one
+    signal and two for the pairs of two signals, as the call writes it."""
+    matrix = np.asarray(matrix, dtype=float)
+    rows = [{'config_id': 0, first: i, second: j, 'repeat_id': 0, 'estimate': float(matrix[i, j])} for i, j in pairs]
+    return rf.make_results('pairwise', rows, axis_keys=(first, second), kind=kind,
+                           details={0: {'estimate_matrix': matrix, 'n_channels': n_channels}})
+
+
+class TestTheHeatmapOfThePairsWritesEveryEstimate:
+    """A cell of the heatmap stays empty where the pairs of one signal hold no estimate of a channel with itself. The
+    figure reads which pairs these are from the result. It does not read them from the values of the matrix."""
+
+    def test_the_pairs_of_two_signals_keep_the_numbers_of_the_diagonal(self):
+        matrix = np.diag([0.5, 0.8, 0.0])
+        ax = _pairs(matrix, [(0, 0), (1, 1)], (3, 3)).plot(show=False)
+        written = _written(ax)
+        assert written[(0, 0)] == '0.500' and written[(1, 1)] == '0.800' and len(written) == 9
+        plt.close('all')
+
+    def test_one_channel_against_one_channel_writes_its_estimate(self):
+        ax = _pairs([[0.6]], [(0, 0)], (1, 1)).plot(show=False)
+        assert _written(ax) == {(0, 0): '0.600'}
+        plt.close('all')
+
+    def test_the_pairs_of_one_signal_leave_the_diagonal_empty(self):
+        ax = rf.pairwise(np.array([[0.0, 0.5, 0.2], [0.5, 0.0, 0.1], [0.2, 0.1, 0.0]])).plot(show=False)
+        assert sorted(_written(ax)) == [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)]
+        plt.close('all')
+
+    @pytest.mark.parametrize('matrix', [[[0.0, 0.3, 0.2], [0.0, 0.0, 0.1], [0.0, 0.0, 0.0]], np.zeros((3, 3))],
+                             ids=['values that differ in the two halves', 'values that are all zero'])
+    def test_the_diagonal_of_one_signal_is_empty_whatever_the_values_are(self, matrix):
+        """A transfer entropy in one direction fills one half of the matrix. Its diagonal holds no estimate, with
+        values that make the matrix symmetric and with values that do not."""
+        result = _pairs(matrix, [(0, 1), (0, 2), (1, 2)], 3, 'channel_source', 'channel_target', 'transfer_entropy')
+        assert sorted(_written(result.plot(show=False))) == [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)]
+        plt.close('all')
+
+    def test_a_channel_with_itself_under_a_lag_keeps_its_number(self):
+        """The pairs of one recording under a lag can hold a channel with itself. Its cell is written and the
+        other cells of the diagonal stay empty."""
+        matrix = [[0.4, 0.1, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+        written = _written(_pairs(matrix, [(0, 0), (0, 1)], 3).plot(show=False))
+        assert written[(0, 0)] == '0.400' and (1, 1) not in written and (2, 2) not in written
+        plt.close('all')
+
+    def test_a_call_with_listed_pairs_of_two_signals(self):
+        import neural_mi as nmi
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(400, 3))
+        y = x + rng.normal(size=(400, 3))
+        result = nmi.mi(x, y, pairwise=[(0, 0), (1, 1)], estimator=nmi.Estimator('ksg'), seed=0,
+                        show_progress=False, verbose=False)
+        matrix = result.get('estimate_matrix')
+        written = _written(result.plot(show=False))
+        assert matrix[0, 0] > 0.1 and matrix[1, 1] > 0.1
+        assert written[(0, 0)] == f"{matrix[0, 0]:.3f}" and written[(1, 1)] == f"{matrix[1, 1]:.3f}"
+        plt.close('all')
+
+
+# ---------------------------------------------------------------------------
+# compare() draws a result as plot() draws it
+# ---------------------------------------------------------------------------
+
+def _bands(ax):
+    """The number of bands of ``ax`` that have a width."""
+    wide = 0
+    for collection in ax.collections:
+        for path in collection.get_paths():
+            heights = path.vertices[:, 1]
+            wide += len(heights) > 4 and np.isfinite(heights).any() and np.nanmax(heights) > np.nanmin(heights)
+    return wide
+
+
+def _fits_over_a_key(key='lag', values=(0, 1, 2)):
+    """A rigorous result over ``key``: one configuration and one fit for each value."""
+    rows = [{'config_id': cid, key: value, 'repeat_id': 0, 'estimate': 0.5 + 0.1 * cid, 'estimate_error': 0.05,
+             'slope': -0.1, 'is_reliable': True, 'n_chunks_used': [1, 2, 3]} for cid, value in enumerate(values)]
+    return rf.make_results('estimate', rows, config_keys=(key,), rigorous=True,
+                           row_scalars={cid: {'estimate_error': 0.05} for cid in range(len(values))},
+                           sweep_grid={key: list(values)})
+
+
+class TestCompareDrawsAResultAsPlotDrawsIt:
+
+    def test_show_false_never_shows(self):
+        with patch('matplotlib.pyplot.show') as mock_show:
+            Results.compare([rf.sweep(), rf.sweep()], show=False)
+        mock_show.assert_not_called()
+        plt.close('all')
+
+    def test_show_true_shows_once(self):
+        with patch('matplotlib.pyplot.show') as mock_show:
+            Results.compare([rf.sweep(), rf.sweep()])
+        mock_show.assert_called_once()
+        plt.close('all')
+
+    def test_the_band_of_a_rigorous_result_is_the_half_width_of_its_fits(self):
+        result = _fits_over_a_key()
+        assert result.dataframe['estimate_std'].isna().all()
+        assert _bands(result.plot(show=False)) == 1
+        assert _bands(Results.compare([result, result], show=False)) == 2
+        plt.close('all')
+
+    def test_a_result_with_a_figure_for_each_configuration_has_no_curve_to_overlay(self):
+        rows = [{'config_id': cid, 'lag': lag, 'channel_x': i, 'channel_y': j, 'repeat_id': 0, 'estimate': 0.1}
+                for cid, lag in enumerate((0, 1)) for i, j in ((0, 1), (0, 2), (1, 2))]
+        entry = {'estimate_matrix': np.zeros((3, 3)), 'n_channels': 3}
+        pairs = rf.make_results('pairwise', rows, config_keys=('lag',), axis_keys=('channel_x', 'channel_y'),
+                                details={0: dict(entry), 1: dict(entry)}, sweep_grid={'lag': [0, 1]})
+        with pytest.raises(ValueError, match="has a figure for each configuration and no curve over lag"):
+            Results.compare([pairs, pairs], show=False)
+        plt.close('all')
+
+
+# ---------------------------------------------------------------------------
+# A figure reads every keyword of its call
+# ---------------------------------------------------------------------------
+
+def _figures_of_one_configuration():
+    return {
+        'a training curve': rf.estimate(),
+        'a bar of one estimate': rf.estimate(history=None, best_epoch=None),
+        'an extrapolation': rf.rigorous(),
+        'the terms of a quantity': rf.difference('conditional_mi', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82),
+        'the two directions': rf.difference('transfer_entropy',
+                                            {'mi_both_pasts_target_future': 0.9, 'mi_target_past_target_future': 0.34,
+                                             'estimate_reverse': 0.12, 'directionality_index': 0.65}, 0.56),
+        'the MI against the corruption level': rf.precision(),
+        'the curve of dimensionality()': rf.make_results('dimensionality', _dim_rows(), details={0: _dim_details()},
+                                                         axis_keys=('channel_split_id', 'embedding_dim')),
+    }
+
+
+class TestAFigureReadsEveryKeywordOfItsCall:
+    """plot() names title, figsize, kind and direction_band in its docstring. A figure reads the ones that belong
+    to it. The call warns about one that the figure does not read and stops at a keyword that no figure reads."""
+
+    @pytest.mark.parametrize('figure', list(_figures_of_one_configuration()))
+    def test_every_figure_of_one_configuration_takes_a_title(self, figure):
+        ax = _figures_of_one_configuration()[figure].plot(show=False, title='The title of the call')
+        assert ax.get_title() == 'The title of the call'
+        plt.close('all')
+
+    @pytest.mark.parametrize('figure', list(_figures_of_one_configuration()))
+    def test_every_figure_of_one_configuration_stops_at_a_keyword_that_it_does_not_read(self, figure):
+        with pytest.raises(TypeError, match=r"plot\(\) of .* takes no `linewidth`\. .* reads .*`title`"):
+            _figures_of_one_configuration()[figure].plot(show=False, linewidth=9)
+        plt.close('all')
+
+    def test_the_heatmap_of_the_pairs_gives_its_other_keywords_to_matplotlib(self):
+        result = rf.pairwise(np.array([[0.0, 0.5], [0.5, 0.0]]))
+        ax = result.plot(show=False, vmin=0.0, vmax=2.0, fmt='.1f', title='T')
+        assert ax.get_title() == 'T' and _written(ax)[(0, 1)] == '0.5'
+        with pytest.raises(AttributeError, match='nonsense'):
+            result.plot(show=False, nonsense=1)
+        plt.close('all')
+
+    @pytest.mark.parametrize('kind, result', [('line', rf.sweep()), ('bar', rf.sweep())])
+    def test_the_figure_over_the_swept_keys_takes_a_title(self, kind, result):
+        assert result.plot(show=False, kind=kind, title='T').get_title() == 'T'
+        plt.close('all')
+
+    def test_the_figure_over_the_swept_keys_shows_once_and_after_its_title(self):
+        seen = []
+        with patch('matplotlib.pyplot.show', side_effect=lambda *a, **k: seen.append(plt.gca().get_title())):
+            rf.sweep().plot(title='T')
+        assert seen == ['T']
+        plt.close('all')
+
+    def test_a_figsize_beside_ax_is_not_read_and_the_call_says_so(self):
+        for result in (rf.sweep(), rf.estimate(), rf.pairwise(np.array([[0.0, 0.5], [0.5, 0.0]]))):
+            fig, ax = plt.subplots(figsize=(4, 4))
+            with pytest.warns(UserWarning, match=r"plot\(\) does not read figsize=\(3, 3\)"):
+                result.plot(ax=ax, show=False, figsize=(3, 3))
+            assert tuple(fig.get_size_inches()) == pytest.approx((4.0, 4.0))
+            plt.close('all')
+        fig, ax = plt.subplots(figsize=(4, 4))
+        with pytest.warns(UserWarning, match=r"compare\(\) does not read figsize=\(3, 3\)"):
+            Results.compare([rf.sweep(), rf.sweep()], ax=ax, show=False, figsize=(3, 3))
+        plt.close('all')
+
+    def test_a_figsize_without_ax_sizes_the_new_figure(self):
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            for result in (rf.sweep(), rf.estimate(), rf.rigorous()):
+                ax = result.plot(show=False, figsize=(3, 3))
+                assert tuple(ax.figure.get_size_inches()) == pytest.approx((3.0, 3.0))
+            ax = Results.compare([rf.sweep(), rf.sweep()], show=False, figsize=(3, 3))
+            assert tuple(ax.figure.get_size_inches()) == pytest.approx((3.0, 3.0))
+        plt.close('all')
+
+    def test_kind_is_not_read_for_one_configuration_and_the_call_says_so(self):
+        with pytest.warns(UserWarning, match=r"plot\(\) does not read kind='heatmap' for the figure of one "
+                                             r"configuration"):
+            rf.estimate().plot(show=False, kind='heatmap')
+        plt.close('all')
+
+    def test_direction_band_is_read_by_the_figure_of_the_two_directions_only(self):
+        import warnings
+        directions = _figures_of_one_configuration()['the two directions']
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            assert '≈ symmetric' in directions.plot(show=False, direction_band=0.9).get_title()
+        for result in (rf.estimate(), rf.sweep()):
+            with pytest.warns(UserWarning, match=r"plot\(\) does not read direction_band=0.2"):
+                result.plot(show=False, direction_band=0.2)
+        plt.close('all')
+
+    def test_compare_stops_at_a_keyword_that_its_figure_does_not_read(self):
+        with pytest.raises(TypeError, match=r"compare\(\) of training curves takes no `nonsense`"):
+            Results.compare([rf.estimate(), rf.estimate()], show=False, nonsense=1)
+        with pytest.raises(TypeError, match=r"compare\(\) of extrapolations takes no `nonsense`"):
+            Results.compare([rf.rigorous(), rf.rigorous()], show=False, nonsense=1)
+        ax = Results.compare([rf.rigorous(), rf.rigorous()], show=False, title='T')
+        assert ax.get_title() == 'T'
+        plt.close('all')
+
+    def test_the_fit_of_the_rigorous_correction_reads_figsize_and_title(self, rigorous_df, rigorous_details):
+        ax = plot_rigorous_fit(rigorous_df, rigorous_details, show=False, title='T', figsize=(4, 3))
+        assert ax.get_title() == 'T' and tuple(ax.figure.get_size_inches()) == pytest.approx((4.0, 3.0))
+        with pytest.raises(TypeError, match=r"plot_rigorous_fit\(\) takes no `no_such_keyword`\. .*"
+                                            r"plot_rigorous_fit\(\) reads `trainings`, `fit`, .*`figsize` and `title`"):
+            plot_rigorous_fit(rigorous_df, rigorous_details, show=False, no_such_keyword=3, linewidth=9)
+        with pytest.raises(TypeError, match=r"takes no `titel`\. Did you mean `title`\?"):
+            plot_rigorous_fit(rigorous_df, rigorous_details, show=False, titel='T')
+        plt.close('all')
+
+    def test_the_curve_of_dimensionality_stops_at_a_keyword_that_it_does_not_read(self):
+        with pytest.raises(TypeError, match=r"plot_dimensionality_curve\(\) takes no `nonsense`"):
+            plot_dimensionality_curve(pd.DataFrame(_dim_rows()), _dim_details(), show=False, nonsense=1)
+        fig, ax = plt.subplots()
+        with pytest.warns(UserWarning, match=r"plot_dimensionality_curve\(\) does not read figsize"):
+            plot_dimensionality_curve(pd.DataFrame(_dim_rows()), _dim_details(), ax=ax, show=False, figsize=(3, 3))
+        plt.close('all')
+
+    def test_the_heatmap_and_the_bars_say_that_a_figsize_beside_ax_is_not_read(self, sweep_df_2param,
+                                                                              sweep_df_3param):
+        fig, ax = plt.subplots()
+        with pytest.warns(UserWarning, match=r"plot_sweep_heatmap\(\) does not read figsize"):
+            plot_sweep_heatmap(sweep_df_2param, 'embedding_dim', 'hidden_dim', ax=ax, show=False, figsize=(3, 3))
+        fig, ax = plt.subplots()
+        with pytest.warns(UserWarning, match=r"plot_sweep_bar\(\) does not read figsize"):
+            plot_sweep_bar(sweep_df_3param, ['embedding_dim', 'hidden_dim', 'dropout'], ax=ax, show=False,
+                           figsize=(3, 3))
+        plt.close('all')
+
+
+# ---------------------------------------------------------------------------
+# The figures over the swept keys draw every kind of value, in one order
+# ---------------------------------------------------------------------------
+
+# The text of a setting without a value in a column of names. pandas holds it as NaN or as None, by its version.
+NO_VALUE = str(pd.Series([None, 'layer'])[0])
+# The values of a swept key as a grid writes them, and the order in which a figure draws them. Values that can be
+# compared rise, with a missing value last. A width beside a list of widths keeps the order of the rows. A result
+# holds a list of widths as a tuple. A table of a caller can hold it as a list.
+KINDS_OF_VALUES = {
+    'integers': ([16, 4, 8], ['4', '8', '16']),
+    'floats': ([0.5, 0.1, 0.25], ['0.1', '0.25', '0.5']),
+    'True and False': ([True, False], ['False', 'True']),
+    'names': (['relu', 'gelu', 'tanh'], ['gelu', 'relu', 'tanh']),
+    'a name and no value': ([None, 'layer'], ['layer', NO_VALUE]),
+    'a number and no value': ([float('nan'), 0.1], ['0.1', 'nan']),
+    'lists of widths': ([(16, 16), (16,)], ['(16,)', '(16, 16)']),
+    'a width and lists of widths': ([16, (16, 16), (8,)], ['16', '(16, 16)', '(8,)']),
+    'lists of widths as lists': ([[16, 16], [16]], ['[16]', '[16, 16]']),
+    'a width and lists of widths as lists': ([16, [16, 16], [8]], ['16', '[16, 16]', '[8]']),
+}
+
+
+def _frame_over(*keys):
+    """One row for each combination of the values of the swept keys, in the order of a grid. The estimate of a row
+    is 0.1 times its number in that order, so a test reads from a drawn value which row it is."""
+    import itertools
+    rows = list(itertools.product(*keys))
+    frame = pd.DataFrame({f'key{i}': pd.Series([row[i] for row in rows]) for i in range(len(keys))})
+    frame['estimate_mean'] = [0.1 * (i + 1) for i in range(len(rows))]
+    frame['estimate_std'] = 0.01
+    return frame
+
+
+def _estimates_in_drawn_order(values, labels):
+    """The estimates of the rows of ``_frame_over(values)`` in the order ``labels``."""
+    text = [NO_VALUE if value is None else str(value) for value in values]
+    return [0.1 * (text.index(label) + 1) for label in labels]
+
+
+class TestTheFiguresOverTheSweptKeysDrawEveryKindOfValue:
+
+    @pytest.mark.parametrize('kind', list(KINDS_OF_VALUES))
+    def test_the_line(self, kind):
+        values, labels = KINDS_OF_VALUES[kind]
+        ax = plot_sweep_curve(_frame_over(values), 'key0', show=False)
+        line = ax.lines[0]
+        assert list(line.get_ydata()) == pytest.approx(_estimates_in_drawn_order(values, labels))
+        if kind in ('integers', 'floats'):
+            assert [str(x) for x in line.get_xdata()] == labels
+        else:
+            assert list(line.get_xdata()) == list(range(len(values)))
+            assert [tick.get_text() for tick in ax.get_xticklabels()] == labels
+        plt.close('all')
+
+    @pytest.mark.parametrize('kind', list(KINDS_OF_VALUES))
+    def test_the_heatmap(self, kind):
+        values, labels = KINDS_OF_VALUES[kind]
+        frame = _frame_over(values, [4, 2])
+        ax = plot_sweep_heatmap(frame, 'key0', 'key1', show=False)
+        assert [tick.get_text() for tick in ax.get_xticklabels()] == labels
+        assert [tick.get_text() for tick in ax.get_yticklabels()] == ['2', '4']
+        written = _written(ax)
+        for column, label in enumerate(labels):
+            first = 2 * [NO_VALUE if value is None else str(value) for value in values].index(label)
+            assert written[(0, column)] == f"{0.1 * (first + 2):.3f}"
+            assert written[(1, column)] == f"{0.1 * (first + 1):.3f}"
+        ax = plot_sweep_heatmap(frame, 'key1', 'key0', show=False)
+        assert [tick.get_text() for tick in ax.get_yticklabels()] == labels
+        plt.close('all')
+
+    @pytest.mark.parametrize('kind', list(KINDS_OF_VALUES))
+    def test_the_bars(self, kind):
+        values, labels = KINDS_OF_VALUES[kind]
+        ax = plot_sweep_bar(_frame_over([0.1, 0.0], values), ['key0', 'key1'], show=False)
+        assert [tick.get_text() for tick in ax.get_xticklabels()] == [f"key0={first}, key1={label}"
+                                                                      for first in (0.0, 0.1) for label in labels]
+        plt.close('all')
+
+    def test_a_missing_value_in_a_column_of_objects_has_one_text_in_the_three_figures(self):
+        """A column of objects holds a missing value as None. pandas before its version 3 reads a column of names
+        with a missing value in this way. The line, the heatmap and the bars write the same text for the value."""
+        frame = _frame_over([None, 'layer'], [4, 2])
+        frame['key0'] = pd.Series([None, None, 'layer', 'layer'], dtype=object)
+        assert frame['key0'][0] is None
+        ax = plot_sweep_heatmap(frame, 'key0', 'key1', show=False)
+        assert [tick.get_text() for tick in ax.get_xticklabels()] == ['layer', 'None']
+        ax = plot_sweep_bar(frame, ['key1', 'key0'], show=False)
+        assert [tick.get_text() for tick in ax.get_xticklabels()] == [
+            'key1=2, key0=layer', 'key1=2, key0=None', 'key1=4, key0=layer', 'key1=4, key0=None']
+        ax = plot_sweep_curve(frame[frame['key1'] == 4], 'key0', show=False)
+        assert [tick.get_text() for tick in ax.get_xticklabels()] == ['layer', 'None']
+        plt.close('all')
+
+    def test_a_number_beside_a_missing_value_keeps_every_point(self):
+        ax = plot_sweep_curve(_frame_over([float('nan'), 0.1]), 'key0', show=False)
+        assert list(ax.lines[0].get_xdata()) == [0, 1] and list(ax.lines[0].get_ydata()) == pytest.approx([0.2, 0.1])
+        plt.close('all')
+
+    def test_whole_numbers_keep_ticks_at_whole_numbers(self):
+        ax = plot_sweep_curve(_frame_over([2, 1, 3]), 'key0', show=False)
+        ax.figure.canvas.draw()
+        assert all(float(tick.get_text().replace('−', '-')).is_integer() for tick in ax.get_xticklabels())
+        plt.close('all')
+
+    def test_a_result_over_a_key_that_is_not_sorted(self):
+        ax = rf.sweep(values=(16, 4, 8), means=(1.2, 0.5, 0.9)).plot(show=False)
+        assert list(ax.lines[0].get_xdata()) == [4, 8, 16]
+        assert list(ax.lines[0].get_ydata()) == pytest.approx([0.5, 0.9, 1.2])
+        plt.close('all')
+
+    def test_a_call_over_lists_of_widths_and_over_a_setting_without_a_value(self):
+        import neural_mi as nmi
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(200, 2))
+        y = x + rng.normal(size=(200, 2))
+        for grid in ({'hidden_dim': [[16], [16, 16]]}, {'norm_layer': [None, 'layer']}):
+            result = nmi.mi(x, y, sweep_grid=grid, training=nmi.Training(max_epochs=2, batch_size=64), seed=0,
+                            n_workers=1, show_progress=False, verbose=False)
+            ax = result.plot(show=False)
+            assert list(ax.lines[0].get_xdata()) == [0, 1] and len(ax.get_xticklabels()) == 2
+            plt.close('all')
+
+    def test_a_call_over_a_width_and_a_list_of_widths_beside_a_second_key(self):
+        """The values of such a key cannot be compared, so the heatmap and the bars keep the order of the grid."""
+        import neural_mi as nmi
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(200, 2))
+        y = x + rng.normal(size=(200, 2))
+        result = nmi.mi(x, y, sweep_grid={'hidden_dim': [16, [16, 16]], 'embedding_dim': [4, 2]},
+                        training=nmi.Training(max_epochs=1, batch_size=64), seed=0, n_workers=1,
+                        show_progress=False, verbose=False)
+        ax = result.plot(show=False)
+        assert [tick.get_text() for tick in ax.get_xticklabels()] == ['16', '(16, 16)']
+        assert [tick.get_text() for tick in ax.get_yticklabels()] == ['2', '4']
+        ax = result.plot(show=False, kind='bar')
+        assert [tick.get_text() for tick in ax.get_xticklabels()] == [
+            'hidden_dim=16, embedding_dim=2', 'hidden_dim=16, embedding_dim=4',
+            'hidden_dim=(16, 16), embedding_dim=2', 'hidden_dim=(16, 16), embedding_dim=4']
+        plt.close('all')
+
+
+# ---------------------------------------------------------------------------
+# plot_embeddings gives t-SNE its settings under the names of the installed scikit-learn
+# ---------------------------------------------------------------------------
+
+class TestTheSettingsOfTSNE:
+
+    def test_the_number_of_iterations_goes_to_t_sne_under_the_name_that_scikit_learn_takes(self):
+        import inspect
+        from sklearn.manifold import TSNE
+        from neural_mi.visualize.plot import plot_embeddings
+        taken, other = (('max_iter', 'n_iter') if 'max_iter' in inspect.signature(TSNE).parameters
+                        else ('n_iter', 'max_iter'))
+        z = np.random.default_rng(0).normal(size=(60, 5))
+        with patch.object(TSNE, 'fit_transform', autospec=True,
+                          side_effect=lambda self, data: np.zeros((len(data), 2)) + getattr(self, taken)) as fit:
+            ax = plot_embeddings(z, method='tsne', show=False, perplexity=10, **{taken: 300})
+        fit.assert_called_once()
+        assert ax.collections[0].get_offsets()[0, 0] == 300
+        # scikit-learn 1.5 and 1.6 take both names. Every other version takes one, and the other name is refused.
+        if other not in inspect.signature(TSNE).parameters:
+            with pytest.raises(TypeError,
+                               match=rf"takes no `{other}`.* It takes the number of iterations as `{taken}`"):
+                plot_embeddings(z, method='tsne', show=False, **{other: 300})
+        plt.close('all')

@@ -29,7 +29,7 @@ from neural_mi.units import LN2
 from neural_mi.visualize.animate import animate_training
 from neural_mi.visualize.figures import (FIGURES, OVERLAYS, finite, fit_errors, scalar,
                                          unreliable_reasons)
-from neural_mi.visualize.plot import plot_sweep_bar, plot_sweep_curve, plot_sweep_heatmap
+from neural_mi.visualize.plot import plot_sweep_bar, plot_sweep_curve, plot_sweep_heatmap, read_figsize
 
 
 def _repeats_used(row) -> int:
@@ -563,15 +563,24 @@ class Results:
             the underlying plot function accepts. A transfer entropy estimated
             both ways takes ``direction_band`` (0.1 by default): its title
             names the direction that dominates when the directionality index
-            lies more than this from zero.
+            lies more than this from zero. ``figsize`` is the size of a new
+            figure, so a call with ``ax`` does not read it. ``kind`` chooses
+            the figure over the swept keys, so the figure of one configuration
+            does not read it. ``direction_band`` belongs to the figure of the
+            two directions, so no other figure reads it. The call warns about
+            a keyword that its figure does not read. The matrix of the pairs
+            and the figures over the swept keys give every other keyword to
+            matplotlib. Every other figure stops at a keyword that it does not
+            read.
         """
         show = kwargs.pop('show', True)
         units = kwargs.pop('units', setting(self.settings, 'units'))
-        # Every other keyword goes to matplotlib. A keyword near an argument of plot() is a misspelt argument.
+        # Every other keyword goes to the figure. A keyword near an argument of plot() is a misspelt argument.
         for keyword in kwargs:
             near = difflib.get_close_matches(keyword, ['config_id', 'ax', 'show', 'units'], n=1, cutoff=0.75)
             if near:
                 raise TypeError(f"plot() takes no `{keyword}`. Did you mean `{near[0]}`?")
+        figsize = read_figsize(ax, kwargs, 'plot()')
         if not any(self._view_of(cid).get('figure') in FIGURES for cid in self.config_ids):
             raise ValueError("This result has no figure to draw, because its view names none. A result that a function "
                              "of the library returns names its figure in result.view['figure'].")
@@ -586,19 +595,23 @@ class Results:
 
         own_figure = bool(self.view.get('own_figure')) and not draw_grouped
         if ax is None and not own_figure:
-            _, ax = plt.subplots(1, 1, figsize=kwargs.pop('figsize', (10, 6)))
+            _, ax = plt.subplots(1, 1, figsize=figsize or (10, 6))
+        elif figsize is not None:
+            # A figure that makes its own axes takes the size.
+            kwargs['figsize'] = figsize
 
         if draw_grouped:
             # The figure of one transfer configuration reads direction_band. A curve over configurations does not.
-            kwargs.pop('direction_band', None)
+            self._warn_unread(kwargs, 'direction_band', "the figure over the swept keys")
             kind = kwargs.pop('kind', None)
+            title = kwargs.pop('title', None)
             if kind is None:
                 kind = 'line' if len(grouped) <= 1 else ('heatmap' if len(grouped) == 2 else 'bar')
             if kind == 'line':
                 # With the rigorous correction the error bars are the half-widths of the fits.
                 errors = {'std_col': 'estimate_error'} if fit_errors(self, self.dataframe) else {}
                 plot_sweep_curve(self.dataframe, param_col=grouped[0], units=units,
-                                 ax=ax, show=show, **errors, **kwargs)
+                                 ax=ax, show=False, **errors, **kwargs)
             elif kind == 'heatmap':
                 if len(grouped) != 2:
                     raise ValueError(
@@ -606,17 +619,25 @@ class Results:
                         f"{grouped}. Use kind='bar' for 3 or more."
                     )
                 plot_sweep_heatmap(self.dataframe, param_x=grouped[0], param_y=grouped[1],
-                                   units=units, ax=ax, show=show, **kwargs)
+                                   units=units, ax=ax, show=False, **kwargs)
             elif kind == 'bar':
                 plot_sweep_bar(self.dataframe, param_cols=grouped, units=units,
-                               ax=ax, show=show, **kwargs)
+                               ax=ax, show=False, **kwargs)
             else:
                 raise ValueError(f"Unknown kind='{kind}'. Expected 'line', 'heatmap' or 'bar'.")
+            # The figure names its swept keys in its title unless the call gives one.
+            if title is not None:
+                ax.set_title(title)
+            if show:
+                plt.show()
             return ax
 
         # The figure of one configuration is the figure of the quantity that the configuration estimated.
         cid = self._one_config(config_id, "Results.plot()")
         view = self._view_of(cid)
+        self._warn_unread(kwargs, 'kind', "the figure of one configuration")
+        if view.get('figure') != 'directions':
+            self._warn_unread(kwargs, 'direction_band', "this figure")
         row = self.dataframe[self.dataframe['config_id'] == cid] if self.dataframe is not None else None
         runs = self.repeats[self.repeats['config_id'] == cid] if self.repeats is not None else None
         panel = SimpleNamespace(cid=cid, view=view, row=row, repeats=runs, entry=self.details.get(cid, {}),
@@ -627,6 +648,18 @@ class Results:
             plt.tight_layout()
             plt.show()
         return ax
+
+    @staticmethod
+    def _warn_unread(kwargs: Dict[str, Any], keyword: str, figure: str) -> None:
+        """Take ``keyword`` out of ``kwargs`` and warn that ``figure`` does not read it. plot() names the keyword
+        among its own, and only some of its figures read it."""
+        if keyword in kwargs:
+            value = kwargs.pop(keyword)
+            reader = ("It chooses the figure of a result of several configurations over its swept keys."
+                      if keyword == 'kind' else
+                      "Only the figure of a transfer entropy estimated in both directions reads it.")
+            warnings.warn(f"plot() does not read {keyword}={value!r} for {figure}. {reader}",
+                          UserWarning, stacklevel=user_stacklevel())
 
     @staticmethod
     def compare(results_list: List['Results'], labels: Optional[List[str]] = None,
@@ -648,6 +681,11 @@ class Results:
             Axes to draw into.
         **kwargs
             ``show``, ``figsize``, ``units`` and plot keyword arguments.
+            ``figsize`` is the size of a new figure, so a call with ``ax``
+            does not read it and warns. The overlay of curves over a swept
+            key gives its other keywords to matplotlib. The overlays of
+            training curves and of extrapolations stop at a keyword that they
+            do not read. The overlay of extrapolations reads ``title``.
         """
         if not results_list:
             raise ValueError("results_list is empty.")
@@ -665,10 +703,10 @@ class Results:
             )
 
         show = kwargs.pop('show', True)
-        figsize = kwargs.pop('figsize', (10, 6))
+        figsize = read_figsize(ax, kwargs, 'compare()')
         units = kwargs.pop('units', setting(results_list[0].settings, 'units'))
         if ax is None:
-            _, ax = plt.subplots(1, 1, figsize=figsize)
+            _, ax = plt.subplots(1, 1, figsize=figsize or (10, 6))
         colours = [p['color'] for p in plt.rcParams['axes.prop_cycle']]
 
         # A result whose view names no overlay draws one curve over its one swept key.

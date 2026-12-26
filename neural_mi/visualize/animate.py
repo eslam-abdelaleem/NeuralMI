@@ -18,7 +18,9 @@ Typical usage::
 A result of several networks, such as one of ``dimensionality()``, picks its network with ``config_id``,
 ``repeat_id`` and the values of its axis.
 """
+import difflib
 import inspect
+import os
 import warnings
 from typing import Optional, Union, Dict, List
 
@@ -28,7 +30,19 @@ import matplotlib.animation as manim
 
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import listed_as
+from neural_mi.places import listed_as, wrong_value
+
+# The panels of an animation. A panel other than 'mi' draws a recording of its own: the key of the recording in the
+# repeat, the setting that makes it and what the setting records.
+PANELS = ('mi', 'spectral_metrics', 'spectrum', 'embeddings')
+_RECORDED_BY = {
+    'spectral_metrics': ('embedding_spectrum_history', "Output(track_embedding_spectrum=True)",
+                         "the spectrum of the embeddings"),
+    'spectrum': ('embedding_spectrum_history', "Output(track_embedding_spectrum=True)",
+                 "the spectrum of the embeddings"),
+    'embeddings': ('embedding_history_x', "Output(track_embeddings=512) (or any positive value)", "embeddings"),
+}
+REDUCTIONS = ('pca', 'umap', 'none')
 
 
 # ---------------------------------------------------------------------------
@@ -76,21 +90,30 @@ def animate_training(
           (requires ``track_embedding_spectrum=True``).
         - ``'embeddings'``: 2-D or 3-D scatter of learned embeddings.
 
+        Any other name is refused. A panel whose recording the repeat does
+        not hold is left out with a warning that names the setting that
+        makes the recording.
+
     fps : int, optional
         Frames per second.  Defaults to 10.
     output_path : str, optional
         Path to save the animation.  The extension determines the format:
         ``.gif`` uses ``PillowWriter``; ``.mp4`` uses ``FFMpegWriter``.
+        A path without an extension is refused. On a machine without ffmpeg
+        the call warns and writes a path that does not end in ``.gif`` as a
+        GIF under the same name with the extension ``.gif``.
         When ``None`` the animation is returned without saving.
     show : bool, optional
         Whether to call ``plt.show()`` after creating the animation.
         Defaults to ``True``.
     n_components : {2, 3}, optional
         Dimensionality for the embedding scatter plots.  Defaults to 2.
+        It cannot exceed the embedding dimension of the network.
     reduction : {'pca', 'umap', 'none'}, optional
         Dimensionality-reduction method for embedding panels.  ``'none'``
         plots the first ``n_components`` dimensions directly.  Defaults to
-        ``'pca'``.
+        ``'pca'``. Embeddings of ``n_components`` dimensions are drawn as
+        they are, without a reduction.
     embedding_labels : array-like or dict, optional
         Labels for colouring embedding scatter points.
 
@@ -101,6 +124,11 @@ def animate_training(
 
         Continuous arrays produce a gradient colour map; integer / string
         arrays produce a discrete palette with a legend.
+
+        An array holds one label for each row of the data, in the order of
+        the rows. The animation draws the first rows of the data
+        (``Output(track_embeddings=...)``), so it reads the first labels.
+        An array with fewer labels than drawn rows is refused.
 
     config_id, repeat_id : optional
         The configuration and repeat of the network to animate, needed only
@@ -136,6 +164,22 @@ def animate_training(
     """
     if isinstance(fps, bool) or not isinstance(fps, (int, float)) or not fps > 0:
         raise ValueError(f"animate(fps=...) must be a number above 0. It is {fps!r}.")
+    if n_components not in (2, 3):
+        raise ValueError(wrong_value("animate(n_components=...)", n_components, "2 or 3"))
+    _known_reduction(reduction)
+    if panels is not None:
+        panels = [panels] if isinstance(panels, str) else list(panels)
+        for name in panels:
+            if name not in PANELS:
+                near = difflib.get_close_matches(name, PANELS, n=1, cutoff=0.75) if isinstance(name, str) else []
+                raise ValueError(wrong_value("animate(panels=...)", panels, "a list of the panels "
+                                             + listed_as([repr(panel) for panel in PANELS]))
+                                 + (f" Did you mean {near[0]!r}?" if near else ''))
+    # The extension of the path gives the format of the file.
+    extension = '' if output_path is None else os.path.splitext(os.fspath(output_path))[1].lower()
+    if output_path is not None and not extension:
+        raise ValueError(f"animate(output_path=...) must end in the extension of its format, as 'training.gif' and "
+                         f"'training.mp4' do. It is {output_path!r}.")
     # The result names the axes that pick a network in its view. It refuses any other name
     # (Results._one_network).
     details = result._one_network(config_id, repeat_id, what="animate()", takes=_ARGUMENTS, **axis)
@@ -163,32 +207,50 @@ def animate_training(
         else:
             embedding_labels = {k: np.asarray(v) for k, v in embedding_labels.items()}
 
+    # ---- leave out the panels whose recording this repeat does not hold ----
+    held = {'spectral_metrics': bool(spectral_history),
+            'spectrum': bool(spectral_history) and 'embedding_spectrum' in spectral_history[0],
+            'embeddings': bool(embed_history_x)}
+    for name in [panel for panel in panels if not held.get(panel, True)]:
+        key, records, what = _RECORDED_BY[name]
+        warnings.warn(
+            f"panels includes '{name}' but this repeat holds no '{key}'. Pass {records} to record {what} per epoch. "
+            f"Removing the '{name}' panel.",
+            UserWarning,
+            stacklevel=user_stacklevel(),
+        )
+    panels = [panel for panel in panels if held.get(panel, True)]
+
     # ---- pre-fit reducer for consistent embedding coordinates ----
     _reduced_x: List[np.ndarray] = []
-    method_label = reduction.upper() if reduction != 'none' else ''
+    method_label = ''
 
     if 'embeddings' in panels:
-        if embed_history_x:
-            _, _reduced_x = _fit_reducer(embed_history_x, n_components, reduction)
-        if not _reduced_x:
-            warnings.warn(
-                "panels includes 'embeddings' but this repeat holds no "
-                "'embedding_history_x'. Pass "
-                "Output(track_embeddings=512) (or any positive value) to record "
-                "embeddings per epoch. Removing the 'embeddings' panel.",
-                UserWarning,
-                stacklevel=user_stacklevel(),
-            )
-            panels = [p for p in panels if p != 'embeddings']
+        embedding_dim, n_tracked = embed_history_x[0].shape[1], embed_history_x[0].shape[0]
+        if embedding_dim < n_components:
+            raise ValueError(f"animate(n_components={n_components}) draws {n_components} dimensions of the "
+                             f"embeddings, but the embeddings of this network have only {embedding_dim}.")
+        # The embeddings are those of the first rows of the data, so the first labels are their labels.
+        for name, labels in (embedding_labels or {}).items():
+            n_labels = labels.shape[0] if labels.ndim else 0
+            if n_labels < n_tracked:
+                of = f" of {name!r}" if name else ''
+                raise ValueError(f"animate(embedding_labels=...){of} holds {n_labels} labels. The animation draws the "
+                                 f"first {n_tracked} rows of the data, so it needs a label for each of them.")
+            embedding_labels[name] = labels[:n_tracked]
+        reducer, _reduced_x = _fit_reducer(embed_history_x, n_components, reduction)
+        # The axes carry the name of the reduction that was applied. Embeddings that are drawn as they are have
+        # the embedding dimensions as their axes.
+        method_label = reduction.upper() if reducer is not None else ''
 
     # ---- determine column layout ----
     n_embed_label_keys = len(embedding_labels) if embedding_labels else 1
     col_spec: List[str] = []  # e.g. ['mi', 'spectral_metrics', 'embed', 'embed']
     if 'mi' in panels:
         col_spec.append('mi')
-    if 'spectral_metrics' in panels and spectral_history:
+    if 'spectral_metrics' in panels:
         col_spec.append('spectral_metrics')
-    if 'spectrum' in panels and spectral_history and 'embedding_spectrum' in spectral_history[0]:
+    if 'spectrum' in panels:
         col_spec.append('spectrum')
     if 'embeddings' in panels:
         for _ in range(n_embed_label_keys):
@@ -376,20 +438,20 @@ def animate_training(
     )
 
     if output_path is not None:
-        ext = output_path.rsplit('.', 1)[-1].lower() if '.' in output_path else 'gif'
-        if ext == 'gif':
+        if extension == '.gif':
             writer = manim.PillowWriter(fps=fps)
+        elif manim.writers.is_available('ffmpeg'):
+            writer = manim.FFMpegWriter(fps=fps)
         else:
-            try:
-                writer = manim.FFMpegWriter(fps=fps)
-            except Exception:
-                warnings.warn(
-                    "FFMpeg was not found and the animation is written with PillowWriter "
-                    "as a GIF. Install ffmpeg to export MP4.",
-                    UserWarning,
-                    stacklevel=user_stacklevel(),
-                )
-                writer = manim.PillowWriter(fps=fps)
+            # PillowWriter writes a GIF only under the extension .gif.
+            output_path = os.path.splitext(os.fspath(output_path))[0] + '.gif'
+            warnings.warn(
+                f"FFMpeg was not found and the animation is written with PillowWriter "
+                f"as a GIF, to '{output_path}'. Install ffmpeg to export MP4.",
+                UserWarning,
+                stacklevel=user_stacklevel(),
+            )
+            writer = manim.PillowWriter(fps=fps)
         anim.save(output_path, writer=writer)
         logger.info(f"Animation saved to '{output_path}'.")
 
@@ -423,6 +485,14 @@ def _no_curve(trainings) -> str:
 # The named arguments of animate_training() besides the result. A keyword that is none of them and no key of the
 # axis of the result is refused (Results._one_network).
 _ARGUMENTS = tuple(name for name in inspect.signature(animate_training).parameters if name not in ('result', 'axis'))
+
+def _known_reduction(reduction) -> None:
+    """Stop at a ``reduction`` that is none of :data:`REDUCTIONS`."""
+    if reduction not in REDUCTIONS:
+        raise ValueError(
+            f"reduction='{reduction}' is not recognised. Choose 'pca', 'umap' or 'none'."
+        )
+
 
 def _auto_panels(details: dict) -> List[str]:
     """Infer which panels to include from result.details keys."""
@@ -483,9 +553,7 @@ def _fit_reducer(
         reducer = umap.UMAP(n_components=n_components)
         all_reduced = reducer.fit_transform(all_embeds)
     else:
-        raise ValueError(
-            f"reduction='{reduction}' is not recognised. Choose 'pca', 'umap' or 'none'."
-        )
+        _known_reduction(reduction)
 
     n_tracked = embed_history[0].shape[0]
     reduced_per_frame = [

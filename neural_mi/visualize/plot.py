@@ -6,15 +6,19 @@ such as the estimates over a grid and the fits of the rigorous correction. These
 called via the `.plot()` method of the `Results` object.
 """
 import difflib
+import inspect
+from numbers import Real
+import warnings
 
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import pandas as pd
 import numpy as np
 from matplotlib.ticker import MaxNLocator
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List, Sequence, Tuple
 from neural_mi.defaults import default_of
-from neural_mi.messages import logger as _logger
+from neural_mi.messages import logger as _logger, user_stacklevel
+from neural_mi.places import Place, listed_as, name_error
 
 
 def _heatmap(ax, values, *, annot=True, fmt='.3f', cmap='viridis', mask=None, xticklabels=None,
@@ -71,6 +75,64 @@ def _colours(n):
     """``n`` colours of the current colour cycle of matplotlib, repeating the cycle when ``n`` exceeds it."""
     cycle = plt.rcParams['axes.prop_cycle'].by_key()['color']
     return [cycle[i % len(cycle)] for i in range(n)]
+
+
+def _drawn_order(column: pd.Series) -> Tuple[np.ndarray, List[Any]]:
+    """The order in which a figure over the swept keys draws the values of one key: the place of the value of each
+    row, and the distinct values by place. Values that can be compared rise, as numbers and names do. A missing value
+    comes last. Values of kinds that cannot be compared, such as a width beside a list of widths, keep the order of
+    the rows."""
+    try:
+        codes, distinct = pd.factorize(column)
+    except TypeError:
+        # A value that cannot be hashed, as a list, is told apart by its text.
+        codes, texts = pd.factorize(column.map(repr))
+        distinct = pd.Series([column[codes == code].iloc[0] for code in range(len(texts))], dtype=object)
+    rank = np.arange(len(distinct))
+    try:
+        rising = pd.Series(distinct, dtype=object if column.dtype == object else None).sort_values(kind='stable')
+        rank[rising.index.to_numpy()] = np.arange(len(distinct))
+    except TypeError:
+        pass
+    values: List[Any] = [None] * len(distinct)
+    for value, place in zip(distinct, rank):
+        values[place] = value
+    missing = codes < 0
+    if missing.any():
+        values.append(column[missing].iloc[0])
+    places = np.full(len(column), len(distinct))
+    places[~missing] = rank[codes[~missing]]
+    return places, values
+
+
+def arguments_of(function) -> Tuple[str, ...]:
+    """The names of the arguments in the signature of ``function``, without its ``**kwargs``."""
+    return tuple(name for name, parameter in inspect.signature(function).parameters.items()
+                 if parameter.kind is not inspect.Parameter.VAR_KEYWORD)
+
+
+def refuse_other_keywords(kwargs: Dict[str, Any], call: str, reads: Sequence[str]) -> None:
+    """Stop at a keyword of ``kwargs`` that a figure does not read, with the message of a name that a place does not
+    have (:func:`neural_mi.places.name_error`). ``call`` names the call in the message, as ``'plot_rigorous_fit()'``
+    does. ``reads`` lists every keyword that the call reads. A function that gives its other keywords to matplotlib
+    does not call this, because matplotlib stops at a keyword that it does not know."""
+    for keyword in kwargs:
+        if keyword not in reads:
+            raise name_error(Place(f"{call} takes no `{{name}}`.", tuple(reads),
+                                   f"{call} reads {listed_as([f'`{name}`' for name in reads])}."), keyword)
+
+
+def read_figsize(ax: Optional[plt.Axes], kwargs: Dict[str, Any], call: str) -> Optional[Tuple[float, float]]:
+    """Take ``figsize`` out of ``kwargs`` and return it for the new figure of a call without ``ax``, or None when
+    the call gave none. A call with ``ax`` draws into axes that exist and makes no figure, so it does not read
+    ``figsize``. The function then warns and returns None. ``call`` names the call in the warning."""
+    figsize = kwargs.pop('figsize', None)
+    if figsize is not None and ax is not None:
+        warnings.warn(f"{call} does not read figsize={tuple(figsize)!r}, because it draws into the axes that "
+                      f"`ax` gives. The figure of these axes keeps its size.",
+                      UserWarning, stacklevel=user_stacklevel())
+        return None
+    return figsize
 
 def set_publication_style():
     """Applies a professional, publication-ready style to matplotlib plots.
@@ -143,12 +205,22 @@ def plot_sweep_curve(dataframe: pd.DataFrame, param_col: str, mean_col: str = 'e
     if created_fig:
         fig, ax = plt.subplots(1, 1, figsize=(8, 6))
 
+    # The points stand in the order in which the heatmap and the bars draw the values of a key (_drawn_order). Values
+    # that are numbers are the positions of the points. Other values, such as names, lists and True and False, have
+    # no place on an axis of numbers. They stand at equal distances, each under its own text.
+    dataframe = dataframe.iloc[np.argsort(_drawn_order(dataframe[param_col])[0], kind='stable')]
+    numbers = all(isinstance(value, Real) and not isinstance(value, (bool, np.bool_)) and value == value
+                  for value in dataframe[param_col])
+    positions = dataframe[param_col] if numbers else np.arange(len(dataframe))
+
     # A curve of its own (Results.compare overlays several) carries its label, and its band takes its colour.
     label = kwargs.pop('label', 'Mean MI')
-    line, = ax.plot(dataframe[param_col], dataframe[mean_col], 'o-', label=label, **kwargs)
-    ax.fill_between(dataframe[param_col], dataframe[mean_col] - dataframe[std_col],
+    line, = ax.plot(positions, dataframe[mean_col], 'o-', label=label, **kwargs)
+    ax.fill_between(positions, dataframe[mean_col] - dataframe[std_col],
                     dataframe[mean_col] + dataframe[std_col], alpha=0.2, color=line.get_color(),
                     label='±1 Std Dev' if label == 'Mean MI' else None)
+    if not numbers:
+        ax.set_xticks(positions, labels=[str(value) for value in dataframe[param_col]])
 
     if true_value is not None:
         ax.axvline(x=true_value, color='r', linestyle='--', label=f'True Value = {true_value}')
@@ -164,7 +236,7 @@ def plot_sweep_curve(dataframe: pd.DataFrame, param_col: str, mean_col: str = 'e
     ax.set_title(f"MI vs. {param_col.replace('_', ' ').title()}"); ax.legend()
     ax.grid(True, linestyle=':'); _despine(ax)
 
-    if pd.api.types.is_numeric_dtype(dataframe[param_col]) and all(dataframe[param_col] == np.floor(dataframe[param_col])):
+    if numbers and all(float(value).is_integer() for value in dataframe[param_col]):
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
 
     if created_fig: plt.tight_layout()
@@ -208,25 +280,27 @@ def plot_sweep_heatmap(dataframe: pd.DataFrame, param_x: str, param_y: str,
     -------
     plt.Axes
     """
-    pivot = dataframe.pivot(index=param_y, columns=param_x, values=mean_col)
-    # Row/column order follows the swept values' natural sort order rather
-    # than groupby's first-seen order, so the grid reads left-to-right /
-    # bottom-to-top as ascending parameter values.
-    pivot = pivot.sort_index(axis=0).sort_index(axis=1)
+    # The values of each key stand in the order of _drawn_order, from the left to the right and from the top to the
+    # bottom. The table is built from the places of the values, so that values of any kind can be its labels.
+    rows, row_values = _drawn_order(dataframe[param_y])
+    columns, column_values = _drawn_order(dataframe[param_x])
+    pivot = pd.DataFrame({param_y: rows, param_x: columns, mean_col: dataframe[mean_col].to_numpy()}).pivot(
+        index=param_y, columns=param_x, values=mean_col)
 
+    figsize = read_figsize(ax, kwargs, 'plot_sweep_heatmap()')
     created_fig = ax is None
     if created_fig:
-        figsize = kwargs.pop('figsize', (max(4, pivot.shape[1] * 0.9 + 1.5),
-                                         max(3, pivot.shape[0] * 0.7 + 1.0)))
-        fig, ax = plt.subplots(1, 1, figsize=figsize)
-    else:
-        kwargs.pop('figsize', None)
+        fig, ax = plt.subplots(1, 1, figsize=figsize or (max(4, pivot.shape[1] * 0.9 + 1.5),
+                                                          max(3, pivot.shape[0] * 0.7 + 1.0)))
 
     annot = kwargs.pop('annot', True)
     fmt = kwargs.pop('fmt', '.3f')
     cmap = kwargs.pop('cmap', 'viridis')
 
-    _heatmap(ax, pivot, annot=annot, fmt=fmt, cmap=cmap, cbar_label=f'MI ({units})', **kwargs)
+    # A label is the text of its value, as the line and the bars write it. matplotlib writes no text for None.
+    _heatmap(ax, pivot, annot=annot, fmt=fmt, cmap=cmap, cbar_label=f'MI ({units})',
+             xticklabels=[str(value) for value in column_values], yticklabels=[str(value) for value in row_values],
+             **kwargs)
     ax.set_xlabel(param_x.replace('_', ' ').title(), fontsize=12)
     ax.set_ylabel(param_y.replace('_', ' ').title(), fontsize=12)
     ax.set_title(f"MI vs. {param_x.replace('_', ' ').title()} × "
@@ -273,7 +347,9 @@ def plot_sweep_bar(dataframe: pd.DataFrame, param_cols: list, mean_col: str = 'e
     -------
     plt.Axes
     """
-    df = dataframe.sort_values(param_cols).reset_index(drop=True)
+    # The bars stand in the order of _drawn_order of each key, the first key first.
+    df = dataframe.iloc[np.lexsort([_drawn_order(dataframe[col])[0] for col in reversed(param_cols)])]
+    df = df.reset_index(drop=True)
     # Build labels from each column's own native values (via .tolist()) rather
     # than a row-wise .apply(axis=1), which would construct a per-row Series
     # spanning all param_cols and upcast integer columns to float wherever
@@ -285,12 +361,10 @@ def plot_sweep_bar(dataframe: pd.DataFrame, param_cols: list, mean_col: str = 'e
         for combo in zip(*column_values)
     ]
 
+    figsize = read_figsize(ax, kwargs, 'plot_sweep_bar()')
     created_fig = ax is None
     if created_fig:
-        figsize = kwargs.pop('figsize', (max(6, len(df) * 0.6 + 1.5), 5))
-        fig, ax = plt.subplots(1, 1, figsize=figsize)
-    else:
-        kwargs.pop('figsize', None)
+        fig, ax = plt.subplots(1, 1, figsize=figsize or (max(6, len(df) * 0.6 + 1.5), 5))
 
     yerr = df[std_col] if std_col in df.columns else None
     color = kwargs.pop('color', 'steelblue')
@@ -345,9 +419,13 @@ def plot_dimensionality_curve(
     """
     if repeats is None or repeats.empty or 'mi_running_max' not in repeats.columns:
         raise ValueError("Cannot plot: repeats holds no fits of a curve of dimensionality().")
+    refuse_other_keywords(kwargs, 'plot_dimensionality_curve()',
+                          arguments_of(plot_dimensionality_curve) + ('figsize', 'title'))
+    figsize = read_figsize(ax, kwargs, 'plot_dimensionality_curve()')
+    title = kwargs.pop('title', None)
     created_fig = ax is None
     if ax is None:
-        _, ax = plt.subplots(figsize=kwargs.pop('figsize', (8, 5)))
+        _, ax = plt.subplots(figsize=figsize or (8, 5))
     ratio = details.get('plateau_fraction', 0.95)
     splits = sorted(repeats['channel_split_id'].unique())
     colours = _colours(max(len(splits), 1))
@@ -371,8 +449,8 @@ def plot_dimensionality_curve(
     ax.set_xlabel('embedding dimension', fontsize=11)
     ax.set_ylabel(f'MI ({units})', fontsize=11)
     reading = details.get('dimension_at_most')
-    ax.set_title(kwargs.pop('title', f'at most {reading} embedding dimensions carry '
-                                     f'{ratio:.0%} of the MI'), fontsize=12)
+    ax.set_title(title if title is not None else f'at most {reading} embedding dimensions carry '
+                                                  f'{ratio:.0%} of the MI', fontsize=12)
     ax.plot([], [], color='grey', linestyle=':', label=f'{ratio:.0%} of the plateau')
     ax.plot([], [], color='grey', linestyle='--', label='reading')
     ax.legend(fontsize=8)
@@ -426,14 +504,19 @@ def plot_rigorous_fit(trainings: pd.DataFrame, fit: Dict[str, Any],
         line, fit line, corrected-MI marker). If None, uses the original
         single-result scheme (grey points, black mean line, red fit/marker).
         Defaults to None.
+    **kwargs
+        ``figsize`` and ``title``.
 
     Returns
     -------
     plt.Axes
     """
+    refuse_other_keywords(kwargs, 'plot_rigorous_fit()', arguments_of(plot_rigorous_fit) + ('figsize', 'title'))
+    figsize = read_figsize(ax, kwargs, 'plot_rigorous_fit()')
+    title = kwargs.pop('title', None)
     created_fig = ax is None
     if created_fig:
-        fig, ax = plt.subplots(1, 1, figsize=(8, 6))
+        fig, ax = plt.subplots(1, 1, figsize=figsize or (8, 6))
 
     raw_color = 'gray' if color is None else color
     mean_color = 'black' if color is None else color
@@ -481,7 +564,7 @@ def plot_rigorous_fit(trainings: pd.DataFrame, fit: Dict[str, Any],
     ax.set_xticks(np.unique(trainings['n_chunks']) - 1)
     ax.set_xticklabels(np.unique(trainings['n_chunks']))
     ax.set_xlabel(r"Number of Subsets ($\gamma$)"); ax.set_ylabel(f"MI Estimate ({units})")
-    ax.set_title("Bias Correction via Extrapolation"); ax.legend()
+    ax.set_title(title if title is not None else "Bias Correction via Extrapolation"); ax.legend()
     ax.grid(True, linestyle=':'); _despine(ax)
 
     if created_fig:
@@ -531,7 +614,10 @@ def plot_embeddings(
         Whether to call ``plt.show()`` at the end.  Set to ``False`` when
         composing the axes into a larger figure.  Defaults to True.
     **kwargs
-        Additional keyword arguments forwarded to ``ax.scatter``.
+        With ``method='tsne'`` the keywords ``perplexity``, ``learning_rate``, ``random_state``, ``init`` and the
+        number of iterations go to t-SNE. The number of iterations has the name that the installed scikit-learn
+        gives it, ``max_iter`` or ``n_iter``. With ``method='umap'`` the keywords ``n_neighbors``, ``min_dist``,
+        ``metric`` and ``random_state`` go to UMAP. Every other keyword goes to ``ax.scatter``.
 
     Returns
     -------
@@ -586,12 +672,19 @@ def plot_embeddings(
             raise ImportError(
                 't-SNE requires scikit-learn. Install it with: pip install "neural_mi[viz]"'
             )
-        z_plot = TSNE(n_components=dim, **{k: v for k, v in kwargs.items()
-                                            if k in ('perplexity', 'learning_rate', 'n_iter',
-                                                      'random_state', 'init')}).fit_transform(z)
-        # Remove t-SNE-specific kwargs so they don't reach ax.scatter
-        for _k in ('perplexity', 'learning_rate', 'n_iter', 'random_state', 'init'):
-            kwargs.pop(_k, None)
+        # The settings of t-SNE go to t-SNE and every other keyword to ax.scatter. scikit-learn names the number of
+        # iterations n_iter before its version 1.5 and max_iter from its version 1.7 on. The versions between them
+        # take both names. The call gives the number under a name that the installed scikit-learn takes.
+        taken = inspect.signature(TSNE).parameters
+        settings = {}
+        for name in ('perplexity', 'learning_rate', 'max_iter', 'n_iter', 'random_state', 'init'):
+            if name in kwargs and name not in taken:
+                other = 'max_iter' if name == 'n_iter' else 'n_iter'
+                raise TypeError(f"plot_embeddings(method='tsne') takes no `{name}`, because the t-SNE of the "
+                                f"installed scikit-learn has none. It takes the number of iterations as `{other}`.")
+            if name in kwargs:
+                settings[name] = kwargs.pop(name)
+        z_plot = TSNE(n_components=dim, **settings).fit_transform(z)
     elif method == 'umap':
         try:
             import umap
@@ -651,15 +744,18 @@ def plot_embeddings(
             fig, ax = plt.subplots(figsize=(7, 6))
 
     # --- Plot ---
+    # The axes carry the name of the reduction. Without one they are the embedding dimensions, under the labels
+    # that the animation of a training gives them (visualize.animate).
+    axis_label = 'Dim ' if method == 'none' else f'{method.upper()}-'
     if dim == 2:
         sc = ax.scatter(z_plot[:, 0], z_plot[:, 1], **scatter_kwargs)
-        ax.set_xlabel(f'{method.upper()}-1')
-        ax.set_ylabel(f'{method.upper()}-2')
+        ax.set_xlabel(f'{axis_label}1')
+        ax.set_ylabel(f'{axis_label}2')
     else:
         sc = ax.scatter(z_plot[:, 0], z_plot[:, 1], z_plot[:, 2], **scatter_kwargs)
-        ax.set_xlabel(f'{method.upper()}-1')
-        ax.set_ylabel(f'{method.upper()}-2')
-        ax.set_zlabel(f'{method.upper()}-3')
+        ax.set_xlabel(f'{axis_label}1')
+        ax.set_ylabel(f'{axis_label}2')
+        ax.set_zlabel(f'{axis_label}3')
 
     if legend_handles:
         ax.legend(handles=legend_handles, title='Class', loc='best')

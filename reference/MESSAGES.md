@@ -294,7 +294,11 @@ A setting counts when the call writes it, also at its default value. In a call w
 
 **`drop_empty_windows=True in ... has no effect here`** A quantity over time keeps every bin of a spike signal, because dropping a bin would put two distant bins next to each other and change what an offset means. Silent stretches stay as silent rows. The warning appears only when a record sets `drop_empty_windows=True`, as in `nmi.Spikes(spikes, bin_size=0.01, drop_empty_windows=True)`.
 
-**`panels includes 'embeddings' but this repeat holds no 'embedding_history_x'`** The animation drops its embedding panel. Set `Output(track_embeddings=...)` before the run to record the embeddings at every epoch.
+**`panels includes ... but this repeat holds no ...`** `result.animate(panels=[...])` names a panel whose recording the repeat does not hold. The animation is drawn without this panel. The message names the panel, the key of the recording and the setting that makes it. `Output(track_embeddings=...)` records the embeddings at every epoch for the panel `'embeddings'`. `Output(track_embedding_spectrum=True)` records the spectrum of the embeddings at every epoch for the panels `'spectral_metrics'` and `'spectrum'`.
+
+**``... does not read figsize=..., because it draws into the axes that `ax` gives``** `figsize` is the size of a new figure. A call with `ax=` draws into axes that exist, so it makes no figure and does not read `figsize`. The figure of these axes keeps its size. `result.plot()`, `Results.compare()`, `plot_sweep_heatmap()`, `plot_sweep_bar()`, `plot_rigorous_fit()` and `plot_dimensionality_curve()` give this warning. Set the size where the figure is made, as in `plt.subplots(figsize=(6, 4))`.
+
+**`plot() does not read ...=... for ...`** `result.plot()` names `kind` and `direction_band` among its keywords, but only some of its figures read them. `kind` chooses between the line, the heatmap and the bars of a result of several configurations over its swept keys, so the figure of one configuration does not read it. `direction_band` belongs to the figure of a transfer entropy estimated in both directions, so no other figure reads it. The message names the keyword and its value. The figure is drawn without the keyword.
 
 ---
 
@@ -336,7 +340,7 @@ A setting counts when the call writes it, also at its default value. In a call w
 
 **``Model(use_bias=False) applies to the embedding layers. ....__init__ takes no `use_bias` argument``** A custom encoder that cannot receive the setting keeps the bias terms in its layers. Accept `use_bias` in its `__init__` and pass it to the layers.
 
-**`FFMpeg was not found and the animation is written with PillowWriter as a GIF`** Install ffmpeg to write MP4.
+**`FFMpeg was not found and the animation is written with PillowWriter as a GIF`** `result.animate(output_path=...)` writes a path that does not end in `.gif` with ffmpeg. On a machine without ffmpeg it writes a GIF under the same name with the extension `.gif`. The message names this file. Install ffmpeg to write MP4.
 
 ---
 

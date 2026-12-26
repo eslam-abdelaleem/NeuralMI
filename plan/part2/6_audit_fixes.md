@@ -3212,3 +3212,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-69 The check of a grid reads every configuration of a large grid
 - [x] F-70 A grid keeps the warning of a filter beside a smoothing function, text among objects is refused and the permutation test reads spike trains in any order
 - [x] F-71 The test of the initializer of a worker puts back the mark of a worker
+- [x] F-72 The figures of a result write every estimate, read the keywords that their docstrings name and say why a call stops
