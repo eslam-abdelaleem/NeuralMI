@@ -1,6 +1,6 @@
 # Part 2: the audit before the release
 
-**State on 25 Dec 2026. The audit is complete. The steps F-66 to F-70 and the step F-72 of the part "The fixes" at the end of this file fix the entries that they name. The step F-71 repairs a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. Every other finding is open.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
+**State on 25 Dec 2026. The audit is complete. The steps F-66 to F-70 and the step F-72 of the part "The fixes" at the end of this file fix the entries that they name. The steps F-71 and F-73 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. Every other finding is open.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
 
 The audit applies the written rules, as `CLAUDE.md` asks ("An audit or a review applies the written rules"). A finding quotes the rule that it rests on. The scripts and the outputs of the audit are in the scratch folder `/private/tmp/claude-505/s/376931306150/scratchpad/audit/`. That folder does not survive a restart of the machine, so this file holds every result. The scripts with the calls of the audit are copied to `established/audit_before_release_probes/`.
 
@@ -764,3 +764,21 @@ R137. *A test of the messages of the encoders fails where torchvision is missing
 The push of 25 Dec 2026 took the branch to the commit `a483f36`. Four jobs of its run failed in the step "Test with pytest": `build (3.11)`, `build (3.12)`, `build (3.13)` and "Tests at the dependency floors". The two other jobs passed. The annotation of each failed job holds only "Process completed with exit code 1." The log needs a sign-in. The run for the commit `c263679` had failed on Python 3.11, on Python 3.12 and at the floors. The step F-68 was written against that failure.
 
 The session could not reproduce the failure on the Mac. The commit `a483f36` passes from a clean checkout on Python 3.13 (3886 passed, 2 skipped). It passes on Python 3.13 with the GPU of the Mac hidden (3885 passed, 3 skipped). On Python 3.12 its one failure is the test of R137. The owner said on 25 Dec 2026 that he brings the names of the failed tests from the log. He asked the session to stop the attempts to reproduce the failure. The cause is open.
+
+### F-73 The test of the message of an unknown encoder runs where torchvision is installed
+
+**Why.** The entry R137 is a test that fails where torchvision is missing. `test_an_unknown_encoder_names_the_encoders_of_the_library_and_torchvision` of `tests/test_torchvision_encoder.py` asserts the sentence "Every classification network of torchvision is accepted as well." The library writes this sentence when torchvision is installed (`models/embeddings.py:1258`). Without torchvision it writes how to install the package. `test_a_name_of_torchvision_without_torchvision_names_the_extra` holds that text. The first test had no mark, so it failed in an environment without torchvision.
+
+**Rule.** The file defines the mark `needs_torchvision` with the reason "torchvision not installed". It puts the mark on the two classes whose tests build a network of torchvision.
+
+**Change.** The test carries the mark. No file of the package changes.
+
+**Tests.** `tests/test_torchvision_encoder.py::TestMessages::test_an_unknown_encoder_names_the_encoders_of_the_library_and_torchvision`.
+
+**Pages.** None.
+
+**Numbers.** None. The step changes a test.
+
+**Done when.** The file passes in an environment without torchvision and in `.venv`.
+
+**As executed.** `python -m pytest -n0 tests/test_torchvision_encoder.py` in an environment of the Mac with Python 3.12.15 and without torchvision gave 1 failed, 18 passed and 14 skipped before the step. It gives 18 passed and 15 skipped after it. In `.venv`, where torchvision is installed, the file gives 33 passed.

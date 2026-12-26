@@ -65,6 +65,11 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Tests: the test of the message of an unknown encoder runs where torchvision is installed (F-73)
+
+- `test_an_unknown_encoder_names_the_encoders_of_the_library_and_torchvision` of `tests/test_torchvision_encoder.py` asserts the message that the library gives for an unknown encoder when torchvision is installed. The test had no mark, so it failed in an environment without torchvision. It now carries the mark `needs_torchvision` of its file. No file of the package changes.
+- In an environment with Python 3.12.15 and without torchvision the file gave 1 failed, 18 passed and 14 skipped. It gives 18 passed and 15 skipped.
+
 ### Fixed: the figures of a result write every estimate, read the keywords that their docstrings name and say why a call stops (F-72)
 
 - The step repairs the faults R36 to R43 and finding 13 of the audit before the release. Each concerns a figure of a result: `result.plot()`, `Results.compare()`, `result.animate()` or a public function of `neural_mi/visualize/plot.py`. No estimate and no other value of a result changes.

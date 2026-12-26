@@ -319,6 +319,7 @@ class TestMessages:
                                              r"set by Model\(encoder_y=...\) or Model\(custom_encoder_y=...\)\)"):
             self._call(freeze_encoder_y=True)
 
+    @needs_torchvision
     def test_an_unknown_encoder_names_the_encoders_of_the_library_and_torchvision(self):
         with pytest.raises(ValueError, match=r"nmi.Model\(encoder=...\) must be an encoder of the library \('mlp', "
                                              r".* or a network of torchvision. It is 'no_such_encoder'. Every "
