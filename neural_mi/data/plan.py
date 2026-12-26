@@ -438,15 +438,23 @@ class RowPlan:
         data in, so that the rows stay one step apart. A continuous stream marks
         such a window as missing (``rows()['missing']``). The quantities defined by
         time offsets read such a grid (:func:`neural_mi.data.offsets.grid_rows`).
+    in_single_precision : bool, optional
+        The windows that the plan cuts from a continuous stream are floats of 32 bits, the type of the rows of a
+        call. ``False`` gives them the type of floats that keeps every value of the caller
+        (:func:`neural_mi.data.arrays.float_type_of`). The grid of a quantity defined by time offsets is built so,
+        because ``Preprocessing`` and the check of the signals read its series before the rows of the quantity
+        are built.
     """
 
     def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None,
-                 row_geometry=None, phases: int = 1, kinds=None, keep_every_window: bool = False):
+                 row_geometry=None, phases: int = 1, kinds=None, keep_every_window: bool = False,
+                 in_single_precision: bool = True):
         self.streams = OrderedDict(streams)
         if not self.streams:
             raise ValueError("A call needs at least one signal.")
         self.shift = bool(shift)
         self.keep_every_window = bool(keep_every_window)
+        self.in_single_precision = bool(in_single_precision)
         self._times = None if times is None else np.asarray(times, dtype=float)
         self._periods = None if periods is None else dict(periods)
         self._identity = identity
@@ -697,7 +705,8 @@ class RowPlan:
         specs, widths, offsets, notes = OrderedDict(), OrderedDict(), OrderedDict(), OrderedDict()
         for name, s in self.streams.items():
             period = self._period(name)
-            raw, encoder = prep_shift_side(s.data, s.processor, s.params, s.width)
+            raw, encoder = prep_shift_side(s.data, s.processor, s.params, s.width,
+                                           in_single_precision=self.in_single_precision)
             window, step = samples_in(self.window, period), samples_in(self.step, period)
             # A lag moves the windows of a stream to the sample that a start at that time reads.
             offsets[name] = nearest_index(s.lag / period) if s.lag else 0
@@ -749,7 +758,8 @@ class RowPlan:
                                for name, s in self.streams.items())
         # Each stream reads its windows on a manager of its own, at the starts of the rows plus its lag.
         managers = OrderedDict((name, WindowManager(self.window, step_size=self.step,
-                                                     keep_every_window=self.keep_every_window))
+                                                     keep_every_window=self.keep_every_window,
+                                                     in_single_precision=self.in_single_precision))
                                for name in datasets)
         lags = OrderedDict((name, float(s.lag)) for name, s in self.streams.items())
         unread = None

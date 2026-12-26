@@ -118,12 +118,16 @@ def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None)
 class WindowManager:
     """Centralized manager for creating and aligning temporal windows."""
 
-    def __init__(self, window_size, step_size=None, keep_every_window=False):
+    def __init__(self, window_size, step_size=None, keep_every_window=False, in_single_precision=True):
         self.window_size = window_size
         self.step_size = step_size  # None = step of one whole window, so windows tile
         # A plan that keeps every window of its grid (RowPlan(keep_every_window=True)) asks its windowers to keep
         # every window. A continuous windower marks a window without a sample of its own as missing.
         self.keep_every_window = keep_every_window
+        # The windows of a continuous stream are floats of 32 bits. The grid of a quantity over time
+        # (RowPlan(in_single_precision=False)) asks its continuous windowers for the type that keeps every value of
+        # the caller.
+        self.in_single_precision = in_single_precision
         # The plan attaches its grid of window starts (data.shifters.attach).
         self.t_start = None
         self.t_end = None

@@ -8,7 +8,7 @@ The first check turns sentences of the pages into comparisons of two calls. `ref
 configuration of a grid computes what a separate call with its settings computes". It also says "A configuration
 also gives the same number alone or in a grid, in any order, and whether a setting is passed in the call or as a
 grid value." The script builds its calls from the twelve functions of a quantity, from eleven keys that a call can
-vary and from six arguments that a call can add to a list. It has thirteen kinds of check.
+vary and from six arguments that a call can add to a list. It has fourteen kinds of check.
 
 - a list against separate calls: each value of a list returns what the call with that value returns
 - the order of a list: the list written the other way returns the same values
@@ -28,6 +28,8 @@ vary and from six arguments that a call can add to a list. It has thirteen kinds
   warnings of the call with another value of that channel
 - the refusal of a direct call: a direct call of an estimator without a network refuses rows with a value that is NaN
   or infinite with the text of the call of the library on the same rows
+- the mean of a signal far from zero: under a channel transform, a call on signals far from zero returns the estimate
+  and the warnings of the call on the same signals with the mean of each channel subtracted before the call
 
 The step F-78 of `7_audit_before_release.md` added the ninth kind on 26 Dec 2026. The page says "`pairwise=True`
 estimates the quantity for each pair of channels". The eight kinds had no call that compares a pair with its two
@@ -55,6 +57,16 @@ its 324 comparisons. `reference/USING.md` says of the direct functions of the tw
 a value that is NaN or infinite, as a call does." The eleven kinds had no direct call of an estimator. On commit
 a813f81 the thirteenth kind fails for its 30 comparisons.
 
+The step F-82 added the fourteenth kind on 26 Dec 2026. `reference/MESSAGES.md` says of a channel far from zero
+"Subtract the mean of each channel before the call, while the data are still in double precision, or set
+`Preprocessing(channel_transform='std')` to centre each channel before the rows are built." The thirteen kinds had no
+signal far from zero. The fourteenth kind gives each signal of 64 bits an offset of the size 1e6 and a scale of 1e-3.
+It compares the call with the call on the same signals without their means. The calls are the twelve functions on
+arrays and on records, under 'std', 'zca', 'pca' and 'copula', for the Gaussian estimator and for KSG. The three other
+transforms subtract the mean of a channel or read its ranks, so the comparison is the one of the page for them too.
+On commit 76964f9 the kind fails for 144 of its 192 comparisons. They are the comparisons of the nine quantities over
+time. A quantity over time read an array and a record of a continuous signal in 32 bits until that step.
+
 Every call uses the Gaussian estimator or KSG. Nothing is trained, so two calls can be compared digit by digit. A
 failure names the step of `6_audit_fixes.md` that has it, or it says that no step has it.
 
@@ -67,7 +79,7 @@ changed line?
 Both checks see only the calls that they contain. They hold no trained network, no call of `dimensionality` or of
 `coding_precision`, no figure and few kinds of data.
 
-Run the checks with `python plan/part2/established/rules_as_checks.py 2>/dev/null`. They take about 20 seconds.
+Run the checks with `python plan/part2/established/rules_as_checks.py 2>/dev/null`. They take about 30 seconds.
 `--all` lists every failure. Record a commit with `python plan/part2/established/rules_as_checks.py record FILE`.
 For another commit, set `PYTHONPATH` to a clone of that commit. Compare two records with
 `python plan/part2/established/rules_as_checks.py compare FILE FILE`.
@@ -353,7 +365,8 @@ STEP_OF = (('F-42', lambda check, cell, text: (" bin_size " in cell or " sample_
            ('F-78', lambda check, cell, text: check == 'a pair against the call of its two channels'),
            ('F-79', lambda check, cell, text: check == 'the null of a pair against the null of its two channels'),
            ('F-80', lambda check, cell, text: check == 'one description of each signal'),
-           ('F-81', lambda check, cell, text: check in ('the value of a constant channel', 'the refusal of a direct call')))
+           ('F-81', lambda check, cell, text: check in ('the value of a constant channel', 'the refusal of a direct call')),
+           ('F-82', lambda check, cell, text: check == 'the mean of a signal far from zero'))
 
 
 class Checks:
@@ -696,6 +709,38 @@ def refusals(check):
                       f"the direct call: {alone_[:110]} | the call of the library: {called[:110]}")
 
 
+def far_from_zero(check):
+    """The estimate and the warnings of a call under a channel transform on signals far from zero, against the call
+    on the same signals with the mean of each channel subtracted before the call. Each signal is 1e-3 times a
+    series plus a number of the size 1e6, in 64 bits. Floats of 32 bits are at least 0.0625 apart there, so the rows
+    of 32 bits keep the variation of a signal only when the transform reads the signal in 64 bits. A warning counts
+    without its numbers."""
+    x, y, w = series(1)
+    far = {'x': 1e6 + 1e-3 * x, 'y': -2e6 + 1e-3 * y, 'w': 3e6 + 1e-3 * w}
+    centred = {name: values - values.mean(axis=0) for name, values in far.items()}
+    forms = {'arrays of 64 bits': lambda values: values,
+             'records with sample_rate=1': lambda values: nmi.Continuous(values, sample_rate=1.0)}
+    for fn in WINDOW + TIME:
+        own = {'window_size': 2} if fn in WINDOW else {} if fn == 'custom_quantity' else {'history_window': 2}
+        for form, make in forms.items():
+            for transform in ('std', 'zca', 'pca', 'copula'):
+                for name in ('gaussian', 'ksg'):
+                    cell, got = f"{fn}, {form}, channel_transform='{transform}', '{name}'", []
+                    for values in (far, centred):
+                        args, kwargs = arguments(fn, {key: make(value) for key, value in values.items()}, False)
+                        settings = {**kwargs, **own, 'preprocessing': nmi.Preprocessing(channel_transform=transform),
+                                    'estimator': nmi.Estimator(name), **QUIET}
+                        value, texts = outcome(lambda: getattr(nmi, fn)(*args, **settings))
+                        got.append((value, sorted(re.sub(r"-?\d[\d.e+-]*", "#", text) for text in texts)))
+                    (a, said_a), (b, said_b) = got
+                    check.record[f"signals far from zero | {cell}"] = f"{shown(a)} | {len(said_a)} warnings"
+                    agree = a == b if isinstance(a, str) or isinstance(b, str) else same(a, b)
+                    differs = next((text for text in said_a + said_b if (text in said_a) != (text in said_b)), '')
+                    check('the mean of a signal far from zero', cell, agree and said_a == said_b,
+                          f"far from zero: {shown(a)[:70]}, the mean subtracted before the call: {shown(b)[:70]}, "
+                          f"a warning of one of the two calls only: {differs[:110]!r}")
+
+
 def labels(check):
     """Calls on kinds of data that the checks above do not have. They go into the record only."""
     rng = np.random.default_rng(3)
@@ -746,6 +791,7 @@ def main(arguments_of_the_run):
     descriptions(check)
     constants(check)
     refusals(check)
+    far_from_zero(check)
     labels(check)
     if arguments_of_the_run[:1] == ['record']:
         json.dump(check.record, open(arguments_of_the_run[1], 'w'), indent=0, sort_keys=True, default=str)

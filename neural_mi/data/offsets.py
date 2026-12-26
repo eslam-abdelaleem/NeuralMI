@@ -514,7 +514,9 @@ def grid_rows(specs):
         reads beyond a window, in the grid's unit (``RowPlan.reach``).
     """
     specs = OrderedDict((n, s) for n, s in specs.items() if s.data is not None)
-    built = prepared_rows(specs, keep_every_window=True)
+    # The series keep the precision of the caller. Preprocessing and the check of the signals read them before the
+    # rows by offset are built as floats of 32 bits (build_offset_arrays).
+    built = prepared_rows(specs, keep_every_window=True, in_single_precision=False)
     rows = OrderedDict((name, built.stream(name).data) for name in built.stream_names)
     plan_rows = built.plan.rows()
     marks, created = plan_rows.get('missing') or {}, plan_rows.get('created') or {}

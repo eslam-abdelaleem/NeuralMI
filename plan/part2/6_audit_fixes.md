@@ -3222,3 +3222,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-79 The permutation test of the pairs of a quantity over time moves the rows that each pair built, reads no row without a sample and checks the room of these rows
 - [x] F-80 A call of the pairs of one recording describes the recording once and counts each of its windows once
 - [x] F-81 The library refuses a value that is NaN or infinite in a direct call of an estimator and judges a channel of one value as constant whatever its value
+- [x] F-82 A quantity over time preprocesses and checks its signals in the precision of the caller

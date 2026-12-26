@@ -112,11 +112,31 @@ def refuse_rows_that_are_not_finite(**rows) -> None:
         refuse_not_finite(f"`{name}`", data, in_single_precision=False)
 
 
-def float_tensor(data) -> torch.Tensor:
-    """``data`` as a float32 tensor, converting a tensor rather than copying it."""
+def float_type_of(data) -> type:
+    """The type of floats that keeps every value of ``data``, an array or a tensor: ``numpy.float32`` for floats of
+    at most 32 bits, for whole numbers of at most 16 bits and for bools, and ``numpy.float64`` for every other
+    type. A float of 32 bits has 24 bits for the digits of a value, so it loses digits of a float of 64 bits and
+    of a whole number above 2**24."""
     if torch.is_tensor(data):
-        return data.float()
-    return torch.from_numpy(np.asarray(data, dtype=np.float32))
+        floats, whole, size = data.is_floating_point(), not data.is_complex(), data.element_size()
+    else:
+        kind = np.asarray(data).dtype
+        floats, whole, size = kind.kind == 'f', kind.kind in 'biu', kind.itemsize
+    return np.float32 if (floats and size <= 4) or (not floats and whole and size <= 2) else np.float64
+
+
+def float_tensor(data, in_single_precision: bool = True) -> torch.Tensor:
+    """``data`` as a float32 tensor, converting a tensor rather than copying it. With ``in_single_precision=False``
+    the tensor has the type of floats that keeps every value of ``data`` (:func:`float_type_of`). The series of a
+    quantity over time have this type, because the preprocessing and the check of the signals read them before
+    the rows of 32 bits are built."""
+    if in_single_precision or float_type_of(data) is np.float32:
+        if torch.is_tensor(data):
+            return data.float()
+        return torch.from_numpy(np.asarray(data, dtype=np.float32))
+    if torch.is_tensor(data):
+        return data.double()
+    return torch.from_numpy(np.asarray(data).astype(np.float64))
 
 
 def with_window_axis(t: torch.Tensor) -> torch.Tensor:
@@ -126,6 +146,9 @@ def with_window_axis(t: torch.Tensor) -> torch.Tensor:
 
 
 def as_tensor(data) -> torch.Tensor:
+    """The series of a quantity over time as a tensor. A tensor stays as it is. An array becomes floats of the type
+    that keeps every value of it (:func:`float_type_of`), because the preprocessing and the check of the signals
+    read the series before the rows of 32 bits are built. Raw spike times are no series, so they are refused."""
     if isinstance(data, torch.Tensor):
         return data
     if is_spike_input(data):
@@ -137,7 +160,8 @@ def as_tensor(data) -> torch.Tensor:
             "rows stay one bin apart. mi() with a window_size cuts windows of the "
             "spike times of nmi.Spikes(x) itself."
         )
-    return torch.as_tensor(np.asarray(data), dtype=torch.float32)
+    array = np.asarray(data)
+    return torch.as_tensor(array, dtype=torch.float32 if float_type_of(array) is np.float32 else torch.float64)
 
 
 def placed(rows, device: torch.device):

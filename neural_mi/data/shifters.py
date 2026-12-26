@@ -238,11 +238,13 @@ class BundleShifter:
         return len(self.offsets) > 1
 
 
-def prep_shift_side(data, proc_type, proc_params, width=None):
+def prep_shift_side(data, proc_type, proc_params, width=None, in_single_precision: bool = True):
     """One raw stream as ``(raw_tensor, encoder_or_None)`` for a :class:`WindowShifter`: a
     categorical stream relabelled to consecutive codes, as ``CategoricalWindowDataset`` relabels it,
     with the encoder of its encoding, and a continuous one as floats of 32 bits, whatever the type of the values
-    that the caller passed (:func:`neural_mi.data.arrays.float_tensor`). ``width`` is the width of a longer
+    that the caller passed (:func:`neural_mi.data.arrays.float_tensor`). With ``in_single_precision=False`` the
+    floats of a continuous stream have the type that keeps every value of the caller, as the grid of a quantity
+    over time needs (:class:`neural_mi.data.plan.RowPlan`). ``width`` is the width of a longer
     stream that a categorical stream is cut from (:func:`neural_mi.data.processors.categorical.category_width`)."""
     if proc_type == 'categorical':
         codes = relabel_categorical_data(data, None if width is None else width['labels'])
@@ -250,7 +252,7 @@ def prep_shift_side(data, proc_type, proc_params, width=None):
         n_categories = category_width(data, codes, width)['n_categories']
         return raw, partial(encode_categories, n_categories=n_categories,
                             encoding=processor_setting('categorical', proc_params, 'encoding_method'))
-    raw = float_tensor(data)
+    raw = float_tensor(data, in_single_precision)
     if raw.ndim == 1:
         raw = raw.unsqueeze(-1)
     return raw, None

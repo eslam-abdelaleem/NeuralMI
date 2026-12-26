@@ -149,7 +149,8 @@ class TestTheWindowOfACall:
 class TestAFunctionOverTime:
     """A function over time reads each signal at its time step. Its rows are the windows of one step of each signal.
     The form of the call with processing= wrote that step as the window_size of each stream, and it gave the same
-    estimates as the records."""
+    estimates as the records. The function reads a continuous signal in the precision of the caller, and
+    create_dataset gives floats of 32 bits, so the comparison rounds the rows of the function to 32 bits."""
 
     @staticmethod
     def _assert_rows_of_one_step(monkeypatch, source, target, step):
@@ -158,7 +159,7 @@ class TestAFunctionOverTime:
         windows = create_dataset(source, target, window_size=step, keep_every_window=True)
         assert read['x'].shape == windows.x_data.shape and read['y'].shape == windows.y_data.shape
         assert torch.equal(read['x'], windows.x_data)
-        assert torch.allclose(read['y'], windows.y_data, equal_nan=True)
+        assert torch.allclose(read['y'].float(), windows.y_data, equal_nan=True)
 
     def test_it_reads_spikes_at_their_bin(self, monkeypatch):
         s1, s2 = _spikes(2, 30, 300, seed=1), _spikes(2, 30, 300, seed=2)

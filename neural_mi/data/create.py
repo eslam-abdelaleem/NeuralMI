@@ -200,11 +200,13 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
 
 
 def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_device=None, where=None,
-                   shift: bool = False) -> 'PreparedRows':
+                   shift: bool = False, in_single_precision: bool = True) -> 'PreparedRows':
     """The rows of the streams ``entries``, each ``(data, clock, processor, settings)``, on one row plan: what
     create_dataset does once it has read the signals. The rows of a quantity over time are built the same way
     from the records of the call (:func:`prepared_rows`), whose settings are resolved already, so they are not
-    resolved again. ``shift`` says that the windows move each epoch, so that the plan keeps one step at its end."""
+    resolved again. ``shift`` says that the windows move each epoch, so that the plan keeps one step at its end.
+    ``in_single_precision=False`` gives the windows of a continuous stream the type of floats that keeps every
+    value of the caller (:class:`neural_mi.data.plan.RowPlan`)."""
     records = all(isinstance(entry, Stream) for entry in entries.values())
     if len(entries) > 1:
         check_clocks(OrderedDict((name, (s.data, s.time, s.processor, s.params)) for name, s in entries.items())
@@ -212,7 +214,8 @@ def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_dev
     streams = (OrderedDict(entries) if records
                else resolve_streams(entries, where=where or (lambda name: f"the settings of {name!r}")))
     refuse_values_that_are_not_finite(streams)
-    plan = RowPlan(streams, shift=shift, keep_every_window=keep_every_window)
+    plan = RowPlan(streams, shift=shift, keep_every_window=keep_every_window,
+                   in_single_precision=in_single_precision)
     prepared = PreparedRows(plan, device=device, dataset_device=dataset_device)
     report_dropped(plan.rows())
     warn_spikes_at_window_start(plan)

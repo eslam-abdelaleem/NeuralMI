@@ -8,7 +8,7 @@ from typing import Optional
 import numpy as np
 import torch
 
-from neural_mi.data.arrays import not_finite, not_finite_text
+from neural_mi.data.arrays import float_type_of, not_finite, not_finite_text
 from neural_mi.data.grid import (ONE_MISSING, PAUSE_TOLERANCE, nearest_samples, owned_samples, sample_clock,
                                  samples_in, stretches)
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
@@ -205,6 +205,13 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             return -np.inf
         return float(self.timestamps[len(self.timestamps) - n]) + 0.5 * self.period
 
+    def _float_type(self) -> type:
+        """The type of the values of the windows: floats of 32 bits, or the type that keeps every value of the
+        data on a plan that asks for it (``in_single_precision`` of the window manager)."""
+        if getattr(self.window_manager, 'in_single_precision', True):
+            return np.float32
+        return float_type_of(self.data_orig)
+
     def move_data_to_windows(self):
         """The windows of the stream, of shape ``(n_windows, n_channels, n)``, read at the starts of the window
         manager. Requires an attached window manager.
@@ -231,7 +238,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
                                  | (starts > self.timestamps[-1] + reach))
         self._first_sample = np.clip(first, 0, max(size - n, 0))
         rows = np.clip(self._first_sample[:, None] + np.arange(n)[None, :], 0, size - 1)
-        data = np.ascontiguousarray(self.data_orig[rows].transpose(0, 2, 1)).astype(np.float32)
+        data = np.ascontiguousarray(self.data_orig[rows].transpose(0, 2, 1)).astype(self._float_type())
         if getattr(self.window_manager, 'keep_every_window', False):
             # A window whose first sample belongs to another window lies between the samples of a stream that is
             # slower than the grid (unowned). Such a window lies in no hole.
@@ -242,7 +249,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             self.missing, self._valid = ~valid, np.ones(len(starts), dtype=bool)
         else:
             self.missing, self._valid, self.unowned = None, valid, None
-        self.data = torch.tensor(data, dtype=torch.float32)
+        self.data = torch.tensor(data)
         # How far the first sample of a kept window lies from its start, and how many kept windows reach across
         # a missing sample because gap_factor lets them (their later values are one slot early).
         self.start_distance = float(np.max(np.abs(self.timestamps[first_at] - starts)[valid])) if valid.any() \
@@ -323,7 +330,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         left_at, right_at = reading['left_at'], reading['right_at']
         self.outside = reading['outside']
         times = np.where(on_sample, stamps[left_at], reading['slots']).reshape(n_windows, n)
-        data = np.full((n_windows, channels, n), np.nan, dtype=np.float32)
+        data = np.full((n_windows, channels, n), np.nan, dtype=self._float_type())
         # The samples of each stretch are one slice, because the stretch of a sample never falls. The valid
         # windows are grouped by their stretch once, so the reading costs time in proportion to the recording.
         number = np.arange(self._stretch[-1] + 1)
@@ -360,7 +367,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         else:
             self.missing, self._valid = None, valid
         self.unowned = np.zeros(n_windows, dtype=bool)
-        self.data = torch.tensor(data, dtype=torch.float32)
+        self.data = torch.tensor(data)
         self.start_distance, self.slipped_windows = 0.0, 0
         self.slipped = np.zeros(n_windows, dtype=bool)
 

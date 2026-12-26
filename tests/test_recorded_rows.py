@@ -42,10 +42,10 @@ def test_a_recording_on_one_clock_gives_its_samples_up_to_the_last_one():
         x=resolve_stream(spikes, None, 'spike', {'window_size': 0.01, 'bin_size': 0.01}),
         y=_continuous(y, t, 0.01)), 'test')
     rows = series['y'].numpy().ravel()
-    first = int(np.flatnonzero(np.isclose(y[:, 0].astype(np.float32), rows[0]))[0])
+    first = int(np.flatnonzero(y[:, 0] == rows[0])[0])
     assert missing is None
-    np.testing.assert_array_equal(rows, y[first:first + len(rows), 0].astype(np.float32))
-    assert rows[-1] == np.float32(y[-1, 0])
+    np.testing.assert_array_equal(rows, y[first:first + len(rows), 0])
+    assert rows[-1] == y[-1, 0]
 
 
 def test_the_rows_of_a_hole_are_missing_and_no_row_of_the_quantity_reads_them():
