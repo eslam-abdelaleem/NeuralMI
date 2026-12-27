@@ -24,7 +24,7 @@ from neural_mi.data.plan import Stream
 
 
 def run_dimensionality_analysis(x, params, y_data=None, user_set_keys=None, **given):
-    """The analysis with the settings of the mode resolved from ``given``, as a call resolves them. A call hands
+    """The analysis with its settings resolved from ``given``, as a call resolves them. A call hands
     the analysis the records of its streams (data.plan.Stream), so raw rows become records without a processor."""
     def record(data):
         return data if data is None or isinstance(data, Stream) else Stream(data)
@@ -499,7 +499,7 @@ class TestSettings:
         assert fake.params[0]['use_shared_encoder'] is False
 
     def test_a_concat_critic_is_refused_before_any_work(self, xy):
-        """The mode reads the critic's embedding of each side, which the concat critic does not give, in
+        """The analysis reads the critic's embedding of each side, which the concat critic does not give, in
         the call's critic or in any value of a grid."""
         with pytest.raises(ValueError, match=r"Model\(critic='concat'\) gives none"):
             nmi.dimensionality(xy[0], xy[1], model=nmi.Model(critic='concat'), show_progress=False)

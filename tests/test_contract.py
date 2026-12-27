@@ -3,9 +3,9 @@
 
 Each analysis is run with no grid, with repeats, with a configuration grid, with
 both, with a processor parameter in the grid, and (where the analysis has one)
-with rigorous=True. The analyses are the modes of run() and the functions of
-the three quantities of several terms. A call either returns a Results that follows the contract
-in archive/specs/results_contract.md, or raises a ValueError that says why.
+with rigorous=True. The analyses are those of ``ANALYSES`` (neural_mi/analysis/analyses.py), a list of lags and the
+functions of three quantities of several terms. A call either returns a Results with the tables, the columns and the
+settings that ``_check`` names, or raises an error that says why.
 Nothing is dropped or averaged silently.
 """
 import itertools
@@ -35,7 +35,7 @@ def _data():
     return x, y, w
 
 
-def _mode_kwargs(mode, w, rigorous=False):
+def _analysis_kwargs(analysis, w, rigorous=False):
     correction = {'rigorous': nmi.Rigorous(**_RIGOROUS_FIT)} if rigorous else {}
     return correction | {
         'estimate': {},
@@ -46,7 +46,7 @@ def _mode_kwargs(mode, w, rigorous=False):
         'transfer': {},
         'pairwise': {},
         'dimensionality': {'n_restarts': 2, 'reference_dim': 4, 'embedding_dims': [1, 2]},
-    }[mode]
+    }[analysis]
 
 
 GRIDS = {
@@ -67,13 +67,13 @@ FUNCTIONS = {
 ANALYSES = list(DECLARED) + list(FUNCTIONS)
 
 
-def _call(mode, x, y, w, **kwargs):
-    """A call of the analysis ``mode``: a function, the function of its procedure (``Analysis.function``), an
+def _call(analysis, x, y, w, **kwargs):
+    """A call of ``analysis``: a function, the function of its procedure (``Analysis.function``), an
     estimate with the argument that asks for the procedure (``Analysis.argument``, as pairwise=True), or mi() for the
     estimate."""
-    if mode in FUNCTIONS:
-        return FUNCTIONS[mode](x, y, w, **kwargs)
-    spec = DECLARED.get(mode)
+    if analysis in FUNCTIONS:
+        return FUNCTIONS[analysis](x, y, w, **kwargs)
+    spec = DECLARED.get(analysis)
     if spec is not None and spec.function is not None:
         return getattr(nmi, spec.function)(x, y, **kwargs)
     if spec is not None and spec.argument is not None:
@@ -88,48 +88,48 @@ REFUSED = {
 }
 # precision trains one baseline network for each configuration, and its noise samples are its repeats.
 REFUSED.update({('coding_precision', grid): "one baseline network for each configuration" for grid in ('repeats', 'both')})
-# Each mode's axis, as the view of its result names it: the producers must return the same.
+# The axis of each analysis, as the view of its result names it: the producers must return the same.
 AXIS = {name: view_of(name)['axis'] for name in DECLARED if view_of(name)['axis']}
 
 
-def _expected_shape(mode, grid_name):
+def _expected_shape(analysis, grid_name):
     grid = dict(GRIDS[grid_name] or {})
     run_ids = grid.pop('repeat_id', [0])
     configs = list(itertools.product(*grid.values())) or [()]
-    if mode == 'lag':
+    if analysis == 'lag':
         # The two lags are a key of the grid, before the keys of the call.
         return ['lag'] + list(grid), 2 * len(configs), 1, len(run_ids)
     # dimensionality: one split at embedding_dim 1, 2 and the reference 4.
-    n_axis = {'coding_precision': 2, 'pairwise': 1, 'dimensionality': 3}.get(mode, 1)
-    repeats = 2 if mode == 'dimensionality' else len(run_ids)
+    n_axis = {'coding_precision': 2, 'pairwise': 1, 'dimensionality': 3}.get(analysis, 1)
+    repeats = 2 if analysis == 'dimensionality' else len(run_ids)
     return list(grid), len(configs), n_axis, repeats
 
 
-def _run(mode, grid_name, rigorous=False):
+def _run(analysis, grid_name, rigorous=False):
     x, y, w = _data()
     grid = dict(GRIDS[grid_name] or {})
-    kwargs = dict(_COMMON, **_mode_kwargs(mode, w, rigorous))
+    kwargs = dict(_COMMON, **_analysis_kwargs(analysis, w, rigorous))
     # The repeats of the description are the argument n_repeats of the call.
     repeats = grid.pop('repeat_id', None)
     if repeats is not None:
         kwargs['n_repeats'] = len(repeats)
     if grid:
         kwargs['sweep_grid'] = grid
-    y_arg = y[:, :1] if mode == 'pairwise' else y
-    x_arg = x[:, :1] if mode == 'pairwise' else x
+    y_arg = y[:, :1] if analysis == 'pairwise' else y
+    x_arg = x[:, :1] if analysis == 'pairwise' else x
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        return _call(mode, x_arg, y_arg, w, **kwargs)
+        return _call(analysis, x_arg, y_arg, w, **kwargs)
 
 
-def _check(result, mode, grid_name):
-    config_keys, n_configs, n_axis, n_repeats = _expected_shape(mode, grid_name)
+def _check(result, analysis, grid_name):
+    config_keys, n_configs, n_axis, n_repeats = _expected_shape(analysis, grid_name)
     df, runs = result.dataframe, result.repeats
     assert df is not None and runs is not None
     for col in ('config_id', 'estimate_mean', 'estimate_std', 'n_repeats', 'n_zero_repeats', 'n_failed_repeats'):
         assert col in df.columns, col
     assert result.settings['config_keys'] == config_keys
-    assert result.settings['axis_keys'] == AXIS.get(mode, [])
+    assert result.settings['axis_keys'] == AXIS.get(analysis, [])
     assert sorted(df['config_id'].unique()) == list(range(n_configs))
     assert len(df) == n_configs * n_axis
     assert (df['n_repeats'] == n_repeats).all(), df['n_repeats'].tolist()
@@ -152,7 +152,7 @@ def _check(result, mode, grid_name):
     # in n_zero_repeats, and a row whose repeats all produced nothing reports 0.
     for _, row in df.iterrows():
         mask = runs['config_id'] == row['config_id']
-        for axis in AXIS.get(mode, []):
+        for axis in AXIS.get(analysis, []):
             mask &= runs[axis] == row[axis]
         if 'estimate_raw' in runs.columns:
             measured = runs.loc[mask, 'estimate_raw'].astype(float).dropna()
@@ -173,22 +173,22 @@ def _check(result, mode, grid_name):
 
 
 @pytest.mark.parametrize('grid_name', list(GRIDS))
-@pytest.mark.parametrize('mode', ANALYSES)
-def test_every_analysis_follows_the_contract(mode, grid_name):
-    refusal = REFUSED.get((mode, grid_name))
+@pytest.mark.parametrize('analysis', ANALYSES)
+def test_every_analysis_follows_the_contract(analysis, grid_name):
+    refusal = REFUSED.get((analysis, grid_name))
     if refusal is not None:
         with pytest.raises((ValueError, TypeError), match=refusal):
-            _run(mode, grid_name)
+            _run(analysis, grid_name)
         return
-    _check(_run(mode, grid_name), mode, grid_name)
+    _check(_run(analysis, grid_name), analysis, grid_name)
 
 
 @pytest.mark.parametrize('grid_name', ['none', 'repeats', 'configs'])
-@pytest.mark.parametrize('mode', ['estimate', 'conditional', 'interaction', 'transfer'])
-def test_rigorous_quantities_follow_the_contract(mode, grid_name):
-    result = _run(mode, grid_name, rigorous=True)
-    _check(result, mode, grid_name)
-    config_keys, n_configs, _, n_repeats = _expected_shape(mode, grid_name)
+@pytest.mark.parametrize('analysis', ['estimate', 'conditional', 'interaction', 'transfer'])
+def test_rigorous_quantities_follow_the_contract(analysis, grid_name):
+    result = _run(analysis, grid_name, rigorous=True)
+    _check(result, analysis, grid_name)
+    config_keys, n_configs, _, n_repeats = _expected_shape(analysis, grid_name)
     # One extrapolation per repeat; the interval is reported only for a single repeat.
     assert 'is_reliable' in result.repeats.columns
     if n_repeats == 1:
@@ -210,13 +210,13 @@ def test_rigorous_repeats_are_separate_extrapolations():
     assert math.isnan(result.dataframe['estimate_error'].iloc[0])
 
 
-@pytest.mark.parametrize('mode, rigorous', [('estimate', True), ('conditional', False), ('estimate', False),
-                                            ('lag', False), ('pairwise', False), ('dimensionality', False)])
-def test_a_processor_grid_windows_each_setting(mode, rigorous):
+@pytest.mark.parametrize('analysis, rigorous', [('estimate', True), ('conditional', False), ('estimate', False),
+                                                ('lag', False), ('pairwise', False), ('dimensionality', False)])
+def test_a_processor_grid_windows_each_setting(analysis, rigorous):
     """Each processor setting windows the data its own way: at window_size=2 the
-    networks see half as many windows as at 1. A mode that windowed once and
+    networks see half as many windows as at 1. An analysis that windowed once and
     only relabelled the rows would report the same sizes for both."""
-    result = _run(mode, 'processor', rigorous=rigorous)
+    result = _run(analysis, 'processor', rigorous=rigorous)
     assert list(result.dataframe['window_size'].unique()) == [1, 2]
     if 'test_eval_rows' in result.repeats.columns:
         sizes = result.repeats.groupby('window_size')['test_eval_rows'].max()
@@ -224,7 +224,7 @@ def test_a_processor_grid_windows_each_setting(mode, rigorous):
         sizes = {w: result.details[cid]['trainings']['test_eval_rows'].max()
                  for cid, w in enumerate((1, 2))}
     assert sizes[2] < sizes[1]
-    if mode == 'lag':
+    if analysis == 'lag':
         built = result.repeats.groupby('window_size')['n_windows_built'].max()
         assert built[2] < built[1]
 
@@ -249,20 +249,20 @@ def test_a_window_key_of_the_grid_is_the_window_of_the_call():
 
 def test_rigorous_difference_quantities_refuse_embeddings():
     x, y, w = _data()
-    for mode, rigorous in (('conditional', False), ('estimate', True)):
+    for analysis, rigorous in (('conditional', False), ('estimate', True)):
         with pytest.raises(ValueError, match="not available"):
-            _call(mode, x, y, w, output=nmi.Output(return_embeddings=True),
-                  **_COMMON, **_mode_kwargs(mode, w, rigorous))
+            _call(analysis, x, y, w, output=nmi.Output(return_embeddings=True),
+                  **_COMMON, **_analysis_kwargs(analysis, w, rigorous))
 
 
-@pytest.mark.parametrize('mode, n_repeats', [('estimate', 1), ('estimate', 2), ('lag', 1), ('dimensionality', 1)])
-def test_single_network_analyses_keep_embeddings_per_repeat(mode, n_repeats):
+@pytest.mark.parametrize('analysis, n_repeats', [('estimate', 1), ('estimate', 2), ('lag', 1), ('dimensionality', 1)])
+def test_single_network_analyses_keep_embeddings_per_repeat(analysis, n_repeats):
     x, y, w = _data()
-    kwargs = dict(_COMMON, **_mode_kwargs(mode, w))
+    kwargs = dict(_COMMON, **_analysis_kwargs(analysis, w))
     kwargs['n_repeats'] = n_repeats
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = _call(mode, x, y, w, output=nmi.Output(return_embeddings=True), **kwargs)
+        result = _call(analysis, x, y, w, output=nmi.Output(return_embeddings=True), **kwargs)
     embeddings = result.details[0]['embeddings']
     assert embeddings
     for entry in embeddings.values():
@@ -287,7 +287,7 @@ def test_n_workers_on_a_single_network_warns():
         nmi.mi(x, y, **dict(_COMMON, n_workers=2))
 
 
-@pytest.mark.parametrize('grid, mode, extra, error, match', [
+@pytest.mark.parametrize('grid, analysis, extra, error, match', [
     ({'banana': [1, 2]}, 'estimate', {}, TypeError, "takes no key `banana`. No other part of the library has it"),
     ({'mode': ['random']}, 'estimate', {}, TypeError, "takes no key `mode`"),
     ({'history_window': [1, 3]}, 'transfer', {}, ValueError,
@@ -297,10 +297,10 @@ def test_n_workers_on_a_single_network_warns():
      r"dimensionality\(\.\.\., n_channel_splits=\.\.\.\)\."),
     ({'units': ['nats']}, 'estimate', {}, ValueError, "units of the whole result"),
 ])
-def test_a_grid_key_that_changes_nothing_is_refused(grid, mode, extra, error, match):
+def test_a_grid_key_that_changes_nothing_is_refused(grid, analysis, extra, error, match):
     x, y, w = _data()
     with pytest.raises(error, match=match):
-        _call(mode, x, y, w, sweep_grid=grid, **_COMMON, **extra)
+        _call(analysis, x, y, w, sweep_grid=grid, **_COMMON, **extra)
 
 
 def test_renamed_config_fields_are_swept_under_their_schema_names():

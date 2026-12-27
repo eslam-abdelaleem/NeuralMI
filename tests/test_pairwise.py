@@ -1,5 +1,5 @@
 # tests/test_pairwise.py
-"""Tests for the pairwise MI matrix analysis mode."""
+"""Tests for the MI matrix of the pairs of channels (``pairwise=True``)."""
 import numpy as np
 import pytest
 import pandas as pd
@@ -34,7 +34,7 @@ class TestPairwiseMI:
         for col in ('channel_x', 'channel_y', 'estimate_mean', 'estimate_std'):
             assert col in results.dataframe.columns, f"Missing column: {col}"
         assert 'mi_estimate' not in results.dataframe.columns, (
-            "The per-pair column is 'estimate_mean', as in every mode."
+            "The per-pair column is 'estimate_mean', as in every analysis."
         )
 
     def test_pairwise_cross_returns_full_matrix(self):

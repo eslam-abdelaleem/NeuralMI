@@ -1,7 +1,6 @@
 # tests/test_safety.py
 """Tests guarding safety-critical behaviors: leakage checks, ceilings, shift reachability."""
 import inspect
-from collections import OrderedDict
 import warnings
 
 import numpy as np
@@ -397,7 +396,7 @@ def test_transfer_entropy_returns_diagnostics_for_both_components():
 
 
 # ---------------------------------------------------------------------------
-# use_random_window_offset: the rows a processor cuts move in every mode, and an explicit
+# use_random_window_offset: the rows a processor cuts move in every analysis, and an explicit
 # setting that cannot take effect warns once.
 # ---------------------------------------------------------------------------
 
@@ -431,12 +430,12 @@ def test_a_random_window_offset_is_silent_unless_set(shift):
     assert not _shift_messages(x, x.copy(), training=training)
 
 
-@pytest.mark.parametrize('mode', ['estimate', 'lag', 'pairwise'])
+@pytest.mark.parametrize('analysis', ['estimate', 'lag', 'pairwise'])
 @pytest.mark.parametrize('kind', ['continuous', 'categorical', 'spike', 'mixed'])
-def test_a_random_window_offset_reaches_every_processor_in_every_analysis(mode, kind):
-    """One plan per call cuts the rows of every processor, and its rows move in every mode that windows
+def test_a_random_window_offset_reaches_every_processor_in_every_analysis(analysis, kind):
+    """One plan per call cuts the rows of every processor, and its rows move in every analysis that windows
     raw streams (neural_mi/data/plan.py)."""
-    if mode == 'pairwise' and kind == 'mixed':
+    if analysis == 'pairwise' and kind == 'mixed':
         pytest.skip("pairwise= pairs channels of streams of one kind")
     rng = np.random.default_rng(0)
     if kind == 'spike':
@@ -449,7 +448,7 @@ def test_a_random_window_offset_reaches_every_processor_in_every_analysis(mode, 
         record = nmi.Categorical if kind == 'categorical' else nmi.Continuous
         data = rng.integers(0, 3, (3000, 2)) if kind == 'categorical' else rng.standard_normal((3000, 2))
         x, y, window = record(data), record(data.copy()), 20
-    extra = {'estimate': {}, 'lag': {'lag': [0, 1]}, 'pairwise': {'pairwise': True}}[mode]
+    extra = {'estimate': {}, 'lag': {'lag': [0, 1]}, 'pairwise': {'pairwise': True}}[analysis]
     msgs = _shift_messages(x, y, window_size=window,
                            training=Training(max_epochs=1, patience=1, batch_size=16, use_random_window_offset=True),
                            **extra)
@@ -459,7 +458,7 @@ def test_a_random_window_offset_reaches_every_processor_in_every_analysis(mode, 
 def test_the_rows_of_every_processor_move():
     """Every task with raw streams builds its rows from a plan, and the rows of a plan that shifts carry
     a shifter."""
-    from neural_mi.data.plan import PAIR, RowPlan
+    from neural_mi.data.plan import PAIR
     rng = np.random.default_rng(0)
     from neural_mi.data.plan import resolve_stream
     spikes = [resolve_stream(_spikes(seed=seed), None, 'spike', {'window_size': 0.5}) for seed in (0, 1)]

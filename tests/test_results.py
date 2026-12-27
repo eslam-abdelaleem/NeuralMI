@@ -239,7 +239,7 @@ class TestResults:
         assert data['view']['figure'] == 'training' and data['view']['overlay'] is None
 
     # ------------------------------------------------------------------ #
-    # summary() for mode-specific content                                 #
+    # summary() for the content of each analysis                         #
     # ------------------------------------------------------------------ #
 
     def test_summary_precision_shows_baseline_mi(self, capsys):

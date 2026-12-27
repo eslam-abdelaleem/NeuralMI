@@ -12,10 +12,8 @@ imported too. Every import of the package keeps both rules. An import of torchvi
 an optional package optional. These are no modules of the package, so the rules leave them out.
 """
 import ast
-import re
 from pathlib import Path
 
-import pytest
 
 import neural_mi
 

@@ -3,8 +3,8 @@
     python -m tests.characterisation.record            # write snapshot.json
     python -m tests.characterisation.record --twice    # run every case twice and list the cases that differ
 
-The snapshot stores, for each case of `cases.py`, the mode of the result, the sorted column names of
-`dataframe` and of `runs`, every column of both tables whose values are numbers or text, the entries of
+The snapshot stores, for each case of `cases.py`, the sorted column names of `dataframe` and of
+`repeats`, every column of both tables whose values are numbers or text, the entries of
 `details`, and the shape and the sums of every returned embedding. The entries of `details` include the
 table of every network of a rigorous ladder. The snapshot also stores a fingerprint of the machine: the
 platform and the versions of Python, torch and numpy. Training amplifies the rounding differences between

@@ -363,7 +363,7 @@ from unittest.mock import MagicMock  # noqa: E402 (already imported via top-leve
 # Picking one network
 # ---------------------------------------------------------------------------
 
-def _axis_result(mode, axis, kind=None):
+def _axis_result(analysis, axis, kind=None):
     """A result whose networks differ along ``axis`` and in ``repeat_id``. ``kind`` is the quantity of its view."""
     import itertools
     import pandas as pd
@@ -379,7 +379,7 @@ def _axis_result(mode, axis, kind=None):
                                      'embedding_history_y': [np.zeros((4, 2))],
                                      'tag': (*point, rid)}
     return Results(settings={'axis_keys': names}, repeats=pd.DataFrame(rows),
-                   details={0: {'embeddings': embeddings}}, view=view_of(mode, kind))
+                   details={0: {'embeddings': embeddings}}, view=view_of(analysis, kind))
 
 
 class TestPickOneNetwork:

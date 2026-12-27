@@ -202,9 +202,8 @@ def _with(base, **settings):
     return out
 
 
-# The paths besides a plain estimate with a grid that a setting of the preparation reaches: a mode that trains a difference
-# of two networks, a named quantity whose rows the call builds, one that builds its rows itself, and transfer
-# entropy, whose rows its own mode builds.
+# The calls besides a plain estimate with a grid that a setting of the preparation reaches: a difference of two
+# networks, the MI of windows that the call cuts, a storage and a transfer entropy.
 PATHS = {
     'conditional': lambda kw, grid=None: nmi.conditional_mi(1000 * X, Y, given=W, sweep_grid=grid, **_objects(kw)),
     'mi_of_windows': lambda kw, grid=None: nmi.mi(1000 * XS, YS, window_size=3, sweep_grid=grid, **_objects(kw)),

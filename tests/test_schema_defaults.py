@@ -8,7 +8,6 @@ trained.
 import ast
 import inspect
 import pathlib
-import re
 
 import numpy as np
 import pytest
@@ -78,8 +77,8 @@ def test_no_default_is_written_a_second_time():
     assert not copies, "defaults written outside the schema:\n" + "\n".join(copies)
 
 
-# The names of the settings of the modes, beside the keys of the schema.
-_MODE_SETTINGS = {name for mode in ANALYSES.values() for name in mode.settings}
+# The names of the settings of the analyses, beside the keys of the schema.
+_ANALYSIS_SETTINGS = {name for analysis in ANALYSES.values() for name in analysis.settings}
 
 def _sets_a_default(node):
     """Whether a parameter default is something other than None or a call of default_of()."""
@@ -90,9 +89,9 @@ def _sets_a_default(node):
 
 
 def _signature_defaults():
-    """Every signature below the public ones that gives a setting of the schema or of a mode a default other than
-    None or default_of(), as {(file, function): (parameter, ...)}."""
-    settings = set(BASE_PARAMS_SCHEMA) | _MODE_SETTINGS
+    """Every signature below the public ones that gives a setting of the schema or of an analysis a default other
+    than None or default_of(), as {(file, function): (parameter, ...)}."""
+    settings = set(BASE_PARAMS_SCHEMA) | _ANALYSIS_SETTINGS
     found = {}
 
     def visit(node, where, scope):
@@ -115,8 +114,8 @@ def _signature_defaults():
 
 
 def test_no_signature_repeats_a_default():
-    """Below the public signatures, a parameter named after a setting of the schema or of a mode defaults to None
-    or to default_of(), so that the schema stays the one home of the default. Every analysis function receives its
+    """Below the public signatures, a parameter named after a setting of the schema or of an analysis defaults to
+    None or to default_of(), so that the schema stays the one home of the default. Every analysis function receives its
     resolved settings, so no signature repeats a default."""
     found = [f"{where} {function}: {sorted(parameters)}" for (where, function), parameters in sorted(
         _signature_defaults().items())]

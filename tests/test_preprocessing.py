@@ -259,7 +259,7 @@ class TestThroughTheCalls:
         import neural_mi.engine as run_module
         seen = {}
 
-        def capture(mode, values, *args, **kwargs):
+        def capture(analysis, values, *args, **kwargs):
             seen['x'] = values[0][0]
             raise RuntimeError('captured')
 

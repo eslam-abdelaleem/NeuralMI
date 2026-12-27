@@ -584,11 +584,11 @@ class TestThreeWayWindowAlignment:
         wy = create_dataset(nmi.Categorical(w, timestamps=t), **self.WINDOW)
         tx = np.asarray(xy.window_times)
         tw = np.asarray(wy.window_times)
-        assert len(tx) != len(tw), "fixture no longer produces a divergence"
+        assert len(tx) != len(tw), "the windows of the two streams must differ in number"
         assert abs(len(tx) - len(tw)) > 1, "divergence must exceed the trim tolerance"
         common, i_xy, i_w = np.intersect1d(tx, tw, return_indices=True)
         assert len(common) > 0
-        # What the call now uses: every retained window maps to the same time.
+        # What the call uses: every retained window maps to the same time.
         assert np.array_equal(tx[i_xy], tw[i_w])
 
     def test_interaction_runs_when_validity_rules_differ(self):

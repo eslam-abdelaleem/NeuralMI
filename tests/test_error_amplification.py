@@ -192,15 +192,15 @@ class TestQuantitiesThatCannotBeNegative:
     information is signed and stays as measured."""
 
     @staticmethod
-    def _rows(mode, joint, marginal, both_directions=False, back=None):
+    def _rows(quantity, joint, marginal, both_directions=False, back=None):
         from neural_mi.analysis.estimate import _difference_rows
         from neural_mi.analysis.quantity import QUANTITIES
         kind = QUANTITIES[{'transfer': 'transfer_entropy', 'conditional': 'conditional_mi',
-                           'interaction': 'interaction_information'}.get(mode, mode)]
+                           'interaction': 'interaction_information'}.get(quantity, quantity)]
         terms = kind.terms
         raw = {terms[0].raw: [{'train_mi': v} for v in joint],
                terms[1].raw: [{'train_mi': v} for v in marginal]}
-        if mode == 'interaction':
+        if quantity == 'interaction':
             raw[terms[2].raw] = [{'train_mi': 0.0} for _ in joint]
         if both_directions:
             back_terms = QUANTITIES[kind.reverse].terms

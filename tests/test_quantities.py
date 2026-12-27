@@ -494,14 +494,12 @@ class TestIterableAndGridCompose:
 
 
 class TestConditionalQuantitiesReportTheirSpread:
-    """A quantity built by subtraction now says how far it moves between runs.
+    """A quantity built by subtraction says how far it moves between runs.
 
-    The components were averaged and then subtracted, which gives a better
-    point estimate and no variance. Taking the same combination run by run
-    leaves that estimate exactly where it was, because ``mean(a) - mean(b)``
-    and ``mean(a - b)`` are the same number for equal-length lists, and it
-    makes the spread available. That spread is what says whether a difference
-    is resolved at all.
+    The terms are combined run by run and then averaged. ``mean(a - b)`` and
+    ``mean(a) - mean(b)`` are the same number for lists of equal length, so the
+    estimate is that of the averaged terms. The combination run by run also has a
+    spread. The spread says whether a difference is resolved at all.
     """
 
     @staticmethod
@@ -682,7 +680,7 @@ class TestStride:
                                          QUANTITIES['directed_information_rate'].offsets],
                              ids=['instantaneous_exchange', 'directed_information_rate'])
     def test_the_k_zero_forms_take_the_stride_too(self, spec_of):
-        """At history_window=0 the rows used to be every row whatever the stride."""
+        """At history_window=0 the rows follow the stride, as they do at every other history."""
         x = self._ramp(60)
         a, b, c = build_offset_arrays({'x': x, 'y': x + 1000.0}, spec_of(0), stride=3)
         rows = spec_geometry(spec_of(0), stride=3)

@@ -186,8 +186,8 @@ def test_deepsets_scales_spike_times_and_keeps_its_padding(custom):
 @pytest.mark.parametrize('model', ['cnn', 'cnn2d', 'gru', 'lstm', 'lru', 'tcn', 'transformer'])
 def test_an_encoder_that_does_not_name_the_padding_value_is_scaled_as_its_stream_asks(model):
     """Only an encoder that names padding_value reads a padding value. An encoder whose constructor takes
-    **kwargs used to count as one, so its continuous input was scaled as spike times, without centring, and an
-    offset or one loud channel broke its estimate."""
+    **kwargs names none, so its continuous input is centred and scaled by channel. Scaled as spike times, without
+    centring, an offset or one loud channel would break its estimate."""
     params = _params(encoder=model, input_dim_x=32, input_dim_y=32, n_channels_x=2, n_channels_y=2)
     if model == 'cnn2d':
         params.update(input_dim_x=32, input_dim_y=32, input_height_x=4, input_width_x=4, input_height_y=4,

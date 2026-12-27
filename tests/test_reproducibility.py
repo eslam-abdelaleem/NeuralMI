@@ -2,14 +2,8 @@
 """Tests that seed reproduces results across separate calls, at any n_workers, as the docstring of
 ``engine.run`` says.
 
-Found via a broad correctness audit: the grid handling of a sweep (now estimate.grid_tasks)
-and the tasks of the gamma ladder (now analysis/ladder.py) built each task's repeat_id
-with a fresh `str(uuid.uuid4())` prefix on every call. task.py then derived
-the per-task training seed by hashing that repeat_id -- so the effective seed
-differed on every call regardless of an explicit
-seed, even with n_workers=1. Every task now seeds itself from the
-call's seed, its repeat and its role (neural_mi/seeds.py), never from the
-display-only repeat_id. tests/test_seeds.py checks the rule itself.
+Every task seeds itself from the call's seed, its repeat and its role (neural_mi/seeds.py).
+tests/test_seeds.py checks the rule itself.
 """
 import numpy as np
 import neural_mi as nmi
@@ -108,8 +102,9 @@ class TestReproducibilityUnderParallelism:
 
         `run_training_task` re-seeds random/numpy/torch inside each worker from
         the call's seed, the task's repeat and its role, which makes worker count
-        and scheduling order irrelevant to what each task draws. These pin that
-        for the shared task path and for the two modes that dispatch differently.
+        and scheduling order irrelevant to what each task draws. The tests compare
+        one worker with two for the repeats of an estimate, for a dimensionality
+        and for the pairs of channels.
 
         A worker process can still round the last digits differently from the
         calling process. On CI's Linux runners one dimensionality fit read

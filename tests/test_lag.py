@@ -82,8 +82,7 @@ class TestLagRecoversKnownLag:
         assert peak == self.TRUE_LAG, f"peak at {peak}, expected {self.TRUE_LAG}: {prof}"
         off_peak = [v for k, v in prof.items() if k != self.TRUE_LAG]
         assert prof[peak] > 2 * max(off_peak), (
-            f"profile is nearly flat, which is what the unshifted-data bug looked "
-            f"like: {prof}")
+            f"profile is nearly flat, as it is when no lag shifts the data: {prof}")
 
     @pytest.mark.slow
     def test_recovers_known_lag_with_windows_of_one_sample(self):
@@ -121,7 +120,7 @@ class TestLagShiftWindows:
                          step_size=window_size, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                          training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                          show_progress=False, seed=0)
-        # Canonical column name, shared with every other mode (task.py's).
+        # Every analysis has this column under this name (task.py writes it).
         n_windows = results.repeats['n_windows_built'].iloc[0]
         raw_sample_count = T  # lag=0 -> no truncation
         assert n_windows < raw_sample_count, (

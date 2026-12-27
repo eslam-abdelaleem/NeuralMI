@@ -1,5 +1,5 @@
 # tests/test_conditional.py
-"""Tests for the conditional mutual information analysis mode."""
+"""Tests for conditional mutual information."""
 import pytest
 import numpy as np
 import torch
@@ -157,11 +157,8 @@ class TestConditionalMICategoricalW:
         test flaky under parallel execution. The underlying claim holds
         robustly across seeds; averaging is what actually tests it reliably.
         """
-        # 800 windows, not the helper's default 400: these thresholds were
-        # calibrated when the continuous processor emitted window_size + 1
-        # slots, and a window now holds window_size. More windows restores the
-        # construction's strength by resolving the estimate better, rather than
-        # by weakening the guard below.
+        # 800 windows in place of the 400 of the helper. More windows resolve the
+        # estimate better, so the threshold below can stay strict.
         window_size = 10
         x_raw, y_raw, w_raw = self._confounded_data(n_windows=800,
                                                     window_size=window_size)
@@ -315,8 +312,7 @@ class TestConditionalShiftWindowsCategorical:
     def test_engages_silently_with_different_category_counts(self):
         """No warning, and a finite result: use_random_window_offset must actually
         reach conditional_mi() when X and W are both 'categorical', even
-        when their category counts genuinely differ (X: 3, W: 5) -- the
-        exact scenario the single-shared-n_categories bug would conflate."""
+        when their category counts differ (X: 3, W: 5)."""
         import warnings
         np.random.seed(0)
         x = np.random.randint(0, 3, size=(3000, 1)).astype('int64')
@@ -572,15 +568,15 @@ def _gappy_timeline(duty_on=8.0, period=40.0, span=400.0, dt=0.02):
 
 
 @pytest.mark.parametrize("use_random_window_offset", [True, False])
-@pytest.mark.parametrize("mode", ['conditional', 'interaction'])
-def test_three_way_with_spike_y_windows_on_the_real_time_grid(mode, use_random_window_offset):
+@pytest.mark.parametrize("quantity", ['conditional', 'interaction'])
+def test_three_way_with_spike_y_windows_on_the_real_time_grid(quantity, use_random_window_offset):
     """A regular-grid X and W against a spike Y runs on both dispatch paths.
 
         With use_random_window_offset=True the task windows the data, and it must use the
-        caller's time vectors. In sample units a continuous X and a spike Y in
+        caller's time stamps. In sample units a continuous X and a spike Y in
         seconds disagree on a gappy timeline, where index and real time diverge,
-        and no window could avoid a hole. The gaps are load-bearing: without them
-        the two readings stay close enough to survive.
+        and no window could avoid a hole. The test needs the gaps. Without them
+        the two readings are so close that the call runs with either one.
     """
     rng = np.random.default_rng(0)
     t = _gappy_timeline()
@@ -597,7 +593,7 @@ def test_three_way_with_spike_y_windows_on_the_real_time_grid(mode, use_random_w
                           patience=1, use_random_window_offset=use_random_window_offset),
         n_workers=1, seed=0, show_progress=False,
     )
-    result = (nmi.conditional_mi(signals[0], signals[1], given=signals[2], **kwargs) if mode == 'conditional'
+    result = (nmi.conditional_mi(signals[0], signals[1], given=signals[2], **kwargs) if quantity == 'conditional'
               else nmi.interaction_information(*signals, **kwargs))
 
     assert result.estimate is not None
@@ -605,13 +601,12 @@ def test_three_way_with_spike_y_windows_on_the_real_time_grid(mode, use_random_w
 
 
 class TestThirdStreamSharesTheGrid:
-    """W is built on X and Y's grid, not on one of its own.
+    """W is cut on the grid of X and Y.
 
-    Built separately, each call took the latest start among *its own* streams:
-    X-with-Y started where the spikes started and W-with-Y where the camera did.
-    On a recording whose spikes begin 32 ms after the camera that left the two
-    grids a third of a window apart, sharing no window times at all, and the run
-    died with 'no windows in common' while naming coverage rules as the cause.
+    A grid starts at the latest start of its streams. A grid of W and Y alone
+    would start with the camera, and a grid of X and Y starts with the first
+    spikes. On a recording whose spikes begin 32 ms after the camera, these two
+    grids lie a third of a window apart and have no window time in common.
     """
 
     @staticmethod
@@ -625,10 +620,10 @@ class TestThirdStreamSharesTheGrid:
         w = (rng.standard_normal(len(t)) > 0).astype(np.int64)[:, None]
         return t, x, y, w
 
-    def _run(self, mode, x, y, w, t, w_rate):
-        function = nmi.conditional_mi if mode == 'conditional' else nmi.interaction_information
+    def _run(self, quantity, x, y, w, t, w_rate):
+        function = nmi.conditional_mi if quantity == 'conditional' else nmi.interaction_information
         w = nmi.Categorical(w, timestamps=t, sample_rate=w_rate, encoding_method='full_trajectory')
-        signals = dict(given=w) if mode == 'conditional' else dict(w=w)
+        signals = dict(given=w) if quantity == 'conditional' else dict(w=w)
         return function(
             nmi.Continuous(x, timestamps=self._x_time, sample_rate=10), nmi.Continuous(y, timestamps=t, sample_rate=10),
             **signals, window_size=1.0, step_size=1.0,
@@ -637,21 +632,20 @@ class TestThirdStreamSharesTheGrid:
             show_progress=False, seed=0, n_workers=1,
         )
 
-    def _run_split(self, mode, x, x_time, y, w, t):
+    def _run_split(self, quantity, x, x_time, y, w, t):
         self._x_time = x_time
-        return self._run(mode, x, y, w, t, 10)
+        return self._run(quantity, x, y, w, t, 10)
 
-    @pytest.mark.parametrize("mode", ["conditional", "interaction"])
-    def test_a_late_starting_x_no_longer_breaks_the_third_stream(self, mode):
+    @pytest.mark.parametrize("quantity", ["conditional", "interaction"])
+    def test_a_late_starting_x_runs_with_the_third_stream(self, quantity):
         t, x, y, w = self._offset_clocks()
         # Drop X's first samples so its extent starts inside the others', which
         # is what a spike train recorded after the camera does. X keeps its own
         # shortened clock; Y and W keep the full one.
-        result = self._run_split(mode, x[3:], t[3:], y, w, t)
+        result = self._run_split(quantity, x[3:], t[3:], y, w, t)
         assert np.isfinite(result.estimate)
 
     def test_every_stream_reports_the_same_window_count(self):
-        from collections import OrderedDict
         from neural_mi.data import create_dataset
         t, x, y, w = self._offset_clocks()
         bundle = create_dataset({'x': nmi.Continuous(x[3:], timestamps=t[3:], sample_rate=10), 'y': nmi.Continuous(y, timestamps=t, sample_rate=10), 'w': nmi.Categorical(w, timestamps=t, sample_rate=10)}, window_size=1.0, step_size=1.0)

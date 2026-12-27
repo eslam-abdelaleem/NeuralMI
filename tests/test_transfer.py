@@ -1,5 +1,5 @@
 # tests/test_transfer.py
-"""Tests for the transfer entropy analysis mode."""
+"""Tests for transfer entropy."""
 import warnings
 
 import pytest

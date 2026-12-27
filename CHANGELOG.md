@@ -65,6 +65,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the tests use the one word for an analysis, say what they check and import only what they read (F-94)
+
+- The step repairs the findings 1, 9, 18 and 20 that the audit before the release made in its own scan. It changes no file of the package. No number changes.
+- The tests called an analysis a mode in docstrings, comments and names. The package has called it an analysis since the step F-07. The tests follow the package. An argument of a test that names a quantity is called `quantity`. The word "mode" stays for the argument of a scheduler of torch, for the training and the eval mode of a network and for an attribute of the chunker and of the scaler.
+- Docstrings of the tests told what the library did before a repair, as in "It used to skip a processor grid in a sweep". Each of them says what its test checks. The docstring of `tests/test_contract.py` pointed to a file that the repository does not have.
+- Thirteen imports and two variables of the tests that nothing read are gone. `plan/part2/established/audit_before_release_probes/names_that_nothing_reads.py` lists such names for any folder.
+- `reference/TESTING.md` says "split methods". The paragraph "As executed" of the step F-56 says that 6 of the 638 calls and 59 of the 142 calls of the two records changed with that step. It had said that none did.
+
 ### Fixed: the library warns about a device that a call does not read, writes each text of the results in one place, removes code that no call reaches and describes what it does in its docstrings and pages (F-92)
 
 - The step repairs the faults R19, R48 to R51, R61 to R63, R75, R111 to R116, R119 to R121, R171, R174, R190, R206 and R207 of the audit before the release. No estimate changes.

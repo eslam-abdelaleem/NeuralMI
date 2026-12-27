@@ -1,15 +1,15 @@
 """Each quantity is declared once, in QUANTITIES (neural_mi/analysis/quantity.py).
 
-The offsets of each quantity at chosen times are those that its named function built before the registry
-held them. A request for a quantity is checked against its kind. The modes read their quantity from the
-registry, so their terms, their names and their figures follow from it.
+The offsets of each quantity at chosen times are written out below. A request for a quantity is checked against
+its kind. The analyses read their quantity from the registry, so their terms, their names and their figures follow
+from it.
 """
 import pytest
 
 from neural_mi.analysis.analyses import ANALYSES
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, resolve_quantity
 
-# The offsets that the named functions built before the registry held them: (kind, arguments, offsets).
+# The offsets of each quantity at chosen times: (kind, arguments, offsets).
 OFFSETS = [
     ('active_information_storage', (2,), {'A': [('x', -2), ('x', -1)], 'B': [('x', 0)]}),
     ('active_information_storage', (2, 2), {'A': [('x', -2), ('x', -1)], 'B': [('x', 0), ('x', 1)]}),

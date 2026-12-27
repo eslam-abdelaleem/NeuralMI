@@ -79,7 +79,6 @@ def test_rigorous_returns_results_with_details(gaussian_data):
     """
     Verifies that rigorous=True returns a Results object with mi_estimate, dataframe, and details.
     """
-    # We can use the smaller, faster gaussian_data fixture now
     x_data, y_data = gaussian_data
 
     # A fixed fit of the ladder, so that the test checks how the call reports it and trains nothing.

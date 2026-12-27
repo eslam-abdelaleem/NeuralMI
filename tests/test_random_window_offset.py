@@ -336,7 +336,6 @@ class TestContinuousReslicePathMatchesTheGrid:
 
     @pytest.mark.parametrize("window_size,step_size", [(10, 10), (10, 5), (7, 7), (20, 4)])
     def test_shift_zero_matches_the_grid(self, window_size, step_size):
-        from neural_mi.data import create_dataset
         T = 400
         ramp = np.arange(T, dtype=np.float32)[:, None]
         # The unmoved plan. create_dataset builds the rows of a default call. Such a call keeps one step for the

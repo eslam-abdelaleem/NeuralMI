@@ -196,11 +196,11 @@ class TestInteractionInformation:
 class TestRepeatRows:
 
     @staticmethod
-    def _rows(mode, terms, back=None):
+    def _rows(quantity, terms, back=None):
         from neural_mi.analysis.estimate import _difference_rows
         from neural_mi.analysis.quantity import QUANTITIES
         kind = QUANTITIES[{'transfer': 'transfer_entropy', 'conditional': 'conditional_mi',
-                           'interaction': 'interaction_information'}.get(mode, mode)]
+                           'interaction': 'interaction_information'}.get(quantity, quantity)]
         raw = {term.raw: results for term, results in zip(kind.terms, terms)}
         if back is not None:
             raw.update({term.raw: results for term, results in zip(QUANTITIES[kind.reverse].terms, back)})
@@ -276,8 +276,8 @@ class TestTermsReadTheSameRows:
                  ('W;Y', 'mi_w_y', [{**_net(0.1), '_row_identity': dict(self.JOINT)}], -1)]
         assert combine_terms(terms)['value'] == pytest.approx(0.2)
 
-    @pytest.mark.parametrize('mode', ['conditional', 'interaction'])
-    def test_spike_times_with_a_late_w_read_one_plan(self, mode):
+    @pytest.mark.parametrize('quantity', ['conditional', 'interaction'])
+    def test_spike_times_with_a_late_w_read_one_plan(self, quantity):
         # Every term reads the rows of one plan of X, W and Y, which starts where the latest stream
         # starts: W, 40 s in.
         import neural_mi as nmi
@@ -285,18 +285,18 @@ class TestTermsReadTheSameRows:
         x, y, w = _spikes(rng, 0.0), _spikes(rng, 0.0), _spikes(rng, 40.0)
         x, y, w = nmi.Spikes(x), nmi.Spikes(y), nmi.Spikes(w)
         settings = dict(window_size=0.5, estimator=nmi.Estimator('ksg'), show_progress=False)
-        result = (nmi.conditional_mi(x, y, given=w, **settings) if mode == 'conditional'
+        result = (nmi.conditional_mi(x, y, given=w, **settings) if quantity == 'conditional'
                   else nmi.interaction_information(x, y, w, **settings))
         sizes = set(result.details[0]['trainings']['test_eval_rows'])
         assert len(sizes) == 1 and sizes.pop() <= 320
 
-    @pytest.mark.parametrize('mode', ['conditional', 'interaction'])
-    def test_streams_on_one_grid_combine(self, mode):
+    @pytest.mark.parametrize('quantity', ['conditional', 'interaction'])
+    def test_streams_on_one_grid_combine(self, quantity):
         import neural_mi as nmi
         rng = np.random.default_rng(0)
         x, w = rng.standard_normal((2000, 2)), rng.standard_normal((2000, 2))
         y = x + w + rng.standard_normal((2000, 2))
         settings = dict(estimator=nmi.Estimator('ksg'), show_progress=False)
-        result = (nmi.conditional_mi(x, y, given=w, **settings) if mode == 'conditional'
+        result = (nmi.conditional_mi(x, y, given=w, **settings) if quantity == 'conditional'
                   else nmi.interaction_information(x, y, w, **settings))
         assert np.isfinite(result.estimate)

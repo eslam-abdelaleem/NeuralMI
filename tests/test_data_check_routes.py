@@ -2,9 +2,7 @@
 """Every route through the call runs the data check on the rows that reach the estimator.
 
 The report on the rows (analysis.report.warn_small_sample) says how many rows reach
-the estimator and warns when they are few. It used to skip a processor grid in a sweep, which windowed
-inside each task, and transfer entropy on every route. Each route now reaches
-it, and a processor grid reaches it once per setting, with that setting's rows.
+the estimator and warns when they are few. A processor grid reaches it once per setting, with that setting's rows.
 """
 import warnings
 
@@ -43,18 +41,18 @@ def _quietly(call):
         return call()
 
 
-@pytest.mark.parametrize('mode, config', [('estimate', {}), ('lag', {'lag': [0, 2]}),
+@pytest.mark.parametrize('analysis, config', [('estimate', {}), ('lag', {'lag': [0, 2]}),
                                           ('conditional', {})])
-def test_a_grid_of_windows_checks_the_rows_of_each_window(checked, mode, config):
+def test_a_grid_of_windows_checks_the_rows_of_each_window(checked, analysis, config):
     grid = {'window_size': [5, 10]}
-    if mode == 'conditional':
+    if analysis == 'conditional':
         _quietly(lambda: nmi.conditional_mi(nmi.Continuous(X), nmi.Continuous(Y), given=nmi.Continuous(W),
                                             sweep_grid=grid, **QUICK))
     else:
         _quietly(lambda: nmi.mi(nmi.Continuous(X), nmi.Continuous(Y), sweep_grid=grid, **config, **QUICK))
     # A list of lags prepares every window at every lag.
     counts = [n for n, _ in checked]
-    assert len(counts) == (4 if mode == 'lag' else 2) and counts[0] > counts[1] > 0
+    assert len(counts) == (4 if analysis == 'lag' else 2) and counts[0] > counts[1] > 0
 
 
 @pytest.mark.parametrize('route', ['series', 'records'])

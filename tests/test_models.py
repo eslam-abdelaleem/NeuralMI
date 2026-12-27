@@ -572,9 +572,8 @@ class TestCustomEmbeddingUsesTheConfigSpelling:
 class TestPerSideEncoders:
     """X and Y can carry different encoders, and Y follows X when unset.
 
-    Spikes on one side and a continuous behavioural variable on the other want
-    different architectures, and before this the only route was one class that
-    branched internally on the channel count it was handed.
+    Spikes on one side and a continuous behavioural variable on the other can
+    each need an architecture of their own.
     """
 
     @staticmethod

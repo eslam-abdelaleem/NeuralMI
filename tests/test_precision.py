@@ -338,7 +338,6 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
     # Independently reconstruct the canonical (shift=0) view from the same
     # raw arrays -- deterministic regardless of what shift the live dataset
     # ended training at.
-    from neural_mi.data.plan import RowPlan
     settings = {'window_size': window_size, 'step_size': window_size}
     windows = pair_plan(resolve_stream(x_data, None, 'continuous', settings),
                         resolve_stream(y_data, None, 'continuous', settings), base_params).rows()['windows']
@@ -350,7 +349,7 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
 def test_precision_windows_on_the_timestamps_like_every_other_analysis(monkeypatch):
     """coding_precision() trains its baseline through the shared training task,
         whose rows come from the pair's plan, windowed on the caller's timestamps
-        as in every other mode: a 25 Hz recording with window_size=1.0 gives
+        as in every other analysis: a 25 Hz recording with window_size=1.0 gives
         80 windows 25 samples wide. Rows that do not shift are built before the
         task, so the plan that the task builds holds them. The spy stops the run
         at that build, which is the only part under test.
@@ -384,7 +383,7 @@ def test_precision_windows_on_the_timestamps_like_every_other_analysis(monkeypat
 
 def test_precision_baseline_trains_with_every_setting_other_analyses_honour(monkeypatch):
     """The baseline trains through the shared training task, so the settings every
-    other mode passes to training reach it: the split's gap, the epoch selection,
+    other analysis passes to training reach it: the split's gap, the epoch selection,
     track_train_mi and the decoders."""
     import neural_mi as nmi
     from neural_mi import Model, Training, Split

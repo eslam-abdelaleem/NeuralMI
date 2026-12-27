@@ -64,7 +64,7 @@ CONFIGS = [cfg.Model, cfg.Training, cfg.Evaluation, cfg.Split, cfg.Estimator, cf
 # Config fields stored under another name in the parameter schema.
 SCHEMA_NAME = {'Estimator': {'name': 'estimator'}}
 # The functions of the two measurements, whose own arguments PARAMETERS.md documents in a table of each.
-MEASUREMENTS = [getattr(nmi, mode.function) for mode in ANALYSES.values() if mode.function is not None]
+MEASUREMENTS = [getattr(nmi, analysis.function) for analysis in ANALYSES.values() if analysis.function is not None]
 
 
 def _settings(cls):

@@ -15,7 +15,7 @@ from neural_mi.data import create_dataset
 from neural_mi.data.grid import (WindowManager, fitted_clock, nearest_samples, samples_in, slotted_samples,
                                  stream_period, stretches)
 from neural_mi.data.plan import RowPlan, resolve_stream
-from neural_mi.data.processors import ContinuousWindowDataset, create_single_dataset
+from neural_mi.data.processors import ContinuousWindowDataset
 
 
 def _stream(stamps, values=None, kind='continuous', **settings):

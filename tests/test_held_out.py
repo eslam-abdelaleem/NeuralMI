@@ -40,7 +40,7 @@ class TestTheCount:
         assert len(random_test) == len(blocked_test) == expected
 
     def test_a_tenth_of_a_round_count_is_exact(self):
-        # 300 * (1 - 0.9) is 29.999..., which a blocked split used to round down to 29.
+        # 300 * (1 - 0.9) is 29.999... in floating point. The count is 30 all the same.
         assert held_out_rows(300, 0.9) == 30
 
     def test_the_line_is_one_training_batch(self):

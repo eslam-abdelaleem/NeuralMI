@@ -357,7 +357,7 @@ class TestRowIdentity:
     tasks, can be checked to have read the same ones (quantity.combine_terms)."""
 
     def test_rows_of_a_plan_carry_the_plans_identity(self):
-        from neural_mi.data.plan import PAIR, RowPlan
+        from neural_mi.data.plan import PAIR
         x, y = _series()
         params = {'use_random_window_offset': True}
         settings = {'window_size': 10, 'step_fraction': 0.5}

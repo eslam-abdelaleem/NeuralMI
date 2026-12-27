@@ -40,9 +40,9 @@ def _plan(x, w, y, params):
                                for name, data in (('x', x), ('w', w), ('y', y))))
 
 
-def _rows(mode, plan, params, grid=None, **ctx):
-    [produced] = produce(mode, [(plan, params, grid, {'rigorous': None, 'quantity': QUANTITIES['conditional_mi'], **ctx})],
-                         to_bits=False, n_workers=1)
+def _rows(analysis, plan, params, grid=None, **ctx):
+    ctx = {'rigorous': None, 'quantity': QUANTITIES['conditional_mi'], **ctx}
+    [produced] = produce(analysis, [(plan, params, grid, ctx)], to_bits=False, n_workers=1)
     return produced['rows']
 
 

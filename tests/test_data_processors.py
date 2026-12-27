@@ -278,7 +278,7 @@ def iid_3d_data():
 
 
 def test_random_split_method(iid_3d_data):
-    """Random split mode runs without error and returns a float MI estimate."""
+    """A random split runs without error and returns a float MI estimate."""
     x, y = iid_3d_data
     results = nmi.mi(x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT, split=Split(split_method='random'), verbose=False)
     assert results.estimate is not None
@@ -298,7 +298,7 @@ def test_custom_indices_split(iid_3d_data):
 
 
 def test_default_blocked_split(iid_3d_data):
-    """Default blocked split mode runs correctly."""
+    """The default blocked split runs correctly."""
     x, y = iid_3d_data
     results = nmi.mi(
         x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT, split=Split(split_method='blocked'), verbose=False)
@@ -465,8 +465,8 @@ class TestPipelineInvariants:
     def test_categorical_window_dataset_2d_non_integer_relabel_preserves_shape(self):
         """Relabeling non-integer 2-D (multi-channel) labels must preserve the
         (n_samples, n_channels) shape -- np.unique(..., return_inverse=True)
-        always returns a flattened array, so a missing reshape silently
-        collapsed multi-channel string/float labels to 1-D."""
+        always returns a flattened array, so a missing reshape would
+        collapse multi-channel string/float labels to 1-D."""
         data = np.array([['a', 'b'], ['b', 'a'], ['a', 'a'], ['b', 'b']])
         time = np.arange(4, dtype=float)
         ds = CategoricalWindowDataset(_stream(data, time, 'categorical'))

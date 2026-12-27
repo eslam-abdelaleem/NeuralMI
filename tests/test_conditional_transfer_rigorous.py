@@ -1,4 +1,4 @@
-"""Tests for rigorous=True in conditional and transfer modes."""
+"""Tests for rigorous=True in conditional MI and transfer entropy."""
 import math
 import numpy as np
 import pandas as pd
@@ -22,7 +22,7 @@ _TRAINING = Training(max_epochs=3, batch_size=64, patience=1000, learning_rate=1
 
 
 # ---------------------------------------------------------------------------
-# Conditional rigorous mode
+# Conditional MI with the rigorous correction
 # ---------------------------------------------------------------------------
 
 class TestConditionalRigorous:
@@ -77,7 +77,7 @@ class TestConditionalRigorous:
         )
 
     def test_conditional_standard_path_unaffected(self):
-        """Ensure rigorous=False (default) still works for conditional mode."""
+        """Without rigorous=True a conditional MI has an estimate and no column of the correction."""
         import neural_mi as nmi
         N = 300
         x = _make_random_3d(N, 2, 6, seed=10)
@@ -91,7 +91,7 @@ class TestConditionalRigorous:
 
 
 # ---------------------------------------------------------------------------
-# Transfer rigorous mode
+# Transfer entropy with the rigorous correction
 # ---------------------------------------------------------------------------
 
 class TestTransferRigorous:
@@ -167,7 +167,7 @@ class TestTransferRigorous:
         assert not [m for m in both_messages if 'from X to Y only' in m]
 
     def test_transfer_standard_path_unaffected(self):
-        """Ensure rigorous=False (default) still works for transfer mode."""
+        """Without rigorous=True a transfer entropy has an estimate and no column of the correction."""
         import neural_mi as nmi
         T = 300
         rng = np.random.default_rng(15)
@@ -222,17 +222,8 @@ def _untrained(tasks, *args, **kwargs):
 
 
 class TestRigorousConditionalTransferUnitConversion:
-    """result.estimate / details['estimate_error'] and dataframe['train_mi'] must be
-    converted to bits exactly once, matching every other mode's convention.
-
-    Two bugs found together in the engine's rigorous conditional/transfer branches:
-    (1) _convert_mi_units's dict branch never converted 'estimate'/'estimate_error'/
-        'estimate_prediction_error'/'slope' (only the DataFrame and list-of-dicts branches did),
-        so these stayed in nats even with units='bits' (the default).
-    (2) 'raw_results_df' was converted once inside _convert_mi_units(rig_details, ...)
-        (dict branch recurses into it), then popped and converted a SECOND time,
-        double-scaling 'train_mi' by NATS_TO_BITS**2 instead of NATS_TO_BITS.
-    """
+    """The estimate, its errors, the slope of the fit and the MI of every network of the ladder are converted from
+    nats to bits exactly once. Each value of the result is compared with the value in nats that the ladder gave."""
 
     def test_conditional_rigorous_scalar_fields_converted_exactly_once(self):
         import neural_mi as nmi

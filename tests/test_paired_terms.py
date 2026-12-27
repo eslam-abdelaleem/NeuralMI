@@ -4,8 +4,7 @@
 Conditional MI, transfer entropy, interaction information and the quantities
 built on them are differences of separately trained networks. The difference
 is the information of one dataset only when every term splits and evaluates
-the same rows. Before this was enforced, the terms shared their rows only when
-the caller passed a seed: without one, each term drew its own split.
+the same rows. They do so with a seed of the caller and without one.
 """
 import numpy as np
 import pytest

@@ -1,12 +1,12 @@
 # tests/test_visualize.py
-"""The plotting functions and the per-mode plots of ``Results``.
+"""The plotting functions and the plot that ``Results`` makes for each analysis.
 
 Covers:
   - the publication style, sweep curves and the bias-correction fit
   - the estimate plot and its conservative_epoch marker
   - the dimensionality plot: the MI against embedding dimension
   - conditional and transfer plots
-  - Results.compare() for estimate mode
+  - Results.compare() for estimates
   - the rigorous plot's is_reliable=False annotation
 """
 import sys
@@ -354,7 +354,7 @@ class TestBiasCorrectionFitReturn:
 
 
 # ---------------------------------------------------------------------------
-# conditional and transfer mode plots
+# plots of conditional MI and of transfer entropy
 # ---------------------------------------------------------------------------
 
 class TestConditionalPlot:
@@ -420,10 +420,10 @@ class TestTransferPlot:
 
 
 # ---------------------------------------------------------------------------
-# Results.compare() for estimate mode
+# Results.compare() for estimates
 # ---------------------------------------------------------------------------
 
-class TestCompareEstimateMode:
+class TestCompareEstimates:
 
     @patch('matplotlib.pyplot.show')
     def test_compare_estimate_returns_axes(self, mock_show):
@@ -605,11 +605,8 @@ class TestRigorousCompareReliability:
 # ---------------------------------------------------------------------------
 
 class TestPairwisePlotFigsize:
-    """Results.plot() for the pairs of channels must use its own channel-count-aware
-    default figure size, not the generic (10, 6) every other mode gets --
-    the generic top-level axes creation in plot() was pre-empting pairwise's
-    own sizing logic before it ever ran (figsize was already consumed and ax
-    was already non-None by the time the pairwise branch checked them)."""
+    """The default figure size of the plot of the pairs follows the number of channels.
+    A size or an axis that the caller gives takes its place."""
 
     def _make_pairwise_result(self, n_channels):
         estimate_matrix = np.random.rand(n_channels, n_channels)

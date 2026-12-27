@@ -133,7 +133,7 @@ def test_custom_indices_alone_are_quiet(capture_engine):
         nmi.mi([[1]], [[1]], split=Split(train_indices=np.arange(8), test_indices=np.arange(8, 10)))
 
 
-@pytest.mark.parametrize('mode, model', [
+@pytest.mark.parametrize('analysis, model', [
     ('estimate', Model(encoder='cnn', kernel_size=5)),
     ('estimate', Model(critic='hybrid', n_layers_head=3)),
     ('estimate', Model(use_variational=True, mi_weight=2.0)),
@@ -141,11 +141,11 @@ def test_custom_indices_alone_are_quiet(capture_engine):
     ('estimate', Model(encoder='mlp', encoder_y='gru', use_bidirectional=True)),
     ('dimensionality', Model(n_layers_head=3)),     # dimensionality trains a hybrid critic
 ])
-def test_effective_setting_is_quiet(capture_engine, mode, model):
+def test_effective_setting_is_quiet(capture_engine, analysis, model):
     import warnings
     with warnings.catch_warnings():
         warnings.filterwarnings('error', message="These settings have no effect")
-        FUNCTION[mode]([[1]], [[1]], model=model)
+        FUNCTION[analysis]([[1]], [[1]], model=model)
 
 
 def test_setting_spelled_out_at_its_default_counts(capture_engine):
@@ -184,7 +184,7 @@ def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
     assert capture_engine['call'].set_by_caller == {'lag'}
 
 
-@pytest.mark.parametrize('mode, output, named', [
+@pytest.mark.parametrize('analysis, output, named', [
     ('estimate', Output(return_rotated_embeddings=True), "return_rotated_embeddings"),
     ('estimate', Output(return_embeddings=True, return_rotated_embeddings=True,
                         rotate_each_epoch=True), "rotate_each_epoch"),
@@ -194,12 +194,12 @@ def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
     ('dimensionality', Output(track_embeddings=True, rotate_each_epoch=True),
      "rotate_each_epoch"),
 ])
-def test_rotation_setting_nothing_reads_warns(capture_engine, mode, output, named):
+def test_rotation_setting_nothing_reads_warns(capture_engine, analysis, output, named):
     with pytest.warns(UserWarning, match=f"no effect in this call.*{named}"):
-        FUNCTION[mode]([[1]], [[1]], output=output)
+        FUNCTION[analysis]([[1]], [[1]], output=output)
 
 
-@pytest.mark.parametrize('mode, output', [
+@pytest.mark.parametrize('analysis, output', [
     ('estimate', Output(return_embeddings=True, return_rotated_embeddings=True,
                         return_rotation_matrices=True)),
     ('estimate', Output(track_embeddings=True, return_rotated_embeddings=True,
@@ -208,8 +208,8 @@ def test_rotation_setting_nothing_reads_warns(capture_engine, mode, output, name
                               return_rotation_matrices=True)),
     ('dimensionality', None),
 ])
-def test_rotation_setting_something_reads_is_quiet(capture_engine, mode, output):
+def test_rotation_setting_something_reads_is_quiet(capture_engine, analysis, output):
     import warnings
     with warnings.catch_warnings():
         warnings.filterwarnings('error', message="These settings have no effect")
-        FUNCTION[mode]([[1]], [[1]], output=output)
+        FUNCTION[analysis]([[1]], [[1]], output=output)

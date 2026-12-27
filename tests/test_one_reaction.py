@@ -1,5 +1,5 @@
 # tests/test_one_reaction.py
-"""One reaction to each kind of thing a call cannot do, whatever the mode or critic.
+"""One reaction to each kind of thing a call cannot do, whatever the analysis or critic.
 
 A setting the call does not read is ignored, with one warning before any work.
 A request the call cannot serve, such as embeddings from a critic that gives
@@ -21,8 +21,8 @@ X = RNG.standard_normal((400, 2)).astype(np.float32)
 Y = (X + RNG.standard_normal((400, 2))).astype(np.float32)
 QUICK = dict(training=nmi.Training(max_epochs=1), show_progress=False, seed=0, n_workers=1)
 # Each analysis that takes a grid, and plain MI with the correction.
-MODE_CONFIGS = {'estimate': {}, 'rigorous': {'rigorous': True}, 'lag': {'lag': [0, 1]},
-                'pairwise': {'pairwise': True}}
+CALLS = {'estimate': {}, 'rigorous': {'rigorous': True}, 'lag': {'lag': [0, 1]},
+         'pairwise': {'pairwise': True}}
 
 
 def _quietly(*args, **kwargs):
@@ -62,15 +62,15 @@ def test_the_concat_critic_reports_no_spectrum_of_embeddings_it_does_not_have():
     assert 'participation_ratio_eig' in separable.repeats.columns and 'participation_ratio_eig' not in concat.repeats.columns
 
 
-@pytest.mark.parametrize('mode', list(MODE_CONFIGS))
-def test_a_grid_over_a_setting_nothing_reads_is_refused_in_every_analysis(mode):
+@pytest.mark.parametrize('call', list(CALLS))
+def test_a_grid_over_a_setting_nothing_reads_is_refused_in_every_analysis(call):
     """mi_weight applies only with use_variational=True. A fixed mi_weight is warned of, and a grid over it,
-    which would train the same networks in every configuration, is refused the same way in every mode."""
-    analysis = 'estimate' if mode in ('rigorous', 'lag') else mode
+    which would train the same networks in every configuration, is refused the same way in every analysis."""
+    analysis = 'estimate' if call in ('rigorous', 'lag') else call
     with pytest.warns(UserWarning, match=r"Model\(mi_weight=...\) \(Model\(use_variational=True\) only\)"):
         warn_ineffective_settings(analysis, nmi.Model(mi_weight=0.5), None)
     with pytest.raises(ValueError, match="sweep_grid varies 'mi_weight', but nothing in this call reads"):
-        nmi.mi(X, None if mode == 'pairwise' else Y, sweep_grid={'mi_weight': [0.5, 1.0]}, **MODE_CONFIGS[mode],
+        nmi.mi(X, None if call == 'pairwise' else Y, sweep_grid={'mi_weight': [0.5, 1.0]}, **CALLS[call],
                **QUICK)
 
 

@@ -2,7 +2,6 @@
 """A list for hidden_dim is refused where an encoder or a decoder takes one width."""
 import numpy as np
 import pytest
-import torch
 
 import neural_mi as nmi
 from neural_mi import Model, Training

@@ -80,7 +80,7 @@ class TestBuildDecoderDispatch:
 
 def test_a_critic_without_an_embedding_of_each_side_refuses_a_decoder():
     """The concat critic scores the pair without embedding either side, so a decoder has nothing to
-    rebuild a side from. It used to fail on mismatched shapes."""
+    rebuild a side from."""
     rng = np.random.default_rng(0)
     x = rng.standard_normal((200, 3)).astype(np.float32)
     with pytest.raises(ValueError, match="needs the embedding of each side from the critic"):

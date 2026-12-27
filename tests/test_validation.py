@@ -196,7 +196,7 @@ def test_run_rejects_bool_for_int_param(small_data):
 
 
 def test_run_validates_the_settings_of_the_correction(small_data):
-    """The settings of the rigorous correction (Rigorous(...)) are type-checked like the settings of a mode."""
+    """The settings of the rigorous correction (Rigorous(...)) are type-checked like the settings of an analysis."""
     x, y = small_data
     with pytest.raises(TypeError, match="warn_residual_above"):
         nmi.mi(x, y, rigorous=Rigorous(warn_residual_above='bad'), training=Training(max_epochs=1), n_workers=1)

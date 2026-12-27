@@ -489,7 +489,7 @@ class TestDecoderInTraining:
     """Integration test: ensure use_decoder=True runs without errors."""
 
     def test_run_estimate_with_decoder(self):
-        """End-to-end test: run in estimate mode with use_decoder=True."""
+        """End-to-end test: an estimate with use_decoder=True."""
         import neural_mi as nmi
         from neural_mi import Model, Training
         N = 300
@@ -597,7 +597,7 @@ class TestRigorousShiftWindowsEndToEnd:
         np.random.seed(0)
         x = np.random.randn(4000, 2).astype('float32')
         y = np.random.randn(4000, 2).astype('float32')
-        with warnings.catch_warnings(record=True) as caught:
+        with warnings.catch_warnings(record=True):
             warnings.simplefilter('always')
             results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=20, step_size=20,
                              training=Training(max_epochs=1, batch_size=16, use_random_window_offset=True),
@@ -621,7 +621,7 @@ class TestRigorousShiftingSpikesEndToEnd:
         np.random.seed(0)
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_channels=5, n_windows=600, window_size=0.05, seed=0)
-        with warnings.catch_warnings(record=True) as caught:
+        with warnings.catch_warnings(record=True):
             warnings.simplefilter('always')
             results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=0.05,
                              model=nmi.Model(embedding_dim=8, hidden_dim=16, n_layers=1),

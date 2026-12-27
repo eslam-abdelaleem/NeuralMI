@@ -1,10 +1,9 @@
 # tests/test_known_answers.py
-"""Known answers that the correctness fixes were found against, kept so that each error would fail a test.
+"""The library gives the exact value of a quantity on data whose value is known.
 
 Every case has an exact value: a Gaussian model's exact conditional information, the rate of a smooth
 process from its spectra, or a conditional MI that is zero because W is a copy of X on every row the
-quantity reads. Each runs the default model and training. Each tolerance was set from repeated runs and
-fails on the error its fix removed.
+quantity reads. Each runs the default model and training. Each tolerance was set from repeated runs.
 """
 import warnings
 
@@ -64,8 +63,7 @@ class _SmoothPair:
 def test_the_rate_of_a_smooth_process_after_whitening():
     """The conditioning term of mi_rate on smooth data is several nats and the rate a small residual of it,
     which the networks read poorly: without whitening one run read high and others 0. After `time_transform='ar'`
-    the default call reads within 30% of the exact rate. The test this replaces ran an easy process with a
-    GRU and accepted +/- 0.5 bits on a 0.85-bit target."""
+    the default call reads within 30% of the exact rate."""
     pair = _SmoothPair()
     x, y = pair.sample(20000, seed=0)
     exact = pair.rate_bits()
@@ -92,10 +90,9 @@ def test_an_estimate_does_not_depend_on_the_units_with_channel_preprocessing():
 # --------------------------------------------------------------------------
 class TestAWThatStartsLate:
     """W is X's own record from 40 s on. On the rows every term reads, from 40 s, W is X, so
-    I(X; Y | W) = 0 however much X says about Y. Each term used to build its rows from its own streams, and
-    the joint term read rows from 0 s, where W was silent and X carried what W did not: the default call
-    read 0.25 bits. One difference carries the training noise of both terms, so the call averages three
-    repeats."""
+    I(X; Y | W) = 0 however much X says about Y. W is silent before 40 s, and X is not. A joint term that read
+    those rows too would give 0.25 bits. One difference carries the training noise of both terms, so the call
+    averages three repeats."""
 
     def test_spike_trains_read_no_conditional_information(self):
         x, y, _ = nmi.generators.generate_spike_pair(n_windows=400, window_size=1.0, coding='count', seed=0)
@@ -136,9 +133,9 @@ class TestAWWindowUnlikeX:
 
 
 def test_a_step_longer_than_the_window_reads_the_exact_block_mi():
-    """Windows of 5 samples every 8, shifted each epoch. X and Y used to move by different amounts on some
-    epochs when the step was longer than the window, so the networks trained on pairs that did not belong
-    together. The process is stationary, so the exact block MI holds at every placement."""
+    """Windows of 5 samples every 8, shifted each epoch. X and Y move by the same amount in every epoch, also where
+    the step is longer than the window, so the networks train on pairs that belong together. The process is
+    stationary, so the block MI is the same at every placement."""
     g = LatentGaussian.shared(dims={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
     data = g.sample(3000 * 8, seed=0)
     r = _quiet(nmi.mi, data['x'], data['y'], window_size=5, step_size=8, seed=0)
@@ -153,8 +150,8 @@ def test_a_step_longer_than_the_window_reads_the_exact_block_mi():
 def test_a_ladder_of_chunks_too_small_to_resolve_is_not_reliable():
     """Tutorial 02's data at 400 samples, exact 4 bits. From gamma=5 on a chunk holds 8 or fewer held-out
     rows, where no curve can resolve: its top, at most log(n) nats on n rows, stays within 3 standard errors,
-    sqrt(2 log(n) / n), of zero. Those rungs read noise, the line through every rung extrapolated far below
-    the exact value, and is_reliable was True. Without them too few values of gamma are left."""
+    sqrt(2 log(n) / n), of zero. Those rungs read noise. A line through every rung would extrapolate far below
+    the exact value and pass as reliable. Without them too few values of gamma are left."""
     x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=400, latent_dim=10, observed_dim=500,
                                                          mi=4.0, seed=0)
     r = _quiet(nmi.mi, x, y, rigorous=True, split=nmi.Split(split_method='random'), seed=0)

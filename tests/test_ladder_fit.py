@@ -1,7 +1,6 @@
 # tests/test_ladder_fit.py
 import pandas as pd
 import numpy as np
-import torch
 from neural_mi.analysis.ladder import _find_linear_region as find_linear_region
 from neural_mi.analysis.ladder import _extrapolate_mi as extrapolate_mi
 from neural_mi.analysis.ladder import fit_ladder
@@ -41,18 +40,12 @@ class TestWorkflowInternals:
             assert converged is False
 
     def test_linearity_verdict_is_independent_of_bias_magnitude(self):
-        """The whole point of the t-test criterion.
+        """The verdict depends on how linear the data is and not on the slope of the bias.
 
-        The old rule tested |a2/a1|, dividing curvature by the bias slope. On
-        genuinely linear data that made the verdict depend on how much bias
-        happened to be present, since a1 -> 0 inflates the ratio. The verdict
-        must depend on how linear the data is, not on how steep it is.
-
-        Note this is a significance test, so on genuinely linear data it
-        rejects at roughly its nominal rate (about 5% at t=2) no matter how
-        clean the data is. That is the criterion working, not failing, so the
-        assertion is on the *rate* and on its *stability across slopes*, never
-        on any single draw.
+        The criterion is a significance test. On linear data it therefore rejects
+        at roughly its nominal rate (about 5% at t=2), however clean the data is.
+        The assertion reads that rate and its spread over the slopes, because a
+        single draw says little.
         """
         gammas = list(range(1, 11))
         slopes = (-0.5, -0.05, -0.005, -0.0005, 0.0)

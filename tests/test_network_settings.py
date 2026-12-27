@@ -146,7 +146,7 @@ class TestTheActivationReachesEveryRectifiedLayer:
 class TestASettingNoNetworkReadsWarns:
 
     @staticmethod
-    def _messages(mode='estimate', **model):
+    def _messages(**model):
         rng = np.random.default_rng(0)
         x = rng.standard_normal((200, 2, 3)).astype(np.float32)
         y = (x + rng.standard_normal(x.shape)).astype(np.float32)

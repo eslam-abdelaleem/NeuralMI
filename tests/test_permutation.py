@@ -106,9 +106,9 @@ class TestPermutationTest:
         seen = []
         original = engine.produce
 
-        def spy(mode, values, *args, **kwargs):
+        def spy(analysis, values, *args, **kwargs):
             seen.extend('w' in plan.streams for plan, *_ in values)
-            return original(mode, values, *args, **kwargs)
+            return original(analysis, values, *args, **kwargs)
 
         # The engine hands its producer to the trials, so the observed call and each trial reach it.
         with patch.object(engine, 'produce', side_effect=spy):
@@ -188,13 +188,13 @@ class TestNPermutationsDefault:
                             show_progress=False)
         assert 'p_value' in result.dataframe.columns
 
-    @pytest.mark.parametrize("mode", ['conditional', 'interaction', 'transfer'])
-    def test_rigorous_difference_quantities_run_a_permutation_test(self, mode):
+    @pytest.mark.parametrize("quantity", ['conditional', 'interaction', 'transfer'])
+    def test_rigorous_difference_quantities_run_a_permutation_test(self, quantity):
         rng = np.random.default_rng(0)
         x, y, w = (rng.standard_normal((300, 1)).astype(np.float32) for _ in range(3))
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            result = _quantity(mode, x, y, w, model=_MODEL, training=_TRAINING,
+            result = _quantity(quantity, x, y, w, model=_MODEL, training=_TRAINING,
                                permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False,
                                rigorous=Rigorous(n_chunks=range(1, 3), min_fit_points=2))
         assert 'p_value' in result.dataframe.columns
@@ -237,7 +237,7 @@ class TestPairwisePermutation:
 
     def test_self_pairwise_permutation_test_is_refused(self):
         """Without Y every pair is two channels of X, which a shift moves together: no null to compute,
-        so the request is refused before any work, as every request a mode cannot serve."""
+        so the request is refused before any work, as every request that an analysis cannot serve."""
         rng = np.random.default_rng(0)
         x = rng.standard_normal((N, 3)).astype('float32')
         with pytest.raises(ValueError, match="permutation=True needs a second signal, because the null moves `x` against it"):
@@ -262,10 +262,10 @@ class TestConditionalInteractionRawDeferredPermutation:
         y = rng.standard_normal((T, 1)).astype('float32')
         return nmi.Continuous(x), nmi.Continuous(y), nmi.Categorical(w)
 
-    @pytest.mark.parametrize("mode", ['conditional', 'interaction'])
-    def test_mixed_kinds_with_a_random_window_offset_are_not_all_nan(self, mode):
+    @pytest.mark.parametrize("quantity", ['conditional', 'interaction'])
+    def test_mixed_kinds_with_a_random_window_offset_are_not_all_nan(self, quantity):
         x, y, w = self._mixed()
-        res = _quantity(mode, x, y, w, window_size=20, step_size=20, model=self._MODEL_P,
+        res = _quantity(quantity, x, y, w, window_size=20, step_size=20, model=self._MODEL_P,
                         training=Training(max_epochs=2, patience=1, use_random_window_offset=True, batch_size=32),
                         permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         null = res.get('null_distribution')
@@ -405,8 +405,8 @@ class TestSpikePermutationShuffle:
         assert not all(np.isnan(v) for v in null)
 
 
-class TestModesWithoutANullDistribution:
-    """A mode that cannot build a null refuses the request before any work."""
+class TestAnalysesWithoutANullDistribution:
+    """An analysis that cannot build a null refuses the request before any work."""
 
     @staticmethod
     def _x():
@@ -443,7 +443,7 @@ class TestTheNullMovesX:
                    for _ in range(3))
         seen = {}
 
-        def fake_produce(mode, values, *args, **kwargs):
+        def fake_produce(analysis, values, *args, **kwargs):
             [(plan, *_)] = values
             seen.update({name: stream.data for name, stream in plan.streams.items()})
             return [{'rows': [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.0, 'train_mi_raw': 0.0}],

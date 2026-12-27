@@ -3,7 +3,7 @@
 
 The checks run through the public calls of `neural_mi` and cover three things.
 Two routes to one quantity give one number for the same seed (group A). Each named
-function and each mode that estimates a quantity gives its known answer with KSG,
+function and each analysis that estimates a quantity gives its known answer with KSG,
 within the bias of KSG at this sample size (group B). The quantities that must be
 zero are close to zero (group C). Two more tests come from the follow-up of the
 check: the raw terms of the two routes of transfer entropy agree term by term, and
