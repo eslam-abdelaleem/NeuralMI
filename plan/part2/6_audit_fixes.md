@@ -3235,3 +3235,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-92 The library warns about a device that a call does not read, writes each text of the results in one place, removes code that no call reaches and describes what it does in its docstrings and pages
 - [x] F-93 The library removes code that nothing reads, writes each number and each text in one place, gives a network, a setting and a time stamp one name each and describes what it does in its docstrings
 - [x] F-94 The tests use the one word for an analysis, say what they check and import only what they read
+- [x] F-95 The library describes no network in a call that trains none, warns there about the properties of a signal that change the estimate and names each threshold that a call does not read

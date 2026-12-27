@@ -73,14 +73,14 @@ class TestTheDataCheckSaysSo:
                                                              test_indices=np.arange(980, 1000)))
         assert '20 of them held out by Split(test_indices=...), fewer than one training batch' in line
 
-    def test_a_nonparametric_estimate_holds_nothing_out(self, caplog):
+    def test_an_estimate_without_a_network_holds_nothing_out(self, caplog):
         rng = np.random.default_rng(0)
         x = rng.standard_normal((300, 2)).astype(np.float32)
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             nmi.mi(x, x + rng.standard_normal((300, 2)).astype(np.float32), estimator=nmi.Estimator('ksg'),
                    show_progress=False, verbose=True)
         [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith('Data check:')]
-        assert 'a nonparametric estimate holds none out' in line and 'training batch' not in line
+        assert 'an estimate without a network holds none out' in line and 'training batch' not in line
 
 
 class TestTheCurveWarningsNameIt:

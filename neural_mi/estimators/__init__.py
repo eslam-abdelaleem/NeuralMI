@@ -29,7 +29,8 @@ class EstimatorSpec:
     reads the rows directly. ``conditional_fn`` is the conditional form that the joint term of a difference
     uses, for an estimator that has one. ``log_n_ceiling`` is true for a bound that cannot exceed the log of
     the number of rows that it scores. ``reads_covariance`` is true for an estimator that reads the covariance of
-    the rows, which has no meaning for padded spike times.
+    the rows, which has no meaning for padded spike times. ``scales_columns`` is true for an estimator that brings each
+    column of the rows to unit scale itself, so that every channel has the same weight.
     """
     name: str
     fn: Callable
@@ -37,6 +38,7 @@ class EstimatorSpec:
     conditional_fn: Optional[Callable] = None
     log_n_ceiling: bool = False
     reads_covariance: bool = False
+    scales_columns: bool = False
 
 
 ESTIMATORS = {spec.name: spec for spec in (
@@ -44,7 +46,7 @@ ESTIMATORS = {spec.name: spec for spec in (
     EstimatorSpec('smile', smile_lower_bound, trains_network=True),
     EstimatorSpec('tuba', tuba_lower_bound, trains_network=True),
     EstimatorSpec('nwj', nwj_lower_bound, trains_network=True),
-    EstimatorSpec('ksg', ksg_mi, trains_network=False, conditional_fn=ksg_cmi),
+    EstimatorSpec('ksg', ksg_mi, trains_network=False, conditional_fn=ksg_cmi, scales_columns=True),
     EstimatorSpec('gaussian', gaussian_mi, trains_network=False, conditional_fn=gaussian_cmi, reads_covariance=True),
 )}
 

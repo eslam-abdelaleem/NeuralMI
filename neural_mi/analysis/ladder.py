@@ -703,8 +703,8 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
 
     Not a gate. The line is where a chunk's held-out partition no longer fills
     a single evaluation batch, below which a chunk's value stops measuring
-    anything. ``Rigorous(warn_chunk_rows_below=...)`` moves it. A nonparametric
-    estimator holds nothing out, so the line does not apply to it.
+    anything. ``Rigorous(warn_chunk_rows_below=...)`` moves it. An estimator that
+    trains no network holds nothing out, so the line does not apply to it.
     """
     if not trains_network(params.get('estimator')):
         return

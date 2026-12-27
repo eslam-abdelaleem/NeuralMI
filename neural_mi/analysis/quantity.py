@@ -407,7 +407,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
     such as interaction information. Any other quantity is reported as 0 when
     it comes out negative, with the measured value kept under ``raw_key``.
 
-    A nonparametric estimator with a conditional form builds the joint term from
+    An estimator that trains no network and has a conditional form builds the joint term from
     the conditioning term and the conditional estimate on the same rows, so the
     terms do not err separately: only a negative value is reported.
     """
@@ -511,7 +511,7 @@ def term_values(results: Sequence[Dict[str, Any]]) -> Tuple[List[float], List[st
     """One term's value in each repeat of a combined quantity, and what the term's network read there.
 
     The value is the term's reported ``train_mi``: a network's training-side
-    value, 0 for a network that learned nothing, or a nonparametric estimate as
+    value, 0 for a network that learned nothing, or an estimate without a network as
     computed. The state is one of:
 
     - ``'measured'``: the value is a measurement.

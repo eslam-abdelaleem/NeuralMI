@@ -5,21 +5,22 @@ from typing import Any, Dict, Optional
 import numpy as np
 import torch
 
-from neural_mi.data.check import check_streams
+from neural_mi.data.check import DirectReading, check_streams
 from neural_mi.transforms import apply_preprocessing
 
 
 def prepare(streams: Dict[str, Any], processors: Dict[str, Optional[str]], preprocessing, *, quantity: str,
-            rate: bool, encoder_scales: Dict[str, bool],
+            rate: bool, encoder_scales: Dict[str, bool], direct: Optional[DirectReading],
             missing: Optional[Dict[str, np.ndarray]] = None) -> 'OrderedDict[str, Any]':
     """The streams of a call transformed as ``preprocessing`` asks (:func:`apply_preprocessing`), and
-    checked as the networks will receive them (:func:`check_streams`, which reads ``encoder_scales``): the
+    checked as the rows will read them (:func:`check_streams`, which reads ``encoder_scales`` and ``direct``): the
     one step every path of a call takes before rows are built. ``missing`` marks the rows of a series that
     have no sample of their own. The transforms fit on the other rows, and the check reads the other rows
     (:func:`missing_after`)."""
-    out = apply_preprocessing(streams, processors, preprocessing, quantity=quantity, rate=rate, missing=missing)
+    out = apply_preprocessing(streams, processors, preprocessing, quantity=quantity, rate=rate,
+                              trains=direct is None, missing=missing)
     check_streams(out, processors, quantity=quantity, rate=rate, preprocessing=preprocessing,
-                  encoder_scales=encoder_scales, missing=missing_after(streams, out, missing))
+                  encoder_scales=encoder_scales, direct=direct, missing=missing_after(streams, out, missing))
     return out
 
 

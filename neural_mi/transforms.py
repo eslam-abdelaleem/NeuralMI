@@ -358,11 +358,12 @@ def resolve(preprocessing) -> Dict[str, Optional[Transform]]:
 
 
 def describe(preprocessing) -> Optional[Dict[str, str]]:
-    """What ``result.settings`` records of a ``Preprocessing``: the label of each transform it applies."""
+    """What ``result.settings`` records of a ``Preprocessing``: the label of each transform it applies, under the
+    name of its setting."""
     if preprocessing is None:
         return None
     transforms = resolve(preprocessing)
-    return {domain: t.label for domain, t in transforms.items() if t is not None} or None
+    return {f'{domain}_transform': t.label for domain, t in transforms.items() if t is not None} or None
 
 
 # ---------------------------------------------------------------------------
@@ -406,7 +407,7 @@ def _restore(columns: np.ndarray, layout: tuple) -> np.ndarray:
 
 
 def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[str]], preprocessing, *,
-                        quantity: str, rate: bool,
+                        quantity: str, rate: bool, trains: bool = True,
                         missing: Optional[Dict[str, np.ndarray]] = None) -> 'OrderedDict[str, Any]':
     """The streams of a call, each transformed as ``preprocessing`` asks before rows are built from it.
 
@@ -416,7 +417,9 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
     leaves. A spike-time or categorical stream takes neither, and rows passed in
     built take the channel transform only; both say so. ``quantity`` names the
     call in messages and ``rate`` says whether it is a rate quantity, which a
-    time transform leaves unchanged; any other quantity warns.
+    time transform leaves unchanged; any other quantity warns. ``trains`` says
+    whether the call trains a network, whose encoder scales the rows of a spike
+    signal.
 
     ``missing`` marks the rows of a series that have no sample of their own,
     whose values are NaN (:func:`neural_mi.data.offsets.grid_rows`). A time
@@ -459,7 +462,7 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
                 f"Preprocessing leaves {signal_name(name)}, a nmi.{SIGNALS[processor].__name__}() signal, as it is. "
                 f"The settings of its record ({settings}) set the values of its rows."
                 + (" Model(use_input_scaling=True), the default, divides the rows of a spike signal by one "
-                   "number for the whole signal inside the network." if processor == 'spike' else ""),
+                   "number for the whole signal inside the network." if processor == 'spike' and trains else ""),
                 UserWarning, stacklevel=user_stacklevel())
             continue
         array = _as_array(data)

@@ -26,7 +26,7 @@ from neural_mi.analysis.pairwise import channel_pairs, check_pairs, n_channels, 
 from neural_mi.analysis.permutation import (attach_nulls, check_circular_room,
                                           permutation_nulls)
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity, takes_a_list
-from neural_mi.analysis.report import scaled_inputs
+from neural_mi.analysis.report import direct_reading, scaled_inputs
 from neural_mi.analysis.runner import one_call
 from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing, Rigorous,
                               Split, Training)
@@ -44,7 +44,7 @@ from neural_mi.defaults import (ARGUMENTS, PERMUTATION_SETTINGS, PROCESSOR_PARAM
                                 default_of, processor_setting, resolved as resolved_settings, setting)
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import (call_verbosity, function_name, logger, signal_name, signal_words,
-                                streams_of_each_signal, user_stacklevel)
+                                user_stacklevel)
 from neural_mi.models.embeddings import ENCODERS, encoder_class
 from neural_mi.models.factory import SIDE_ENCODER_SETTINGS, check_custom_critic, library_encoders
 from neural_mi.training.epochs import check_custom_smoothing
@@ -937,13 +937,21 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     for _, pair, count in written_twice({'pairwise': pairs or []}):
         warnings.warn(f"The pair {tuple(pair)!r} is written {'twice' if count == 2 else f'{count} times'} in pairwise. "
                       f"Its estimates are repeats of one row of the result.", UserWarning, stacklevel=user_stacklevel())
-    # A window of the call cuts its rows, alone or as a key of the grid.
-    windowed = 'window_size' in (window or {}) or 'window_size' in (grid or {})
-    records = OrderedDict((name, signal) for name, signal in (
-        list((named_streams or {}).items()) or [('x', x_data), ('y', y_data), ('w', w_data)])
-        if isinstance(signal, tuple(SIGNALS.values())))
+    # The rows of a call can move where a window of the call cuts them, alone or as a key of the grid, and where a
+    # stride above one thins the rows of a quantity over time.
+    rows_move = ('window_size' in (window or {}) or 'window_size' in (grid or {})
+                 or (request is not None and int(request.parameters.get('stride') or 1) > 1))
+    signals = OrderedDict((name, signal) for name, signal in (
+        list((named_streams or {}).items()) or [('x', x_data), ('y', y_data), ('w', w_data)]) if signal is not None)
+    records = OrderedDict((name, signal) for name, signal in signals.items()
+                          if isinstance(signal, tuple(SIGNALS.values())))
+    # The kind of each signal, as its record gives it. An array has no record and is a continuous signal.
+    kinds = {next((kind for kind, record in SIGNALS.items() if isinstance(signal, record)), 'continuous')
+             for signal in signals.values()}
     warn_ineffective_settings(analysis, model, training, output, split, estimator, several_terms=several,
-                               evaluation=evaluation, windowed=windowed, grid=grid, records=records, device=device)
+                               evaluation=evaluation, rows_move=rows_move, grid=grid, records=records, device=device,
+                               preprocessing=preprocessing, kinds=kinds,
+                               rate=request is not None and QUANTITIES[request.name].rate)
     check_estimator_options(estimator, grid)
     # The estimator of the group and every estimator of a grid: each configuration computes what a separate call
     # with its settings computes, and such a call refuses an estimator that trains no network.
@@ -966,7 +974,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     kind, parameters = resolve_quantity(request, function) if request is not None else (QUANTITIES['mi'], {})
     check_grid(analysis, grid, model, training, output, split, estimator,
                 quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several,
-                function=function, evaluation=evaluation, windowed=windowed)
+                function=function, evaluation=evaluation, rows_move=rows_move)
     # A quantity over time on one signal has a null of its own. The pairs of the channels of one recording have none.
     has_y = y_data is not None or (kind.offsets is not None and pairwise is False)
     check_requests(analysis, model, output, grid, has_y, permutation is not None, corrected,
@@ -1228,23 +1236,17 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
     settings['_padding_values'] = {
         side: processor_setting('spike', record.params if record.processor is not None else {}, 'padding_value')
         for side, record in (('x', x_stream), ('y', y_record))}
-    # An estimator that reads the covariance of the rows reads nothing meaningful in padded spike times.
-    estimator_spec = ESTIMATORS.get(settings.get('estimator'))
-    times = [name for name, kind in scaling_kinds.items() if kind == 'spike_times' and call.data(name) is not None]
-    if estimator_spec is not None and estimator_spec.reads_covariance and times:
-        warnings.warn(
-            f"nmi.Estimator('{estimator_spec.name}') reads the covariance of the rows. The rows of "
-            f"{listed_as([signal_name(name) for name in streams_of_each_signal(times)])} hold spike times padded to "
-            f"a common length, so their covariance has no meaning. Give the spikes a bin_size, as in "
-            f"nmi.Spikes(data, bin_size=...), so that the rows hold counts.",
-            UserWarning, stacklevel=user_stacklevel())
+    report.warn_padded_times(settings, grid, [name for name, kind in scaling_kinds.items()
+                                              if kind == 'spike_times' and call.data(name) is not None])
+    # What the estimators of the call do with the rows, when none of them trains a network.
+    direct = direct_reading(settings, grid)
     # The streams as Preprocessing(...) asks, before any rows are built from them, and the data check, which
     # changes nothing (neural_mi/transforms.py). A quantity defined by time offsets takes both on its series,
     # once its streams are on one grid (estimate.prepare_offsets).
     if not offsets:
         prepared = _prepare_streams(OrderedDict(x=x_data, y=y_data, w=w_data), processor_of, call.preprocessing,
                                     quantity=named(call.analysis, call.function), rate=False,
-                                    encoder_scales=scaled_inputs(settings))
+                                    encoder_scales=scaled_inputs(settings), direct=direct)
         x_data, y_data, w_data = prepared['x'], prepared['y'], prepared['w']
     # Every analysis cuts its rows from one plan of the streams it reads (neural_mi/data/plan.py). Under use_random_window_offset
     # the rows move each epoch, so a call whose rows move leaves the cutting to each training task.
@@ -1275,8 +1277,7 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
                             + ([('y', Stream(y_data, lag=lag_of['y']))] if y_data is not None else []))
         plan = stream_plan(streams if windowed else given, settings)
         # The windows move while a network trains. A call whose estimators train none reads them at their places.
-        trains = any(trains_network(params.get('estimator'))
-                     for params in grid_settings(settings, grid, ('estimator',)))
+        trains = direct is None
         # The rows move only where an offset other than 0 keeps every stream paired (data.plan.RowPlan.offsets).
         # The call says which offsets it draws, or why its rows cannot move.
         if shifts:
@@ -1312,7 +1313,7 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
                                       encoder_scales=scaled_inputs(settings), dropped=dropped,
                                       advise_rigorous=call.can_add_rigorous())
     report.warn_if_shift_windows_dead(settings, asked or (offsets and int(parameters.get('stride') or 1) > 1),
-                                user_set_keys=call.set_by_caller, offsets=offsets)
+                                user_set_keys=call.set_by_caller, offsets=offsets, trains=direct is None)
 
     if offsets:
         # A function over time reads its lag as it is, in steps of its grid.

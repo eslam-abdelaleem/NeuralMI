@@ -104,8 +104,9 @@ def _seeds(task: Task):
     return network_seed(seed, task.repeat_id, task.role), repeat_seed(seed, task.repeat_id)
 
 
-def _nonparametric(dataset, task: Task) -> Dict[str, Any]:
-    """A nonparametric estimate (``nmi.Estimator('ksg')``) on every row of the dataset, in nats.
+def _without_network(dataset, task: Task) -> Dict[str, Any]:
+    """The estimate of an estimator that trains no network (``nmi.Estimator('ksg')``) on every row of the dataset,
+    in nats.
 
     No network is trained, so there is no split, epoch or held-out value. The
     joint term of a difference, whose X is the pair (rest, conditioning set),
@@ -129,7 +130,7 @@ def _nonparametric(dataset, task: Task) -> Dict[str, Any]:
 def _retention(dataset) -> Dict[str, Any]:
     """The share of the windows of the grid that the rows of a task keep, with the counts behind it. Rows passed
     in built already, and the rows that a shift moves, drop nothing, so 1.0 is the truthful share when the
-    dataset carries none. Every result reports it, a nonparametric estimate included."""
+    dataset carries none. Every result reports it, an estimate without a network included."""
     return retention_record(dataset.retention)
 
 
@@ -142,9 +143,9 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     that a pool of workers can pickle it.
 
     The parts run in order: the seeds, the rows, the sizes of the inputs, then the network, its training and its
-    result (:func:`_train`). A nonparametric estimator (``nmi.Estimator('ksg')``) trains no network and returns
-    after the sizes. A network whose training stops with a ``TrainingError`` is recorded as failed
-    (:func:`_failed`), and the call goes on with its other networks. Any other exception stops the call.
+    result (:func:`_train`). A task whose estimator trains no network (``nmi.Estimator('ksg')``) returns its estimate
+    after the sizes (:func:`_without_network`). A network whose training stops with a ``TrainingError`` is recorded
+    as failed (:func:`_failed`), and the call goes on with its other networks. Any other exception stops the call.
     """
     settings = task.settings
     task_seed, shift_seed = _seed_generators(task)
@@ -152,7 +153,7 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     dataset, rows = _dataset(task, device)
     sizes = _input_sizes(dataset, settings, task.rows.roles)
     if not trains_network(settings.get('estimator')):
-        return {**_reported(settings), **_nonparametric(dataset, task), **_retention(dataset), IDENTITY_KEY: rows}
+        return {**_reported(settings), **_without_network(dataset, task), **_retention(dataset), IDENTITY_KEY: rows}
     result = _train(task, dataset, rows, sizes, device, task_seed, shift_seed)
     # The network, its optimiser and its decoders were local to _train, so their memory can be reclaimed now.
     free_memory(device)

@@ -85,7 +85,7 @@ class TestTermValues:
         values, states = term_values([{'no_value': True}, {'train_mi': math.nan}])
         assert all(math.isnan(v) for v in values) and states == ['failed', 'failed']
 
-    def test_a_nonparametric_estimate_is_a_measurement_whatever_its_sign(self):
+    def test_an_estimate_without_a_network_is_a_measurement_whatever_its_sign(self):
         # A KSG term has no held-out reading, and a negative value is its bias around zero.
         assert term_values([{'train_mi': -0.01}]) == ([-0.01], ['measured'])
 

@@ -29,7 +29,7 @@ from neural_mi.analysis.ladder import (FIT_KEYS, PER_GAMMA_KEYS, fit_ladders, la
 from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, error_amplification, combine_results,
                                          directionality_index, warn_combination)
 from neural_mi.analysis import report
-from neural_mi.analysis.report import scaled_inputs
+from neural_mi.analysis.report import direct_reading, scaled_inputs
 from neural_mi.analysis.runner import Batch
 from neural_mi.data.arrays import as_tensor
 from neural_mi.data.plan import (RowPlan, Stream, TermRows, drop_note, report_dropped, retention_record, warn_filled,
@@ -42,7 +42,6 @@ from neural_mi.defaults import setting
 from neural_mi.estimators import trains_network
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.places import listed_as
-from neural_mi.transforms import RATE_QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.analysis.task import Task, make_task
 from neural_mi.units import mi_report_units, units_of
@@ -260,7 +259,7 @@ def estimate_steps(parts: List[Part], kind: QuantityKind, grid, ctx, *, to_bits)
             jobs.append((direction, len(tasks), len(found), layout))
             tasks.extend(found)
     if settings is not None:
-        logger.info(f"{kind.label}: the gamma ladder trains {len(tasks)} networks.")
+        logger.info(f"{kind.label}: the gamma ladder {_ladder_work(tasks)}.")
     for direction, _ in directions:
         if settings is None and len(direction.terms) > 1:
             logger.info(f"{direction.label}: estimating " + ", ".join(f"I({term.label})" for term in direction.terms)
@@ -271,6 +270,15 @@ def estimate_steps(parts: List[Part], kind: QuantityKind, grid, ctx, *, to_bits)
     if settings is None:
         return _plain_estimates(parts, by_part, kind, grid, to_bits)
     return _ladder_estimates(parts, by_part, kind, grid, settings, to_bits)
+
+
+def _ladder_work(tasks) -> str:
+    """What the gamma ladders of a call do, for the line of the log: how many networks ``tasks`` train, and how many
+    estimates come from an estimator that trains none."""
+    networks = sum(trains_network(task.settings.get('estimator')) for task in tasks)
+    direct = len(tasks) - networks
+    return ' and '.join(([f"trains {networks} networks"] if networks else [])
+                        + ([f"makes {direct} estimates without a network"] if direct else []))
 
 
 def _keyed(part: Part, key):
@@ -676,8 +684,9 @@ def _offset_series(call, where: str):
     params = call.settings
     # A row of the grid without a sample of its own is missing. The preprocessing fits on the other rows, and a
     # row that a time transform computes from a missing row is missing too (data.streams.missing_after).
-    prepared = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.name in RATE_QUANTITIES,
+    prepared = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.rate,
                        encoder_scales=scaled_inputs(params, scaled_streams(params, kinds)),
+                       direct=direct_reading(params, call.grid),
                        missing=None if missing is None else missing.rows)
     if missing is not None:
         missing = missing.after_preprocessing(missing_after(series, prepared, missing.rows))

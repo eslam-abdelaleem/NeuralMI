@@ -172,7 +172,9 @@ def test_the_data_check_describes_the_recording_once(lag):
 @pytest.mark.parametrize('lag', [0, 5])
 def test_the_warnings_of_the_data_check_are_raised_once_for_the_recording(lag):
     loud = np.column_stack([1000.0 * VALUES[:, 0], np.full(600, 3.0), VALUES[:, 1]])
-    warned, _ = _said(nmi.mi, x=loud, pairwise=True, window_size=5, lag=lag, model=nmi.Model(use_input_scaling=False))
+    warned, _ = _said(nmi.mi, x=loud, pairwise=True, window_size=5, lag=lag, estimator=nmi.Estimator(),
+                      model=nmi.Model(use_input_scaling=False, embedding_dim=2, hidden_dim=8, n_layers=1),
+                      training=nmi.Training(max_epochs=1))
     for part in ('The signal `x` has constant channel(s) [1]', 'The channels of the signal `x` have a typical scale',
                  'The standard deviations of the channels of the signal `x` span a factor'):
         assert _one(warned, part) and _raised(warned, part) == 1

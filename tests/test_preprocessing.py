@@ -276,13 +276,13 @@ class TestThroughTheCalls:
         result = nmi.mi(x, x + np.random.default_rng(13).standard_normal((300, 2)),
                         estimator=nmi.Estimator('ksg'), preprocessing=nmi.Preprocessing(channel_transform='copula'),
                         show_progress=False)
-        assert result.settings['preprocessing'] == {'channel': 'copula'}
+        assert result.settings['preprocessing'] == {'channel_transform': 'copula'}
 
     def test_a_named_quantity_transforms_its_series_once(self):
         x, y = _ar2(seed=1), _ar2(seed=2)
         result, messages = _caught(nmi.mi_rate, x, y, history_window=2, half_window_x=1, estimator=nmi.Estimator('ksg'), show_progress=False,
                                    preprocessing=nmi.Preprocessing(time_transform='ar'))
-        assert result.settings['preprocessing'] == {'time': 'ar'}
+        assert result.settings['preprocessing'] == {'time_transform': 'ar'}
         assert not any('changes what' in m or 'as it is in time' in m for m in messages)
         _, messages = _caught(nmi.active_information_storage, x, history_window=2, estimator=nmi.Estimator('ksg'), show_progress=False,
                               preprocessing=nmi.Preprocessing(time_transform='ar'))
@@ -292,7 +292,7 @@ class TestThroughTheCalls:
         x, y = _ar2(seed=3), _ar2(seed=4)
         result, messages = _caught(nmi.transfer_entropy, source=x, target=y, history_window=2, estimator=nmi.Estimator('ksg'),
                                    show_progress=False, preprocessing=nmi.Preprocessing(time_transform='ar'))
-        assert result.settings['preprocessing'] == {'time': 'ar'}
+        assert result.settings['preprocessing'] == {'time_transform': 'ar'}
         assert not any('changes what' in m for m in messages)
 
 

@@ -18,8 +18,9 @@ import torch
 
 from neural_mi.analysis.grid import grid_settings
 from neural_mi.analysis.analyses import ANALYSES, analysis_settings, named, refusal, refuse
+from neural_mi.analysis.report import direct_reading
 from neural_mi.analysis.task import reconstruction_weight_of
-from neural_mi.config import SIGNALS, Estimator, Evaluation, Model, Output, Split, Training
+from neural_mi.config import SIGNALS, Estimator, Evaluation, Model, Output, Preprocessing, Split, Training
 from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, CHECK_SETTINGS, PERMUTATION_SETTINGS,
                                 PROCESSOR_PARAMS_SCHEMA, PROCESSOR_SETTINGS, RIGOROUS_SETTINGS, base_settings,
                                 default_of, rigorous_settings, setting)
@@ -33,8 +34,10 @@ from neural_mi.models.critics import CRITICS, ConcatCritic, embeds_each_side
 from neural_mi.models.embeddings import (ENCODERS, MLP, TorchvisionEncoder, encoder_class, hidden_widths,
                                          loads_pretrained_weights, unknown_encoder)
 from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_CHOICES, MODEL_SETTINGS, SIDE_ENCODER_SETTINGS,
-                                      accepts_kwarg, names, critic_recipe_takes, side_encoders, takes_width_list)
+                                      accepts_kwarg, names, critic_recipe_takes, encoders_scale, side_encoders,
+                                      takes_width_list)
 from neural_mi.data.arrays import refuse_values_that_are_no_numbers
+from neural_mi.data.check import unread_checks
 from neural_mi.data.plan import RECORD_CHOICES, check_window, no_signal, refuse_no_data
 from neural_mi.data.rows import ROWS_AT_MOST_KEY
 from neural_mi.models.io import MODEL_LABELS
@@ -286,8 +289,8 @@ class ParameterValidator:
 # The checks of the settings of a call, run before any work. They read the declarations of the analyses
 # (ANALYSES) and the settings that the encoders and the critics read (models/factory.py).
 
-# Settings the data check reads once per call, before any configuration or network: a nonparametric
-# estimate keeps them, and a sweep_grid cannot vary them.
+# Settings the data check reads once per call, before any configuration or network: a call without a
+# network reads them as well, and a sweep_grid cannot vary them.
 _CALL_LEVEL_CHECKS = (*CHECK_SETTINGS, 'warn_rows_below', 'warn_retained_window_fraction_below')
 
 
@@ -352,7 +355,7 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
                 training: Optional[Training] = None, output: Optional[Output] = None,
                 split: Optional[Split] = None, estimator: Optional[Estimator] = None,
                 quantity_keys=(), several_terms: bool = False, function: Optional[str] = None,
-                evaluation: Optional[Evaluation] = None, windowed: bool = False) -> None:
+                evaluation: Optional[Evaluation] = None, rows_move: bool = False) -> None:
     """Refuse a sweep_grid that would run configurations that do not differ, before any work.
 
     A grid varies the settings of Model, Training, Evaluation, Split, Estimator and the
@@ -361,7 +364,8 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
     that nothing in the call reads (:func:`_unread_settings`), in every
     configuration of the grid. A configuration reads with its own groups and its own estimator
     (:func:`_configurations`). The check reads the configurations until one of them has read each key, so it reads
-    all of them only for a grid that it refuses. ``windowed`` says that a window of the call cuts its rows.
+    all of them only for a grid that it refuses. ``rows_move`` says that the rows of the call can move
+    (:func:`_unread_settings`).
     """
     spec = ANALYSES[analysis]
     if not sweep_grid:
@@ -405,7 +409,7 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
         unread = set()
         for group, text in _unread_settings(analysis, at[Model], at[Training], at[Output], at[Split], estimator_at,
                                             chosen=set(judged), several_terms=several_terms,
-                                            evaluation=at[Evaluation], windowed=windowed):
+                                            evaluation=at[Evaluation], rows_move=rows_move):
             unread |= set(group)
             why.update({name: text for name in group})
         read |= set(judged) - unread
@@ -428,7 +432,8 @@ _HEAD_SETTINGS = ('n_layers_head', 'hidden_dim_head')
 # build: it scores the raw pair with one MLP.
 _ENCODER_ONLY = ('encoder', 'embedding_dim', 'custom_encoder', 'encoder_y',
                  'embedding_dim_y', 'hidden_dim_y', 'n_layers_y', 'custom_encoder_y', 'use_shared_encoder',
-                 'freeze_encoder', 'use_pretrained_weights_y', 'freeze_encoder_y')
+                 'freeze_encoder', 'use_pretrained_weights_y', 'freeze_encoder_y',
+                 'warn_first_layer_parameters_above')
 
 
 def _unread_model_settings(analysis: str, model: Model, chosen: set,
@@ -758,8 +763,11 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
                      output: Optional[Output] = None, split: Optional[Split] = None,
                      estimator: Optional[Estimator] = None,
                      chosen: Optional[set] = None, several_terms: bool = False,
-                     evaluation: Optional[Evaluation] = None, windowed: bool = False) -> List[Tuple[List[str], str]]:
-    """The Model, Training, Evaluation, Output and Split settings that nothing this call builds or runs reads.
+                     evaluation: Optional[Evaluation] = None, rows_move: bool = False,
+                     preprocessing: Optional[Preprocessing] = None, kinds=frozenset(), rate: bool = False
+                     ) -> List[Tuple[List[str], str]]:
+    """The Model, Training, Evaluation, Output and Split settings that nothing this call builds or runs reads, and the
+    settings of ``preprocessing`` that the data check reads for no signal of the call.
 
     Each group is the settings' names and the text that says why. ``chosen``
     names the settings asked about. ``several_terms`` says that each estimate of
@@ -767,9 +775,11 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
     wrote, also at their default value: a group holds None for a setting that the caller did not write. The
     settings warning and the grid check both ask here: a
     setting nothing reads is ignored with a warning, and a grid over one is
-    refused (:func:`check_grid`). ``windowed`` says that a window of the call cuts its rows. The plan of such a
-    call keeps a step at the end of its grid for the offset of the windows (``RowPlan.shift``), so every
-    estimator reads ``use_random_window_offset``.
+    refused (:func:`check_grid`). ``rows_move`` says that the rows of the call can move: a window of the call cuts
+    them, or a stride above one thins the rows of a quantity over time. The plan of such a call keeps a step at
+    the end of its grid for the offset of the rows (``RowPlan.shift``), so every estimator reads
+    ``use_random_window_offset``. ``kinds`` holds the kind of each signal of the call and ``rate`` says whether the
+    call estimates a rate quantity (:func:`neural_mi.data.check.unread_checks`).
     """
 
     def set_away(cfg, name):
@@ -779,17 +789,29 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
             return name in chosen
         return getattr(cfg, name) is not None
 
+    checks = []
+    if preprocessing is not None:
+        network = model.settings() if model is not None else {}
+        reasons = unread_checks(
+            preprocessing, kinds, rate,
+            encoders_scale(setting(network, 'use_input_scaling'), network.get('custom_critic')),
+            direct_reading({'estimator': default_of('estimator'), **(estimator.settings() if estimator else {})}))
+        for reason in dict.fromkeys(reasons.values()):
+            unread = [name for name, why in reasons.items() if why == reason and set_away(preprocessing, name)]
+            if unread:
+                checks.append((unread, f"{named_settings(unread)} ({reason})"))
+
     groups = []
     if estimator is not None and not trains_network(estimator.name):
         # Nothing is trained, so every Model, Training, Evaluation and Split setting goes unread. So does every
         # Output setting but the units of the result.
         unread = sorted(f.name for cfg in (model, training, evaluation, split, output) if cfg is not None
                         for f in fields(cfg) if set_away(cfg, f.name) and f.name not in _CALL_LEVEL_CHECKS
-                        and f.name != 'units' and not (windowed and f.name == 'use_random_window_offset'))
+                        and f.name != 'units' and not (rows_move and f.name == 'use_random_window_offset'))
         if unread:
             groups.append((unread, f"{named_settings(unread)} (Estimator('{estimator.name}') trains no network "
                                    f"and estimates on every row)"))
-        return groups
+        return groups + checks
 
     model_set = {f.name for f in fields(model) if set_away(model, f.name)} if model is not None else set()
     # Without a variational encoder the loss has no KL term, so nothing reads mi_weight.
@@ -847,7 +869,10 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
     if thresholds and not has_log_n_ceiling((estimator and estimator.name) or default_of('estimator')):
         bounded = [f"Estimator('{name}')" for name in ESTIMATORS if has_log_n_ceiling(name)]
         groups.append((thresholds, f"{named_settings(thresholds)} ({listed_as(bounded, 'or')} only)"))
-    return groups
+    if set_away(evaluation, 'warn_error_amplification_above') and not several_terms:
+        groups.append((['warn_error_amplification_above'],
+                       "Evaluation(warn_error_amplification_above=...) (a quantity of several terms only)"))
+    return groups + checks
 
 
 def _fixed_beside_the_grid(grid: Optional[dict], configs, estimator: Optional[Estimator],
@@ -875,20 +900,24 @@ def _fixed_beside_the_grid(grid: Optional[dict], configs, estimator: Optional[Es
 def warn_ineffective_settings(analysis: str, model: Optional[Model], training: Optional[Training],
                                output: Optional[Output] = None, split: Optional[Split] = None,
                                estimator: Optional[Estimator] = None, several_terms: bool = False,
-                               evaluation: Optional[Evaluation] = None, windowed: bool = False,
+                               evaluation: Optional[Evaluation] = None, rows_move: bool = False,
                                grid: Optional[dict] = None, records: Optional[Dict[str, Any]] = None,
-                               device: Any = None) -> None:
-    """Warn about Model, Training, Output and Split settings that this call would ignore, about a setting of a
-    group, of the estimator or of the record of a signal that a key of ``grid`` also sets, and about ``device`` where
-    no estimator of the call trains a network.
+                               device: Any = None, preprocessing: Optional[Preprocessing] = None,
+                               kinds=frozenset(), rate: bool = False) -> None:
+    """Warn about Model, Training, Evaluation, Output, Split and Preprocessing settings that this call would ignore,
+    about a setting of a group, of the estimator or of the record of a signal that a key of ``grid`` also sets, and
+    about ``device`` where no estimator of the call trains a network.
 
     A setting counts when the caller wrote it, also at its default value. With a grid over a setting of a group or
     over the estimator, a setting has no effect when no configuration of the grid reads it
-    (:func:`_configurations`). The warning then gives the reason of the first configuration. ``windowed`` says that
-    a window of the call cuts its rows. ``records`` holds the record of each signal by the name of its stream.
-    ``device`` is the argument of the call, None when the call does not write it.
+    (:func:`_configurations`). The warning then gives the reason of the first configuration. ``rows_move`` says
+    that the rows of the call can move, ``kinds`` gives the kinds of its signals and ``rate`` says whether it
+    estimates a rate quantity (:func:`_unread_settings`). ``records`` holds the record of each signal by the name of
+    its stream. ``device`` is the argument of the call, None when the call does not write it.
     """
-    fixed = {Model: model, Training: training, Output: output, Evaluation: evaluation, Split: split}
+    fixed = {Model: model, Training: training, Output: output, Evaluation: evaluation, Split: split,
+             Preprocessing: preprocessing}
+    call = dict(several_terms=several_terms, rows_move=rows_move, kinds=kinds, rate=rate)
     if any(key == 'estimator' or key in {f.name for f in fields(cls)} for key in grid or {} for cls in fixed):
         written = {f.name for cfg in fixed.values() if cfg is not None for f in fields(cfg)
                    if getattr(cfg, f.name) is not None}
@@ -897,8 +926,7 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
         def unread(point, chosen):
             at, estimator_at = point
             return _unread_settings(analysis, at[Model], at[Training], at[Output], at[Split], estimator_at,
-                                    chosen=chosen, several_terms=several_terms, evaluation=at[Evaluation],
-                                    windowed=windowed)
+                                    chosen=chosen, evaluation=at[Evaluation], preprocessing=at[Preprocessing], **call)
 
         # The settings that no configuration has read so far. The loop ends when none is left.
         first = next(points)
@@ -909,8 +937,8 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
             nowhere &= {name for group, _ in unread(point, written) for name in group}
         groups = unread(first, nowhere) if nowhere else []
     else:
-        groups = _unread_settings(analysis, model, training, output, split, estimator, several_terms=several_terms,
-                                  evaluation=evaluation, windowed=windowed)
+        groups = _unread_settings(analysis, model, training, output, split, estimator, evaluation=evaluation,
+                                  preprocessing=preprocessing, **call)
     groups += _fixed_beside_the_grid(grid, (model, training, evaluation, output, split), estimator, records)
     # The device is the device of the networks, so a call whose estimators train none does not read it.
     estimators = list(dict.fromkeys(getattr(value, 'name', value) for value in (

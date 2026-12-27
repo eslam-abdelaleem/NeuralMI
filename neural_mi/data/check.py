@@ -1,12 +1,13 @@
 """The data check of the streams: what a call tells about its streams before rows are built.
 
-The check of the streams (:func:`check_streams`) reads each stream as the networks will receive it and reports
+The check of the streams (:func:`check_streams`) reads each stream as the rows of the call will read it and reports
 its scale, its spread and the transforms that suit it. The report on the rows that reach the estimator reads the
 grid, the split and the estimator of the call, so it sits beside the plans of a call
 (:func:`neural_mi.analysis.report.warn_small_sample`). :func:`data_check_settings` reads the settings of the check from
-a ``Preprocessing``.
+a ``Preprocessing``. :func:`unread_checks` says which of them the check reads for no signal of a call.
 """
 import warnings
+from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
@@ -20,12 +21,62 @@ from neural_mi.data.processors import builds_its_rows
 from neural_mi.transforms import ARWhitening, constant_channels, describe
 
 
+@dataclass(frozen=True)
+class DirectReading:
+    """What the estimators of a call without a network do with the columns of the rows, which they read directly
+    (:func:`neural_mi.analysis.report.direct_reading`). A property of a channel, such as its scale, changes the estimate
+    of one estimator and leaves the estimate of another as it is. The data check warns where it changes the estimate.
+    Each field gives the name of an estimator of the call, or None when no estimator of the call does this.
+
+    The estimator ``scales_columns`` brings each column to unit scale, so every channel has the same weight (KSG).
+    The estimator ``divides_by_deviation`` does so with the standard deviation of the column (KSG with
+    ``gaussianize=False``). The estimator ``reads_covariance`` reads the covariance of the rows (the Gaussian
+    estimator).
+    """
+    scales_columns: Optional[str] = None
+    divides_by_deviation: Optional[str] = None
+    reads_covariance: Optional[str] = None
+
+
 def data_check_settings(preprocessing) -> Dict[str, Any]:
     """The settings of the data check (:data:`neural_mi.defaults.CHECK_SETTINGS`) that ``preprocessing``, a
     ``Preprocessing`` or None, sets. :func:`neural_mi.defaults.setting` reads each, or its default. A call checks
     their values before any work (``validation.check_values``)."""
     given = preprocessing.settings() if preprocessing is not None else {}
     return {name: value for name, value in given.items() if name in CHECK_SETTINGS and value is not None}
+
+
+def unread_checks(preprocessing, kinds, rate: bool, scaled: bool, direct: Optional[DirectReading]) -> Dict[str, str]:
+    """The settings of the data check that the check of a call reads for none of its signals, each with the reason.
+    ``kinds`` holds the kind of each signal: ``'continuous'``, ``'spike'`` or ``'categorical'``. ``rate`` says whether
+    the call estimates a rate quantity and ``scaled`` whether its encoders scale their inputs. ``direct`` is None for a
+    call that trains a network. The conditions are those under which :func:`check_streams` and
+    :func:`neural_mi.analysis.report.report_rows` read the settings of ``preprocessing``."""
+    asked, continuous = describe(preprocessing) or {}, 'continuous' in kinds
+    unread = {}
+    if not (continuous and rate):
+        unread['warn_predictable_fraction_above'] = "a rate quantity of a continuous signal only"
+    elif 'time_transform' in asked:
+        unread['warn_predictable_fraction_above'] = "a call without Preprocessing(time_transform=...) only"
+    if not (continuous or 'spike' in kinds):
+        unread['warn_scale_factor_above'] = "a continuous signal or a spike signal only"
+    elif direct is not None:
+        unread['warn_scale_factor_above'] = "a call that trains a network only"
+    elif scaled:
+        unread['warn_scale_factor_above'] = "the encoders scale their inputs"
+    elif 'spike' not in kinds and 'channel_transform' in asked:
+        unread['warn_scale_factor_above'] = "a call without Preprocessing(channel_transform=...) only"
+    if not continuous:
+        unread.update(dict.fromkeys(('check_rows_at_once', 'warn_scale_spread_above', 'warn_offset_above',
+                                     'warn_heavy_tail_above', 'warn_constant_fraction_above'),
+                                    "a continuous signal only"))
+    elif direct is not None and direct.scales_columns is None:
+        unread['warn_scale_spread_above'] = (f"the value of Estimator('{direct.reads_covariance}') does not depend on "
+                                             f"the scale of a channel")
+    elif direct is not None and direct.divides_by_deviation is None and direct.reads_covariance is None:
+        unread.update(dict.fromkeys(('warn_heavy_tail_above', 'warn_constant_fraction_above'),
+                                    f"Estimator('{direct.scales_columns}') reads each column through its ranks"))
+    return unread
 
 
 def _fmt(value: float) -> str:
@@ -104,8 +155,8 @@ def refuse_values_that_are_not_finite(streams) -> None:
 
 def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]], *, quantity: str,
                   rate: bool, preprocessing=None, encoder_scales: Optional[Dict[str, bool]] = None,
-                  missing=None) -> None:
-    """Report what the streams of a call look like before any network sees them. The check changes no stream.
+                  direct: Optional[DirectReading] = None, missing=None) -> None:
+    """Report what the streams of a call look like before rows are built from them. The check changes no stream.
 
     For each regularly sampled stream or array of rows: its channels, their
     scales, whether its encoder scales it and, for a rate quantity on a series,
@@ -124,7 +175,10 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
 
     ``encoder_scales`` says whether the encoders scale their own inputs
     (``Model(use_input_scaling=...)``): a stream's name to its answer. A stream
-    that it leaves out is not scaled. The check reads every row in stretches of
+    that it leaves out is not scaled. ``direct`` is for a call whose estimators train
+    no network and is None for every other call. Such a call builds no encoder, so the
+    warnings about scales, spreads and tails are raised where ``direct`` says that they
+    change the estimate. The check reads every row in stretches of
     ``check_rows_at_once`` rows, so it never copies a large stream, fits the own past on
     the first ``check_rows_at_once`` rows, and reads quartiles and repeated values from
     the first ``check_first_rows``. Its thresholds come from ``preprocessing``
@@ -155,7 +209,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         if marks is not None:
             kept = ~np.asarray(marks, dtype=bool)
             data = data[torch.as_tensor(kept)] if torch.is_tensor(data) else np.asarray(data)[kept]
-        scaled = bool((encoder_scales or {}).get(name, False))
+        scaled = direct is None and bool((encoder_scales or {}).get(name, False))
         finite, mean, std, lowest, highest = _channel_moments(data, rows)
         if not finite.all():
             # The call refused such values in the signals themselves (refuse_values_that_are_not_finite),
@@ -181,22 +235,21 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             if scaled:
                 any_scaled = True
                 line += ", centred and scaled channel by channel by its encoder"
-            elif 'channel' not in asked:
+            elif direct is None and 'channel_transform' not in asked:
                 _warn_unit_scale(name, typical, typical_mean, warn_scale_factor_above)
             spread = float(live.max() / live.min())
-            if spread > warn_scale_spread_above:
-                _warn_spread(name, spread, warn_scale_spread_above, scaled)
+            if spread > warn_scale_spread_above and (direct is None or direct.scales_columns):
+                _warn_spread(name, spread, warn_scale_spread_above, scaled, direct)
             far = live_index[np.abs(live_mean) > warn_offset_above * live].tolist()
             if far:
                 warnings.warn(
                     f"{_channels(far).capitalize()} of the signal {signal_name(name)} "
                     f"{'lies' if len(far) == 1 else 'lie'} more than Preprocessing(warn_offset_above="
                     f"{warn_offset_above:g}) of {'its' if len(far) == 1 else 'their'} standard deviations from zero. "
-                    f"The networks receive the rows in single precision. Single precision resolves the variation of "
-                    f"such a channel only coarsely, "
-                    f"so no scaling inside a network can recover what is lost. Subtract each channel's mean before the call, "
-                    f"while the data are in double precision, or set Preprocessing(channel_transform='std'), which "
-                    f"centres each channel before the rows are built.",
+                    f"The call builds its rows in single precision. Single precision resolves the variation of "
+                    f"such a channel only coarsely, so no scaling of the rows can recover what is lost. Subtract each "
+                    f"channel's mean before the call, while the data are in double precision, or set "
+                    f"Preprocessing(channel_transform='std'), which centres each channel before the rows are built.",
                     UserWarning, stacklevel=user_stacklevel())
             tied, ratio = _shapes(_channel_view(data[:check_first_rows]).astype(float)[:, live_index], live)
             repeated = live_index[tied > warn_constant_fraction_above].tolist()
@@ -211,13 +264,18 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                     f"leaves the rows as they are.",
                     UserWarning, stacklevel=user_stacklevel())
             heavy = live_index[(ratio > warn_heavy_tail_above) & np.isfinite(ratio) & (tied <= warn_constant_fraction_above)].tolist()
-            if heavy:
+            if heavy and (direct is None or direct.divides_by_deviation or direct.reads_covariance):
+                if direct is None or direct.divides_by_deviation:
+                    effect = ("Scaling divides by the standard deviation. The extreme values set it, so most values of "
+                              "such a channel end up close together.")
+                else:
+                    effect = (f"nmi.Estimator('{direct.reads_covariance}') reads the covariance of the rows. The "
+                              f"extreme values set it, so the estimate can miss the dependence of all other values.")
                 warnings.warn(
                     f"{_channels(heavy).capitalize()} of the signal {signal_name(name)} "
                     f"{'has' if len(heavy) == 1 else 'have'} heavy tails. In {'it' if len(heavy) == 1 else 'each'}, "
                     f"the standard deviation exceeds Preprocessing(warn_heavy_tail_above={warn_heavy_tail_above:g}) "
-                    f"interquartile ranges. Scaling divides by the standard deviation. The extreme values set it, so "
-                    f"most values of such a channel end up close together. Preprocessing(channel_transform='copula') "
+                    f"interquartile ranges. {effect} Preprocessing(channel_transform='copula') "
                     f"maps each channel through its ranks to a normal distribution before the rows are built. That "
                     f"leaves every quantity unchanged.",
                     UserWarning, stacklevel=user_stacklevel())
@@ -226,7 +284,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             ar = ARWhitening().fit(columns[:, [j for j in range(columns.shape[1]) if j not in constant]])
             share = max(ar.predicted_)
             line += f", own past predicts up to {share:.1%} of a channel's variance"
-            if share > warn_predictable_fraction_above and 'time' not in asked:
+            if share > warn_predictable_fraction_above and 'time_transform' not in asked:
                 line += (f" (more than Preprocessing(warn_predictable_fraction_above="
                          f"{warn_predictable_fraction_above:g}): a large conditioning term, of which the rate is a small "
                          f"residual. Preprocessing(time_transform='ar') removes it and leaves the rate unchanged)")
@@ -258,26 +316,32 @@ def _warn_unit_scale(name: str, typical: float, typical_mean: float, warn_scale_
             UserWarning, stacklevel=user_stacklevel())
 
 
-# What giving every channel the same weight does. The warning about widely spread channel scales states it
-# whether or not the encoder scales the stream.
+# What giving every channel the same weight does. The warning about widely spread channel scales states it for an
+# encoder and for an estimator that scales each channel, and for an encoder that leaves them as they are.
 _SAME_WEIGHT = ("That is right when the scales differ only by units. When a channel is quiet because it carries "
-                "little, scaling lifts its noise to the level of the signal, so the network needs more rows to "
-                "learn to ignore it.")
+                "little, scaling lifts its noise to the level of the signal, so")
+_MORE_ROWS = "the network needs more rows to learn to ignore it."
 
 
-def _warn_spread(name: str, spread: float, warn_scale_spread_above: float, scaled: bool) -> None:
-    """The warning for channel scales that spread widely within a stream, which reads differently whether
-    the encoder scales each channel or leaves them as they are."""
-    if scaled:
+def _warn_spread(name: str, spread: float, warn_scale_spread_above: float, scaled: bool,
+                 direct: Optional[DirectReading]) -> None:
+    """The warning for channel scales that spread widely within a stream. Its text depends on what reads the
+    channels: an encoder that scales each of them, an encoder that leaves them as they are or, in a call without a
+    network, an estimator that scales each of them (:class:`DirectReading`)."""
+    if direct is not None:
+        body = (f"nmi.Estimator('{direct.scales_columns}') scales each channel to unit scale and so gives every "
+                f"channel the same weight. {_SAME_WEIGHT} the estimate can come out lower. Leave such a channel out "
+                f"of the call.")
+    elif scaled:
         body = ("Its encoder scales each channel to unit scale and so gives every channel the same weight. "
-                f"{_SAME_WEIGHT} Model(use_input_scaling=False) keeps the channels' relative scales. Dividing the "
-                "signal by one number before the call, such as its overall standard deviation, then brings it near "
-                "unit scale.")
+                f"{_SAME_WEIGHT} {_MORE_ROWS} Model(use_input_scaling=False) keeps the channels' relative scales. "
+                "Dividing the signal by one number before the call, such as its overall standard deviation, then "
+                "brings it near unit scale.")
     else:
         body = ("The encoders leave the channels as they are. The loudest channels then dominate what the "
                 "networks receive, so the estimate can miss information that the quiet ones carry. "
                 "Model(use_input_scaling=True), the default, scales each channel to unit scale inside the network "
-                f"and so gives every channel the same weight. {_SAME_WEIGHT}")
+                f"and so gives every channel the same weight. {_SAME_WEIGHT} {_MORE_ROWS}")
     warnings.warn(
         f"The standard deviations of the channels of the signal {signal_name(name)} span a factor of {_fmt(spread)}, more than "
         f"Preprocessing(warn_scale_spread_above={warn_scale_spread_above:g}). {body}", UserWarning, stacklevel=user_stacklevel())

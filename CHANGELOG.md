@@ -65,6 +65,16 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the library describes no network in a call that trains none, warns there about the properties of a signal that change the estimate and names each threshold that a call does not read (F-95)
+
+- The step repairs six faults of the messages of a call with KSG or the Gaussian estimator (R223 to R228). No estimate changes.
+- Such a call builds no encoder and trains no network. Its log said that each signal is "centred and scaled channel by channel by its encoder", and the line about the gamma ladder counted each estimate as a network. The messages of such a call describe neither after the step. The line reads "the gamma ladder makes 55 estimates without a network".
+- The data check warns such a call about a property of a signal where the property changes the estimate. Channel scales that spread widely warn with KSG, because KSG gives every channel the same weight. Heavy tails warn with KSG under `gaussianize=False` and with the Gaussian estimator, because its value depends on the covariance. An offset far from zero warns with every estimator. Each warning gives the reason of its estimator. A scale far from 1 and one repeated value warn only where a network trains.
+- `Training(use_random_window_offset=...)` decides the number of rows of a quantity over time with a `stride` above one for every estimator. The call said that the setting has no effect, and a grid over it stopped. It accepts the setting and the grid.
+- The warning about the covariance of padded spike times reads every estimator of a grid.
+- A call names each threshold that it sets and does not read: the settings of the data check, `Evaluation(warn_error_amplification_above=...)` in a quantity of one term and `Model(warn_first_layer_parameters_above=...)` under the concat critic. A grid over one of the last two stops where no configuration reads it.
+- `result.settings['preprocessing']` has the keys `channel_transform` and `time_transform`, the names of the two settings. They were `channel` and `time`.
+
 ### Fixed: the library names the signal and the record in each message about the data, names every setting of a record that a call does not read, refuses in the functions that build rows what a call refuses and runs the pairs of a conditional quantity under a lag (F-91)
 
 - **Each message about the data names its signal.** The message has the name that the call uses, such as `source`, `target` or a key of `data`, in backticks. Two signals with the same case both get their warning. A bin that is longer than the window gives one warning in place of two.

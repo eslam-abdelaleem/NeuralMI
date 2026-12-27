@@ -51,7 +51,7 @@ class Analysis:
     function: Optional[str] = None
     # The grid keys it sets itself, and the setting it takes each from.
     sets_itself: Mapping[str, str] = field(default_factory=dict)
-    # It reads a trained critic, which a nonparametric estimator does not train.
+    # It reads a trained critic, which KSG and the Gaussian estimator do not have.
     reads_critic: bool = False
     # It reads the critic's embedding of each side.
     reads_embeddings: bool = False

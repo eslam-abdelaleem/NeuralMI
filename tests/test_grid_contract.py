@@ -88,20 +88,21 @@ CONTEXT = {
 }
 # The options of the two estimators that train no network, with the estimator and two values. Their rows have no
 # epoch, so test_every_option_of_an_estimator_that_trains_nothing compares the estimates alone.
-NONPARAMETRIC_OPTIONS = {'n_neighbors': ('ksg', [4, 2]), 'gaussianize': ('ksg', [True, False]),
-                         'exclusion_window': ('ksg', ['auto', 0]), 'warn_tied_fraction_above': ('ksg', [0.5, 0.25]),
-                         'ridge_fraction': ('gaussian', [1e-6, 1e-3]),
-                         'warn_rows_per_dimension_below': ('gaussian', [10.0, 5.0])}
+OPTIONS_WITHOUT_A_NETWORK = {'n_neighbors': ('ksg', [4, 2]), 'gaussianize': ('ksg', [True, False]),
+                             'exclusion_window': ('ksg', ['auto', 0]), 'warn_tied_fraction_above': ('ksg', [0.5, 0.25]),
+                             'ridge_fraction': ('gaussian', [1e-6, 1e-3]),
+                             'warn_rows_per_dimension_below': ('gaussian', [10.0, 5.0])}
 # Settings that are not a configuration of one call: the data and its shapes, the processors (swept
-# through their own parameters), objects, the split indices, the call's seed and output, and the settings
-# that the grid refuses because they change no estimate.
+# through their own parameters), objects, the split indices, the call's seed and output, the settings
+# that the grid refuses because they change no estimate, and the threshold that only a quantity of several terms
+# reads (tests/test_settings_not_read.py varies it).
 NOT_SWEPT = {'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y', 'custom_critic',
              'custom_encoder', 'custom_encoder_y', 'custom_smoothing_fn', 'train_indices', 'test_indices', 'lag',
              'verbose', 'show_progress', 'device', 'save_best_model_path', 'use_pretrained_weights',
              'use_pretrained_weights_y',
              'seed', 'units', 'warn_chunk_rows_below', 'warn_rows_below', 'warn_networks_above',
-             'warn_retained_window_fraction_below',
-             *CHECK_SETTINGS, *NONPARAMETRIC_OPTIONS}
+             'warn_retained_window_fraction_below', 'warn_error_amplification_above',
+             *CHECK_SETTINGS, *OPTIONS_WITHOUT_A_NETWORK}
 
 
 def _alternatives(key):
@@ -144,9 +145,9 @@ def _run(key, value, context, grid=None):
                       **_objects(_configs(key, value, context)), **data[2])
 
 
-@pytest.mark.parametrize('key', sorted(NONPARAMETRIC_OPTIONS))
+@pytest.mark.parametrize('key', sorted(OPTIONS_WITHOUT_A_NETWORK))
 def test_every_option_of_an_estimator_that_trains_nothing(key):
-    name, values = NONPARAMETRIC_OPTIONS[key]
+    name, values = OPTIONS_WITHOUT_A_NETWORK[key]
     run = lambda **kw: nmi.mi(XS, YS, window_size=3, seed=0, show_progress=False, **kw)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')

@@ -363,6 +363,7 @@ _DRAWN = {
     'train_indices': [np.arange(80)], 'test_indices': [np.arange(80, 100)], 'track_embeddings': [True, False, 0.5],
     'track_train_mi': [True, False], 'units': ['bits', 'nats'], 'save_best_model_path': ['model.pt'],
     'scheduler_params': [{'step_size': 1}], 'hidden_dim_head': [8], 'n_layers_head': [1],
+    'channel_transform': ['std', 'copula'], 'time_transform': ['ar'],
 }
 # A setting of this list is written in one call of twenty, so that the calls without it stay frequent.
 _RARE = ('custom_encoder', 'custom_encoder_y', 'custom_critic', 'train_indices', 'test_indices')
@@ -385,9 +386,9 @@ class TestTheWarningWithAndWithoutAGrid:
     """A call without a grid asks once which of its settings it does not read. A call with a grid over a setting of
     a group asks at each configuration. A grid of one configuration that sets a setting to its default changes
     nothing, so the warning has the same text with the grid and without it. The test draws the fixed settings from
-    every setting of the five groups. It calls the warning itself, so it trains nothing."""
+    every setting of the six groups. It calls the warning itself, so it trains nothing."""
 
-    GROUPS = (nmi.Model, nmi.Training, nmi.Output, nmi.Evaluation, nmi.Split)
+    GROUPS = (nmi.Model, nmi.Training, nmi.Output, nmi.Evaluation, nmi.Split, nmi.Preprocessing)
 
     def test_a_grid_that_changes_nothing_keeps_the_text_of_the_warning(self):
         rng = random.Random(0)
@@ -403,7 +404,9 @@ class TestTheWarningWithAndWithoutAGrid:
             estimator = rng.choice([None, nmi.Estimator('ksg'), nmi.Estimator('infonce'), nmi.Estimator('smile')])
             call = dict(output=fixed[nmi.Output], split=fixed[nmi.Split], estimator=estimator,
                         several_terms=rng.random() < 0.3, evaluation=fixed[nmi.Evaluation],
-                        windowed=rng.random() < 0.5)
+                        rows_move=rng.random() < 0.5, preprocessing=fixed[nmi.Preprocessing],
+                        kinds=rng.choice([{'continuous'}, {'spike'}, {'categorical'}, {'continuous', 'spike'}]),
+                        rate=rng.random() < 0.3)
             analysis = rng.choice(sorted(validation.ANALYSES))
             alone, beside_a_grid = (
                 _said(lambda: validation.warn_ineffective_settings(analysis, fixed[nmi.Model], fixed[nmi.Training],
@@ -452,3 +455,138 @@ class TestTheDeviceOfACallThatTrainsNothing:
         assert self._device(lambda: nmi.mi(X, Y, device='cpu', **FAST)) == []
         assert self._device(lambda: nmi.mi(X, Y, device='cpu', sweep_grid={'estimator': ['ksg', 'infonce']},
                                            **FAST)) == []
+
+
+def _slow(n_channels, seed):
+    """600 samples of channels with heavy tails, far from zero, each of which resembles its own past."""
+    steps = np.random.default_rng(seed).normal(size=(600, n_channels))
+    series = np.zeros_like(steps)
+    for i in range(1, len(steps)):
+        series[i] = 0.9 * series[i - 1] + steps[i]
+    return 1000 + np.exp(series)
+
+
+SLOW_X, SLOW_Y = _slow(2, 0), _slow(1, 1)
+SPIKES = [nmi.Spikes([np.sort(_rng.uniform(0, 100, n))], bin_size=0.1) for n in (900, 700)]
+LABELS = nmi.Categorical(np.arange(600) % 3), nmi.Categorical(np.arange(600) // 5 % 2)
+UNSCALED = {**FAST, 'model': nmi.Model(hidden_dim=8, embedding_dim=2, use_input_scaling=False)}
+PLAIN_KSG = {**KSG, 'estimator': nmi.Estimator('ksg', gaussianize=False)}
+GAUSSIAN = {**KSG, 'estimator': nmi.Estimator('gaussian')}
+
+
+def _of_samples(**settings):
+    return nmi.mi(SLOW_X, SLOW_Y, **settings)
+
+
+def _over_time(**settings):
+    return nmi.transfer_entropy(source=SLOW_X, target=SLOW_Y, history_window=2, **settings)
+
+
+def _of_spikes(**settings):
+    return nmi.mi(*SPIKES, window_size=0.5, **settings)
+
+
+class TestTheSettingsOfTheDataCheck:
+    """A call names each setting of the data check that the check reads for none of its signals."""
+
+    # A low and a high value of each threshold. A call that reads the threshold says something else at the two values.
+    VALUES = {'warn_scale_factor_above': (1.0, 1e300), 'warn_predictable_fraction_above': (0.0, 1.0),
+              'warn_scale_spread_above': (1.0, 1e300), 'warn_offset_above': (1.0, 1e300),
+              'warn_heavy_tail_above': (1e-9, 1e300), 'warn_constant_fraction_above': (0.0, 1.0)}
+    CASES = {
+        'a network': (_of_samples, FAST), 'a network without scaling': (_of_samples, UNSCALED),
+        'a network over time': (_over_time, FAST), 'a network on spikes': (_of_spikes, FAST),
+        'a network without scaling on spikes': (_of_spikes, UNSCALED),
+        'a network on labels': (lambda **settings: nmi.mi(*LABELS, window_size=5, **settings), UNSCALED),
+        'a network on samples and spikes': (lambda **settings: nmi.mi(
+            nmi.Continuous(SLOW_X, sample_rate=6), SPIKES[1], window_size=0.5, **settings), UNSCALED),
+        'ksg': (_of_samples, KSG), 'ksg without gaussianize': (_of_samples, PLAIN_KSG),
+        'gaussian': (_of_samples, GAUSSIAN), 'gaussian over time': (_over_time, GAUSSIAN),
+        'a grid of ksg and gaussian': (_of_samples, dict(sweep_grid={'estimator': ['ksg', 'gaussian']}, **QUIET)),
+        'a grid over the scaling': (_of_samples, dict(sweep_grid={'use_input_scaling': [True, False]}, **FAST)),
+    }
+
+    @pytest.mark.parametrize('case', CASES)
+    @pytest.mark.parametrize('name, transforms', [
+        (name, transforms) for name in VALUES
+        for transforms in ({}, {'channel_transform': 'pca'}, {'time_transform': 'ar'})
+        if name != 'warn_offset_above' or not transforms])      # each of the two transforms centres the channels
+    def test_a_threshold_is_read_or_named(self, name, transforms, case, caplog):
+        call, settings = self.CASES[case]
+        said, named = [], []
+        for value in self.VALUES[name]:
+            caplog.clear()
+            with caplog.at_level('INFO', logger='neural_mi'):
+                warned = _said(lambda: call(preprocessing=nmi.Preprocessing(**{name: value}, **transforms), **settings))
+            named.append(any(f'Preprocessing({name}=...)' in text for text in _unread(warned)))
+            said.append(warned + [text for text in caplog.messages if text.startswith('Data check')])
+        assert named[0] == named[1] != (said[0] != said[1])
+
+    @pytest.mark.parametrize('call, settings, written, text', [
+        (_of_samples, FAST, dict(warn_scale_factor_above=100),
+         "Preprocessing(warn_scale_factor_above=...) (the encoders scale their inputs)"),
+        (_of_samples, KSG, dict(warn_scale_factor_above=100),
+         "Preprocessing(warn_scale_factor_above=...) (a call that trains a network only)"),
+        (_of_samples, UNSCALED, dict(warn_scale_factor_above=100, channel_transform='std'),
+         "Preprocessing(warn_scale_factor_above=...) (a call without Preprocessing(channel_transform=...) only)"),
+        (_of_samples, KSG, dict(warn_heavy_tail_above=3, warn_constant_fraction_above=0.5),
+         "Preprocessing(warn_heavy_tail_above=...) and Preprocessing(warn_constant_fraction_above=...) "
+         "(Estimator('ksg') reads each column through its ranks)"),
+        (_of_samples, GAUSSIAN, dict(warn_scale_spread_above=100),
+         "Preprocessing(warn_scale_spread_above=...) (the value of Estimator('gaussian') does not depend on the scale "
+         "of a channel)"),
+        (_of_samples, GAUSSIAN, dict(warn_predictable_fraction_above=0.5),
+         "Preprocessing(warn_predictable_fraction_above=...) (a rate quantity of a continuous signal only)"),
+        (_over_time, GAUSSIAN, dict(warn_predictable_fraction_above=0.5, time_transform='ar'),
+         "Preprocessing(warn_predictable_fraction_above=...) (a call without Preprocessing(time_transform=...) only)"),
+        (_of_spikes, GAUSSIAN, dict(check_rows_at_once=100, check_first_rows=100),
+         "Preprocessing(check_rows_at_once=...) (a continuous signal only)"),
+    ])
+    def test_the_warning_gives_the_reason(self, call, settings, written, text):
+        said = _said(lambda: call(preprocessing=nmi.Preprocessing(**written), **settings))
+        assert _unread(said) == [f"These settings have no effect in this call and are ignored: {text}."]
+
+
+class TestTwoOtherThresholds:
+    """The error amplification belongs to a quantity of several terms. The size of the first layer belongs to an
+    encoder, and the concat critic builds none."""
+
+    AMPLIFICATION = "Evaluation(warn_error_amplification_above=...) (a quantity of several terms only)"
+    FIRST_LAYER = ("Model(warn_first_layer_parameters_above=...) (Model(critic='concat') scores the raw pair with one "
+                   "MLP and builds no encoder)")
+
+    @staticmethod
+    def _model(critic):
+        return {**FAST, 'model': nmi.Model(critic=critic, hidden_dim=8, warn_first_layer_parameters_above=10)}
+
+    @pytest.mark.parametrize('call, named', [
+        (lambda **k: nmi.mi(X, Y, **k), True),
+        (lambda **k: nmi.mi(X, Y, sweep_grid={'hidden_dim': [8, 16]}, **{**k, 'model': None}), True),
+        (lambda **k: nmi.conditional_mi(X, Y, given=X[::-1].copy(), **k), False),
+        (lambda **k: nmi.transfer_entropy(source=X, target=Y, history_window=2, **k), False)])
+    def test_the_error_amplification(self, call, named):
+        said = _said(lambda: call(evaluation=nmi.Evaluation(warn_error_amplification_above=1e6), **FAST))
+        assert [self.AMPLIFICATION in text for text in _unread(said)] == [True] * named
+
+    def test_a_grid_over_the_error_amplification(self):
+        """The quantity of one term refuses the grid. In the quantity of two terms each configuration has its own
+        threshold and the estimate of the other configuration."""
+        call = dict(sweep_grid={'warn_error_amplification_above': [1.0, 1e300]}, **{**FAST, 'training': None})
+        with pytest.raises(ValueError, match="sweep_grid varies 'warn_error_amplification_above', but nothing in this "
+                                             "call reads"):
+            nmi.mi(X, Y, **call)
+        call['training'] = nmi.Training(max_epochs=20)
+        results = []
+        said = _said(lambda: results.append(nmi.conditional_mi(X, X + 0.5 * Y, given=Y, **call)))
+        assert sum('which reaches Evaluation(warn_error_amplification_above=1)' in text for text in said) == 1
+        assert not any('warn_error_amplification_above=1e+300' in text for text in said)
+        first, second = results[0].dataframe['estimate_mean']
+        assert first == second > 0
+
+    def test_the_size_of_the_first_layer(self):
+        said = _said(lambda: nmi.mi(X, Y, **self._model('concat')))
+        assert [self.FIRST_LAYER in text for text in _unread(said)] == [True]
+        assert _unread(_said(lambda: nmi.mi(X, Y, **self._model('separable')))) == []
+        grid = {'critic': ['concat', 'separable']}
+        said = _said(lambda: nmi.mi(X, Y, sweep_grid=grid, **self._model(None)))
+        assert not any('warn_first_layer_parameters_above' in text for text in _unread(said))

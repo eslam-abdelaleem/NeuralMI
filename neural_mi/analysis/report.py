@@ -4,8 +4,10 @@ warnings when they are few. It reads the grid, the split and the estimator of th
 
 :func:`warn_small_sample` gives the line of the log and the warning about a small dataset. :func:`report_rows` is the
 part of the data check that needs the rows. :func:`scaled_inputs` says which streams the encoders scale, for that
-report and for the data check of the streams. :func:`warn_if_shift_windows_dead` warns when a call asks for moved
-windows and its rows cannot move.
+report and for the data check of the streams. :func:`direct_reading` says for the data check of the streams what the
+estimators of a call without a network do with the rows. :func:`warn_padded_times` warns when an estimator of the call
+reads the covariance of padded spike times. :func:`warn_if_shift_windows_dead` warns when a call asks for moved windows
+and its rows cannot move.
 """
 import warnings
 from typing import Dict, Optional
@@ -15,9 +17,10 @@ import torch
 
 from neural_mi.analysis.grid import grid_settings
 from neural_mi.data.arrays import as_array
+from neural_mi.data.check import DirectReading
 from neural_mi.data.rows import PHASES_KEY, row_geometry
 from neural_mi.defaults import norm_layer_of, setting
-from neural_mi.estimators import trains_network
+from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import logger, signal_name, streams_of_each_signal, user_stacklevel
 from neural_mi.models.factory import encoders_scale
 from neural_mi.places import listed_as
@@ -32,6 +35,39 @@ def scaled_inputs(settings: dict, scaled: Optional[Dict[str, Optional[str]]] = N
     reaches = encoders_scale(setting(settings, 'use_input_scaling'), settings.get('custom_critic'))
     decided = settings['_scaled_streams'] if scaled is None else scaled
     return {name: reaches and mode is not None for name, mode in decided.items()}
+
+
+def direct_reading(settings: dict, sweep_grid: Optional[dict] = None) -> Optional[DirectReading]:
+    """What the estimators of a call do with the rows that they read without a network. It is None when an estimator of
+    the call, or of a configuration of ``sweep_grid``, trains a network, because the encoders of the network then read
+    the rows (:func:`scaled_inputs`)."""
+    configs = grid_settings(settings, sweep_grid, ('estimator', 'gaussianize'))
+    if any(trains_network(p.get('estimator')) for p in configs):
+        return None
+    scales = [p for p in configs if ESTIMATORS[p['estimator']].scales_columns]
+    return DirectReading(
+        scales_columns=next((p['estimator'] for p in scales), None),
+        divides_by_deviation=next((p['estimator'] for p in scales if not setting(p, 'gaussianize')), None),
+        reads_covariance=_covariance_reader(configs))
+
+
+def _covariance_reader(configs) -> Optional[str]:
+    """The name of the first estimator among the settings ``configs`` that reads the covariance of the rows, or None."""
+    specs = (ESTIMATORS.get(p.get('estimator')) for p in configs)
+    return next((spec.name for spec in specs if spec is not None and spec.reads_covariance), None)
+
+
+def warn_padded_times(settings: dict, sweep_grid: Optional[dict], times) -> None:
+    """Warn when an estimator of the call, or of a configuration of ``sweep_grid``, reads the covariance of rows of
+    padded spike times, which has no meaning. ``times`` gives the streams of the call with such rows."""
+    reader = _covariance_reader(grid_settings(settings, sweep_grid, ('estimator',)))
+    if reader is not None and times:
+        warnings.warn(
+            f"nmi.Estimator('{reader}') reads the covariance of the rows. The rows of "
+            f"{listed_as([signal_name(name) for name in streams_of_each_signal(times)])} hold spike times padded to "
+            f"a common length, so their covariance has no meaning. Give the spikes a bin_size, as in "
+            f"nmi.Spikes(data, bin_size=...), so that the rows hold counts.",
+            UserWarning, stacklevel=user_stacklevel())
 
 
 def listed(values) -> str:
@@ -84,7 +120,7 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
     and their scale (:func:`_scale_of`). ``rows`` maps the name of each stream to its rows, or to its series in a
     function over time. A signal that several streams read (:func:`neural_mi.messages.streams_of_each_signal`) is
     given once. The held-out rows are counted for every configuration of `sweep_grid`. Rows a spike
-    processor built far from unit scale warn when the encoders leave them as they are; a continuous
+    processor built far from unit scale warn when the encoders of a network leave them as they are; a continuous
     stream's scale was checked before its rows were built (neural_mi/transforms.py). A categorical
     processor's rows are one-hot vectors, probabilities or the number of the labels of each category in each slot,
     with no unit to remove. `encoder_scales` says for each stream
@@ -96,7 +132,7 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
     counts = sorted({held_out_count(n_samples, p) for p in trained})
     ways = sorted({_held_out_how(n_samples, p) for p in trained})
     if not trained:
-        held = "a nonparametric estimate holds none out"
+        held = "an estimate without a network holds none out"
     elif len(counts) == 1 and len(ways) == 1:
         held = f"{counts[0]} of them held out {ways[0]}"
     elif len(counts) == 1:
@@ -122,7 +158,7 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
         scales.append(f"{signal_name(name)} {scale:.3g}")
         stream = (streams or {}).get(name)
         kind = stream.processor if stream is not None else None
-        if (kind == 'spike' and not 1.0 / warn_scale_factor_above <= scale <= warn_scale_factor_above
+        if (trained and kind == 'spike' and not 1.0 / warn_scale_factor_above <= scale <= warn_scale_factor_above
                 and not (encoder_scales or {}).get(name, False)):
             side = stream.params or {}
             if side.get('bin_size') is not None:
@@ -231,16 +267,20 @@ def say_offsets(plan, user_set_keys, trains: bool) -> None:
         logger.info(still)
 
 
-def warn_if_shift_windows_dead(settings: dict, shifts: bool, user_set_keys: set, offsets: bool = False) -> None:
+def warn_if_shift_windows_dead(settings: dict, shifts: bool, user_set_keys: set, offsets: bool = False, *,
+                               trains: bool) -> None:
     """Warn when an explicit use_random_window_offset=True cannot take effect on this call.
 
     Rows a processor cuts from raw streams move in every call but one of transfer
     entropy, and rows built by offset move when a stride above one thins them.
     ``shifts`` says whether this call's rows move. Only an explicit setting
     warns (a key in `user_set_keys`, the keys present before defaults were
-    applied); the schema default stays silent.
+    applied); the schema default stays silent. A call that trains no network
+    (``trains=False``) names the setting among the settings that it does not read
+    (:func:`neural_mi.validation.warn_ineffective_settings`), so it raises no
+    second warning here.
     """
-    if 'use_random_window_offset' not in user_set_keys:
+    if 'use_random_window_offset' not in user_set_keys or not trains:
         return
     if settings.get('use_random_window_offset') is not True or shifts or settings.get(PHASES_KEY):
         return
