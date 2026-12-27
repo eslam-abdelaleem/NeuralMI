@@ -12,9 +12,11 @@ from collections import OrderedDict
 
 import numpy as np
 import pytest
+import torch
 
 import neural_mi as nmi
 from neural_mi.data.plan import RowPlan, resolve_stream
+from neural_mi.data.shifters import RowPhaseShifter
 
 SECONDS = 4.0
 
@@ -118,6 +120,36 @@ WITHOUT = {
     '100 Hz and 50 Hz with a step of 0.02': (OrderedDict(x=_sampled(100), y=_sampled(50)), 0.1, 0.02),
     'spike times and 20 Hz': (OrderedDict(x=_spikes(), y=_sampled(20)), 0.05, None),
 }
+
+
+class TestTheLargestShift:
+    """The split counts the rows that share samples with the largest shift that the shifter of the rows gives. This
+    shift is in the unit of the rows."""
+
+    @staticmethod
+    def _drawn(shifter):
+        generator = torch.Generator().manual_seed(0)
+        return {shifter.random_shift(generator) for _ in range(2000)}
+
+    @pytest.mark.parametrize('case', CASES)
+    def test_it_is_the_largest_offset_of_the_plan(self, case):
+        plan, rows = _plan(*CASES[case])
+        assert len(self._drawn(rows['shifter'])) == len(plan.offsets()) > 1
+        for shifter in (rows['shifter'], plan.build().shifter):
+            assert shifter.largest_shift == pytest.approx(max(plan.offsets()))
+        assert rows['shifter'].largest_shift < plan.step
+
+    def test_spike_times_move_by_any_time_inside_one_step(self):
+        """No draw reaches the step itself, and the draws come as close to it as the generator allows."""
+        plan, rows = _plan(OrderedDict(x=_spikes(), y=_spikes(23.0)), 0.5)
+        assert plan.offsets() is None
+        assert rows['shifter'].largest_shift == plan.step == 0.5
+        assert 0.49 < max(self._drawn(rows['shifter'])) < 0.5
+
+    @pytest.mark.parametrize('phases', [1, 2, 5])
+    def test_rows_that_a_stride_thins_move_to_the_last_phase(self, phases):
+        shifter = RowPhaseShifter(torch.zeros(60, 1, 3), torch.zeros(60, 1, 1), phases)
+        assert self._drawn(shifter) == set(range(phases)) and shifter.largest_shift == phases - 1
 
 
 class TestWithoutAnOffsetOfWholePeriods:

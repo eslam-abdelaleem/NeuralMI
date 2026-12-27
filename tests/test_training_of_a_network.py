@@ -387,7 +387,7 @@ class TestABlockedSplitWhoseBlocksHaveNoRoom:
                                     'use_random_window_offset': moves}
                         _, messages = _messages(lambda: split_rows(
                             100, settings, rows=RowGeometry(float(step), float(span)),
-                            shifter=types.SimpleNamespace(moves=moves), rng=np.random.RandomState(0)))
+                            shifter=types.SimpleNamespace(largest_shift=step - 1), rng=np.random.RandomState(0)))
                         said[method] = [m for m in messages if "draws the held-out rows from rows" in m]
                     expected = [m.replace(self.OF_THE_RANDOM_SPLIT, self.OPENING).replace(advice, '')
                                 for m in said['random']]
@@ -732,13 +732,13 @@ class TestTheThresholdsOfTheCeiling:
 
 
 class TestARandomSplitOfRowsThatMove:
-    """``reference/USING.md`` says: "A shifting row reaches up to one step further. The leak check of the split
-    takes this into account." A training row that moves starts up to one step later, so its reach is its span plus
-    one step, as in the warning of the blocked split. A held-out row shares samples with each training row before
-    it within this reach and with each row after it within the span."""
+    """``reference/INTERNALS.md`` says: "A training row that moves each epoch reaches further by up to the largest
+    shift that its shifter draws." The reach of a row is then its span plus this shift, as in the warning of the
+    blocked split. A held-out row shares samples with each training row before it within this reach and with each row
+    after it within the span."""
 
     LEAK = "Split(split_method='random') draws the held-out rows from rows that share samples."
-    MOVES = "A training row moves by less than one step each epoch, so it reaches {reach} from the start of its place."
+    MOVES = "A training row moves by up to {shift} each epoch, so it reaches {reach} from the start of its place."
 
     @staticmethod
     def _named(message):
@@ -748,42 +748,46 @@ class TestARandomSplitOfRowsThatMove:
         return 1 if "shares samples with the row before it when that row is in training" in message else None
 
     def test_the_warning_names_the_rows_within_the_reach(self):
+        """The number is the count of the rows that share a sample with a held-out row at a shift of whole samples."""
         for step in (1, 2, 3, 5, 10):
-            for span in (1, 2, 3, 5, 10, 12, 30):
-                for moves in (False, True):
-                    reach = span + step if moves else span
-                    within = (sum(1 for k in range(1, 61) if k * step < span)
-                              + sum(1 for k in range(1, 61) if k * step < reach))
-                    settings = {'split_method': 'random', 'use_random_window_offset': moves}
+            for span in (1, 2, 3, 5, 6, 10, 12, 30):
+                for shift in {0, step - 1}:
+                    held_out = set(range(100 * step, 100 * step + span))
+                    within = sum(any(held_out & set(range(row * step + moved, row * step + moved + span))
+                                     for moved in range(shift + 1)) for row in range(60, 141) if row != 100)
+                    settings = {'split_method': 'random', 'use_random_window_offset': True}
                     _, messages = _messages(lambda: split_rows(
                         200, settings, rows=RowGeometry(float(step), float(span)),
-                        shifter=types.SimpleNamespace(moves=moves), rng=np.random.RandomState(0)))
+                        shifter=types.SimpleNamespace(largest_shift=shift), rng=np.random.RandomState(0)))
                     said = [message for message in messages if message.startswith(self.LEAK)]
-                    assert len(said) == (1 if within else 0), (step, span, moves)
+                    assert len(said) == (1 if within else 0), (step, span, shift)
                     if within:
-                        assert self._named(said[0]) == within, (step, span, moves)
-                        assert (self.MOVES.format(reach=reach) in said[0]) == moves
+                        assert self._named(said[0]) == within, (step, span, shift)
+                        assert (self.MOVES.format(shift=shift, reach=span + shift) in said[0]) == (shift > 0)
 
     @pytest.mark.parametrize('use_random_window_offset', [True, False])
     def test_a_shifter_that_cannot_move_leaves_the_reach_at_the_span(self, use_random_window_offset):
-        """The shifter says whether the training rows can move. Rows that start one sample apart cannot, because a
+        """The shifter says how far the training rows move. Rows that start one sample apart stay in place, because a
         shift is a whole number of samples below one step."""
         settings = {'split_method': 'random', 'use_random_window_offset': use_random_window_offset}
         _, messages = _messages(lambda: split_rows(200, settings, rows=RowGeometry(1.0, 1.0),
-                                                   shifter=types.SimpleNamespace(moves=False),
+                                                   shifter=types.SimpleNamespace(largest_shift=0),
                                                    rng=np.random.RandomState(0)))
         assert not any(message.startswith(self.LEAK) for message in messages)
 
-    @pytest.mark.parametrize('settings, moving, reach, named', [
-        ({'window_size': 10}, True, 20, 1),
-        ({'window_size': 10}, False, None, None),
-        ({'window_size': 10, 'step_size': 5}, True, 15, 3),
-        ({'window_size': 10, 'step_size': 5}, False, None, 2),
-        ({'window_size': 10, 'step_size': 20}, True, 30, 1),
-        ({'window_size': 10, 'step_size': 20}, False, None, None),
-        ({'window_size': 1}, True, None, None),
+    @pytest.mark.parametrize('settings, moving, shift, reach, named', [
+        ({'window_size': 10}, True, 9, 19, 1),
+        ({'window_size': 10}, False, None, None, None),
+        ({'window_size': 10, 'step_size': 5}, True, 4, 14, 3),
+        ({'window_size': 10, 'step_size': 5}, False, None, None, 2),
+        ({'window_size': 10, 'step_size': 20}, True, 19, 29, 1),
+        ({'window_size': 10, 'step_size': 20}, False, None, None, None),
+        ({'window_size': 6, 'step_size': 5}, True, 4, 10, 2),
+        ({'window_size': 1, 'step_size': 5}, True, None, None, None),
+        ({'window_size': 1}, True, None, None, None),
     ])
-    def test_a_call_with_windows_that_move_warns(self, settings, moving, reach, named):
+    def test_a_call_with_windows_that_move_warns(self, settings, moving, shift, reach, named):
+        """Windows of one sample that start 5 samples apart move by up to 4 samples, so none reaches the next one."""
         x, y = _signals(rows=3000)
         _, messages = _messages(lambda: nmi.mi(
             x, y, split=nmi.Split(split_method='random'), model=nmi.Model(**SMALL),
@@ -792,13 +796,34 @@ class TestARandomSplitOfRowsThatMove:
         assert len(said) == (0 if named is None else 1)
         if said:
             assert self._named(said[0]) == named
-            assert (self.MOVES.format(reach=reach) in said[0]) == (reach is not None)
+            assert (self.MOVES.format(shift=shift, reach=reach) in said[0]) == (reach is not None)
+
+    @pytest.mark.parametrize('call, shift, reach, named', [
+        (lambda x, y, trains, **kw: nmi.mi(trains, trains, window_size=1.0, **kw), 1, 2, 1),
+        (lambda x, y, trains, **kw: nmi.mi(nmi.Continuous(x, sample_rate=10), nmi.Continuous(y, sample_rate=10),
+                                           window_size=0.6, step_size=0.5, **kw), 0.4, 1, 2),
+        (lambda x, y, trains, **kw: nmi.transfer_entropy(source=x, target=y, history_window=5, stride=5, **kw),
+         4, 10, 2),
+    ], ids=['spike times', 'a sample rate', 'rows that a stride thins'])
+    def test_the_warning_gives_the_largest_move_in_the_unit_of_the_rows(self, call, shift, reach, named):
+        """Windows of spike times move by any time inside one step. A signal with 10 samples per s moves by up to 4 of
+        its 5 samples in a step. The rows of a transfer entropy with a history of 5 steps cover 6 steps and move by up
+        to 4 of the 5 steps of the stride."""
+        rng = np.random.default_rng(1)
+        x, y = _signals(rows=3000, channels=1)
+        trains = nmi.Spikes([np.sort(rng.uniform(0, 300, 3000)) for _ in range(2)])
+        _, messages = _messages(lambda: call(x, y, trains, split=nmi.Split(split_method='random'),
+                                             model=nmi.Model(**SMALL), training=nmi.Training(max_epochs=1), **QUIET))
+        said = [message for message in messages if message.startswith(self.LEAK)]
+        assert said and all(self.MOVES.format(shift=shift, reach=reach) in message for message in said)
+        assert {self._named(message) for message in said} == {named}
 
     def test_the_split_that_dimensionality_shares_reads_the_reach(self):
         from neural_mi.analysis.dimensionality import _get_or_create_shared_split
         settings = {'row_step': 10.0, 'row_span': 10.0, 'split_method': 'random'}
-        moving = types.SimpleNamespace(moves=True)
+        moving = types.SimpleNamespace(largest_shift=9)
         _, messages = _messages(lambda: _get_or_create_shared_split(settings, 1000, shifter=moving))
-        assert any(message.startswith(self.LEAK) and self.MOVES.format(reach=20) in message for message in messages)
+        assert any(message.startswith(self.LEAK) and self.MOVES.format(shift=9, reach=19) in message
+                   for message in messages)
         _, messages = _messages(lambda: _get_or_create_shared_split(settings, 1000))
         assert not any(message.startswith(self.LEAK) for message in messages)

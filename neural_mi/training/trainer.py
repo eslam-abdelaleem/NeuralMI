@@ -606,7 +606,7 @@ class Trainer:
         # 4. The values that the run reports, their ceilings and the warnings about them (epochs.diagnose).
         counts = EvalRows(len(test_rows), *blocks_of(len(test_rows), max_eval_rows), len(train_rows),
                           *blocks_of(len(train_rows), max_eval_rows), len(test_idx), batch_size,
-                          moved=shifter is not None and bool(getattr(shifter, 'moves', False)))
+                          moved=shifter is not None and shifter.largest_shift > 0)
         results, read_ep = diagnose(reading, counts, settings, units, nats_to_bits, self.log_n_ceiling)
         if curve_rows is not None:
             results['train_mi_history'] = train_history

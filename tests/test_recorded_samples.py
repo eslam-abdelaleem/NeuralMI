@@ -149,7 +149,7 @@ def test_rows_one_sample_apart_move_to_the_next_sample_above_half_a_period():
     plan = RowPlan(OrderedDict(x=_stream(stamps, window_size=5.0, step_size=1.0)), shift=True)
     rows = plan.rows()
     shifter = rows['shifter']
-    assert plan.route == 'grid' and shifter.moves
+    assert plan.route == 'grid' and shifter.largest_shift > 0
     moved = shifter.windows_at(0.6)['x'][:, 0, :].numpy()
     unmoved = rows['windows']['x'][:, 0, :].numpy()
     np.testing.assert_array_equal(moved[:-1], unmoved[1:])

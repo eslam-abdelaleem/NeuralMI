@@ -101,15 +101,15 @@ def create_random_split(n: int, train_fraction: float, rng=np.random) -> Tuple[n
 
 def create_blocked_split(n: int, train_fraction: float, n_test_blocks: int, rng=np.random,
                          split_gap_fraction: float = default_of('split_gap_fraction'),
-                         span: Optional[float] = None, step: Optional[float] = None, moves: bool = False,
-                         leak_check_label: str = "", warn_below: Optional[float] = None) -> Tuple[np.ndarray, np.ndarray]:
+                         span: Optional[float] = None, step: Optional[float] = None, shift: float = 0.0,
+                         warn_below: Optional[float] = None) -> Tuple[np.ndarray, np.ndarray]:
     """The training and the held-out rows of ``n`` rows, held out in ``n_test_blocks`` contiguous blocks at random
     places. Every row can be held out, and no two blocks touch (:func:`_block_starts`).
 
     ``split_gap_fraction`` of a block is left out on each side of every block, so that the training rows next to a
-    block share no sample with it. ``span`` and ``step`` are the geometry of the rows, and ``moves`` says that
-    the training rows move each epoch. With them the split warns when a training row can share samples with a
-    held-out row (:func:`warn_if_blocked_split_leaks`). When the blocks have no room in the rows
+    block share no sample with it. ``span`` and ``step`` are the geometry of the rows, and ``shift`` is the largest
+    distance by which a training row moves at an epoch. With them the split warns when a training row can share samples
+    with a held-out row (:func:`warn_if_blocked_split_leaks`). When the blocks have no room in the rows
     (:func:`blocks_have_room`), the split warns and is the one of :func:`create_random_split`, with the leak check
     of a random split (:func:`warn_if_random_split_leaks`). The split says in a line of the log how many rows the gaps
     leave out. It warns instead when the network trains on a smaller share of the rows that are not held out than
@@ -129,7 +129,7 @@ def create_blocked_split(n: int, train_fraction: float, n_test_blocks: int, rng=
             UserWarning, stacklevel=user_stacklevel()
         )
         if span is not None and step is not None:
-            warn_if_random_split_leaks(RowGeometry(step, span), moves, asked=False)
+            warn_if_random_split_leaks(RowGeometry(step, span), shift, asked=False)
         return create_random_split(n, train_fraction, rng)
     # The held-out rows do not always divide evenly among the blocks. The first blocks are then one row longer.
     sizes = block + (np.arange(k) < n_test - k * block)
@@ -137,8 +137,7 @@ def create_blocked_split(n: int, train_fraction: float, n_test_blocks: int, rng=
     test_idx = np.concatenate([np.arange(start, start + size) for start, size in zip(starts, sizes)])
 
     if span is not None and step is not None:
-        warn_if_blocked_split_leaks(gap_size, block, step, span, split_gap_fraction, moves=moves,
-                                    path_label=leak_check_label)
+        warn_if_blocked_split_leaks(gap_size, block, step, span, split_gap_fraction, shift)
     if gap_size > 0:
         gap_idx = set()
         for s, blk_len in zip(starts, sizes):
@@ -325,20 +324,17 @@ def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None
     :func:`create_random_split` or :func:`create_blocked_split`. ``rows`` is the geometry of the rows
     (:func:`neural_mi.data.rows.row_geometry`), or None for rows without one. With it the split warns when a
     training row and a held-out row share samples. ``shifter`` moves the training rows between epochs when
-    ``use_random_window_offset`` is on, so that a training row then reaches one row step further. The warning of
-    each split reads this reach.
+    ``use_random_window_offset`` is on, so that a training row then reaches further by up to the largest shift that
+    the shifter draws. The warning of each split reads this reach.
     """
     train_indices, test_indices = settings.get('train_indices'), settings.get('test_indices')
     if train_indices is not None and test_indices is not None:
         return check_custom_indices(train_indices, test_indices, n_rows)
     train_fraction = setting(settings, 'train_fraction')
-    # A shift moves a training row by less than one row step, so a row reaches that much further. Whether it
-    # can move is the shifter's to say.
-    moves = bool(setting(settings, 'use_random_window_offset') and shifter is not None
-                 and getattr(shifter, 'moves', True))
+    shift = shifter.largest_shift if shifter is not None and setting(settings, 'use_random_window_offset') else 0.0
     if setting(settings, 'split_method') == 'random':
         if rows is not None:
-            warn_if_random_split_leaks(rows, moves)
+            warn_if_random_split_leaks(rows, shift)
         return create_random_split(n_rows, train_fraction, rng)
     leak = {}
     if rows is not None:
@@ -346,7 +342,7 @@ def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None
         # (the engine, or the task for windowing done there), an offset builder
         # of a named quantity, transfer entropy (neural_mi/data/rows.py).
         # The step is in the rows' own unit, seconds or samples.
-        leak = {'span': rows.span, 'step': rows.step, 'moves': moves}
+        leak = {'span': rows.span, 'step': rows.step, 'shift': shift}
     return create_blocked_split(n_rows, train_fraction, setting(settings, 'n_test_blocks'), rng,
                                 split_gap_fraction=setting(settings, 'split_gap_fraction'),
                                 warn_below=setting(settings, 'warn_retained_window_fraction_below'), **leak)
@@ -421,22 +417,22 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
 ROW_UNITS = "in the units of window_size or, for a quantity over time, in steps of its grid"
 
 
-def _moved_reach(reach: float) -> str:
-    """The sentence of a warning of a split on training rows that move each epoch and so reach ``reach``."""
-    return (f" A training row moves by less than one step each epoch, so it reaches {reach:.3g} from the start "
-            f"of its place.")
+def _moved_reach(shift: float, reach: float) -> str:
+    """The sentence of a warning of a split on training rows that move by up to ``shift`` each epoch and so reach
+    ``reach``. It is empty for rows that stay in place."""
+    return (f" A training row moves by up to {shift:.3g} each epoch, so it reaches {reach:.3g} from the start of its "
+            f"place." if shift else "")
 
 
-def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
-                                 span: float, split_gap_fraction: float, moves: bool = False,
-                                 path_label: str = "") -> bool:
+def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float, span: float, split_gap_fraction: float,
+                                shift: float = 0.0) -> bool:
     """Warn when a training row of a blocked split can share samples with a held-out row.
 
     ``gap_size`` is the count of rows that the caller leaves out on each side of a held-out block. ``step`` is
     the distance between the starts of consecutive rows and ``span`` the stretch that one row covers
     (:mod:`neural_mi.data.rows`). The nearest training row of a held-out row starts ``(gap_size + 1) * step``
-    away from it, because the rows of the gap lie between the two. A training row that ``moves`` reaches one
-    step further. When the separation is shorter than the reach of a row, a training row and a held-out row
+    away from it, because the rows of the gap lie between the two. A training row that moves reaches further by up to
+    ``shift``. When the separation is shorter than the reach of a row, a training row and a held-out row
     share samples although their indices do not. The gap that removes the overlap is a whole number of rows,
     one less than the rows that one reach takes in (:attr:`neural_mi.data.rows.RowGeometry.rows_per_span`). The
     warning asks for that gap as a fraction of the block, with six significant digits, so that the fraction
@@ -444,18 +440,16 @@ def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
 
     Returns True if a leak was detected (and a warning raised), else False.
     """
-    reach = span + step if moves else span
+    reach = span + shift
     needed = RowGeometry(step, reach).rows_per_span - 1
     if gap_size >= needed:
         return False
     separation = (gap_size + 1) * step
     asked = (np.format_float_positional(needed / block, precision=6, unique=False, fractional=False, trim='-')
              if block > 0 else 'inf')
-    moving = _moved_reach(reach) if moves else ""
-    _where = f" ({path_label})" if path_label else ""
     warnings.warn(
-        f"Split(split_method='blocked') may let a training row and a held-out row share samples{_where}. "
-        f"Consecutive rows start {step:.3g} apart and cover {span:.3g} each, {ROW_UNITS}.{moving} With a gap of "
+        f"Split(split_method='blocked') may let a training row and a held-out row share samples. Consecutive rows "
+        f"start {step:.3g} apart and cover {span:.3g} each, {ROW_UNITS}.{_moved_reach(shift, reach)} With a gap of "
         f"{gap_size} rows around a held-out block, the nearest training row starts {separation:.3g} away from a "
         f"held-out row, so a training row and a held-out row can share up to {reach - separation:.3g}. Increase "
         f"Split(split_gap_fraction=...) to at least {asked} (currently {split_gap_fraction}) to eliminate this.",
@@ -464,7 +458,7 @@ def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
     return True
 
 
-def warn_if_random_split_leaks(rows, moves: bool = False, asked: bool = True) -> bool:
+def warn_if_random_split_leaks(rows, shift: float = 0.0, asked: bool = True) -> bool:
     """Warn that a random split of rows that share samples leaves each held-out row among training rows
     that nearly copy it (``rows`` is a :class:`neural_mi.data.rows.RowGeometry`). ``asked`` says that the call set
     ``Split(split_method='random')``. Otherwise the split is the one of a blocked split whose blocks have no room,
@@ -472,9 +466,9 @@ def warn_if_random_split_leaks(rows, moves: bool = False, asked: bool = True) ->
 
     Rows share samples when the reach of one row takes in the row after it. The rows are counted as
     :func:`warn_if_blocked_split_leaks` counts them, so a reach within a hundredth of a step above one step takes in
-    no other row. A training row that ``moves`` reaches one step further, as in that function. It moves towards the
-    rows after it, so it adds to the rows before a held-out row that share samples with that row and adds none after
-    it.
+    no other row. A training row that moves reaches further by up to ``shift``, as in that function. It moves towards
+    the rows after it, so it adds to the rows before a held-out row that share samples with that row and adds none
+    after it.
 
     Whether the copies give the held-out rows away depends on the encoder. On the windows of tutorial 04,
     a recurrent encoder and a CNN that averages over positions gave estimates far above the exact value
@@ -482,11 +476,10 @@ def warn_if_random_split_leaks(rows, moves: bool = False, asked: bool = True) ->
 
     Returns True if the rows share samples (and a warning was raised), else False.
     """
-    reach = rows.span + rows.step if moves else rows.span
+    reach = rows.span + shift
     if not RowGeometry(rows.step, reach).overlapping:
         return False
     sharing = (RowGeometry(rows.step, reach).rows_per_span - 1) + (rows.rows_per_span - 1)
-    moving = _moved_reach(reach) if moves else ""
     if sharing == 1:
         shares, copies = "the row before it when that row is in training", "such a row as a copy"
     else:
@@ -495,8 +488,8 @@ def warn_if_random_split_leaks(rows, moves: bool = False, asked: bool = True) ->
     other = (" Split(split_method='blocked') holds out contiguous blocks with a gap around each." if asked else "")
     warnings.warn(
         f"{split} draws the held-out rows from rows that share samples. Consecutive rows "
-        f"start {rows.step:.3g} apart and cover {rows.span:.3g} each, {ROW_UNITS}.{moving} A held-out row therefore "
-        f"shares samples with {shares}. "
+        f"start {rows.step:.3g} apart and cover {rows.span:.3g} each, {ROW_UNITS}.{_moved_reach(shift, reach)} A "
+        f"held-out row therefore shares samples with {shares}. "
         f"An encoder that "
         f"responds to a pattern wherever it occurs in a row, such as a recurrent one or a CNN that "
         f"averages over positions, treats {copies} of the held-out one. Its held-out curve "

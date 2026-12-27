@@ -553,25 +553,30 @@ class TestARandomSplitOfRowsThatTouch:
 
     SHARED = re.compile(r"A held-out row therefore shares samples with (the row before it|up to \d+ rows around it)")
 
-    @pytest.mark.parametrize('moves, span, shared', [
-        (False, 1.0, None), (False, 1.0005, None), (False, 1.0099, None), (True, 0.001, None), (True, 0.0099, None),
-        (False, 1.0101, 'up to 2 rows around it'), (False, 3.0, 'up to 4 rows around it'),
-        (True, 0.0101, 'the row before it'), (True, 1.005, 'the row before it'),
-        (True, 2.0, 'up to 3 rows around it')])
-    def test_the_warning_comes_when_it_names_a_row(self, moves, span, shared):
-        """Rows start one step apart. A row that moves reaches one step further."""
-        warned, _, texts = _said(lambda: warn_if_random_split_leaks(RowGeometry(1.0, span), moves=moves))
+    @pytest.mark.parametrize('shift, span, shared', [
+        (0.0, 1.0, None), (0.0, 1.0005, None), (0.0, 1.0099, None), (1.0, 0.001, None), (1.0, 0.0099, None),
+        (0.0, 1.0101, 'up to 2 rows around it'), (0.0, 3.0, 'up to 4 rows around it'),
+        (1.0, 0.0101, 'the row before it'), (1.0, 1.005, 'the row before it'),
+        (1.0, 2.0, 'up to 3 rows around it'),
+        (0.8, 0.2, None), (0.8, 0.4, 'the row before it'), (0.8, 1.2, 'up to 2 rows around it')])
+    def test_the_warning_comes_when_it_names_a_row(self, shift, span, shared):
+        """Rows start one step apart. A row that moves reaches further by up to its largest shift: the whole step for
+        spike times, and 0.8 of a step for a signal with five samples in a step."""
+        warned, _, texts = _said(lambda: warn_if_random_split_leaks(RowGeometry(1.0, span), shift))
         assert [self.SHARED.search(text)[1] for text in texts] == ([] if shared is None else [shared])
         assert warned == (shared is not None)
-        assert warned == _said(lambda: warn_if_blocked_split_leaks(0, 10, 1.0, span, 0.0, moves=moves))[0]
+        assert warned == _said(lambda: warn_if_blocked_split_leaks(0, 10, 1.0, span, 0.0, shift))[0]
 
     @pytest.mark.parametrize('settings, shared', [
-        ({'window_size': 1, 'step_size': 200}, []), ({'window_size': 1, 'step_size': 60}, ['the row before it']),
+        ({'window_size': 2, 'step_size': 200}, []), ({'window_size': 2, 'step_size': 60}, ['the row before it']),
+        ({'window_size': 1, 'step_size': 60}, []),
         ({'window_size': 5, 'training': 'still', 'jitter': 0.2}, []), ({'window_size': 5, 'training': 'still'}, []),
         ({'window_size': 5, 'step_size': 1, 'training': 'still'}, ['up to 8 rows around it'])])
     def test_a_call_with_a_random_split(self, settings, shared):
-        """A window of 1 that moves by up to 200 reaches 201. The clock with jitter starts 0.2 early and ends 0.2 late,
-        so its period is slightly above 1. Five of its samples then cover slightly more than the step of 5."""
+        """A window of 2 samples that moves by up to 199 reaches 201, within a hundredth of a step of the step of 200. A
+        window of 1 sample that moves by up to 59 reaches the step of 60 and no other row. The clock with jitter starts
+        0.2 early and ends 0.2 late, so its period is slightly above 1. Five of its samples then cover slightly more
+        than the step of 5."""
         settings = dict(settings)
         jitter, still = settings.pop('jitter', 0.0), settings.pop('training', None) == 'still'
         stamps = np.arange(3000.0) + np.random.default_rng(1).uniform(-jitter, jitter, 3000)

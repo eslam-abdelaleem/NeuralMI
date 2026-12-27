@@ -144,9 +144,10 @@ class RowPhaseShifter:
         return int(torch.randint(0, self.phases, (1,), generator=generator).item())
 
     @property
-    def moves(self) -> bool:
-        """Whether a shift can move the rows: one in more than one step is kept."""
-        return self.phases > 1
+    def largest_shift(self) -> int:
+        """The largest shift of the rows, in steps of their series: the last phase, and 0 for rows that keep every
+        step."""
+        return self.phases - 1
 
 
 def stream_spec(raw, window_size, step_size, encoder=None, period=1.0):
@@ -230,9 +231,10 @@ class BundleShifter:
         return self.offsets[int(torch.randint(0, len(self.offsets), (1,), generator=generator).item())]
 
     @property
-    def moves(self) -> bool:
-        """Whether a shift can move the windows: the plan draws an offset other than 0."""
-        return len(self.offsets) > 1
+    def largest_shift(self) -> float:
+        """The largest offset that the plan draws, in the unit of the window. It is 0 when the windows stay in
+        place."""
+        return max(self.offsets) * self.periods[self.reference]
 
 
 def prep_shift_side(data, proc_type, proc_params, width=None, in_single_precision: bool = True,
@@ -264,8 +266,8 @@ class RoleShifter:
         return self.shifter.random_shift(generator)
 
     @property
-    def moves(self) -> bool:
-        return self.shifter.moves
+    def largest_shift(self) -> float:
+        return self.shifter.largest_shift
 
     def windows_at(self, shift):
         return pack(self.shifter.windows_at(shift), self.roles)
@@ -290,10 +292,10 @@ class GridShifter:
         return float(torch.rand(1, generator=generator).item()) * self.step
 
     @property
-    def moves(self) -> bool:
-        """Whether a shift can move the rows: the plan draws an offset other than 0. Every stream then moves by a
-        whole number of its periods, so the rows stay paired."""
-        return self.offsets is None or len(self.offsets) > 1
+    def largest_shift(self) -> float:
+        """The largest offset that the plan draws, in the unit of the window. It is 0 when the rows stay in place. A
+        plan that draws any time inside one step reaches up to the step."""
+        return self.step if self.offsets is None else max(self.offsets)
 
     def windows_at(self, shift: float):
         if not shift:

@@ -110,19 +110,22 @@ class TestTheSplitReadsTheRecord:
         assert any("Split(split_method='blocked') may let a training row and a held-out row share samples" in m
                    for m in messages)
 
-    @pytest.mark.parametrize('step, window, gap', [(5, 5, 0), (1, 5, 2), (2, 10, 1), (1, 5, 4)])
-    def test_the_warning_gives_the_largest_overlap(self, step, window, gap):
+    @pytest.mark.parametrize('step, window, gap, shift', [
+        (5, 5, 0, 0), (1, 5, 2, 0), (2, 10, 1, 0), (1, 5, 4, 0),
+        (5, 5, 0, 4), (5, 5, 1, 4), (5, 6, 0, 4), (5, 6, 1, 4), (5, 1, 0, 4), (2, 10, 4, 1), (2, 10, 5, 1),
+        (5, 11, 1, 4)])
+    def test_the_warning_gives_the_largest_overlap(self, step, window, gap, shift):
         """The nearest training row of a held-out row starts one row more than the gap away. The overlap that
-        the warning gives is then the largest overlap of a held-out row with a training row, and rows that share
-        no sample give no warning (60 rows that stay put, one held-out block of 10)."""
+        the warning gives is then the largest overlap of a held-out row with a training row that moves by up to
+        ``shift`` samples, and rows that share no sample give no warning (60 rows, one held-out block of 10)."""
         from neural_mi.training.split import create_blocked_split
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             train, test = create_blocked_split(60, 5 / 6, 1, np.random.default_rng(0), split_gap_fraction=gap / 10,
-                                               span=float(window), step=float(step))
+                                               span=float(window), step=float(step), shift=float(shift))
         starts = np.arange(60) * step
-        largest = max(max(0, min(starts[i], starts[j]) + window - max(starts[i], starts[j]))
-                      for i in test for j in train)
+        largest = max(max(0, min(starts[i], starts[j] + moved) + window - max(starts[i], starts[j] + moved))
+                      for i in test for j in train for moved in range(shift + 1))
         said = [float(re.search(r"can share up to (\S+?)\. Increase", str(w.message)).group(1)) for w in caught
                 if "may let a training row" in str(w.message)]
         assert said == ([largest] if largest else [])
@@ -144,15 +147,16 @@ class TestTheSplitReadsTheRecord:
         assert not warned(asked)
 
     def test_the_warning_gives_the_span_and_the_reach_of_a_row_that_moves(self):
-        """A training row that moves reaches one step further than its span. The warning gives the span of a row
-        as the span, says how far a moving row reaches, and counts the overlap with the reach."""
+        """A training row that moves by up to 2 samples reaches 2 samples further than its span. The warning gives the
+        span of a row as the span, says how far a moving row reaches, and counts the overlap with the reach."""
         from neural_mi.training.split import warn_if_blocked_split_leaks
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            warn_if_blocked_split_leaks(0, 10, 3.0, 5.0, 0.0, moves=True)
+            warn_if_blocked_split_leaks(0, 10, 3.0, 5.0, 0.0, shift=2.0)
         message = str(caught[0].message)
-        assert "start 3 apart and cover 5 each" in message and "so it reaches 8" in message
-        assert "can share up to 5." in message
+        assert "start 3 apart and cover 5 each" in message
+        assert "moves by up to 2 each epoch, so it reaches 7 from" in message
+        assert "can share up to 4." in message
 
     @pytest.mark.parametrize('block', [10, 30000, 1_000_000])
     def test_the_warning_asks_for_the_smallest_gap(self, block):

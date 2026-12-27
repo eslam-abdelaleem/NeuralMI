@@ -65,6 +65,15 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the warnings of the split about rows that share samples count with the largest move of the training rows (F-101)
+
+- The step repairs R179 and R252.
+- The two warnings count the rows and the samples that a training row can share with a held-out row at its largest move. A signal that a window reads by its samples moves by whole samples, so by up to 4 samples for a step of 5. The warnings had counted a move of the whole step.
+- `nmi.mi(x, y, window_size=1, step_size=5, split=nmi.Split(split_method='random'))` gives no warning, because no two of its windows share a sample. With windows of 6 samples the warning names 2 rows. It had named 3.
+- The warnings give the largest move, as in "A training row moves by up to 4 each epoch, so it reaches 9 from the start of its place."
+- No estimate changes.
+- `create_blocked_split` takes `shift`, the largest move of a training row, in place of `moves`. It has no `leak_check_label`, because no call gave one.
+
 ### Fixed: the blocked split can hold out every row of the data, leaves a row between two blocks and says in the log when it holds out rows at random (F-100)
 
 - The step repairs R83 and R251. The owner chose the repair of R83 on 27 Dec 2026.
