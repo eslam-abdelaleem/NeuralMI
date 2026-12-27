@@ -12,10 +12,12 @@ import inspect
 import logging
 import os
 import sys
+import threading
 import warnings as _warnings
 
 import torch
 import torch.multiprocessing as mp
+from tqdm import tqdm
 
 from neural_mi.messages import PASS_THROUGH, SIGNAL_WORDS, file, worker_log_init, enter_worker, in_worker, logger
 
@@ -46,6 +48,10 @@ def _init_worker(level: int, n_threads: int, words: dict) -> None:
     worker_log_init(level)
     torch.set_num_threads(n_threads)
     SIGNAL_WORDS.update(words)
+    # The default lock of a progress bar is a semaphore of the system. Each worker would make one for itself, and a
+    # pool stops its workers without letting them release it. Python then reports a leaked semaphore when the script
+    # ends. A lock between the threads of the worker does the same job for its bars and leaves nothing behind.
+    tqdm.set_lock(threading.RLock())
 
 
 def worker_pool(n_processes: int):
@@ -127,7 +133,8 @@ def refuse_a_script_without_the_guard(n_processes: int) -> None:
     if line is None:
         return
     try:
-        tree = ast.parse(open(path).read())
+        with open(path) as script:
+            tree = ast.parse(script.read())
     except (OSError, SyntaxError, ValueError):
         return
     if not _reached_by_a_worker(tree.body, line):

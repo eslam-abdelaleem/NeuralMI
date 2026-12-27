@@ -3,6 +3,8 @@
 (neural_mi/parallel.py)."""
 import multiprocessing
 import os
+import subprocess
+import sys
 
 import pytest
 import torch
@@ -163,3 +165,90 @@ class TestTheValuesOfAList:
         alone = self._call(window_size=[2, 3], n_repeats=2, n_workers=1)
         together = self._call(window_size=[2, 3], n_repeats=2, n_workers=4)
         np.testing.assert_allclose(together.repeats['estimate'], alone.repeats['estimate'], rtol=1e-5)
+
+
+_TRAINED_CALLS = """\
+import numpy as np
+import neural_mi as nmi
+
+if __name__ == '__main__':
+    x = np.random.default_rng(0).normal(size=(200, 2))
+    for seed in (0, 1):
+        result = nmi.mi(x, x, n_repeats=2, n_workers=2, training=nmi.Training(max_epochs=1),
+                        model=nmi.Model(hidden_dim=8, embedding_dim=2), seed=seed, device='cpu', show_progress=False)
+        print('returned', len(result.repeats), flush=True)
+"""
+
+# Each worker opens a progress bar, as a training does, and then sleeps for 600 s. One task raises, or the script
+# interrupts itself once every task runs.
+_TASKS_THAT_DO_NOT_END = """\
+import os
+import signal
+import sys
+import threading
+import time
+
+from tqdm.auto import tqdm
+
+from neural_mi.analysis.runner import run_tasks
+
+HOW, FOLDER = sys.argv[1:]
+
+
+def running():
+    return len([name for name in os.listdir(FOLDER) if name.startswith('task')])
+
+
+def work(number):
+    for _ in tqdm(range(1), disable=True):
+        pass
+    open(os.path.join(FOLDER, f'task{number}'), 'w').close()
+    if HOW == 'error' and number == 0:
+        while running() < 3:
+            time.sleep(0.05)
+        raise KeyError('the task that raises')
+    time.sleep(600)
+
+
+def interrupt():
+    while running() < 3:
+        time.sleep(0.05)
+    signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+
+
+if __name__ == '__main__':
+    if HOW == 'interrupt':
+        # A process that a shell starts in the background ignores this signal.
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        threading.Thread(target=interrupt).start()
+    try:
+        run_tasks([0, 1, 2], work, n_workers=3, show_progress=False)
+    except (KeyError, KeyboardInterrupt) as error:
+        print('caught', type(error).__name__, flush=True)
+"""
+
+
+def _script(tmp_path, source, *arguments):
+    path = tmp_path / 'script.py'
+    path.write_text(source)
+    return subprocess.run([sys.executable, str(path), *arguments], capture_output=True, text=True, timeout=300)
+
+
+class TestTheEndOfAPool:
+    """Python reports a semaphore that a process leaves behind when the script ends. The default lock of a progress bar
+    is such a semaphore, and a pool stops its workers without letting them release it."""
+
+    def test_a_script_with_workers_ends_without_a_leaked_semaphore(self, tmp_path):
+        done = _script(tmp_path, _TRAINED_CALLS)
+        assert done.returncode == 0, done.stderr
+        assert done.stdout.count('returned 2') == 2
+        assert 'leaked semaphore' not in done.stderr, done.stderr
+
+    @pytest.mark.skipif(sys.platform == 'win32', reason='the script interrupts itself with a signal of POSIX')
+    @pytest.mark.parametrize('how, error', [('error', 'KeyError'), ('interrupt', 'KeyboardInterrupt')])
+    def test_a_call_that_stops_early_stops_its_workers_and_leaves_no_semaphore(self, tmp_path, how, error):
+        """The other tasks sleep for 600 s, so the script ends in time only when their workers are stopped."""
+        done = _script(tmp_path, _TASKS_THAT_DO_NOT_END, how, str(tmp_path))
+        assert done.returncode == 0, done.stderr
+        assert f'caught {error}' in done.stdout
+        assert 'leaked semaphore' not in done.stderr, done.stderr

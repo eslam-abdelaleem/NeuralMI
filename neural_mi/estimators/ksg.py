@@ -211,9 +211,9 @@ def _check_rows(n: int, k: int, exclude: int) -> None:
     if fewest < k:
         raise ValueError(
             f"KSG needs {k} neighbours for each row (nmi.Estimator('ksg', n_neighbors={k})) among the rows more than "
-            f"{exclude} rows away in time (nmi.Estimator('ksg', exclusion_window={exclude})). {n} rows leave as few "
-            f"as {fewest} such rows. Give the call more rows, or a smaller n_neighbors or exclusion_window in "
-            f"nmi.Estimator('ksg', ...).")
+            f"{exclude} rows away in time (nmi.Estimator('ksg', exclusion_window={exclude})). {n} "
+            f"{'row leaves' if n == 1 else 'rows leave'} as few as {fewest} such rows. Give the call more rows, or a "
+            f"smaller n_neighbors or exclusion_window in nmi.Estimator('ksg', ...).")
 
 
 def _check_options(function: str, **options) -> None:

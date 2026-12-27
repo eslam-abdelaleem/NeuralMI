@@ -991,8 +991,6 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     # processor and the settings of X.
     data_of = OrderedDict(named_streams) if named_streams is not None else OrderedDict(
         (name, data) for name, data in (('x', x_data), ('y', y_data), ('w', w_data)) if data is not None)
-    if w_data is not None and 'w' not in data_of:
-        data_of['w'] = w_data
     for name, signal in data_of.items():
         check_signal(signal_name(name), signal)
     # A record of a signal (Continuous, Spikes, Categorical) describes its stream, and a plain array that the window

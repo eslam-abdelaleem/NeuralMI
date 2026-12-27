@@ -36,7 +36,7 @@ from scipy.stats import norm
 
 from neural_mi.config import SIGNALS
 from neural_mi.data.processors import builds_its_rows
-from neural_mi.messages import user_stacklevel
+from neural_mi.messages import signal_name, user_stacklevel
 from neural_mi.places import check_value, listed_as, read_as, wrong_value
 
 # The public names of the module: the transforms. The helpers that other modules import are no public names.
@@ -176,8 +176,10 @@ class PCA(Transform):
 
     With ``n_components`` below the channel count only the first components are
     kept. A cut by variance can drop the information, which need not lie in the
-    directions of largest variance, so the library warns. A constant channel is
-    0 in every row once it is centred, so it adds no variance to any axis.
+    directions of largest variance, so the library warns. An ``n_components``
+    above the channel count keeps every component. The library warns there too.
+    A constant channel is 0 in every row once it is centred, so it adds no
+    variance to any axis.
     """
     invertible = True
 
@@ -467,6 +469,13 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
         channel = transforms['channel']
         if channel is not None:
             fitted = copy.deepcopy(channel).fit(columns if marks is None else columns[~marks])
+            n_channels = columns.shape[1]
+            if isinstance(fitted, PCA) and (fitted.n_components or 0) > n_channels:
+                warnings.warn(
+                    f"PCA(n_components={fitted.n_components}) exceeds the {n_channels} "
+                    f"channel{'' if n_channels == 1 else 's'} of {signal_name(name)}, so PCA keeps every component. A "
+                    f"signal has as many components as channels.",
+                    UserWarning, stacklevel=user_stacklevel())
             if isinstance(fitted, PCA) and not fitted.invertible:
                 warnings.warn(
                     f"PCA keeps {fitted.components_.shape[1]} of the {columns.shape[1]} components of "

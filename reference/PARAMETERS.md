@@ -104,7 +104,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `channel_transform` | `None` | A transform across the channels of each signal: `'std'` (centre each channel and divide it by its standard deviation), `'zca'` (sphere the channels), `'pca'` (rotate them onto their principal axes) or `'copula'` (map each channel through its ranks to a standard normal). Each leaves every quantity unchanged. `nmi.transforms.PCA(n_components=k)` keeps the first `k` components and warns. A transform of your own also goes here. |
+| `channel_transform` | `None` | A transform across the channels of each signal: `'std'` (centre each channel and divide it by its standard deviation), `'zca'` (sphere the channels), `'pca'` (rotate them onto their principal axes) or `'copula'` (map each channel through its ranks to a standard normal). Each leaves every quantity unchanged. `nmi.transforms.PCA(n_components=k)` keeps the first `k` components and warns. A `k` above the channel count of a signal keeps every component and warns. A transform of your own also goes here. |
 | `time_transform` | `None` | A transform along the time axis of each channel. `'ar'` filters each channel with its own autoregressive fit. AIC chooses the order up to `10 log10(T)`. `nmi.transforms.ARWhitening(order=p)` fixes the order instead. The filter leaves the rate quantities unchanged in the limit of long windows. It changes every other quantity, and the call then warns. |
 | `warn_scale_factor_above` | `10.0` | The data check warns when the typical channel scale of a signal lies more than this factor from unit scale, in either direction. The same applies to the rows that a spike-time or categorical processor builds. |
 | `warn_predictable_fraction_above` | `0.9` | For a rate quantity on a series, the data check notes a channel whose own past predicts more than this share of its variance and suggests `time_transform='ar'`. |
@@ -272,7 +272,7 @@ These settings are the fit of the rigorous correction. A call asks for the corre
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `n_chunks` | `range(1, 11)` | The subdivisions of the data: at $\gamma$ the data are cut into $\gamma$ chunks and each chunk is estimated on its own. |
+| `n_chunks` | `range(1, 11)` | The subdivisions of the data: at $\gamma$ the data are cut into $\gamma$ chunks and each chunk is estimated on its own. A value above the number of rows that reach the estimator stops the call, because each chunk needs a row. |
 | `max_fit_curvature_t` | `2.0` | The t-statistic of the quadratic term below which the ladder counts as linear. |
 | `min_fit_points` | `5` | Fewest $\gamma$ values a reliable fit may use. |
 | `confidence_level` | `0.68` | Confidence level of `estimate_error`. |

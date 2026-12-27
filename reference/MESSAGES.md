@@ -197,6 +197,8 @@ Every message of a fit begins with the configuration and repeat that the fit is 
 
 **`Preprocessing applies ..., a transform of your own`** The library cannot check what a transform of your own does to the information in a signal. An invertible transform keeps the information, but one that drops, merges or clips values does not. The built-in transforms are invertible, apart from `PCA` with fewer components than channels.
 
+**`PCA(n_components=...) exceeds the ... of ..., so PCA keeps every component`** A signal has as many components as channels. The call gives the numbers of `n_components=None`.
+
 **`PCA keeps ... of the ... components of ..., those of largest variance`** The kept components are the directions of largest variance, but the information need not lie in them. A shared signal that lies under larger private ones, as in field potentials, is cut first. `n_components=None` keeps every component. The transform is then a rotation and leaves every quantity unchanged.
 
 ---
@@ -235,7 +237,7 @@ Every message of a fit begins with the configuration and repeat that the fit is 
 
 **`Dimensionality: the views of split(s) ... share no information the estimator can find`** Every fit of the split ended at 0. With a plateau of 0, the split has no dimension to report and is left out of the median. Check that the two views are aligned and that training ran long enough to learn anything.
 
-**`Dimensionality: the restarts at embedding_dim ... below the reported dimension differ by more than ...`** A restart can settle with fewer directions than its embedding allows and give a value that is too low. The curve uses the best restart at each value. When the restarts disagree this much below the reported dimension, the best one may also have settled short, so the reported dimension may be too high. Raise `n_restarts`.
+**`Dimensionality: the restarts at embedding_dim ... below the reported dimension differ by more than ...`** A restart can settle with fewer directions than its embedding allows and give a value that is too low. The curve uses the best restart at each value. When the restarts disagree this much below the reported dimension, the best one may also have settled short, so the reported dimension may be too high. Raise `n_restarts`. A restart that failed to train has no value and takes no part in the comparison.
 
 **`Dimensionality: for split(s) ..., the best restart at the reported dimension reaches ... of the plateau, but at one of the next ... values of embedding_dim the best restart falls below that share again`** The curve is the running maximum of the best restarts, so a single restart that comes out too high at a small embedding size sets the reported dimension by itself. If the dimension is real, the values after it stay at the threshold. When one of the next `confirm_steps` values falls below it, the reported dimension may be too low. Raise `n_restarts` and check the curve with `result.plot()`.
 

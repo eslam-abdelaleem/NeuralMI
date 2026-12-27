@@ -5,6 +5,7 @@ import pytest
 import numpy as np
 import pandas as pd
 import torch
+import neural_mi as nmi
 from neural_mi import Rigorous
 from neural_mi.defaults import rigorous_settings
 
@@ -905,3 +906,38 @@ def test_the_ceiling_of_each_gamma_is_the_mean_ceiling_of_its_networks(units):
     assert sorted(ceilings) == [1, 2, 3]
     for gamma, ceiling in ceilings.items():
         assert ceiling == pytest.approx(trainings[trainings['n_chunks'] == gamma]['train_mi_ceiling'].mean())
+
+
+class TestMoreChunksThanRows:
+    """A call with too little data for a request stops with InsufficientDataError and the reason. More chunks than
+    rows leave a chunk without a row. A value of gamma up to the number of rows goes on to the estimator."""
+
+    @staticmethod
+    def _call(samples, n_chunks, estimator, **more):
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((samples, 2))
+        y = x + rng.standard_normal((samples, 2))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            return nmi.mi(x, y, rigorous=Rigorous(n_chunks=n_chunks, min_fit_points=2),
+                          estimator=nmi.Estimator(estimator), training=nmi.Training(max_epochs=1)
+                          if estimator == 'infonce' else None, seed=1, show_progress=False, device='cpu', **more)
+
+    @pytest.mark.parametrize('estimator', ['gaussian', 'ksg', 'infonce'])
+    @pytest.mark.parametrize('samples, n_chunks, rows, more', [
+        (40, [1, 2, 20], 19, {'window_size': 2}), (8, [1, 2, 4], 3, {'window_size': 2}), (40, [1, 2, 41], 40, {})],
+        ids=['19 windows', '3 windows', '40 rows as given'])
+    def test_a_chunk_without_a_row_is_refused(self, samples, n_chunks, rows, more, estimator):
+        with pytest.raises(nmi.InsufficientDataError) as stopped:
+            self._call(samples, n_chunks, estimator, **more)
+        assert str(stopped.value) == (
+            f"Rigorous(n_chunks=...) contains {n_chunks[-1]}, but only {rows} rows reach the estimator. Each chunk "
+            f"needs at least one row. Use smaller values of n_chunks or more data.")
+
+    @pytest.mark.parametrize('estimator, text', [
+        ('gaussian', r'It got 1 row of 8 dimensions'), ('ksg', r'\. 1 row leaves as few as 0 such rows'),
+        ('infonce', r'of 1 row is less than one row')])
+    def test_a_chunk_of_one_row_goes_on_to_the_estimator(self, estimator, text):
+        """The estimator then states the rows of the chunk. The call gave more of them."""
+        with pytest.raises(ValueError, match=text):
+            self._call(40, [1, 2, 19], estimator, window_size=2)

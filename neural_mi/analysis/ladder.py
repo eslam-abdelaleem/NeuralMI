@@ -613,7 +613,13 @@ class _Chunker:
                       else seed_generator(self.seed, repeat_id, 'chunk order').permutation(self.n))
 
     def chunks(self, gamma: int) -> List[np.ndarray]:
-        """The row indices of each chunk at ``gamma``."""
+        """The row indices of each chunk at ``gamma``. A ``gamma`` above the number of rows would leave a chunk
+        without a row, so it is refused."""
+        if gamma > self.n:
+            raise InsufficientDataError(
+                f"Rigorous(n_chunks=...) contains {gamma}, but only {self.n} "
+                f"{'row reaches' if self.n == 1 else 'rows reach'} the estimator. Each chunk needs at least one row. "
+                f"Use smaller values of n_chunks or more data.")
         return np.array_split(self.order, gamma)
 
     def cut(self, chunk: np.ndarray) -> RowPlan:

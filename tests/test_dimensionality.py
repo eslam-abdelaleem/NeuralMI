@@ -4,6 +4,7 @@ The procedure is tested with a stand-in for the fitting step that returns known
 curves, so the grid, the early stop, the extension, the readings and the warnings
 are checked exactly and fast. One small real run checks the wiring end to end.
 """
+import itertools
 import logging
 import math
 import warnings
@@ -698,3 +699,46 @@ def test_dimensionality_of_one_record_splits_its_channels_on_its_clock():
     with pytest.raises(ValueError, match="Spike times have no samples"):
         nmi.dimensionality(nmi.Spikes(spikes, bin_size=0.05), window_size=0.3, channel_split_method='lagged',
                            temporal_lag=5, **fast)
+
+
+class TestARestartThatFailed:
+    """A network that failed to train has no value (NaN). The spread of the restarts and the choice of the best
+    restart leave it out in every order of the restarts. The result keeps the embeddings of the best restart."""
+
+    @staticmethod
+    def _curve(order):
+        """Below k = 3 the three restarts give ``order`` as a share of the curve."""
+        return lambda k, s, r: TOTAL * min(k, 3) / 3 * (order[r] if k < 3 else 1.0)
+
+    @pytest.mark.parametrize('order', list(itertools.permutations((math.nan, 0.5, 1.0))))
+    def test_restarts_that_disagree_warn_in_every_order(self, monkeypatch, xy, order):
+        with pytest.warns(UserWarning, match='below the reported dimension differ by more than'):
+            analyse(monkeypatch, FakeFits(self._curve(order)), *xy, embedding_dims=range(1, 6), n_restarts=3)
+
+    @pytest.mark.parametrize('order', list(itertools.permutations((math.nan, 1.0, 1.0))))
+    def test_restarts_that_agree_do_not_warn(self, monkeypatch, xy, order):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            analyse(monkeypatch, FakeFits(self._curve(order)), *xy, embedding_dims=range(1, 6), n_restarts=3)
+        assert not [w for w in caught if 'differ by more than' in str(w.message)]
+
+    @pytest.mark.parametrize('order', list(itertools.permutations((math.nan, 0.99, 1.0))))
+    def test_the_embeddings_at_the_reported_dimension_are_those_of_the_best_restart(self, monkeypatch, order):
+        class WithEmbeddings(FakeFits):
+            def __call__(self, views, ks, n_restarts):
+                fits = yield from super().__call__(views, ks, n_restarts)
+                for f in fits:
+                    if not math.isnan(f['train_mi']):
+                        f['embeddings_x'] = np.full((2, 1), float(f['repeat_id']))
+                return fits
+
+        fake = WithEmbeddings(lambda k, s, r: TOTAL * min(k, 3) / 3 * order[r])
+        monkeypatch.setattr(dim, '_fit', fake)
+        x, y = np.random.default_rng(0).standard_normal((2, 200, 6))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.dimensionality(x, y, embedding_dims=[1, 2, 3, 4], n_restarts=3,
+                                        output=nmi.Output(return_embeddings=True), show_progress=False, device='cpu',
+                                        seed=0)
+        found = result.details[0]['embeddings_at_reported_dim'][0]
+        assert found['embeddings_x'][0, 0] == order.index(1.0)

@@ -621,3 +621,55 @@ class TestEncodersThatScaleTheirInputs:
             with pytest.raises(Built):
                 nmi.active_information_storage(x, history_window=1, show_progress=False, verbose=False)
         assert not any('typical scale' in str(w.message) for w in caught)
+
+
+class TestPCAWithMoreComponentsThanChannels:
+    """The library warns where it caps a setting at what the data have, as Training(batch_size=...) at the training
+    rows. The message names the signal in the words of the call."""
+
+    @staticmethod
+    def _warning(count, name):
+        return (f"PCA(n_components=10) exceeds the {count} of `{name}`, so PCA keeps every component. A signal has as "
+                f"many components as channels.")
+
+    @staticmethod
+    def _signals():
+        rng = np.random.default_rng(11)
+        x = rng.standard_normal((300, 3))
+        return x, x + rng.standard_normal((300, 3))
+
+    def _call(self, n_components, **more):
+        x, y = self._signals()
+        preprocessing = nmi.Preprocessing(channel_transform=PCA(n_components=n_components))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = nmi.mi(x, y, preprocessing=preprocessing, estimator=nmi.Estimator('gaussian'), seed=0,
+                            show_progress=False, **more)
+        return result, [str(w.message) for w in caught]
+
+    @pytest.mark.parametrize('more', [{}, {'pairwise': True}])
+    def test_a_call_warns_once_for_each_signal(self, more):
+        _, messages = self._call(10, **more)
+        assert messages == [self._warning('3 channels', 'x'), self._warning('3 channels', 'y')]
+
+    def test_the_message_names_the_signals_of_the_call(self):
+        x, y = self._signals()
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            nmi.transfer_entropy(source=x, target=y[:, :1], history_window=1, show_progress=False,
+                                 preprocessing=nmi.Preprocessing(channel_transform=PCA(n_components=10)),
+                                 estimator=nmi.Estimator('gaussian'))
+        assert [str(w.message) for w in caught] == [self._warning('3 channels', 'source'),
+                                                    self._warning('1 channel', 'target')]
+
+    def test_a_grid_that_prepares_the_data_twice_shows_the_warning_once_and_counts_it(self):
+        _, messages = self._call(10, lag=[0, 1])
+        assert messages[:2] == [self._warning('3 channels', 'x'), self._warning('3 channels', 'y')]
+        assert all('was raised 2 times' in m for m in messages[2:]) and len(messages) == 4
+
+    @pytest.mark.parametrize('n_components', [None, 3])
+    def test_a_count_up_to_the_channels_gives_no_message(self, n_components):
+        assert self._call(n_components)[1] == []
+
+    def test_a_count_above_the_channels_gives_the_number_of_every_component(self):
+        assert self._call(10)[0].estimate == self._call(None)[0].estimate

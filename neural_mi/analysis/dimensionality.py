@@ -365,12 +365,18 @@ def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n
     return (yield Batch(tasks, None, "Dimensionality", setting(views[0][3], 'show_progress')))
 
 
+def _has_a_value(fit: Dict[str, Any]) -> bool:
+    """Whether a network has a training-side MI. A network that failed to train has none (NaN)."""
+    value = fit.get('train_mi')
+    return value is not None and not math.isnan(value)
+
+
 def _best(fits: List[Dict[str, Any]], channel_split_id: int) -> Dict[int, float]:
     """The best restart's training-side MI at each k of one split, in nats. A restart that failed to train has
     no value (NaN), so a k whose restarts all failed has no entry."""
     best: Dict[int, float] = {}
     for f in fits:
-        if f['channel_split_id'] == channel_split_id and f.get('train_mi') is not None and not math.isnan(f['train_mi']):
+        if f['channel_split_id'] == channel_split_id and _has_a_value(f):
             k = int(f['embedding_dim'])
             best[k] = max(best.get(k, -math.inf), float(f['train_mi']))
     return best
@@ -806,7 +812,7 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
             continue
         for k in sorted({int(f['embedding_dim']) for f in fits if f['channel_split_id'] == s and f['embedding_dim'] < reading}):
             values = [f['train_mi'] for f in fits
-                      if f['channel_split_id'] == s and f['embedding_dim'] == k and f.get('train_mi') is not None]
+                      if f['channel_split_id'] == s and f['embedding_dim'] == k and _has_a_value(f)]
             if len(values) > 1 and max(values) - min(values) > warn_restart_spread_above * plateaus[s]:
                 spread.append(k)
     if spread:
@@ -901,9 +907,10 @@ def produce_dimensionality(plan, settings, grid, *, ctx, to_bits):
             entry['embeddings'] = embeddings
             at_bound = {}
             for s, k in info['dimension_at_most_per_split'].items():
-                fits_at = [f for f in fits if f['channel_split_id'] == s and int(f['embedding_dim']) == k]
+                fits_at = [f for f in fits if f['channel_split_id'] == s and int(f['embedding_dim']) == k
+                           and _has_a_value(f)]
                 if fits_at:
-                    top = max(fits_at, key=lambda f: f.get('train_mi') or -math.inf)
+                    top = max(fits_at, key=lambda f: f['train_mi'])
                     at_bound[s] = embeddings.get((s, k, top['repeat_id']))
             entry['embeddings_at_reported_dim'] = at_bound
         details[cid] = entry

@@ -80,8 +80,9 @@ def _check_rows(n_rows: int, dimension: int, warn_rows_per_dimension_below: floa
     """Refuse rows that are not more numerous than the dimensions of a row, and warn about too few rows."""
     if n_rows <= dimension:
         raise ValueError(
-            f"The Gaussian estimator needs more rows than the dimensions of a row. The call gives {n_rows} rows of "
-            f"{dimension} dimensions, so their covariance is singular and the ridge alone would decide the value. "
+            f"The Gaussian estimator needs more rows than the dimensions of a row. It got {n_rows} "
+            f"{'row' if n_rows == 1 else 'rows'} of {dimension} dimensions, so their covariance is singular and the "
+            f"ridge alone would decide the value. "
             f"Use fewer channels, a shorter window or more data.")
     if n_rows < warn_rows_per_dimension_below * dimension:
         warnings.warn(

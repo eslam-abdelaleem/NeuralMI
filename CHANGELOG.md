@@ -65,6 +65,19 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: a call warns about more components than channels, leaves a failed restart out of every comparison, leaves no semaphore and no open file behind and refuses more chunks than rows with the reason (F-86)
+
+- The step repairs the faults R104, R106, R107, R109, R110 and R178 of the audit before the release. It also repairs the fault R184 that the step found. No estimate changes.
+- `nmi.transforms.PCA(n_components=...)` with a count above the channels of a signal keeps every component. The call warns about it after the step (R104). For `n_components=10` it says "PCA(n_components=10) exceeds the 3 channels of `x`, so PCA keeps every component. A signal has as many components as channels." It said nothing before.
+- A restart of `dimensionality()` that failed to train takes no part in the comparison of the restarts, wherever it stands among them (R106). With the values NaN, 0.5 and 1.0 the call gave no warning about restarts that differ, and `embeddings_at_reported_dim` was `None`. The call warns after the step and keeps the embeddings of the best restart.
+- A script with `n_workers` above 1 ended with the line of Python "There appear to be 4 leaked semaphore objects to clean up at shutdown" (R110). Each worker made a semaphore for the lock of its progress bars, and the pool stopped the worker before it released the semaphore. A worker uses a lock between its threads after the step. The line is also gone after an error in a task and after an interrupt.
+- A call with workers closes the script that it reads to find the `__main__` guard (R109).
+- A rigorous call with more chunks than rows stops with `nmi.InsufficientDataError` and the reason, such as "Rigorous(n_chunks=...) contains 20, but only 19 rows reach the estimator. Each chunk needs at least one row. Use smaller values of n_chunks or more data." (R178). On windows it stopped with "index 0 is out of bounds for axis 0 with size 0". On rows as given it stopped with a message of the estimator.
+- The refusal of the Gaussian estimator for too few rows says "It got 1 row of 8 dimensions". In a rigorous call it said "The call gives 1 rows of 8 dimensions" of a chunk (R184).
+- The engine loses two lines that no call reached (R107).
+- The step adds 41 cases to `tests/test_dimensionality.py`, `tests/test_preprocessing.py`, `tests/test_rigorous_diagnostics.py`, `tests/test_parallel.py` and `tests/test_main_guard.py`. 23 of them fail on the code before the step. The whole suite passes with 4824 passed and 2 skipped. The script `the_workers_the_restarts_and_the_chunks.py` of the audit contains its output before and after the step.
+- The step found two entries (R184 and R185). R185 is open. With workers, the bars of the trainings are drawn over the bar of the list.
+
 ### Fixed: the figures, the summary and `best` of a result give the reason of a refusal, write a missing value as the grid does and leave no empty figure open (F-87)
 
 - The step repairs the faults R118, R133, R134, R135, R136 and R138 of the audit before the release. It also repairs the faults R180, R181 and R182 that the step found. No estimate and no other value of a result changes.

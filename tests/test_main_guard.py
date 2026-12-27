@@ -49,3 +49,18 @@ GUARDS = {
 def test_a_script_whose_guard_keeps_the_call_from_a_worker_runs(tmp_path, guard):
     done = _run(tmp_path, "def work():\n" + textwrap.indent(CALL, '    ') + GUARDS[guard])
     assert done.returncode == 0 and 'returned 2' in done.stdout, done.stderr
+
+
+def test_the_check_of_the_guard_closes_the_script_that_it_reads(tmp_path):
+    """A call with workers reads the script for its guard. Python warns about a file that stays open when a filter
+    asks for it."""
+    path = tmp_path / 'script.py'
+    path.write_text("from neural_mi.parallel import refuse_a_script_without_the_guard\n"
+                    "if __name__ == '__main__':\n"
+                    "    refuse_a_script_without_the_guard(2)\n"
+                    "    print('returned')\n")
+    done = subprocess.run([sys.executable, '-W', 'always::ResourceWarning', str(path)], capture_output=True, text=True,
+                          timeout=300)
+    assert done.returncode == 0, done.stderr
+    assert 'returned' in done.stdout
+    assert 'unclosed file' not in done.stderr, done.stderr
