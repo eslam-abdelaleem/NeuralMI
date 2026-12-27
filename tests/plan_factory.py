@@ -9,7 +9,7 @@ from collections import OrderedDict
 
 import numpy as np
 
-from neural_mi.data.grid import WindowManager
+from neural_mi.data.grid import WindowManager, resolve_step_size
 from neural_mi.data.plan import PAIR, RowPlan, Stream, TermRows
 from neural_mi.data.rows import PHASES_KEY, row_geometry
 from neural_mi.data.shifters import attach
@@ -32,8 +32,9 @@ def windowed(dataset, window_size, t_start, t_end, step_size=None):
     """``dataset`` cut into windows that start from ``t_start`` up to ``t_end``, one step apart. A plan attaches its
     grid of starts to its datasets in the same way (data.shifters.attach). The step is one window unless
     ``step_size`` is given."""
-    manager = WindowManager(window_size, step_size=step_size)
-    attach({'stream': dataset}, {'stream': manager}, np.arange(t_start, t_end, manager.resolve_step()))
+    manager = WindowManager(window_size)
+    attach({'stream': dataset}, {'stream': manager},
+           np.arange(t_start, t_end, resolve_step_size(window_size, step_size)))
     return dataset
 
 

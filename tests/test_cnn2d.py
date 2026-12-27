@@ -114,17 +114,17 @@ class TestBuildCriticCNN2D:
 
     def test_encoder_is_cnn2d(self):
         critic = build_critic('separable', self._base_params())
-        assert isinstance(critic.embedding_net_x, CNN2D)
+        assert isinstance(critic.encoder, CNN2D)
 
     def test_shared_encoder_same_object(self):
         params = self._base_params(use_shared_encoder=True)
         critic = build_critic('separable', params)
-        assert critic.embedding_net_x is critic.embedding_net_y
+        assert critic.encoder is critic.encoder_y
 
     def test_independent_encoders(self):
         params = self._base_params(use_shared_encoder=False)
         critic = build_critic('separable', params)
-        assert critic.embedding_net_x is not critic.embedding_net_y
+        assert critic.encoder is not critic.encoder_y
 
     def test_forward_4d_input(self):
         """A built separable critic must process (N, C, H, W) without error."""
@@ -139,15 +139,15 @@ class TestBuildCriticCNN2D:
     def test_kernel_size_forwarded(self):
         params = self._base_params(kernel_size=5)
         critic = build_critic('separable', params)
-        first_conv = list(critic.embedding_net_x.conv_layers.modules())[1]
+        first_conv = list(critic.encoder.conv_layers.modules())[1]
         assert first_conv.kernel_size == (5, 5)
 
     def test_variational_wrapped(self):
         from neural_mi.models.embeddings import VariationalWrapper
         params = self._base_params(use_variational=True)
         critic = build_critic('separable', params)
-        assert isinstance(critic.embedding_net_x, VariationalWrapper)
-        assert isinstance(critic.embedding_net_x.base_encoder, CNN2D)
+        assert isinstance(critic.encoder, VariationalWrapper)
+        assert isinstance(critic.encoder.base_encoder, CNN2D)
 
 
 # ---------------------------------------------------------------------------

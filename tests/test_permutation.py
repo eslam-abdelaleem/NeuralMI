@@ -80,7 +80,7 @@ class TestPermutationTest:
         assert all(len(result.details[c]['null_distribution']) == 2 for c in range(3))
         assert len(result.dataframe['p_value']) == 3
 
-    def test_the_null_is_in_the_output_units(self):
+    def test_the_null_is_in_the_units_of_the_call(self):
         """The null is compared with estimate_mean, so both carry the caller's units."""
         x, y = _pair()
         kw = dict(model=_MODEL, training=_TRAINING,

@@ -65,6 +65,15 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the library removes code that nothing reads, writes each number and each text in one place, gives a network, a setting and a time stamp one name each and describes what it does in its docstrings (F-93)
+
+- **Code that no call reaches is gone.** This is the function `whole_at_most`, the attribute `slipped_windows`, the times and the method `resolve_step` of `WindowManager`, a branch for data of three dimensions and three refusals that another check reaches first. `run_dimensionality_analysis` is gone as well, because only the tests called it. Arguments, imports and variables that no line reads are gone.
+- **Each number, text and list stands in one place.** The comparisons of two times read their constant. The warning about settings without an effect, the refusal of an empty list and the list of the arguments that every function takes stand once. The default of `verbose` is `None` in the table of the defaults, as in every signature. `result.settings['verbose']` is therefore `None` after a call without `verbose`. It was `False`.
+- **A thing has one name.** `nmi.models.VariationalWrapper` takes `use_bias` in place of `bias`. `SeparableCritic` and `HybridCritic` take `encoder` and `encoder_y` in place of `embedding_net_x` and `embedding_net_y`. `ConcatCritic` takes `network` in place of `embedding_net`. The internal function `sinc` takes `half_width` in place of `half_window_x`. A network that was saved before this change does not load after it, because the names of its weights follow the names of the networks.
+- **The word for the time of a sample is "time stamp".** The messages, the pages and the fourth tutorial said "timestamp" and "time vector" as well. The argument `timestamps` keeps its name. `repr(nmi.Spikes([train]))` says "1 neuron".
+- **The docstrings describe the code.** The docstrings of `transfer_entropy` and `conditional_transfer_entropy` say that a lag counts the steps of the grid. `reference/PARAMETERS.md` says which direction `'zca'` does not sphere. Docstrings that told of the development say what their function does.
+- **No estimate changes.**
+
 ### Fixed: the tests use the one word for an analysis, say what they check and import only what they read (F-94)
 
 - The step repairs the findings 1, 9, 18 and 20 that the audit before the release made in its own scan. It changes no file of the package. No number changes.

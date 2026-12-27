@@ -193,12 +193,10 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
     # grid of a quantity over time keeps every window and moves none.
     return _prepared_rows(entries, keep_every_window=keep_every_window, device=device,
                           dataset_device=dataset_device,
-                          where=lambda name: (f"nmi.{type(signals[name]).__name__}() of {name!r}"
-                                              if hasattr(signals[name], 'kind') else f"the window of {name!r}"),
                           shift=not keep_every_window and bool(default_of('use_random_window_offset')))
 
 
-def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_device=None, where=None,
+def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_device=None,
                    shift: bool = False, in_single_precision: bool = True,
                    over_time: bool = False) -> 'PreparedRows':
     """The rows of the streams ``entries``, each ``(data, clock, processor, settings)``, on one row plan: what
@@ -214,7 +212,7 @@ def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_dev
         check_clocks(OrderedDict((name, (s.data, s.time, s.processor, s.params)) for name, s in entries.items())
                      if records else entries, repr)
     streams = (OrderedDict(entries) if records
-               else resolve_streams(entries, where=where or (lambda name: f"the settings of {name!r}")))
+               else resolve_streams(entries))
     refuse_values_that_are_not_finite(streams)
     plan = RowPlan(streams, shift=shift, keep_every_window=keep_every_window,
                    in_single_precision=in_single_precision)

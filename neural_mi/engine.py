@@ -48,7 +48,7 @@ from neural_mi.models.embeddings import ENCODERS, encoder_class
 from neural_mi.models.factory import SIDE_ENCODER_SETTINGS, check_custom_critic, library_encoders
 from neural_mi.training.epochs import check_custom_smoothing
 from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
-from neural_mi.places import check_value, listed_as, plain, read_as, wrong_value
+from neural_mi.places import WINDOW_KEYS, check_value, empty_list, listed_as, plain, read_as, wrong_value
 from neural_mi.repeats import collect_repeats
 from neural_mi.results import Results
 from neural_mi.transforms import describe as _describe_preprocessing, resolve as _resolve_preprocessing
@@ -63,7 +63,7 @@ from neural_mi.validation import (ENCODER_CHOICES, LOSS_SETTINGS, PROCESSOR_KEYS
 # settings, what it accepts and the settings it sets itself.
 
 
-def _preparation_grid(analysis: str, sweep_grid: Optional[dict], streams: dict, quantity_keys=()) -> dict:
+def _preparation_grid(sweep_grid: Optional[dict], streams: dict, quantity_keys=()) -> dict:
     """The keys of `sweep_grid` that need one preparation of the data each: the window, the settings of a signal
     and the settings that the preparation itself reads (defaults.PREPARATION_SETTINGS).
 
@@ -119,7 +119,7 @@ def _announce_call(call: 'Call') -> None:
     (:func:`_terms_of_each`) and for each pair that it estimates (:func:`_n_pairs`). An estimate trains no network
     when its estimator trains nothing, as 'ksg' and 'gaussian' do. The count therefore keeps the configurations
     whose estimator trains one."""
-    configs, repeat_ids = split_grid(call.grid)
+    configs, _ = split_grid(call.grid)
     n_configs = len(configs)
     each, exact = networks_of(call.analysis, call.grid, call.analysis_settings, rigorous=call.rigorous,
                               both_directions=bool(call.quantity_parameters.get('both_directions')),
@@ -323,7 +323,7 @@ def _grid_with_lags(lag, grid: Optional[dict]) -> Optional[dict]:
     cannot be given together. A lag is a number of samples, or of seconds with a sample rate. The call checked each
     lag before (validation.check_values)."""
     if isinstance(lag, (list, tuple, range, np.ndarray)) and not len(lag):
-        raise ValueError("lag is an empty list. It needs one value at least.")
+        raise ValueError(empty_list('lag'))
     lags = [plain(value) for value in lag] if isinstance(lag, (list, tuple, range, np.ndarray)) else (
         [] if lag in (None, 0) else [lag])
     if not lags:
@@ -445,7 +445,7 @@ def _grid_with_window(window: Dict[str, Any], grid: Optional[dict]) -> Tuple[Dic
         if isinstance(value, (list, tuple, range, np.ndarray)):
             values = list(value)
             if not values:
-                raise ValueError(f"{key} is an empty list. It needs one value at least.")
+                raise ValueError(empty_list(key))
             swept[key], fixed[key] = values, values[0]
         else:
             fixed[key] = value
@@ -490,7 +490,7 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
         cut = {'window_size': min(steps.values())} if steps else {}
     else:
         cut = dict(window)
-        for key in ('window_size', 'step_size', 'step_fraction'):
+        for key in WINDOW_KEYS:
             if key not in cut and key in (grid or {}):
                 cut[key] = list(grid[key])[0]
         moved = [key for key in ('step_size', 'step_fraction') if key in cut]
@@ -689,7 +689,8 @@ def run(
         Moves X in time against the other streams. A number estimates the
         quantity at that lag, and a list estimates it at every lag of the
         list, as ``sweep_grid={'lag': [...]}`` does. A lag counts samples, or
-        seconds with a ``sample_rate`` or a spike stream.
+        seconds with a ``sample_rate`` or a spike stream. A function over time
+        counts its lag in the steps of its grid.
     equalize_rows : bool, default=False
         Every point of a grid that changes the number of rows, such as a list
         of lags or of window sizes, keeps as many rows as the point with the
@@ -1018,12 +1019,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         # settings of X.
         entries['y'] = (None,) + tuple(entries[first][1:])
 
-    def where(name: str) -> str:
-        # Y without data has the settings of X.
-        name = name if name in data_of else first
-        return _where_described(name, data_of[name], kind)
-
-    resolved = resolve_streams(entries, where=where)
+    resolved = resolve_streams(entries)
     streams = OrderedDict((name, resolved[name]) for name in data_of)
     signals = _signals_record(data_of, resolved, kind)
     x_name = 'x' if 'x' in resolved else next(iter(resolved))
@@ -1087,7 +1083,7 @@ def _run(call: Call) -> Results:
                                             call.streams['y'].processor if 'y' in call.streams else None,
                                             call.streams['w'].processor if 'w' in call.streams else None,
                                             call.data('w'))
-            prep_grid = _preparation_grid(call.analysis, call.grid, processors,
+            prep_grid = _preparation_grid(call.grid, processors,
                                           quantity_keys=tuple(call.quantity.parameters) if call.quantity_named else ())
             _announce_call(call)
             if call.equalize_rows and len(split_grid(prep_grid)[0]) < 2:
@@ -1149,8 +1145,8 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
     # The encoders of every configuration of a grid, and how each is loaded and trained.
     for params in grid_settings(settings, grid, ENCODER_CHOICES):
         check_encoders(params, call.analysis, tuple(grid or {}))
-    # Announce what mi_weight and the lambdas mean whenever the bottleneck terms are in play. Each configuration of a
-    # grid that differs in them is announced.
+    # Announce what mi_weight and the reconstruction weights mean whenever the bottleneck terms are in play. Each
+    # configuration of a grid that differs in them is announced.
     for params in grid_settings(settings, grid, LOSS_SETTINGS):
         announce_loss(params)
 

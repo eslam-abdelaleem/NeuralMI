@@ -34,8 +34,8 @@ def _empty_value(stream) -> float:
     (:class:`neural_mi.data.plan.Stream`).
 
     Spike times are windowed into fixed slots padded with ``padding_value``.
-    Every other representation (binned spikes, continuous samples with
-    zero-padded gaps, unwindowed arrays) marks an empty entry with zero.
+    Every other representation (binned spikes, continuous samples,
+    unwindowed arrays) marks an empty entry with zero.
     """
     if stream.processor == 'spike' and stream.params.get('bin_size') is None:
         return float(processor_setting('spike', stream.params, 'padding_value'))
@@ -66,9 +66,9 @@ def run_precision_analysis(
     corruption_levels: List[float], corrupted_signal: str, corruption_method: str, n_noise_draws: int,
     threshold_fraction: Union[float, List[float]], empty_values: Tuple[float, float], pads: Tuple[float, float],
 ) -> Dict[str, Any]:
-    """Estimate spike-timing precision via a "Train Once, Evaluate Many" sweep.
+    """The MI of one trained network at each corruption level, and the level of spike-timing precision.
 
-    Trains a single baseline MI estimator at full precision (zero corruption),
+    One network is trained at full precision (no corruption). The function
     then freezes the network and evaluates it across a grid of corruption levels
     (*tau*).  The precision threshold is defined as the smallest *tau* at which
     the MI drops below ``threshold_fraction`` × baseline MI. The settings of the analysis arrive resolved
@@ -91,9 +91,9 @@ def run_precision_analysis(
     corruption_method : {'rounding', 'noise'}
         How corruption is applied. ``'rounding'`` moves every value to the
         centre of its bin of width *tau* (deterministic). ``'noise'`` adds
-        uniform noise drawn from U(-tau/2, tau/2). Either way, entries that
-        hold no measurement (unused spike-time slots, empty bins, zero-padded
-        gaps) are left as they are, so no spike is created or deleted.
+        uniform noise drawn from U(-tau/2, tau/2). Either way, unused spike-time
+        slots, empty bins and values of exactly 0 are left as they are, so no
+        spike is created or deleted.
     n_noise_draws : int
         Number of independent noise realizations to average when
         ``corruption_method='noise'``.  Ignored for ``'rounding'``.
@@ -172,8 +172,8 @@ def run_precision_analysis(
     # Force 0.0 into the grid to log the exact baseline
     sorted_tau = sorted(list(set([0.0] + corruption_levels)))
 
-    # Entries that hold no measurement (unused spike-time slots, empty bins,
-    # zero-padded gaps) are never corrupted, so neither method invents activity.
+    # Entries that count as no measurement (unused spike-time slots, empty bins,
+    # values of exactly 0) are never corrupted, so neither method invents activity.
     (empty_x, empty_y), (pad_x, pad_y) = empty_values, pads
     noise = corruption_method == 'noise'
     # The noise comes from the call's seed (neural_mi/seeds.py), not from
@@ -214,7 +214,7 @@ def run_precision_analysis(
         _worst = df['train_mi'].min()
         # Reported as a multiple of baseline instead of as an absolute value:
         # this runs in nats while the returned frame is converted to the caller's
-        # output_units, so an absolute figure here would not match the curve the
+        # units, so an absolute figure here would not match the curve the
         # caller prints.
         _depth = abs(_worst) / baseline_mi if baseline_mi else float('inf')
         warnings.warn(

@@ -535,8 +535,8 @@ class TestGetEmbeddings:
         # Gradients should flow through the embedding network
         loss = z_x.mean() + z_y.mean()
         loss.backward()
-        # Check that embedding_net_x got gradients
-        for p in critic.embedding_net_x.parameters():
+        # Check that encoder got gradients
+        for p in critic.encoder.parameters():
             if p.requires_grad:
                 assert p.grad is not None
                 break

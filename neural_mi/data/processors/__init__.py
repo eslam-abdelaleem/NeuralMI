@@ -64,7 +64,7 @@ class Processor:
     the samples of a stream sit on a regular clock, one sample per period. The windows of streams on a regular
     clock can be cut by unfolding their samples (``RowPlan.route``). ``forms`` holds the forms in which the
     processor builds its rows (``Processor.form``). ``warn``, when it is set, gives the warnings of the
-    processor about the settings and the time vector of a stream. The streams of a call are resolved once, and
+    processor about the settings of a stream. The streams of a call are resolved once, and
     each stream warns there (``data.plan.resolve_streams``).
     """
     name: str
@@ -95,7 +95,7 @@ class Processor:
 
 # The spike processor has two forms, and each reads only some of its settings (Processor.unread). The record of a
 # signal holds the settings that the caller wrote, so a setting written at its default value counts as given.
-def _warn_spike_stream(s: Mapping[str, Any], time, written: frozenset = frozenset()) -> None:
+def _warn_spike_stream(s: Mapping[str, Any], written: frozenset = frozenset()) -> None:
     """Warn about what the spike processor does not read of a stream: the settings that only the other form
     reads, when the caller wrote them in the record (``written``), also at their default value."""
     binned = s['bin_size'] is not None
@@ -117,8 +117,8 @@ def _warn_spike_stream(s: Mapping[str, Any], time, written: frozenset = frozense
 
 
 # Silence is only discarded on the spike side. drop_empty_windows leaves the windows of a continuous partner
-# alone, and a window that reaches into a hole of the continuous partner is dropped. A timestamped continuous
-# variable therefore keeps masking stretches that were not observed, while the silent windows of a spike stream
+# alone, and a window that reaches into a hole of the continuous partner is dropped. A continuous variable with time
+# stamps therefore keeps masking stretches that were not observed, while the silent windows of a spike stream
 # can be kept as data.
 PROCESSORS = {processor.name: processor for processor in (
     Processor('continuous', PROCESSOR_DEFAULTS['continuous'], regular_clock=True,

@@ -32,7 +32,7 @@ def test_shared_encoder_same_object():
     """use_shared_encoder=True: SeparableCritic.net_x is net_y."""
     params = {**_BUILD, 'use_shared_encoder': True}
     critic = build_critic('separable', params)
-    assert critic.embedding_net_x is critic.embedding_net_y, (
+    assert critic.encoder is critic.encoder_y, (
         "Expected the same embedding network instance for both X and Y."
     )
 
@@ -41,7 +41,7 @@ def test_independent_encoders_different_objects():
     """use_shared_encoder=False (default): net_x and net_y are different objects."""
     params = {**_BUILD, 'use_shared_encoder': False}
     critic = build_critic('separable', params)
-    assert critic.embedding_net_x is not critic.embedding_net_y, (
+    assert critic.encoder is not critic.encoder_y, (
         "Expected independent embedding networks for X and Y."
     )
 
@@ -77,7 +77,7 @@ def test_shared_encoder_under_the_concat_critic_is_ignored_with_a_warning():
 def test_the_hybrid_critic_shares_one_encoder():
     """use_shared_encoder=True with critic='hybrid' gives both sides one encoder."""
     critic = build_critic('hybrid', {**_BUILD, 'use_shared_encoder': True})
-    assert critic.embedding_net_y is critic.embedding_net_x
+    assert critic.encoder_y is critic.encoder
 
 
 # ---------------------------------------------------------------------------

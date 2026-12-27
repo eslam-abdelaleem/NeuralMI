@@ -35,6 +35,7 @@ from scipy.signal import lfilter
 from scipy.stats import norm
 
 from neural_mi.config import SIGNALS
+from neural_mi.data.arrays import as_array
 from neural_mi.data.processors import builds_its_rows
 from neural_mi.messages import signal_name, user_stacklevel
 from neural_mi.places import check_value, listed_as, read_as, wrong_value
@@ -59,8 +60,10 @@ class Transform:
     and ``transform`` take a 2-D array of shape ``(n, n_channels)``: a series,
     or for a channel transform every time point of every row of a stream passed
     in rows. The library fits a fresh copy on each stream. ``invertible`` says
-    whether the transform keeps the information a stream carries; the library
-    believes it only of its own transforms.
+    whether the transform keeps the information a stream carries. The
+    transforms of the library set it. The library reads it on :class:`PCA`
+    alone, to warn when a fit drops components. It does not read it on a
+    transform of your own and warns about every such transform.
     """
     domain = 'channel'
     invertible = False
@@ -117,7 +120,7 @@ def columns_without_variance(rows: np.ndarray) -> np.ndarray:
 
 def _ends(data) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
     """The smallest and the largest value of each channel of ``data``. Data without a row have neither."""
-    columns = data.detach().cpu().numpy() if torch.is_tensor(data) else np.asarray(data)
+    columns = as_array(data)
     return (columns.min(axis=0), columns.max(axis=0)) if len(columns) else (None, None)
 
 
@@ -153,8 +156,10 @@ class Standardize(Transform):
 
 class ZCA(Transform):
     """The channels sphered: centred and multiplied by the inverse square root of their covariance, which
-    keeps them as close to the originals as sphering can. Directions of no variance are left unscaled. A constant
-    channel is such a direction, so it is centred only."""
+    keeps them as close to the originals as sphering can. A principal direction whose variance is below 1e-8 of the
+    largest, so its standard deviation is below a ten-thousandth of the largest, is not sphered. Its variance is
+    raised to that share before the inverse root is taken, so it comes out with a standard deviation below 1. A
+    constant channel is 0 in every row once it is centred. It stays 0."""
     invertible = True
     label = 'zca'
 

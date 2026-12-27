@@ -29,6 +29,7 @@ from neural_mi.data.processors import scaled_streams, side_scaling, stream_kind_
 from neural_mi.defaults import default_of, setting, setting_of_y
 from neural_mi.seeds import network_seed, repeat_seed
 from neural_mi.data.plan import TermRows, retention_record
+from neural_mi.data.arrays import as_array
 from neural_mi.models.critics import embeds_each_side, side_embedding_sizes
 from neural_mi.models.decoders import CUSTOM_ENCODER_PREFIX, PairDecoder, build_decoder
 from neural_mi.training.trainer import to_device
@@ -113,7 +114,6 @@ def _nonparametric(dataset, task: Task) -> Dict[str, Any]:
     same MI on the same rows, so the difference of the two is the conditional
     estimate itself.
     """
-    as_array = lambda t: t.detach().cpu().numpy() if isinstance(t, torch.Tensor) else np.asarray(t)
     settings = task.settings
     x, y = dataset.x_data, as_array(dataset.y_data)
     options = dict(options_in(settings), seed=_seeds(task)[0])

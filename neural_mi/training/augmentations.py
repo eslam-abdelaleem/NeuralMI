@@ -256,7 +256,7 @@ def _random_rotation_90(x: torch.Tensor) -> torch.Tensor:
 def _random_crop(x: torch.Tensor, padding: int) -> torch.Tensor:
     """Pad by *padding* pixels with reflect mode, then random-crop back to original size. A reflection reads at
     most all rows but one, so a padding of the height or of the width of the rows, or more, is refused."""
-    N, C, H, W = x.shape
+    N, _, H, W = x.shape
     if padding >= min(H, W):
         raise ValueError(
             f"The augmentation 'random_crop' pads each row by reflection, so its padding must be smaller than the "
@@ -273,7 +273,7 @@ def _random_crop(x: torch.Tensor, padding: int) -> torch.Tensor:
 
 def _random_erase(x: torch.Tensor, prob: float, scale: tuple) -> torch.Tensor:
     """Zero a random rectangle in each sample with probability *prob*."""
-    N, C, H, W = x.shape
+    N, _, H, W = x.shape
     result = x.clone()
     min_area, max_area = scale[0] * H * W, scale[1] * H * W
     for i in range(N):
@@ -294,7 +294,7 @@ def _random_erase(x: torch.Tensor, prob: float, scale: tuple) -> torch.Tensor:
 
 def _time_mask(x: torch.Tensor, max_width: int) -> torch.Tensor:
     """Zero a random contiguous column band of width up to *max_width* per sample."""
-    N, C, H, W = x.shape
+    N, _, _, W = x.shape
     result = x.clone()
     for i in range(N):
         w = torch.randint(0, max_width + 1, (1,)).item()
@@ -306,7 +306,7 @@ def _time_mask(x: torch.Tensor, max_width: int) -> torch.Tensor:
 
 def _freq_mask(x: torch.Tensor, max_height: int) -> torch.Tensor:
     """Zero a random contiguous row band of height up to *max_height* per sample."""
-    N, C, H, W = x.shape
+    N, _, H, _ = x.shape
     result = x.clone()
     for i in range(N):
         h = torch.randint(0, max_height + 1, (1,)).item()

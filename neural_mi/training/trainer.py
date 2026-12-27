@@ -468,11 +468,11 @@ class Trainer:
         max_eval_rows = setting(settings, 'max_eval_rows')
         track_embedding_spectrum = setting(settings, 'track_embedding_spectrum')
         max_nan_epochs = setting(settings, 'max_nan_epochs')
-        output_units = setting(settings, 'units')
+        units = setting(settings, 'units')
         show_progress = setting(settings, 'show_progress')
         epoch_selection_method = setting(settings, 'epoch_selection_method')
         band_within_se = setting(settings, 'band_within_se')
-        nats_to_bits, _ = mi_report_units(output_units=output_units)
+        nats_to_bits, _ = mi_report_units(units=units)
         rows = row_geometry(settings)
         # A seed of the library lies below 2**31 already (neural_mi.seeds).
         self._rng = np.random.RandomState(int(self.split_seed)) if self.split_seed is not None else np.random
@@ -606,7 +606,7 @@ class Trainer:
         counts = EvalRows(len(test_rows), *blocks_of(len(test_rows), max_eval_rows), len(train_rows),
                           *blocks_of(len(train_rows), max_eval_rows), len(test_idx), batch_size,
                           moved=shifter is not None and bool(getattr(shifter, 'moves', False)))
-        results, read_ep = diagnose(reading, counts, settings, output_units, nats_to_bits, self.log_n_ceiling)
+        results, read_ep = diagnose(reading, counts, settings, units, nats_to_bits, self.log_n_ceiling)
         if curve_rows is not None:
             results['train_mi_history'] = train_history
         if track_embedding_spectrum:
@@ -761,7 +761,7 @@ class Trainer:
             # In the bottleneck Lagrangian mi_weight scales everything on the
             # relevance side, the MI term and both reconstructions alike.
             # Keeping the reconstructions inside it is what lets the
-            # lambdas stay relative to the MI term: without it, changing
+            # reconstruction weights stay relative to the MI term: without it, changing
             # mi_weight would silently re-weight reconstruction against MI.
             mi_coeff = self.mi_weight if self.use_variational else 1.0
             if self.use_variational:

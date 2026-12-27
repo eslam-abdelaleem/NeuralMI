@@ -92,7 +92,7 @@ def _ladder_and_fit(trainings: pd.DataFrame, rep: pd.Series):
     return ladder, fit
 
 
-def _draw_training(result: 'Results', ax, panel):
+def _draw_training(result, ax, panel):
     """The held-out curve of each repeat, with the chosen epoch marked."""
     runs, colours, units, kwargs = panel.repeats, panel.colours, panel.units, panel.kwargs
     _reads(kwargs, 'a training curve', 'title')
@@ -145,13 +145,13 @@ def _draw_training(result: 'Results', ax, panel):
     return ax, False
 
 
-def fit_errors(result: 'Results', frame) -> bool:
+def fit_errors(result, frame) -> bool:
     """Whether ``frame``, the rows of one configuration, holds the half-width of the fit of each value of its
     axis: the call asked for the rigorous correction, and each value has one repeat."""
     return result._is_rigorous() and 'estimate_error' in frame and frame['estimate_error'].notna().any()
 
 
-def _draw_extrapolation(result: 'Results', ax, panel):
+def _draw_extrapolation(result, ax, panel):
     """Each repeat's ladder and the fit that extrapolates it."""
     runs, entry, colours, units = panel.repeats, panel.entry, panel.colours, panel.units
     _reads(panel.kwargs, 'an extrapolation', 'title')
@@ -196,7 +196,7 @@ def _bars(ax, labels, values, colours, units, title):
                 f'{val:.3f}', ha='center', va='bottom' if val >= 0 else 'top', fontsize=9)
 
 
-def _draw_components(result: 'Results', ax, panel):
+def _draw_components(result, ax, panel):
     """A difference quantity's terms and the quantity itself, as bars, with the names that the view gives."""
     quantity, terms = panel.view['quantity'], panel.view['terms']
     _reads(panel.kwargs, 'the terms of a quantity', 'title')
@@ -207,7 +207,7 @@ def _draw_components(result: 'Results', ax, panel):
     return ax, False
 
 
-def _draw_directions(result: 'Results', ax, panel):
+def _draw_directions(result, ax, panel):
     """Transfer entropy each way, with the directionality index when both were estimated. The title names
     the direction that dominates when the index lies more than ``direction_band`` from zero."""
     quantity = panel.view['quantity']
@@ -229,7 +229,7 @@ def _draw_directions(result: 'Results', ax, panel):
     return ax, False
 
 
-def _draw_precision(result: 'Results', ax, panel):
+def _draw_precision(result, ax, panel):
     """The MI against the corruption level, with the threshold and precision τ."""
     entry, units, kwargs = panel.entry, panel.units, panel.kwargs
     _reads(kwargs, 'the MI against the corruption level', 'title')
@@ -280,7 +280,7 @@ def cells_without_estimate(matrix: np.ndarray, entry: Dict[str, Any], frame, fir
     return mask
 
 
-def _draw_matrix(result: 'Results', ax, panel):
+def _draw_matrix(result, ax, panel):
     """The MI of every pair of channels, as a heatmap."""
     entry, units, kwargs = panel.entry, panel.units, panel.kwargs
     matrix = entry.get('estimate_matrix')
@@ -331,7 +331,7 @@ def _label_of_channel(key: str) -> str:
     return f"Channel {word.upper()}" if len(word) == 1 else f"{word.capitalize()} channel"
 
 
-def _draw_dimensionality(result: 'Results', ax, panel):
+def _draw_dimensionality(result, ax, panel):
     """The curve over embedding dimensions."""
     _reads(panel.kwargs, 'the curve of dimensionality()', 'title')
     return _plot.plot_dimensionality_curve(panel.repeats, panel.entry, ax=ax, show=panel.show, units=panel.units,

@@ -11,9 +11,9 @@ Design notes
 ------------
 * **Single source of defaults.** Every field defaults to ``None`` meaning
   "unset". ``settings()`` returns the fields that are set, so that
-  :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA` (via ``apply_defaults``) remains
-  the *only* place default values live. The config layer never duplicates a
-  default value, so the two cannot drift.
+  the tables of :mod:`neural_mi.defaults` remain the only place where default
+  values live. The config layer never duplicates a default value, so the two
+  cannot drift.
 * **Pure grouping layer.** The name of a field is the key of its setting in
   :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA`. The name of an ``Estimator`` is the key ``estimator``. Each
   option of the estimator is a key of its own. ``ParameterValidator`` checks the values.
@@ -123,7 +123,7 @@ class Model(_Group):
     mi_weight: Optional[float] = None
     # Optional decoder / information-bottleneck head
     use_decoder: Optional[bool] = None
-    reconstruction_weight: Optional[float] = None       # reconstruction weight measured against the MI term; effective weight is mi_weight * lambda when variational
+    reconstruction_weight: Optional[float] = None       # against the MI term, so mi_weight multiplies it as well
     reconstruction_weight_x: Optional[float] = None
     reconstruction_weight_y: Optional[float] = None
     decoder_output_activation_x: Optional[str] = None
@@ -410,7 +410,9 @@ class Spikes(_Signal):
     channel_names: Optional[List[str]] = None
 
     def _size(self) -> str:
-        return f"{len(self.data)} neurons" if isinstance(self.data, (list, tuple)) else super()._size()
+        if not isinstance(self.data, (list, tuple)):
+            return super()._size()
+        return f"{len(self.data)} neuron{'' if len(self.data) == 1 else 's'}"
 
 
 @_signal('categorical')

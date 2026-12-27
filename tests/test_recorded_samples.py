@@ -29,9 +29,8 @@ def _stream(stamps, values=None, kind='continuous', **settings):
 def _read(stamps, starts, window, **settings):
     """The windows of a continuous stream at ``starts``, and which of them are valid."""
     dataset = ContinuousWindowDataset(_stream(stamps, window_size=window, **settings))
-    manager = WindowManager(window, step_size=window)
+    manager = WindowManager(window)
     manager.window_times, manager.n_windows = np.asarray(starts, dtype=float), len(starts)
-    manager.t_start, manager.t_end = float(starts[0]), float(starts[-1]) + window
     dataset.set_window_manager(manager)
     dataset.move_data_to_windows()
     return dataset.data[:, 0, :].numpy(), dataset.validate_window_coverage()

@@ -146,7 +146,7 @@ def test_every_encoder_and_the_concat_critic_scale_their_input(overrides, where)
     if where == 'concat':
         assert all(isinstance(s, InputScaling) for s in critic.scaling)
     else:
-        assert isinstance(critic.embedding_net_x, InputScaling) and isinstance(critic.embedding_net_y, InputScaling)
+        assert isinstance(critic.encoder, InputScaling) and isinstance(critic.encoder_y, InputScaling)
 
 
 def test_each_stream_decides_for_itself():
@@ -157,14 +157,14 @@ def test_each_stream_decides_for_itself():
     assert side_scaling(params, (('y', 'w'),), 'y') == ((None,), 'channel')    # a part made of two streams
     critic = build_critic('separable', _params(difference_term=True, n_channels_x=(1, 1), input_dim_x=(3, 3),
                                                input_scaling_x=('channel', None)))
-    scalers = critic.embedding_net_x.scalers
+    scalers = critic.encoder.scalers
     assert isinstance(scalers[0], ChannelScaling) and isinstance(scalers[1], torch.nn.Identity)
 
 
 def test_an_encoder_without_biases_is_not_centred():
     critic = build_critic('separable', _params(use_bias=False))
-    assert not critic.embedding_net_x.scalers[0].centre and not critic.embedding_net_y.scalers[0].centre
-    assert build_critic('separable', _params()).embedding_net_x.scalers[0].centre
+    assert not critic.encoder.scalers[0].centre and not critic.encoder_y.scalers[0].centre
+    assert build_critic('separable', _params()).encoder.scalers[0].centre
 
 
 @pytest.mark.parametrize('custom', [False, True])
@@ -177,7 +177,7 @@ def test_deepsets_scales_spike_times_and_keeps_its_padding(custom):
         pass
     params = _params(**({} if custom else {'encoder': 'deepsets'}))
     critic = build_critic('separable', params, MyDeepSets if custom else None)
-    for net in (critic.embedding_net_x, critic.embedding_net_y):
+    for net in (critic.encoder, critic.encoder_y):
         scaler = net.scalers[0]
         assert isinstance(net, InputScaling) and scaler.mode == 'times' and scaler.empty == 0.0
         assert not scaler.centre
@@ -193,7 +193,7 @@ def test_an_encoder_that_does_not_name_the_padding_value_is_scaled_as_its_stream
         params.update(input_dim_x=32, input_dim_y=32, input_height_x=4, input_width_x=4, input_height_y=4,
                       input_width_y=4)
     critic = build_critic('separable', params)
-    for net in (critic.embedding_net_x, critic.embedding_net_y):
+    for net in (critic.encoder, critic.encoder_y):
         assert net.scalers[0].mode == 'channel' and net.scalers[0].centre
 
 
@@ -204,7 +204,7 @@ def test_each_side_of_a_shared_encoder_has_statistics_of_its_own():
     for variational in (False, True):
         critic = build_critic('separable', _params(use_shared_encoder=True, encoder='cnn',
                                                    use_variational=variational))
-        net_x, net_y = critic.embedding_net_x, critic.embedding_net_y
+        net_x, net_y = critic.encoder, critic.encoder_y
         if variational:
             assert net_y.mu_head is net_x.mu_head
             net_x, net_y = net_x.base_encoder, net_y.base_encoder
@@ -221,7 +221,7 @@ def test_each_side_of_a_shared_encoder_has_statistics_of_its_own():
 def test_the_default_scales_a_continuous_stream_and_none_scales_nothing(tmp_path):
     x, y = _data()
     state, built = _saved(tmp_path, x, y, 'default.pt')
-    assert 'embedding_net_x.scalers.0.shift' in state and 'embedding_net_y.scalers.0.shift' in state
+    assert 'encoder.scalers.0.shift' in state and 'encoder_y.scalers.0.shift' in state
     assert built['use_input_scaling'] is True and built['input_scaling_x'] == ('channel',)
     assert built['input_scaling_y'] == 'channel'
     state, built = _saved(tmp_path, x, y, 'none.pt', use_input_scaling=False)
@@ -231,12 +231,12 @@ def test_the_default_scales_a_continuous_stream_and_none_scales_nothing(tmp_path
 def test_spike_rows_take_one_scale_for_the_stream(tmp_path):
     state, built = _saved(tmp_path, nmi.Spikes(_spikes()), nmi.Spikes(_spikes()), 'times.pt', window_size=1.0)
     assert built['input_scaling_x'] == ('times',)
-    assert bool((state['embedding_net_x.scalers.0.shift'] == 0).all())
-    assert len(set(state['embedding_net_x.scalers.0.scale'].tolist())) == 1
+    assert bool((state['encoder.scalers.0.shift'] == 0).all())
+    assert len(set(state['encoder.scalers.0.scale'].tolist())) == 1
     state, built = _saved(tmp_path, nmi.Spikes(_spikes(), bin_size=0.1), nmi.Spikes(_spikes(), bin_size=0.1),
                           'counts.pt', window_size=1.0)
     assert built['input_scaling_x'] == ('counts',)
-    assert len(set(state['embedding_net_x.scalers.0.scale'].tolist())) == 1
+    assert len(set(state['encoder.scalers.0.scale'].tolist())) == 1
 
 
 def test_the_statistics_are_fitted_saved_and_applied_on_rebuild(tmp_path):
@@ -248,7 +248,7 @@ def test_the_statistics_are_fitted_saved_and_applied_on_rebuild(tmp_path):
                         output=nmi.Output(save_best_model_path=str(tmp_path / 'net.pt')))
     path = result.repeats['model_path'].iloc[0]
     state = torch.load(path, weights_only=False)['state_dict']
-    shift, scale = state['embedding_net_x.scalers.0.shift'], state['embedding_net_x.scalers.0.scale']
+    shift, scale = state['encoder.scalers.0.shift'], state['encoder.scalers.0.scale']
     assert torch.allclose(shift, torch.full((2,), 5.0), atol=150) and bool((scale > 500).all())
     zx, _ = nmi.extract_embeddings(path, x[:8, :, None] * 1e3 + 5, y[:8, :, None])
     assert np.isfinite(zx).all() and np.abs(zx).max() < 1e3

@@ -162,7 +162,7 @@ class TestTheSchedulerThatFollowsTheHeldOutCurve:
     def _scheduler(scheduler, **params):
         net = MLP(input_dim=3, hidden_dim=8, embedding_dim=4, n_layers=1)
         settings = {'learning_rate': 1e-3, 'max_epochs': 30, 'scheduler': scheduler, 'scheduler_params': params}
-        return build_optimizer_and_scheduler(settings, SeparableCritic(embedding_net_x=net))
+        return build_optimizer_and_scheduler(settings, SeparableCritic(encoder=net))
 
     @pytest.mark.parametrize('scheduler', PLATEAUS)
     def test_the_name_and_the_class_are_built_for_a_value_that_rises(self, scheduler):

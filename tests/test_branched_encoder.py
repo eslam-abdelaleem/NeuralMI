@@ -125,7 +125,7 @@ def encoders(monkeypatch):
 
     def spy(critic, params, custom_cls=None):
         critic = build(critic, params, custom_cls)
-        net = critic.embedding_net_x
+        net = critic.encoder
         net = net.encoder if isinstance(net, InputScaling) else net      # the scaling in front of the encoder
         seen.append((type(net), [type(b) for b in getattr(net, 'branches', [])], params.get('n_channels_x')))
         return critic

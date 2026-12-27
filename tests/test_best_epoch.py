@@ -62,7 +62,7 @@ def _train(monkeypatch, curve, custom_smoothing_fn=None, **kwargs):
     monkeypatch.setattr(Trainer, '_eval_blocks', train)
     torch.manual_seed(0)
     net = MLP(input_dim=3, hidden_dim=8, embedding_dim=4, n_layers=1)
-    trainer = Trainer(SeparableCritic(embedding_net_x=net), infonce_lower_bound,
+    trainer = Trainer(SeparableCritic(encoder=net), infonce_lower_bound,
                       torch.optim.Adam(net.parameters(), lr=1e-2), torch.device('cpu'),
                       custom_smoothing_fn=custom_smoothing_fn, split_seed=0)
     x = torch.randn(N, 3)

@@ -46,7 +46,7 @@ def build_shifted_windows(raw: torch.Tensor, window_size: int, step_size: int,
                           shift: int, n_windows: int) -> torch.Tensor:
     """``(T, C)`` -> ``(n_windows, C, window_size)`` via ``unfold``, starting
     at raw sample ``shift``. A view-based slide, no interpolation, no
-    time-vector, cost is independent of ``shift`` and negligible relative
+    time stamps, cost is independent of ``shift`` and negligible relative
     to a training epoch.
     """
     usable = raw[shift:]
@@ -333,10 +333,6 @@ def attach(datasets, managers, times, lags=None, refit: bool = True) -> None:
         manager.window_times = times + (lags or {}).get(name, 0.0)
         manager.n_windows = len(times)
         manager.valid_windows = np.ones(manager.n_windows, dtype=bool)
-        # The span the windows cover, which a processor may read to select its samples (CategoricalWindowDataset).
-        if manager.n_windows:
-            manager.t_start = float(manager.window_times[0])
-            manager.t_end = float(manager.window_times[-1]) + manager.resolve_step()
         if refit:
             ds.set_window_manager(manager)
         ds.move_data_to_windows()

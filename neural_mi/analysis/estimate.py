@@ -27,7 +27,7 @@ from neural_mi.analysis.grid import CONFIG_KEY, config_lookup, merge_grid_values
 from neural_mi.analysis.ladder import (FIT_KEYS, PER_GAMMA_KEYS, fit_ladders, ladder_tables, ladder_tasks,
                                       refuse_valueless, rungs_left_out)
 from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, error_amplification, combine_results,
-                                         directionality_index, rung, warn_combination)
+                                         directionality_index, warn_combination)
 from neural_mi.analysis import report
 from neural_mi.analysis.report import scaled_inputs
 from neural_mi.analysis.runner import Batch

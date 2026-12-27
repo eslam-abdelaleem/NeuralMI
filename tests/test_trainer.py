@@ -29,7 +29,7 @@ def dummy_data():
 def dummy_model():
     """Provides a simple separable critic."""
     net_x = MLP(input_dim=5, hidden_dim=8, embedding_dim=4, n_layers=1)
-    return SeparableCritic(embedding_net_x=net_x)
+    return SeparableCritic(encoder=net_x)
 
 def dummy_estimator(scores, **kwargs):
     """A mock estimator that just returns the mean of the scores."""
@@ -152,7 +152,7 @@ class TestEvalTrain:
 
     def _trainer(self):
         net_x = MLP(input_dim=4, hidden_dim=8, embedding_dim=4, n_layers=1)
-        model = SeparableCritic(embedding_net_x=net_x)
+        model = SeparableCritic(encoder=net_x)
         optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
         return Trainer(model, dummy_estimator, optimizer, torch.device('cpu'))
 
@@ -219,7 +219,7 @@ class TestTrackEmbeddings:
 
     def _trainer(self):
         net_x = MLP(input_dim=4, hidden_dim=8, embedding_dim=4, n_layers=1)
-        model = SeparableCritic(embedding_net_x=net_x)
+        model = SeparableCritic(encoder=net_x)
         optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
         return Trainer(model, dummy_estimator, optimizer, torch.device('cpu'))
 
@@ -251,7 +251,7 @@ class TestPeakFraction:
 
     def _trainer(self):
         net_x = MLP(input_dim=4, hidden_dim=8, embedding_dim=4, n_layers=1)
-        model = SeparableCritic(embedding_net_x=net_x)
+        model = SeparableCritic(encoder=net_x)
         optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
         return Trainer(model, dummy_estimator, optimizer, torch.device('cpu'))
 
@@ -442,7 +442,7 @@ class TestShiftEvaluationConsistency:
         train_idx, test_idx = np.arange(int(n * 0.8)), np.arange(int(n * 0.8), n)
         net_x = MLP(input_dim=x0.shape[1] * x0.shape[2], hidden_dim=16, embedding_dim=8, n_layers=1)
         net_y = MLP(input_dim=y0.shape[1] * y0.shape[2], hidden_dim=16, embedding_dim=8, n_layers=1)
-        critic = SeparableCritic(embedding_net_x=net_x, embedding_net_y=net_y)
+        critic = SeparableCritic(encoder=net_x, encoder_y=net_y)
         optimizer = torch.optim.Adam(critic.parameters(), lr=1e-3)
         trainer = Trainer(critic, infonce_lower_bound, optimizer, torch.device('cpu'))
         results = trainer.train(dataset, base_settings(dict(max_epochs=6, batch_size=32, patience=3, train_indices=train_idx, test_indices=test_idx, use_random_window_offset=True, show_progress=False, verbose=False, units='nats'))).results

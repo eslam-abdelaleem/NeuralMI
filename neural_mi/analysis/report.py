@@ -14,6 +14,7 @@ import numpy as np
 import torch
 
 from neural_mi.analysis.grid import grid_settings
+from neural_mi.data.arrays import as_array
 from neural_mi.data.rows import PHASES_KEY, row_geometry
 from neural_mi.defaults import norm_layer_of, setting
 from neural_mi.estimators import trains_network
@@ -90,7 +91,7 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
                    if too_few_held_out(held_out_count(n_samples, p), setting(p, 'batch_size')))
     if short:
         # The count only. The warnings about the held-out curve name it when it changes how a result reads.
-        n_held_out, batch = short[0]
+        _, batch = short[0]
         held += (f", fewer than one training batch (Training(batch_size={batch}))"
                  + (" in some configurations of the grid" if len(short) < len(trained) else ""))
     scales = []
@@ -99,7 +100,7 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
             continue
         # The first rows tell the scale; reading every row would copy a large dataset.
         sample = data[:check_first_rows]
-        scale = float(np.std(sample.detach().cpu().numpy() if torch.is_tensor(sample) else sample))
+        scale = float(np.std(as_array(sample) if torch.is_tensor(sample) else sample))
         scales.append(f"{name} {scale:.3g}")
         stream = (streams or {}).get(name)
         kind = stream.processor if stream is not None else None

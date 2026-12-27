@@ -343,7 +343,7 @@ def animate_training(
         _all_flat = np.concatenate(_src, axis=0)  # (n_frames * n_tracked, n_components)
         _pad_frac = 0.06
 
-        for i_ax, (ax_emb, lk) in enumerate(zip(embed_axes, embed_label_keys)):
+        for ax_emb, lk in zip(embed_axes, embed_label_keys):
             color_arr = embedding_labels[lk] if (embedding_labels and lk in embedding_labels) else None
             c, cmap, vmin, vmax, is_categorical = _resolve_scatter_color(color_arr)
 

@@ -15,10 +15,11 @@ from neural_mi.messages import logger, user_stacklevel
 def relabel_categorical_data(data, labels=None) -> np.ndarray:
     """Coerce ``data`` to non-negative, consecutive integer category codes.
 
-    Shared by :class:`CategoricalWindowDataset` and the unfold route of
-    ``use_random_window_offset`` (``neural_mi/data/shifters.py``), so that
-    both apply the exact same auto-relabeling/validation to categorical
-    input, regardless of which windowing mechanism ends up used.
+    Labels that are integers are kept. Other values are numbered 0, 1, 2 and so
+    on in their sorted order. ``labels`` are the sorted values of a longer
+    stream, so that a part of it takes the codes of the longer stream.
+    :class:`CategoricalWindowDataset` and the route that cuts windows by sample
+    number (``data.shifters``) both read categorical data with this function.
 
     Parameters
     ----------
@@ -125,6 +126,11 @@ def encode_categories(labels: torch.Tensor, n_categories: int, encoding: str) ->
     return winner * (total > 0)
 
 
+# A label is far from its slot when it is stamped more than FAR_BEFORE_SLOT slots before the time of the slot or more
+# than FAR_AFTER_SLOT slots after it (CategoricalWindowDataset.far_labels).
+FAR_BEFORE_SLOT, FAR_AFTER_SLOT = 0.8, 0.7
+
+
 class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
     """Dataset of a categorical stream. Its rows are one-hot vectors, shares, or the number of the labels of each
     category in each slot (:func:`encode_categories`)."""
@@ -136,7 +142,7 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         stream : Stream
             The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
             data has the shape ``(n_samples, n_channels)`` and holds integer labels. Other values are mapped
-            to consecutive integers. Its time vector holds the stamp of each sample. Without one, the stamps
+            to consecutive integers. Its ``time`` has the time stamp of each sample. Without one, the stamps
             come from ``sample_rate`` or are the sample numbers. The windower reads ``min_coverage_fraction``,
             ``encoding_method``, ``reading_method``, ``sample_rate`` and ``warn_encoding_width_above``
             (``reference/PARAMETERS.md``).
@@ -149,11 +155,6 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
 
         self.timestamps, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
 
-        if len(self.timestamps) != self.data_orig.shape[0]:
-            raise ValueError(
-                f"The signal has {self.data_orig.shape[0]} samples and {len(self.timestamps)} timestamps. "
-                f"Give one time stamp for each sample."
-            )
         self.reading_method = settings['reading_method']
         if self.reading_method == 'clock':
             self._set_clock(stream, LABEL_GAP)
@@ -223,7 +224,7 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         self.far_labels, self._held = None, None
         if self.reading_method == 'clock':
             away = (self.timestamps[sample] - (starts[window] + slot * self.period)) / min(self.period, window_size)
-            far = (away < -0.8) | (away > 0.7)
+            far = (away < -FAR_BEFORE_SLOT) | (away > FAR_AFTER_SLOT)
             self.far_labels, self._held = (window[far], slot[far], sample[far]), (key, sample)
         run = np.flatnonzero(np.r_[True, key[1:] != key[:-1]]) if len(key) else np.zeros(0, dtype=np.int64)
         filled = np.bincount(window[run], minlength=n_windows)

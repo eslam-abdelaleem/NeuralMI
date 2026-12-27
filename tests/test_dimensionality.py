@@ -18,8 +18,9 @@ import torch
 
 import neural_mi as nmi
 from neural_mi.analysis import dimensionality as dim
-from neural_mi.analysis.dimensionality import run_dimensionality_analysis as _run_dimensionality_analysis
+from neural_mi.analysis.dimensionality import dimensionality_steps
 from neural_mi.analysis.analyses import analysis_settings
+from neural_mi.analysis.runner import drive
 from neural_mi.data.plan import Stream
 
 
@@ -28,9 +29,10 @@ def run_dimensionality_analysis(x, params, y_data=None, user_set_keys=None, **gi
     the analysis the records of its streams (data.plan.Stream), so raw rows become records without a processor."""
     def record(data):
         return data if data is None or isinstance(data, Stream) else Stream(data)
-    return _run_dimensionality_analysis(record(x), params, y_data=record(y_data), n_workers=1,
-                                        user_set_keys=set(params) if user_set_keys is None else user_set_keys,
-                                        **analysis_settings('dimensionality', given))
+    steps = dimensionality_steps(record(x), params, record(y_data),
+                                 user_set_keys=set(params) if user_set_keys is None else user_set_keys,
+                                 **analysis_settings('dimensionality', given))
+    return drive([steps], n_workers=1)[0]
 from neural_mi.analysis.analyses import ANALYSES
 
 # The settings of the function at their defaults, declared in ANALYSES.

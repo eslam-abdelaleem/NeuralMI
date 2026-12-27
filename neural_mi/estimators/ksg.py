@@ -233,7 +233,7 @@ def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool
     w = _resolve_exclude(exclusion_window, (x, y))
     _check_rows(len(x), n_neighbors, w)
     x, y = prepare(x, gaussianize, rng, 'X', warn_tied_fraction_above), prepare(y, gaussianize, rng, 'Y', warn_tied_fraction_above)
-    eps, (n_x, n_y) = _neighbours([x, y], [(0,), (1,)], n_neighbors, w)
+    _, (n_x, n_y) = _neighbours([x, y], [(0,), (1,)], n_neighbors, w)
     return float(digamma(n_neighbors) + digamma(_candidates(len(x), w) + 1).mean()
                  - (digamma(n_x + 1) + digamma(n_y + 1)).mean())
 
@@ -254,5 +254,5 @@ def ksg_cmi(x, y, z, n_neighbors: int = default_of('n_neighbors'), gaussianize: 
     w = _resolve_exclude(exclusion_window, (x, y, z))
     _check_rows(len(x), n_neighbors, w)
     x, y, z = (prepare(a, gaussianize, rng, name, warn_tied_fraction_above) for a, name in ((x, 'X'), (y, 'Y'), (z, 'Z')))
-    eps, (n_xz, n_yz, n_z) = _neighbours([x, y, z], [(0, 2), (1, 2), (2,)], n_neighbors, w)
+    _, (n_xz, n_yz, n_z) = _neighbours([x, y, z], [(0, 2), (1, 2), (2,)], n_neighbors, w)
     return float(digamma(n_neighbors) - (digamma(n_xz + 1) + digamma(n_yz + 1) - digamma(n_z + 1)).mean())

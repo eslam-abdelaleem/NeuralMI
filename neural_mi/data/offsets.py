@@ -23,10 +23,11 @@ import numpy as np
 import torch
 
 from neural_mi.data.create import prepared_rows
+from neural_mi.data.grid import PAUSE_TOLERANCE, whole_at_least
 from neural_mi.data.plan import FilledRows, RowPlan, Stream, StreamDrop
 from neural_mi.data.rows import RowGeometry, offset_rows
 from neural_mi.messages import signal_name
-from neural_mi.places import check_value, read_as
+from neural_mi.places import check_value, listed_as, read_as
 
 
 @dataclasses.dataclass(frozen=True)
@@ -108,8 +109,10 @@ def _reached(kept: np.ndarray, reach: int) -> np.ndarray:
 
 
 def _named(names) -> str:
+    """The signals of the streams ``names`` in a message, after their word: 'the signal `x`' or 'the signals `x` and
+    `y`'."""
     names = [signal_name(name) for name in names]
-    return f"the signal {names[0]}" if len(names) == 1 else f"the signals {', '.join(names[:-1])} and {names[-1]}"
+    return f"the signal{'s' if len(names) > 1 else ''} {listed_as(names)}"
 
 
 def _reads(groups, parts: Optional[Dict[str, str]] = None) -> 'OrderedDict[str, set]':
@@ -220,13 +223,13 @@ def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows'
     """The reference positions whose row reads no missing row (:func:`_rows_left`). The call stops when none
     is left."""
     read = _reads(groups, missing.parts)
-    positions, total, kept = _rows_left(_touches(read, marks, start, n_positions), stride, phases)
+    positions, _, kept = _rows_left(_touches(read, marks, start, n_positions), stride, phases)
     streams = _named([name for name in read if name in marks])
     if kept == 0:
         span = max(o for entries in groups.values() for _, o in entries) \
             - min(o for entries in groups.values() for _, o in entries) + 1
         slower = {name: period for name, period in missing.periods.items()
-                  if name in read and name in marks and period > missing.step * (1 + 1e-6)}
+                  if name in read and name in marks and period > missing.step * (1 + PAUSE_TOLERANCE)}
         if slower:
             name, period = max(slower.items(), key=lambda item: item[1])
             fix = (f"The signal {signal_name(name)} has one sample every {period:g}. The grid steps by {missing.step:g}, the "
@@ -494,8 +497,7 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
                        if name in streams}
     plan = RowPlan(streams, row_geometry=spec_geometry(spec, stride, reach), phases=phases, kinds=group_kinds)
     if drop is not None:
-        plan._retention, plan._drop = drop
-        plan._filled = [d.filled for d in plan._drop if d.filled is not None]
+        plan.record_drops(*drop)
     return plan
 
 
@@ -572,5 +574,5 @@ def one_step_series(specs, caller: str) -> Tuple['OrderedDict[str, Any]', Option
             f"step ({wide}), because a categorical signal spends the last axis of its rows on its categories. "
             f"{caller} cannot read such rows."
         )
-    reach_rows = int(np.ceil(reach / grid.step - 1e-9)) if grid is not None and reach else 0
+    reach_rows = whole_at_least(reach / grid.step) if grid is not None and reach else 0
     return OrderedDict((n, r.squeeze(-1)) for n, r in rows.items()), missing, reach_rows

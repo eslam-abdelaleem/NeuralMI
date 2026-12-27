@@ -25,9 +25,9 @@ def _mixed(seed: int, key: str) -> int:
 
 
 def repeat_seed(seed: Optional[int], repeat_id: Any = 0) -> Optional[int]:
-    """The seed every network of one repeat shares: the shifts of its windows at
-    each epoch and the order the ladder deals its rows into chunks. None without
-    a seed."""
+    """The seed that every network of one repeat shares. It seeds the shifts of
+    the windows at each epoch, and :func:`network_seed` derives its seeds from
+    it. None without a seed."""
     return None if seed is None else _mixed(seed, f"repeat{repeat_id}")
 
 

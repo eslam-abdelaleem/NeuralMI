@@ -201,12 +201,12 @@ class TestASampleRateBesideTimeStamps:
     def test_a_rate_that_conflicts_with_the_stamps_stops_the_call(self, record, rate, period):
         t = np.arange(300) / 100.0
         with pytest.raises(ValueError, match=rf"gives its period twice: {period} by sample_rate={rate} and 0\.01 by its "
-                                             rf"timestamps\."):
+                                             rf"time stamps\."):
             nmi.mi(record(X, timestamps=t, sample_rate=rate), nmi.Continuous(Y, timestamps=t), window_size=0.1, **KSG)
 
     def test_a_grid_over_the_rate_checks_each_value(self):
         t = np.arange(300) / 100.0
-        with pytest.raises(ValueError, match=r"0\.02 by sample_rate=50 and 0\.01 by its timestamps"):
+        with pytest.raises(ValueError, match=r"0\.02 by sample_rate=50 and 0\.01 by its time stamps"):
             nmi.mi(nmi.Continuous(X, timestamps=t), nmi.Continuous(Y, timestamps=t), window_size=0.1,
                    sweep_grid={'sample_rate': [100, 50]}, **KSG)
 

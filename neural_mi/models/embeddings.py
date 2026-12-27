@@ -1287,13 +1287,16 @@ class ChannelScaling(nn.Module):
     - ``'times'`` divides every value by one root mean square, that of the whole stream, for spike times.
 
     ``centre=False`` turns the centring off, for an encoder without biases, which could not add an offset
-    back. ``empty`` is a value that marks an empty slot, such as the padding of spike times. It takes no part
+    back. The mode ``'channel'`` then divides each channel by its root mean square about zero, so a channel of one
+    value that is not 0 is divided by the size of that value.
+
+    ``empty`` is a value that marks an empty slot, such as the padding of spike times. It takes no part
     in the statistics and comes out where it went in. A centred value could land on it, so an input with one
     is never centred.
 
     The statistics are buffers, so they are saved with the network and applied
     wherever it is used again. They start as the identity and :meth:`fit` sets
-    them, in double precision. A channel that does not vary keeps a scale of 1,
+    them, in double precision. A channel without a spread keeps a scale of 1,
     judged against the channel that varies most, as the data check judges it
     (:func:`neural_mi.transforms.constant_channels`), so data in any unit is
     scaled. ``Model(use_input_scaling=True)`` puts one in front of an encoder's input
@@ -1402,6 +1405,8 @@ class VariationalWrapper(nn.Module):
         ``(batch, embedding_dim)``.
     embedding_dim : int
         The dimensionality of the embedding produced by ``base_encoder``.
+    use_bias : bool, default=True
+        Whether the two linear heads have biases (``Model(use_bias=...)``).
 
     Attributes
     ----------
@@ -1415,11 +1420,11 @@ class VariationalWrapper(nn.Module):
         stability.
     """
 
-    def __init__(self, base_encoder: nn.Module, embedding_dim: int, bias: bool = default_of('use_bias')):
+    def __init__(self, base_encoder: nn.Module, embedding_dim: int, use_bias: bool = default_of('use_bias')):
         super().__init__()
         self.base_encoder = base_encoder
-        self.mu_head = nn.Linear(embedding_dim, embedding_dim, bias=bias)
-        self.log_var_head = nn.Linear(embedding_dim, embedding_dim, bias=bias)
+        self.mu_head = nn.Linear(embedding_dim, embedding_dim, bias=use_bias)
+        self.log_var_head = nn.Linear(embedding_dim, embedding_dim, bias=use_bias)
         # Xavier uniform + zero-bias for both projection heads
         for head in (self.mu_head, self.log_var_head):
             nn.init.xavier_uniform_(head.weight)

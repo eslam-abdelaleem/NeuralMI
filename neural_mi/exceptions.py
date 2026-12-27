@@ -14,11 +14,11 @@ class DataShapeError(NeuralMIError, ValueError):
     pass
 
 class InsufficientDataError(NeuralMIError):
-    """Exception raised when not enough data is provided for an operation.
+    """Exception raised when the rigorous correction cannot fit its line.
 
-    This is a subclass of `NeuralMIError` and is used, for example, when
-    the length of a time series is smaller than the required window size for
-    processing, or when insufficient data points remain after subsampling.
+    This is a subclass of `NeuralMIError`. The correction raises it when the
+    call has fewer rows than a rung of the ladder has chunks and when too few
+    rungs have a value.
     """
     pass
 
@@ -48,7 +48,9 @@ class DifferenceWarning(UserWarning):
     """A quantity combined from several MI estimates cannot be read as it stands.
 
     Raised for a conditional MI or transfer entropy that came out negative, for
-    interaction information whose components are in an impossible order, and for
-    a combined value with a large error-amplification factor. Filter it with
+    interaction information whose components are in an impossible order, for a
+    combined value with a large error-amplification factor, for repeats that are
+    left out because a term contradicts itself and for a term that learned
+    nothing and enters as 0. Filter it with
     ``warnings.filterwarnings('ignore', category=nmi.DifferenceWarning)``.
     """

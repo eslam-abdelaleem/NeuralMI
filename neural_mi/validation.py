@@ -26,7 +26,7 @@ from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, CHECK_SETTINGS, P
 from neural_mi.devices import check_device
 from neural_mi.estimators import ESTIMATORS, has_log_n_ceiling, options_of, trains_network
 from neural_mi.exceptions import DataShapeError
-from neural_mi.messages import logger, signal_name, user_stacklevel
+from neural_mi.messages import logger, signal_name, user_stacklevel, warn_ignored_settings
 from neural_mi.places import (Place, check_value, estimator_place, grid_place, listed_as, name_error, setting_place,
                               setting_with)
 from neural_mi.models.critics import CRITICS, ConcatCritic, embeds_each_side
@@ -183,7 +183,6 @@ class DataValidator:
                     f"{name} must be a 2D array of shape (n_samples, n_channels) "
                     f"or rows built already of three dimensions. It is a {data.ndim}D array."
                 )
-            if data.size == 0: raise ValueError(f"{name} is empty.")
         elif proc_type is None and isinstance(data, (np.ndarray, torch.Tensor)) and data.ndim < 2:
             raise DataShapeError(
                 f"{name} holds the rows of the call as given, of shape (samples, channels) or (samples, channels, "
@@ -703,8 +702,8 @@ LOSS_SETTINGS = ('use_decoder', 'use_variational', 'mi_weight', 'reconstruction_
 
 
 def announce_loss(params: dict) -> None:
-    """Say what mi_weight and the lambdas of one configuration mean whenever the bottleneck terms are in play,
-    and warn about a lambda that outweighs the MI term."""
+    """Say what mi_weight and the reconstruction weights of one configuration mean whenever the bottleneck terms are
+    in play, and warn about a reconstruction weight that outweighs the MI term."""
     variational = bool(setting(params, 'use_variational'))
     if setting(params, 'use_decoder'):
         mi_weight = float(setting(params, 'mi_weight'))
@@ -788,6 +787,9 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         return groups
 
     model_set = {f.name for f in fields(model) if set_away(model, f.name)} if model is not None else set()
+    # Without a variational encoder the loss has no KL term, so nothing reads mi_weight.
+    no_kl = ([(['mi_weight'], "Model(mi_weight=...) (Model(use_variational=True) only)")]
+             if 'mi_weight' in model_set and not (model.use_variational or False) else [])
     if model is not None and model.custom_critic is not None:
         takes = critic_recipe_takes(model.custom_critic)
         taken = set(CRITIC_SETTINGS) if takes is None else takes
@@ -797,8 +799,7 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         if others:
             groups.append((others, f"{named_settings(others)} (Model(custom_critic=...) builds the critic and takes "
                                    f"only the settings that it names)"))
-        if 'mi_weight' in model_set and not (model.use_variational or False):
-            groups.append((['mi_weight'], "Model(mi_weight=...) (Model(use_variational=True) only)"))
+        groups += no_kl
     else:
         if model is not None:
             groups += _unread_model_settings(analysis, model, model_set, several_terms)
@@ -811,8 +812,7 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         spec = CRITICS.get(critic)
         if head and not (spec is not None and spec.has_mlp_head and spec.embeds_each_side):
             groups.append((head, f"{named_settings(head)} (Model(critic='hybrid') only)"))
-        if 'mi_weight' in model_set and not (model.use_variational or False):
-            groups.append((['mi_weight'], "Model(mi_weight=...) (Model(use_variational=True) only)"))
+        groups += no_kl
         decoder = [n for n in _DECODER_SETTINGS if n in model_set]
         if decoder and not (model.use_decoder or False):
             groups.append((decoder, f"{named_settings(decoder)} (Model(use_decoder=True) only)"))
@@ -915,11 +915,7 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
         groups.append((['device'], f"device=... ({written} {'trains' if len(estimators) == 1 else 'train'} no "
                                    f"network)"))
     if groups:
-        warnings.warn(
-            f"These settings have no effect in this call and are ignored: "
-            f"{listed_as([text for _, text in groups])}.",
-            UserWarning, stacklevel=user_stacklevel(),
-        )
+        warn_ignored_settings(listed_as([text for _, text in groups]))
 
 
 def check_requests(analysis: str, model: Optional[Model], output: Optional[Output], sweep_grid: Optional[dict],

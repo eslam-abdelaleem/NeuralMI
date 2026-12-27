@@ -17,7 +17,7 @@ from neural_mi.models.embeddings import ChannelScaling, InputScaling
 def batch_size_of(x) -> int:
     """Batch size of x, whether x is a plain tensor or a tuple/list of
     tensors sharing a leading (sample) dimension, BranchedEncoder's
-    compound ``(a_batch, c_batch)`` input, in particular."""
+    paired ``(a_batch, c_batch)`` input, in particular."""
     return (x[0] if isinstance(x, (tuple, list)) else x).shape[0]
 
 
@@ -203,10 +203,10 @@ class BaseCritic(nn.Module):
         self.max_rows_at_once = max_rows_at_once
         self.use_variational = use_variational
 
-    def _set_encoders(self, embedding_net_x: nn.Module, embedding_net_y: Optional[nn.Module]) -> None:
+    def _set_encoders(self, encoder: nn.Module, encoder_y: Optional[nn.Module]) -> None:
         """The encoder of each side. Y shares the encoder of X when it has none of its own."""
-        self.embedding_net_x = embedding_net_x
-        self.embedding_net_y = embedding_net_y or embedding_net_x
+        self.encoder = encoder
+        self.encoder_y = encoder_y or encoder
 
     def start_at_zero(self) -> bool:
         """Start every score at exactly zero (``Model(use_zero_start=True)``), and return whether this critic
@@ -302,14 +302,14 @@ class BaseCritic(nn.Module):
         custom critic gives its embeddings by defining this method. A critic that scores the pair as a whole has
         no embedding of either side and raises.
         """
-        if not hasattr(self, 'embedding_net_x'):
+        if not hasattr(self, 'encoder_y'):
             name = next((key for key, cls in CRITICS.items() if type(self) is cls), None)
             raise ValueError(
                 (f"Model(critic={name!r})" if name else f"The critic {type(self).__name__}")
                 + " gives no embedding of either side, because it scores the pair as a whole. A critic with an "
                 "encoder per side, or a custom critic with a get_embeddings of its own, has embeddings to read."
             )
-        zx, zy, _ = self._compute_embeddings_chunked(x, y, self.embedding_net_x, self.embedding_net_y,
+        zx, zy, _ = self._compute_embeddings_chunked(x, y, self.encoder, self.encoder_y,
                                                      self.max_rows_at_once, self.use_variational)
         return zx, zy
 
@@ -326,16 +326,16 @@ class SeparableCritic(BaseCritic):
     embeds_each_side = True
 
     def __init__(self, 
-                 embedding_net_x: nn.Module, *, 
-                 embedding_net_y: Optional[nn.Module] = None,
+                 encoder: nn.Module, *,
+                 encoder_y: Optional[nn.Module] = None,
                  max_rows_at_once: int = default_of('max_rows_at_once'),
                  use_variational: bool = default_of('use_variational')):
         super().__init__(max_rows_at_once, use_variational)
-        self._set_encoders(embedding_net_x, embedding_net_y)
+        self._set_encoders(encoder, encoder_y)
 
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         x_embedded, y_embedded, total_kl_loss = self._compute_embeddings_chunked(
-            x, y, self.embedding_net_x, self.embedding_net_y, 
+            x, y, self.encoder, self.encoder_y,
             self.max_rows_at_once, self.use_variational
         )
         scores = torch.matmul(x_embedded, y_embedded.t())
@@ -346,8 +346,8 @@ class SeparableCritic(BaseCritic):
         The two embeddings then start in complementary halves, so their dot product is zero for every pair,
         while each zeroed row receives a gradient from the other side's live half. A shared encoder has one
         readout, which could start at zero only as a whole and would then never move, so it keeps its start."""
-        rx = getattr(self.embedding_net_x, 'readout', None)
-        ry = getattr(self.embedding_net_y, 'readout', None)
+        rx = getattr(self.encoder, 'readout', None)
+        ry = getattr(self.encoder_y, 'readout', None)
         if rx is None or ry is None or rx is ry:
             return False
         half = rx.out_features // 2
@@ -365,13 +365,13 @@ class HybridCritic(BaseCritic):
     embeds_each_side = True
 
     def __init__(self, 
-                 embedding_net_x: nn.Module, *, 
-                 embedding_net_y: Optional[nn.Module] = None,
+                 encoder: nn.Module, *,
+                 encoder_y: Optional[nn.Module] = None,
                  decision_head: nn.Module,
                  max_rows_at_once: int = default_of('max_rows_at_once'),
                  use_variational: bool = default_of('use_variational')):
         super().__init__(max_rows_at_once, use_variational)
-        self._set_encoders(embedding_net_x, embedding_net_y)
+        self._set_encoders(encoder, encoder_y)
         self.decision_head = decision_head
 
     def start_at_zero(self) -> bool:
@@ -379,13 +379,13 @@ class HybridCritic(BaseCritic):
         return _start_head_at_zero(self.decision_head)
 
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        # x may be a plain tensor or a tuple (BranchedEncoder's compound
+        # x may be a plain tensor or a tuple (BranchedEncoder's paired
         # (a_batch, c_batch) input) -- batch_size_of handles both.
         batch_size = batch_size_of(x)
 
         # 1. Embed inputs (chunked over samples to bound encoder memory).
         x_embedded, y_embedded, total_kl_loss = self._compute_embeddings_chunked(
-            x, y, self.embedding_net_x, self.embedding_net_y,
+            x, y, self.encoder, self.encoder_y,
             self.max_rows_at_once, self.use_variational
         )
 
@@ -421,12 +421,12 @@ class ConcatCritic(BaseCritic):
     embeds_each_side = False
 
     def __init__(self,
-                 embedding_net: nn.Module,
+                 network: nn.Module,
                  max_rows_at_once: int = default_of('max_rows_at_once'),
                  use_variational: bool = default_of('use_variational'),
                  scaling: Optional[Tuple[nn.Module, nn.Module]] = None):
         super().__init__(max_rows_at_once, use_variational)
-        self.embedding_net = embedding_net
+        self.network = network
         # Model(use_input_scaling=True): each side's InputScaling, applied before
         # the pair is formed.
         self.scaling = nn.ModuleList(scaling) if scaling is not None else None
@@ -440,15 +440,15 @@ class ConcatCritic(BaseCritic):
 
     def start_at_zero(self) -> bool:
         """The last layer of the network that scores the pair starts at zero, so every pair scores zero, and it receives a gradient from the layer below."""
-        return _start_head_at_zero(self.embedding_net)
+        return _start_head_at_zero(self.network)
 
     def forward(self, x, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         if self.scaling is not None:
             x, y = self.scaling[0](x), self.scaling[1](y)
         batch_size = batch_size_of(x)
         x_flat, y_flat = _flat(x), _flat(y)
-        if not self.use_variational and _is_plain_mlp(self.embedding_net):
-            return (_score_pairs(self.embedding_net, x_flat, y_flat),
+        if not self.use_variational and _is_plain_mlp(self.network):
+            return (_score_pairs(self.network, x_flat, y_flat),
                     torch.tensor(0.0, device=y.device))
 
         # Row-wise chunking in evaluation: process chunk_rows rows of x per
@@ -457,7 +457,7 @@ class ConcatCritic(BaseCritic):
         # N pairs of one row. In training the network scores the whole batch
         # at once, as the encoders embed it (_compute_embeddings_chunked).
         chunk_rows = batch_size if self.training else max(1, self.max_rows_at_once // batch_size)
-        return _score_pairs_in_chunks(self.embedding_net, x_flat, y_flat, chunk_rows, self.use_variational)
+        return _score_pairs_in_chunks(self.network, x_flat, y_flat, chunk_rows, self.use_variational)
 
 # The library's critics by critic, for what each declares (embeds_each_side).
 CRITICS = {'separable': SeparableCritic, 'hybrid': HybridCritic, 'concat': ConcatCritic}
@@ -476,7 +476,7 @@ def fit_input_scaling(critic: nn.Module, x, y) -> None:
     def find(net):
         return next((m for m in net.modules() if isinstance(m, InputScaling)), None) if net is not None else None
 
-    for net, rows in ((getattr(critic, 'embedding_net_x', None), x), (getattr(critic, 'embedding_net_y', None), y)):
+    for net, rows in ((getattr(critic, 'encoder', None), x), (getattr(critic, 'encoder_y', None), y)):
         scaler = find(net)
         if scaler is not None:
             scaler.fit(rows)

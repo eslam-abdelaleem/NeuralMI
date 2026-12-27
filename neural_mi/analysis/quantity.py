@@ -34,7 +34,7 @@ from neural_mi.estimators import ESTIMATORS
 from neural_mi.exceptions import DifferenceWarning
 from neural_mi.messages import user_stacklevel
 from neural_mi.models.io import saved_paths
-from neural_mi.places import check_value
+from neural_mi.places import check_value, empty_list
 from neural_mi.transforms import RATE_QUANTITIES
 from neural_mi.training.epochs import stands_above_zero
 from neural_mi.units import mi_report_units
@@ -161,7 +161,7 @@ def resolve_quantity(quantity, function: Optional[str] = None) -> Tuple[Quantity
             # A list for a window runs every value, one preparation of the rows each, as a list for the window of a
             # call does (engine._grid_with_window).
             if len(value) == 0:
-                raise ValueError(f"{name} is an empty list. It needs one value at least.")
+                raise ValueError(empty_list(name))
             value = [validate_window(v, name, function or kind.name, schema.get('min', 1)) for v in value]
         elif schema['type'] is int and value is None and 'default' in schema and schema['default'] is None:
             # A window that is unset takes the length of another window (_OPTIONAL_WINDOW).
@@ -412,15 +412,15 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
     terms do not err separately: only a negative value is reported.
     """
     _scale, _units = mi_report_units(settings)
+    negative = (f"{quantity_name} estimate is negative ({result * _scale:.4f} {_units}). The quantity cannot be "
+                f"negative. It is reported as 0 {_units} and the measured value is kept as {raw_key} in "
+                f"result.repeats.")
     name = settings.get('estimator')
     if name in ESTIMATORS and ESTIMATORS[name].conditional_fn is not None:
         if result < 0 and not signed:
             warnings.warn(
-                f"{quantity_name} estimate is negative ({result * _scale:.4f} {_units}). The "
-                f"quantity cannot be negative. It is reported as 0 {_units} and the measured value "
-                f"is kept as {raw_key} in result.repeats. With nmi.Estimator('{name}') it is a single "
-                f"conditional estimate. A negative estimate is a value near zero that the estimator's "
-                f"bias and spread have moved below zero.",
+                negative + f" With nmi.Estimator('{name}') it is a single conditional estimate. A negative estimate "
+                           f"is a value near zero that the estimator's bias and spread have moved below zero.",
                 DifferenceWarning, stacklevel=user_stacklevel(),
             )
         return
@@ -456,10 +456,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
             )
         else:
             warnings.warn(
-                f"{quantity_name} estimate is negative ({result * _scale:.4f} {_units}). The "
-                f"quantity cannot be negative. It is reported as 0 {_units} and the measured value "
-                f"is kept as {raw_key} in result.repeats. {order} {reading} The estimates of the terms "
-                f"are in result.repeats ({keys}).",
+                negative + f" {order} {reading} The estimates of the terms are in result.repeats ({keys}).",
                 DifferenceWarning, stacklevel=user_stacklevel(),
             )
         return

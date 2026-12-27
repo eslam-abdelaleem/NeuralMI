@@ -236,7 +236,7 @@ class TestVariationalWrapperAllEncoders:
 
 def test_separable_critic(x_data, y_data, mlp_embedding):
     """Test the SeparableCritic returns a tuple (scores, kl_loss=0)."""
-    critic = SeparableCritic(embedding_net_x=mlp_embedding)
+    critic = SeparableCritic(encoder=mlp_embedding)
     scores, kl_loss = critic(x_data, y_data)
     assert scores.shape == (10, 10)
     assert kl_loss == 0.0
@@ -245,7 +245,7 @@ def test_separable_critic_with_variational_wrapper(x_data, y_data):
     """SeparableCritic wrapping MLP with VariationalWrapper returns positive KL."""
     base = MLP(input_dim=32, hidden_dim=64, embedding_dim=16, n_layers=2)
     wrapped = VariationalWrapper(base, embedding_dim=16)
-    critic = SeparableCritic(embedding_net_x=wrapped, use_variational=True)
+    critic = SeparableCritic(encoder=wrapped, use_variational=True)
     critic.train()
     scores, kl_loss = critic(x_data, y_data)
     assert scores.shape == (10, 10)
@@ -254,7 +254,7 @@ def test_separable_critic_with_variational_wrapper(x_data, y_data):
 def test_hybrid_critic(x_data, y_data, mlp_embedding):
     """Test the HybridCritic returns a tuple (scores, kl_loss=0)."""
     decision_head = MLP(input_dim=32, hidden_dim=16, embedding_dim=1, n_layers=1) # 16 from X + 16 from Y
-    critic = HybridCritic(embedding_net_x=mlp_embedding, decision_head=decision_head)
+    critic = HybridCritic(encoder=mlp_embedding, decision_head=decision_head)
     scores, kl_loss = critic(x_data, y_data)
     assert scores.shape == (10, 10)
     assert kl_loss == 0.0
@@ -262,7 +262,7 @@ def test_hybrid_critic(x_data, y_data, mlp_embedding):
 def test_concat_critic(x_data, y_data):
     """Test the ConcatCritic returns a tuple (scores, kl_loss=0)."""
     embedding_net = MLP(input_dim=64, hidden_dim=128, embedding_dim=1, n_layers=2) # 32 from X + 32 from Y
-    critic = ConcatCritic(embedding_net=embedding_net)
+    critic = ConcatCritic(network=embedding_net)
     scores, kl_loss = critic(x_data, y_data)
     assert scores.shape == (10, 10)
     assert kl_loss == 0.0
@@ -271,7 +271,7 @@ def test_concat_critic_with_variational_wrapper(x_data, y_data):
     """ConcatCritic wrapping MLP with VariationalWrapper returns positive KL."""
     base = MLP(input_dim=64, hidden_dim=128, embedding_dim=1, n_layers=2)
     wrapped = VariationalWrapper(base, embedding_dim=1)
-    critic = ConcatCritic(embedding_net=wrapped, use_variational=True)
+    critic = ConcatCritic(network=wrapped, use_variational=True)
     critic.train()
     scores, kl_loss = critic(x_data, y_data)
     assert scores.shape == (10, 10)
@@ -283,7 +283,7 @@ def test_build_critic_makes_the_concat_score_variational():
     params = dict(embedding_dim=8, hidden_dim=16, n_layers=1, input_dim_x=4, input_dim_y=4,
                   use_variational=True, encoder='mlp', max_rows_at_once=512)
     critic = build_critic('concat', params)
-    assert isinstance(critic.embedding_net, VariationalWrapper)
+    assert isinstance(critic.network, VariationalWrapper)
     critic.train()
     _, kl_loss = critic(torch.randn(6, 4), torch.randn(6, 4))
     assert kl_loss > 0.0
@@ -315,7 +315,7 @@ def test_critic_chunking_equivalency(critic_type):
     net_x = VariationalWrapper(base, embedding_dim=16)
     net_x.eval()
 
-    kwargs = {'embedding_net_x': net_x, 'use_variational': True}
+    kwargs = {'encoder': net_x, 'use_variational': True}
 
     if critic_type == "Hybrid":
         decision_head = MLP(input_dim=32, hidden_dim=16, embedding_dim=1, n_layers=1)
@@ -367,21 +367,21 @@ def critic_and_data(request, x_data, y_data):
     """Fixture to provide different critics and their corresponding data."""
     if request.param == "Separable":
         embedding_net = MLP(input_dim=32, hidden_dim=64, embedding_dim=16, n_layers=2)
-        critic = SeparableCritic(embedding_net_x=embedding_net)
+        critic = SeparableCritic(encoder=embedding_net)
         return critic, x_data, y_data
     elif request.param == "SeparableVariational":
         base = MLP(input_dim=32, hidden_dim=64, embedding_dim=16, n_layers=2)
         wrapped = VariationalWrapper(base, embedding_dim=16)
-        critic = SeparableCritic(embedding_net_x=wrapped, use_variational=True)
+        critic = SeparableCritic(encoder=wrapped, use_variational=True)
         return critic, x_data, y_data
     elif request.param == "Hybrid":
         embedding_net = MLP(input_dim=32, hidden_dim=64, embedding_dim=16, n_layers=2)
         decision_head = MLP(input_dim=32, hidden_dim=16, embedding_dim=1, n_layers=1)
-        critic = HybridCritic(embedding_net_x=embedding_net, decision_head=decision_head)
+        critic = HybridCritic(encoder=embedding_net, decision_head=decision_head)
         return critic, x_data, y_data
     elif request.param == "Concat":
         embedding_net = MLP(input_dim=64, hidden_dim=128, embedding_dim=1, n_layers=2)
-        critic = ConcatCritic(embedding_net=embedding_net)
+        critic = ConcatCritic(network=embedding_net)
         return critic, x_data, y_data
     raise ValueError(f"No critic is named {request.param!r}.")
 
@@ -413,14 +413,14 @@ def test_critic_get_embeddings(x_data, y_data):
     """Test that critics can expose their embeddings for spectral analysis."""
     # Test Separable
     net_x = MLP(input_dim=32, hidden_dim=64, embedding_dim=16, n_layers=1)
-    critic_sep = SeparableCritic(embedding_net_x=net_x, max_rows_at_once=5)
+    critic_sep = SeparableCritic(encoder=net_x, max_rows_at_once=5)
     zx, zy = critic_sep.get_embeddings(x_data, y_data)
     assert zx.shape == (10, 16)
     assert zy.shape == (10, 16)
 
     # Test Hybrid
     decision_head = MLP(input_dim=32, hidden_dim=16, embedding_dim=1, n_layers=1)
-    critic_hybrid = HybridCritic(embedding_net_x=net_x, decision_head=decision_head, max_rows_at_once=5)
+    critic_hybrid = HybridCritic(encoder=net_x, decision_head=decision_head, max_rows_at_once=5)
     zx_h, zy_h = critic_hybrid.get_embeddings(x_data, y_data)
     assert zx_h.shape == (10, 16)
     assert zy_h.shape == (10, 16)
@@ -623,8 +623,8 @@ class TestPerSideEncoders:
                       input_dim_x=12, input_dim_y=6, n_channels_x=6, n_channels_y=3,
                       custom_encoder=Marker, encoder_y='mlp')
         critic = build_critic('separable', params, Marker)
-        assert isinstance(critic.embedding_net_x, Marker)
-        assert not isinstance(critic.embedding_net_y, Marker)
+        assert isinstance(critic.encoder, Marker)
+        assert not isinstance(critic.encoder_y, Marker)
 
     def test_embedding_dim_y_needs_hybrid(self):
         from neural_mi import Model

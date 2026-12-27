@@ -28,10 +28,10 @@ from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.units import units_of
 from neural_mi.defaults import setting
 from neural_mi.estimators import has_log_n_ceiling
-from neural_mi.analysis.runner import Batch, drive
+from neural_mi.analysis.runner import Batch
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
-from neural_mi.messages import logger, signal_name, user_stacklevel
+from neural_mi.messages import logger, signal_name, user_stacklevel, warn_ignored_settings
 from neural_mi.places import listed_as, wrong_value
 from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import encoder_class
@@ -485,13 +485,6 @@ def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dic
     return out
 
 
-def run_dimensionality_analysis(x_data: torch.Tensor, settings: Dict[str, Any], y_data: Optional[torch.Tensor] = None,
-                                *, n_workers: int, **arguments) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """The MI against embedding dimension and the smallest dimension that carries it, run on its own with
-    ``n_workers`` worker processes for the fits (:func:`dimensionality_steps`, which lists the arguments)."""
-    return drive([dimensionality_steps(x_data, settings, y_data, **arguments)], n_workers=n_workers)[0]
-
-
 def dimensionality_steps(
     x_data: torch.Tensor,
     settings: Dict[str, Any],
@@ -597,15 +590,11 @@ def dimensionality_steps(
     unread = [name for name in ('channel_split_method', 'temporal_lag', 'first_side_channels')
               if y_data is not None and name in user_set]
     if unread:
-        warnings.warn(
-            f"These settings have no effect in this call and are ignored: "
-            f"{listed_as([f'dimensionality({name}=...)' for name in unread])} (with `y` every fit compares `x` and "
-            f"`y` and splits no channels).", UserWarning, stacklevel=user_stacklevel())
+        warn_ignored_settings(f"{listed_as([f'dimensionality({name}=...)' for name in unread])} (with `y` every fit "
+                              f"compares `x` and `y` and splits no channels)")
     # The lag belongs to the lagged split. Another split does not read it, and the call says so.
     if y_data is None and 'temporal_lag' in user_set and channel_split_method != 'lagged':
-        warnings.warn(
-            "These settings have no effect in this call and are ignored: dimensionality(temporal_lag=...) "
-            "(dimensionality(channel_split_method='lagged') only).", UserWarning, stacklevel=user_stacklevel())
+        warn_ignored_settings("dimensionality(temporal_lag=...) (dimensionality(channel_split_method='lagged') only)")
     if first_side_channels is not None and channel_split_method != 'random':
         raise ValueError(
             f"dimensionality(first_side_channels=...) gives one division of the channels of `x`. "

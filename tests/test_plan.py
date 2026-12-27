@@ -342,7 +342,7 @@ class TestAWindowContainsEverySampleStampedInsideIt:
 
 
 def _sampled(rate, seconds=40.0, start=0.0, clock=False, stamp=False):
-    """A continuous stream as ``(data, time, settings)``. With ``clock`` it carries a time vector, and
+    """A continuous stream as ``(data, time, settings)``. With ``clock`` it has time stamps, and
     otherwise a ``sample_rate``. With ``stamp`` each sample is its own time, so a window shows where it
     starts."""
     t = start + np.arange(int(seconds * rate)) / rate

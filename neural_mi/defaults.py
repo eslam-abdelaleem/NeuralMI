@@ -30,7 +30,8 @@ BASE_PARAMS_SCHEMA = {
     # tops early and falls.
     'patience': {'type': int, 'min': 0, 'default': 30},
     'units': {'type': str, 'default': 'bits'},
-    'verbose': {'type': bool, 'default': False},
+    # None keeps the level that nmi.set_verbosity set.
+    'verbose': {'type': (bool, type(None)), 'default': None},
     'show_progress': {'type': bool, 'default': True},
     # The call warns when it trains more networks than this, the runs of a permutation test included.
     'warn_networks_above': {'type': int, 'min': 1, 'default': 100},
@@ -189,11 +190,11 @@ BASE_PARAMS_SCHEMA = {
     'seed': {'type': (int, type(None)), 'min': 0, 'max': 2 ** 32 - 1, 'default': None},
 
     # Conservative epoch selection:
-    # 1.0 (default) → use the epoch where smoothed test MI is maximised.
-    # < 1.0          → use the first epoch where smoothed test MI ≥ peak_fraction * max_test_mi.
-    #                  This gives a more conservative train-MI estimate by avoiding the final
-    #                  noisy peak.  When < 1.0, the train MI at the actual peak epoch is also
-    #                  returned in details as 'train_mi_at_peak'.
+    # 1.0 (default) → the values are read at the epoch that epoch_selection_method picks.
+    # < 1.0          → they are read at the first epoch where the smoothed test MI ≥ peak_fraction * its
+    #                  maximum, when that epoch is the earlier one. This gives a more conservative train-MI
+    #                  estimate. The train MI at the epoch that epoch_selection_method picks is then in
+    #                  result.repeats as 'train_mi_at_peak'.
     'peak_fraction': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 1.0},
     # The epoch of the held-out curve at which the reported values are taken: the earliest at its top
     # ('plateau_start') or its maximum ('peak'). See neural_mi/training/epochs.py.
@@ -283,7 +284,6 @@ BASE_PARAMS_SCHEMA = {
     # 'cpu', store dataset tensors on CPU (default; safe for long sweeps).
     # 'auto', store on the compute device (faster repeated evaluation, e.g. coding_precision()).
     # Any explicit device string is also accepted.
-    # coding_precision() overrides this to 'auto' unless the user sets it explicitly.
     'dataset_device': {'type': (str, type(None)), 'default': 'cpu'},
 }
 
@@ -308,14 +308,13 @@ CHECK_SETTINGS = ('warn_scale_factor_above', 'warn_predictable_fraction_above', 
 # so that every configuration computes what a separate call with its settings computes (INTERNALS.md).
 PREPARATION_SETTINGS = ('use_input_scaling', 'use_random_window_offset')
 
-# The settings of each augmentation (Training(augmentation_params=...)) with their defaults. An augmentation given
-# as True takes every default, and one given as a dict takes the defaults of the settings that it leaves out.
-# A mask of width or height None covers up to a quarter of the width or of the height of the batch.
-# The settings of each augmentation (training/augmentations.py), each with its entry and its default. A probability
-# lies from 0 to 1. A padding and the width of a mask are whole numbers of pixels. The blur needs a kernel of at least
-# one pixel and a sigma above 0, because its kernel divides by sigma. The noise has a standard deviation of at least 0.
-# The range of the area of an erased rectangle and the range of a scale are pairs whose first value is no larger than
-# the second (training.augmentations.check_augmentations).
+# The settings of each augmentation (Training(augmentation_params=...), training/augmentations.py), each with its
+# entry and its default. An augmentation given as True takes every default, and one given as a dict takes the defaults
+# of the settings that it leaves out. A mask of width or height None covers up to a quarter of the width or of the
+# height of the batch. A probability lies from 0 to 1. A padding and the width of a mask are whole numbers of pixels.
+# The blur needs a kernel of at least one pixel and a sigma above 0, because its kernel divides by sigma. The noise has
+# a standard deviation of at least 0. The range of the area of an erased rectangle and the range of a scale are pairs
+# whose first value is no larger than the second (training.augmentations.check_augmentations).
 _PROBABILITY = {'type': float, 'min': 0.0, 'max': 1.0}
 AUGMENTATION_SETTINGS = {
     'random_flip_vertical': {'prob': {**_PROBABILITY, 'default': 0.5}},
@@ -399,6 +398,9 @@ RIGOROUS_SETTINGS = {
 }
 
 
+# The ways in which a permutation test moves X (PERMUTATION_SETTINGS['shuffle_method']).
+SHUFFLE_METHODS = ('circular', 'block')
+
 # The settings of the permutation test (config.Permutation, analysis/permutation.py). The defaults are 25
 # permutations and a warning below 20. From 20 permutations on, the smallest p-value that the test can report,
 # 1/(n_permutations + 1), lies below 0.05.
@@ -406,7 +408,7 @@ PERMUTATION_SETTINGS = {
     # The null trials. Each reruns the whole call.
     'n_permutations': {'type': int, 'min': 1, 'default': 25},
     # How X moves: 'circular' shifts it by one offset with wrap-around, 'block' reorders blocks of it.
-    'shuffle_method': {'type': str, 'choices': ('circular', 'block'), 'default': 'circular'},
+    'shuffle_method': {'type': str, 'choices': SHUFFLE_METHODS, 'default': 'circular'},
     # The share of the recording within which a circular shift counts as too close to zero.
     'min_shift_fraction': {'type': float, 'min': 0.0, 'below': 0.5, 'default': 0.1,
                            'reason': "A circular shift is drawn between that share of the recording and one minus it."},
@@ -414,8 +416,6 @@ PERMUTATION_SETTINGS = {
     'warn_permutations_below': {'type': int, 'min': 1, 'default': 20},
 }
 
-# The ways in which a permutation test moves X (PERMUTATION_SETTINGS['shuffle_method']).
-SHUFFLE_METHODS = PERMUTATION_SETTINGS['shuffle_method']['choices']
 
 
 def resolved(schema: Mapping[str, Dict[str, Any]], given: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:

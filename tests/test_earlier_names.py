@@ -14,7 +14,11 @@ import json
 import pathlib
 import re
 
+import pytest
+import torch
+
 import neural_mi as nmi
+from neural_mi.data.processors.continuous import sinc
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -67,6 +71,7 @@ EARLIER.update({
     'estimate_terms': 'estimates', 'combined_spread': None, 'base_params': 'the settings of a result',
     'mi_corrected': 'estimate', 'mi_estimate': 'estimate', 'variable_names_x': 'channel_names_x',
     'variable_names_y': 'channel_names_y', 'plot_bias_correction_fit': 'plot_rigorous_fit',
+    'embedding_net_x': 'encoder', 'embedding_net_y': 'encoder_y', 'embedding_net': 'network', 'output_units': 'units',
     'raw_results_df': 'trainings', 'corrected_result': 'fit', 'summary_df': 'dataframe',
 })
 
@@ -164,3 +169,18 @@ STREAM = re.compile(r"\bstreams?\b")
 def test_the_messages_say_signal_for_what_a_caller_passes():
     found = [where for where, text in _messages() if STREAM.search(text)]
     assert not found, "stream in a message, where the pages say signal:\n" + "\n".join(found)
+
+
+@pytest.mark.parametrize('build', [
+    lambda net: nmi.models.VariationalWrapper(net, 4, bias=True),
+    lambda net: nmi.models.SeparableCritic(embedding_net_x=net),
+    lambda net: nmi.models.SeparableCritic(net, embedding_net_y=net),
+    lambda net: nmi.models.HybridCritic(embedding_net_x=net, decision_head=net),
+    lambda net: nmi.models.ConcatCritic(embedding_net=net),
+    lambda net: sinc(None, None, None, half_window_x=1),
+], ids=['bias', 'embedding_net_x', 'embedding_net_y', 'embedding_net_x of hybrid', 'embedding_net',
+        'sinc half_window_x'])
+def test_an_argument_of_a_class_or_function_is_not_accepted_under_its_earlier_name(build):
+    """A renamed argument keeps no alias (CLAUDE.md, the decisions on the library, 3)."""
+    with pytest.raises(TypeError, match='unexpected keyword argument|missing .* required'):
+        build(torch.nn.Linear(4, 4))

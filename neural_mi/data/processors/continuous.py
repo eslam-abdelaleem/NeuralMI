@@ -8,7 +8,7 @@ from typing import Optional
 import numpy as np
 import torch
 
-from neural_mi.data.arrays import float_type_of, not_finite, not_finite_text
+from neural_mi.data.arrays import as_array, float_type_of, not_finite, not_finite_text
 from neural_mi.data.grid import (ONE_MISSING, PAUSE_TOLERANCE, nearest_samples, owned_samples, sample_clock,
                                  samples_in, stretches)
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
@@ -32,21 +32,21 @@ def previous(timestamps, values, target_times):
     return values[np.clip(np.searchsorted(timestamps, target_times, side='right') - 1, 0, len(timestamps) - 1)]
 
 
-def sinc(timestamps, values, target_times, half_window_x: int = SINC_HALF_WIDTH, period: Optional[float] = None):
-    """A weighted sum of the ``2 * half_window_x`` samples around each target time. The weights are a sinc
-    function under a Lanczos window that reaches ``half_window_x`` periods to each side, on the clock of the
+def sinc(timestamps, values, target_times, half_width: int = SINC_HALF_WIDTH, period: Optional[float] = None):
+    """A weighted sum of the ``2 * half_width`` samples around each target time. The weights are a sinc
+    function under a Lanczos window that reaches ``half_width`` periods to each side, on the clock of the
     period of the stream, so the stamps must lie on a regular clock. A dataset passes the period of the whole
     stream (``period``), so a part of a recording reads the clock of the whole. Without it the period is measured on
     ``timestamps`` (:func:`neural_mi.data.grid.sample_clock`)."""
     if period is None:
         period = sample_clock(len(timestamps), timestamps)[1]
-    first = np.searchsorted(timestamps, target_times, side='right') - half_window_x
-    if first.min() < 0 or first.max() + 2 * half_window_x > len(timestamps):
-        raise ValueError(f"The sinc kernel needs {half_window_x} samples on each side of every target time.")
+    first = np.searchsorted(timestamps, target_times, side='right') - half_width
+    if first.min() < 0 or first.max() + 2 * half_width > len(timestamps):
+        raise ValueError(f"The sinc kernel needs {half_width} samples on each side of every target time.")
     total, weight_sum = 0.0, 0.0
-    for step in range(2 * half_window_x):
+    for step in range(2 * half_width):
         d = (target_times - timestamps[first + step]) / period
-        w = np.where(np.abs(d) < half_window_x, np.sinc(d) * np.sinc(d / half_window_x), 0.0)[:, None]
+        w = np.where(np.abs(d) < half_width, np.sinc(d) * np.sinc(d / half_width), 0.0)[:, None]
         total, weight_sum = total + w * values[first + step], weight_sum + w
     return total / weight_sum
 
@@ -119,8 +119,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         ----------
         stream : Stream
             The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
-            data has the shape ``(n_samples, n_channels)``. Arrays with additional trailing dimensions are
-            flattened to ``(n_samples, n_channels * ...)``. Its time vector holds the stamp of each sample.
+            data has the shape ``(n_samples, n_channels)``. Its ``time`` has the time stamp of each sample.
             Without one, the stamps come from ``sample_rate`` or are the sample numbers. The windower reads
             ``sample_rate``, ``warn_period_deviation_above``, ``gap_factor``, ``warn_bridged_fraction_above`` and
             ``interpolation_method`` (``reference/PARAMETERS.md``).
@@ -132,13 +131,10 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         if isinstance(data, list):
             data = np.array(data)
         elif isinstance(data, torch.Tensor):
-            data = data.detach().cpu().numpy()
+            data = as_array(data)
 
         if data.ndim == 1:
             data = np.expand_dims(data, 1)  # (n_samples, 1)
-        elif data.ndim >= 3:
-            n_samples = data.shape[0]
-            data = data.reshape(n_samples, -1)
         self.data_orig = data  # (n_samples, n_channels)
 
         self.timestamps, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
@@ -157,16 +153,11 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
                     f"The first inter-sample interval "
                     f"({first_two:.6g}) differs from the median ({median:.6g}) by more "
                     f"than nmi.Continuous(warn_period_deviation_above={warn_period_deviation_above:g}) of the median. The windows read "
-                    f"the period {self.period:.6g}, the mean of the intervals of one period. Check your time vector for "
-                    f"boundary artifacts.",
+                    f"the period {self.period:.6g}, the mean of the intervals of one period. Check your time "
+                    f"stamps for boundary artifacts.",
                     UserWarning, stacklevel=user_stacklevel()
                 )
 
-        if len(self.timestamps) != self.data_orig.shape[0]:
-            raise ValueError(
-                f"The signal has {self.data_orig.shape[0]} samples and {len(self.timestamps)} timestamps. "
-                f"Give one time stamp for each sample."
-            )
         self.interpolation_method = settings['interpolation_method']
         check_interpolation(self.interpolation_method, self.gap_factor)
         self._kind = interpolation_kind(self.interpolation_method)
@@ -194,7 +185,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         self._valid = self._first_sample = None
         self.missing = self.outside = self.slipped = self.unowned = None
         self.created_values = self.filled_values = None
-        self.start_distance, self.slipped_windows = 0.0, 0
+        self.start_distance = 0.0
 
 
     def window_starts_end(self, window_size: float) -> float:
@@ -262,7 +253,6 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             self.slipped = valid & (count[last_at] > count[first_at])
         else:
             self.slipped = np.zeros(len(starts), dtype=bool)
-        self.slipped_windows = int(self.slipped.sum())
 
     def stamps_held(self, window: np.ndarray, place: np.ndarray) -> Optional[np.ndarray]:
         """The time stamp of the sample that each of the windows ``window`` holds at ``place``, counted in samples
@@ -370,7 +360,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             self.missing, self._valid = None, valid
         self.unowned = np.zeros(n_windows, dtype=bool)
         self.data = torch.tensor(data)
-        self.start_distance, self.slipped_windows = 0.0, 0
+        self.start_distance = 0.0
         self.slipped = np.zeros(n_windows, dtype=bool)
 
     def validate_window_coverage(self):

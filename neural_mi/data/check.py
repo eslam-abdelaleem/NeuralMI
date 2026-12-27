@@ -13,7 +13,7 @@ import numpy as np
 import torch
 
 from neural_mi.config import SIGNALS
-from neural_mi.data.arrays import not_finite, not_finite_text, refuse_not_finite
+from neural_mi.data.arrays import as_array, not_finite, not_finite_text, refuse_not_finite
 from neural_mi.defaults import CHECK_SETTINGS, setting
 from neural_mi.messages import logger, signal_name, streams_of_each_signal, user_stacklevel
 from neural_mi.data.processors import builds_its_rows
@@ -34,7 +34,7 @@ def _fmt(value: float) -> str:
 
 def _channel_view(chunk) -> np.ndarray:
     """A stretch of a stream with its channels as columns, without converting its type."""
-    array = chunk.detach().cpu().numpy() if torch.is_tensor(chunk) else np.asarray(chunk)
+    array = as_array(chunk)
     if array.ndim == 1:
         return array[:, None]
     if array.ndim == 2:
@@ -158,7 +158,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         scaled = bool((encoder_scales or {}).get(name, False))
         finite, mean, std, lowest, highest = _channel_moments(data, rows)
         if not finite.all():
-            # The call refused such values in the signals themselves (validation.refuse_values_that_are_not_finite),
+            # The call refused such values in the signals themselves (refuse_values_that_are_not_finite),
             # so a transform of the preprocessing made these.
             count, where = not_finite(data)
             raise ValueError(f"After its preprocessing, {signal_name(name)} holds {not_finite_text(count, where)}. "

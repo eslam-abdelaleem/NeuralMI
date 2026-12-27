@@ -105,9 +105,9 @@ def test_each_warning_differs_between_networks_only_in_its_numbers(diagnosis):
     """The library shows a message once per call and counts repeats that differ only in numbers."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        warn_about_curve(diagnosis, 3, 4, 6, 100, values=(1.0, 1.0, 0.8), band=(1, 9, 0.7, 1.2))
-        warn_about_curve(diagnosis, 17, 21, 6, 200, values=(2.5, 2.5, 1.5), band=(9, 40, 1.3, 2.4))
-        warn_about_curve('ok', 3, 4, 6, 100)
+        warn_about_curve(diagnosis, 4, 6, 100, values=(1.0, 1.0, 0.8), band=(1, 9, 0.7, 1.2))
+        warn_about_curve(diagnosis, 21, 6, 200, values=(2.5, 2.5, 1.5), band=(9, 40, 1.3, 2.4))
+        warn_about_curve('ok', 4, 6, 100)
     first, second = (str(w.message) for w in caught)
     assert _kind('UserWarning', first) == _kind('UserWarning', second)
 
@@ -116,8 +116,8 @@ def test_more_epochs_are_suggested_only_when_training_ran_to_its_limit():
     """A run that stopped before max_epochs had stopped improving, so its message suggests no more epochs."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        warn_about_curve('not_resolved', 3, 4, 6, 100, ran_to_limit=True)
-        warn_about_curve('not_resolved', 3, 4, 6, 100, ran_to_limit=False)
+        warn_about_curve('not_resolved', 4, 6, 100, ran_to_limit=True)
+        warn_about_curve('not_resolved', 4, 6, 100, ran_to_limit=False)
     limit, early = (str(w.message) for w in caught)
     assert 'More data, more epochs or another network may resolve it.' in limit
     assert 'More data or another network may resolve it.' in early and 'more epochs would not change it' in early
@@ -181,7 +181,7 @@ class TestEveryThresholdIsASetting:
     def test_the_flat_top_message_names_its_settings(self):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            warn_about_curve('flat_top', 17, 21, 6, 200, values=(1.0, 1.0, 0.7), band=(9, 40, 0.8, 1.3),
+            warn_about_curve('flat_top', 21, 6, 200, values=(1.0, 1.0, 0.7), band=(9, 40, 0.8, 1.3),
                              band_within_se=1.5, flat_top_change_fraction=0.25)
         text = str(caught[0].message)
         assert 'Evaluation(band_within_se=1.5)' in text and 'Evaluation(flat_top_change_fraction=0.25)' in text
@@ -301,7 +301,7 @@ class TestTheWarningsAboutTheValueRead:
     def test_a_curve_that_did_not_resolve_states_both_values(self, values, stated):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            warn_about_curve('not_resolved', 3, 4, 6, 100, values=values)
+            warn_about_curve('not_resolved', 4, 6, 100, values=values)
         assert stated in str(caught[0].message)
 
     @staticmethod
@@ -364,5 +364,5 @@ class TestTheWarningsAboutTheValueRead:
 def test_each_curve_warning_names_the_settings_that_decided_it(diagnosis, settings, named):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        warn_about_curve(diagnosis, 3, 4, 6, 100, **settings)
+        warn_about_curve(diagnosis, 4, 6, 100, **settings)
     assert all(text in str(caught[0].message) for text in named)

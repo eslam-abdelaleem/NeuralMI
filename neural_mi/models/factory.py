@@ -255,7 +255,7 @@ def library_encoders(settings: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
 
 def _window_of(settings: Dict[str, Any], side: str):
     """The length of the window of ``side``, its flattened size over its number of channels (a pair of them for a
-    compound input), or None without the two sizes."""
+    paired input), or None without the two sizes."""
     flat, channels = settings.get(f'input_dim_{side}'), settings.get(f'n_channels_{side}')
     if flat is None or channels is None:
         return None
@@ -391,13 +391,13 @@ def _library_critic(critic: str, settings: Dict[str, Any],
             # variational layer makes each score a Gaussian draw and its KL term
             # regularises the scores. There is no per-variable embedding here
             # for it to compress.
-            concat_net = VariationalWrapper(concat_net, 1, bias=values['use_bias'])
+            concat_net = VariationalWrapper(concat_net, 1, use_bias=values['use_bias'])
         # Each side scaled before the pair is formed, part by part for a pair X (_scaled_input).
         modes_x, mode_y = _scaling_modes(settings, len(_flat_x) if isinstance(_flat_x, tuple) else 1)
         scaling = ((_scaled_input(nn.Identity(), settings, 'x', modes_x, values['use_bias'], always=True),
                     _scaled_input(nn.Identity(), settings, 'y', (mode_y,), values['use_bias'], always=True))
                    if any(modes_x) or mode_y else None)
-        return ConcatCritic(embedding_net=concat_net, scaling=scaling, **critic_kwargs)
+        return ConcatCritic(network=concat_net, scaling=scaling, **critic_kwargs)
 
     # X sets the architecture and Y follows it unless given its own, the same
     # "unset means same as X" convention that a signal Y without settings follows. Naming
@@ -582,7 +582,7 @@ def _library_critic(critic: str, settings: Dict[str, Any],
             )
 
     # A class that names window_size gets the window length, the flattened size
-    # over the channel count (a pair of them for a compound input), so it need
+    # over the channel count (a pair of them for a paired input), so it need
     # not average over the window to stay independent of its length.
     for Model_, kwargs, side in ((Model_x, model_kwargs, 'x'), (Model_y, model_kwargs_y, 'y')):
         window = _window_of(settings, side)
@@ -629,10 +629,10 @@ def _library_critic(critic: str, settings: Dict[str, Any],
     # Optionally wrap with VariationalWrapper, works for every encoder type. A
     # shared encoder shares its variational heads as well.
     if use_variational:
-        net_x = VariationalWrapper(scaled_x, spec_x['embedding_dim'], bias=bias)
+        net_x = VariationalWrapper(scaled_x, spec_x['embedding_dim'], use_bias=bias)
         net_y = (net_x if use_shared_encoder and scaled_y is scaled_x
                  else VariationalWrapper.sharing(net_x, scaled_y) if use_shared_encoder
-                 else VariationalWrapper(scaled_y, spec_y['embedding_dim'], bias=bias))
+                 else VariationalWrapper(scaled_y, spec_y['embedding_dim'], use_bias=bias))
     else:
         net_x, net_y = scaled_x, scaled_y
 
@@ -649,7 +649,7 @@ def _library_critic(critic: str, settings: Dict[str, Any],
 
     # --- Critic Assembly ---
     if CRITICS[critic] is SeparableCritic:
-        return SeparableCritic(embedding_net_x=net_x, embedding_net_y=net_y, **critic_kwargs)
+        return SeparableCritic(encoder=net_x, encoder_y=net_y, **critic_kwargs)
     elif CRITICS[critic] is HybridCritic:
         # Hybrid concatenates the two embeddings before scoring, so the head's
         # input is their combined width and the two may differ.
@@ -661,4 +661,4 @@ def _library_critic(critic: str, settings: Dict[str, Any],
         _head_n_layers = settings.get('n_layers_head') or max(1, n_layers - 1)
         decision_head = MLP(input_dim=decision_head_input_dim, hidden_dim=_head_hidden_dim, embedding_dim=1,
                             n_layers=_head_n_layers, **head_settings)
-        return HybridCritic(embedding_net_x=net_x, embedding_net_y=net_y, decision_head=decision_head, **critic_kwargs)
+        return HybridCritic(encoder=net_x, encoder_y=net_y, decision_head=decision_head, **critic_kwargs)

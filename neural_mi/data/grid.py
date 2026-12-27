@@ -30,7 +30,7 @@ def samples_in(duration: float, period: float) -> int:
 
     A duration that is not a whole number of periods rounds up, so 0.5 s at 25 Hz spans 12.5 samples and
     holds 13. A ratio within a hundredth of a sample, or within a relative 1e-9, of a whole number counts as
-    that number, because a period is often measured. The period of a real 30 Hz time vector is
+    that number, because a period is often measured. The period of real time stamps at 30 Hz is
     0.03333333333333144, so 1 s is 30.000000000001705 such periods and holds 30 samples. The relative part
     keeps the 108000 samples of an hour of such a recording. The hundredth of a sample keeps the count of a
     clock whose stamps jitter, whose period is measured from them (:func:`sample_clock`).
@@ -74,11 +74,6 @@ def whole_at_least(value: float) -> int:
     return int(math.ceil(value))
 
 
-def whole_at_most(value: float) -> int:
-    """The greatest whole number at or below ``value``, with the tolerance of :func:`whole_at_least`."""
-    return -whole_at_least(-value)
-
-
 def whole_number(ratio: float) -> Optional[int]:
     """The whole number that ``ratio`` periods count as, or None. A ratio within a hundredth, or within a relative
     1e-9, of a whole number counts as that number (:func:`samples_in`)."""
@@ -91,7 +86,7 @@ def whole_number(ratio: float) -> Optional[int]:
 def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None) -> Tuple[np.ndarray, float]:
     """The time stamp of each sample of a stream and the period of its clock.
 
-    The stamps are ``time`` when the stream has a time vector, ``i / sample_rate`` when it has a sample rate,
+    The stamps are ``time`` when the stream has time stamps, ``i / sample_rate`` when it has a sample rate,
     and the sample numbers otherwise. The period is ``1 / sample_rate`` when the rate is given. Otherwise the
     median interval of the stamps finds the intervals of one period, those longer than half the median and no
     longer than 1.5 medians, and the period is their mean. The median of stamps with jitter is off by up to a
@@ -116,11 +111,11 @@ def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None)
 
 
 class WindowManager:
-    """Centralized manager for creating and aligning temporal windows."""
+    """The windows of one stream of a plan: their size and, once the plan attaches its grid of starts
+    (:func:`neural_mi.data.shifters.attach`), the start of each."""
 
-    def __init__(self, window_size, step_size=None, keep_every_window=False, in_single_precision=True):
+    def __init__(self, window_size, keep_every_window=False, in_single_precision=True):
         self.window_size = window_size
-        self.step_size = step_size  # None = step of one whole window, so windows tile
         # A plan that keeps every window of its grid (RowPlan(keep_every_window=True)) asks its windowers to keep
         # every window. A continuous windower marks a window without a sample of its own as missing.
         self.keep_every_window = keep_every_window
@@ -129,16 +124,9 @@ class WindowManager:
         # the caller.
         self.in_single_precision = in_single_precision
         # The plan attaches its grid of window starts (data.shifters.attach).
-        self.t_start = None
-        self.t_end = None
         self.window_times = None
         self.valid_windows = None
         self.n_windows = 0
-
-    def resolve_step(self):
-        """The step between two window starts in time units: ``step_size`` as given, or one window when it
-        is ``None`` (:func:`resolve_step_size`)."""
-        return resolve_step_size(self.window_size, self.step_size)
 
     def __len__(self):
         """len() will return however many valid windows there are"""
@@ -168,7 +156,7 @@ def resolve_step_size(window_size: float, step_size: Optional[float] = None,
     """The step between the starts of two windows, in the unit of ``window_size``.
 
     ``step_size`` is that distance, for every value above 0. ``step_fraction`` writes the step as a fraction
-    of ``window_size``, so ``step_fraction=0.25`` is an overlap of 75 % at every window size. A fraction above
+    of ``window_size``, so ``step_fraction=0.25`` is an overlap of 75% at every window size. A fraction above
     1 leaves samples between two windows unread. When neither is set, the step is one window and the windows
     tile the recording. Both settings write the same step, so a call that sets both is refused.
     """
@@ -245,6 +233,8 @@ def fitted_clock(stamps: np.ndarray, stretch: np.ndarray, period: float) -> np.n
 
 # A time between two samples reads the earlier one up to this share of a period after it (nearest_samples).
 EARLIER_UP_TO = 0.55
+# The rest of that period. It is written as a number of its own, because 1 - 0.55 is 0.44999999999999996.
+LATER_BELOW = 0.45
 
 
 def nearest_index(position: float) -> int:
@@ -281,8 +271,8 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretc
     clock = fitted_clock(stamps, stretch, period) if clock is None else np.asarray(clock, dtype=float)
     span = np.where(within, clock[right_at] - clock[left_at], 1.0)
     share = np.where(within, (times - clock[left_at]) / np.where(span > 0, span, 1.0), 0.0)
-    after_left = ~within & (left >= 0) & (times - clock[left_at] <= (0.55 + PAUSE_TOLERANCE) * period)
-    before_right = ~within & (right <= last) & (clock[right_at] - times < 0.45 * period)
+    after_left = ~within & (left >= 0) & (times - clock[left_at] <= (EARLIER_UP_TO + PAUSE_TOLERANCE) * period)
+    before_right = ~within & (right <= last) & (clock[right_at] - times < LATER_BELOW * period)
     on_left = np.where(within, share <= EARLIER_UP_TO, after_left)
     return np.where(on_left, left, right), within | after_left | before_right
 
@@ -307,7 +297,7 @@ def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch:
     clock = (fitted_clock(np.asarray(stamps, dtype=float), np.asarray(stretch), period) if clock is None
              else np.asarray(clock, dtype=float))
     sample = first[candidates]
-    distance = np.round(np.abs(times[candidates] - clock[sample]) / (1e-6 * period))
+    distance = np.round(np.abs(times[candidates] - clock[sample]) / (PAUSE_TOLERANCE * period))
     order = np.lexsort((-candidates, distance, sample))
     ranked = sample[order]
     owners = candidates[order][np.r_[True, ranked[1:] != ranked[:-1]]]
@@ -353,8 +343,8 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
         at, hit = nearest_samples(stamps, times, period, stretch, clock)
         if shorter:
             since = clock[np.clip(at, 0, len(stamps) - 1)] - times
-            hit = hit & (since >= -(0.55 + PAUSE_TOLERANCE) * window_size) \
-                & (since < (0.45 - PAUSE_TOLERANCE) * window_size)
+            hit = hit & (since >= -(EARLIER_UP_TO + PAUSE_TOLERANCE) * window_size) \
+                & (since < (LATER_BELOW - PAUSE_TOLERANCE) * window_size)
         return at, hit
 
     stretch_end = np.searchsorted(stretch, stretch, side='right') - 1     # the last sample of the stretch of each sample
@@ -419,8 +409,8 @@ def stream_period(proc_params, timestamps):
     """Seconds per sample for one stream, or ``None`` if the route that windows by sample number (``unfold``)
     cannot serve it.
 
-    ``sample_rate`` states the period outright, as long as the time vector of
-    the stream, when it has one, misses no sample. A time vector states it too,
+    ``sample_rate`` states the period outright, as long as the time stamps of
+    the stream, when it has them, miss no sample. Time stamps state it too,
     as long as the clock is regular: this route indexes a raw array by sample
     number and converts a window size into a sample count once, up front, so a
     clock with a gap in it has no single period that holds across the
@@ -438,7 +428,7 @@ def stream_period(proc_params, timestamps):
         # The stamps of a stream with a rate decide its route too. A missing sample sends it to the grid in time,
         # whatever gap_factor allows, because only the grid counts the windows that reach across one.
         return None if np.any(steps > (ONE_MISSING + PAUSE_TOLERANCE) * period) else period
-    if period <= 0 or not np.all(np.abs(steps - period) <= 1e-6 * period):
+    if period <= 0 or not np.all(np.abs(steps - period) <= PAUSE_TOLERANCE * period):
         return None
     return period
 

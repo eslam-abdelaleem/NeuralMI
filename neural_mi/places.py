@@ -70,7 +70,10 @@ WINDOW_KEYS = ('window_size', 'step_size', 'step_fraction')
 
 # The settings of the schema that are arguments of every function of a call. A grid does not vary them, and the rule
 # on names answers each as it answers n_workers.
-_ARGUMENTS_OF_THE_CALL = ('verbose', 'show_progress', 'device', 'warn_networks_above', 'seed')
+# Each has the type that the signature of a function gives it, and the signatures list them in this order
+# (quantities.SHARED).
+ARGUMENTS_OF_THE_CALL = {'warn_networks_above': int, 'seed': Optional[int], 'device': Optional[str],
+                         'verbose': Optional[bool], 'show_progress': bool}
 
 
 def grid_keys(function: str) -> Tuple[str, ...]:
@@ -82,7 +85,7 @@ def grid_keys(function: str) -> Tuple[str, ...]:
     signals = tuple(name for kind in PROCESSOR_PARAMS_SCHEMA for name in PROCESSOR_PARAMS_SCHEMA[kind]
                     if cuts or name not in WINDOW_KEYS)
     lags = 'lag' in FUNCTIONS.get(function, ())
-    schema = tuple(key for key in BASE_PARAMS_SCHEMA if key not in _ARGUMENTS_OF_THE_CALL and (lags or key != 'lag'))
+    schema = tuple(key for key in BASE_PARAMS_SCHEMA if key not in ARGUMENTS_OF_THE_CALL and (lags or key != 'lag'))
     return tuple(dict.fromkeys(schema + signals + OWN.get(function, ())))
 
 
@@ -154,6 +157,11 @@ def setting_with(name: str, value: Any) -> str:
     (:func:`setting_place`)."""
     place = setting_place(name)
     return place[:-len('...)')] + f"{value!r})" if place.endswith(')') else place[:-len('...')] + repr(value)
+
+
+def empty_list(name: str) -> str:
+    """The refusal of the list of values ``name`` that holds no value."""
+    return f"{name} is an empty list. It needs one value at least."
 
 
 def wrong_value(place: str, value: Any, what: str) -> str:

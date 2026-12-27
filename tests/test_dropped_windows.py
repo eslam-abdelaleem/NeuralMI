@@ -108,10 +108,9 @@ def test_a_window_that_reaches_outside_the_recording_is_counted_apart():
     stamps = np.arange(100.0)
     stream = resolve_stream(np.zeros((100, 1)), stamps, 'continuous', {'window_size': 5.0})
     dataset = ContinuousWindowDataset(stream)
-    manager = WindowManager(5.0, step_size=5.0)
+    manager = WindowManager(5.0)
     starts = np.array([-10.0, 10.0, 50.0, 98.0])
     manager.window_times, manager.n_windows = starts, len(starts)
-    manager.t_start, manager.t_end = -10.0, 103.0
     dataset.set_window_manager(manager)
     dataset.move_data_to_windows()
     valid = OrderedDict(x=dataset.validate_window_coverage())

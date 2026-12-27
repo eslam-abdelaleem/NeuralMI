@@ -218,7 +218,7 @@ def test_a_function_that_cuts_windows_warns_about_a_signal_without_a_clock_besid
     (nmi.Spikes(_SPIKES, bin_size=0), "nmi.Spikes\\(bin_size=...\\) of `x` must be a number above 0.0. It is 0."),
     (nmi.Continuous(_C, sample_rate=0), "nmi.Continuous\\(sample_rate=...\\) of `x` must be a number above 0.0. It is 0."),
     (nmi.Continuous(_C, timestamps=_T[::-1].copy()), "must increase from each sample to the next"),
-    (nmi.Continuous(_C, timestamps=_T[:-5]), "has 6000 samples and 5995 timestamps"),
+    (nmi.Continuous(_C, timestamps=_T[:-5]), "has 6000 samples and 5995 time stamps"),
     (nmi.Continuous(_C, timestamps=np.where(_T > 30, np.nan, _T)), "hold a value that is not a finite number"),
     (nmi.Continuous(None), "nmi.Continuous\\(\\) of `x` holds no data"),
     (nmi.Spikes(_SPIKES[0], bin_size=0.1), "must be a list with one 1-D array of spike times for each neuron"),

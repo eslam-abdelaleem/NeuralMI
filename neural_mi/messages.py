@@ -16,6 +16,7 @@ import logging
 import multiprocessing
 import os
 import sys
+import warnings
 from collections import OrderedDict
 from contextlib import contextmanager as _contextmanager
 from typing import Dict, Optional, Union
@@ -146,6 +147,12 @@ def user_stacklevel() -> int:
     if frame is not None and last_library is not None and file(frame).startswith(_WORKER_RUNNERS):
         return last_library
     return level
+
+def warn_ignored_settings(which: str) -> None:
+    """Warn about settings that the call does not read. ``which`` names them and says why."""
+    warnings.warn(f"These settings have no effect in this call and are ignored: {which}.", UserWarning,
+                  stacklevel=user_stacklevel())
+
 
 _VALID_VERBOSITY_LEVELS = {
     0: logging.CRITICAL, 1: logging.ERROR, 2: logging.WARNING,

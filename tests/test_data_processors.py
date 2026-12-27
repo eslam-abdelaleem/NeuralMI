@@ -21,7 +21,7 @@ def _stream(data, time=None, kind='continuous', **settings):
 # Fixtures for data generation
 @pytest.fixture
 def continuous_data():
-    """Generate continuous data and time vector."""
+    """Continuous data and their time stamps."""
     return np.random.randn(100, 2), np.arange(100)
 
 @pytest.fixture
@@ -31,7 +31,7 @@ def spike_data():
 
 @pytest.fixture
 def categorical_data():
-    """Generate categorical data and time vector."""
+    """Categorical data and their time stamps."""
     return np.random.randint(0, 3, size=(100, 2)), np.arange(100)
 
 # ContinuousWindowDataset Tests
@@ -563,7 +563,7 @@ class TestCreateDatasetDiagnostics:
 class TestSamplesIn:
     """The slot count has to survive a measured period's float error.
 
-    A real 30 Hz time vector's median gap is 0.03333333333333144, so
+    The median gap of real 30 Hz time stamps is 0.03333333333333144, so
     window_size / period is 30.000000000001705 and a bare ceil asked for a 31st
     slot the window does not contain, which put the boundary sample back into
     two windows at step_size = window_size.

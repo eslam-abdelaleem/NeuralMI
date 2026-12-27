@@ -13,7 +13,7 @@ import pytest
 
 from neural_mi.data.plan import check_window
 
-from neural_mi.data.grid import WindowManager, resolve_step_size, samples_in
+from neural_mi.data.grid import resolve_step_size, samples_in
 from neural_mi.data.plan import RowPlan, resolve_stream
 from neural_mi.data.processors import CategoricalWindowDataset, SpikeWindowDataset
 from neural_mi.data.processors.categorical import encode_categories, relabel_categorical_data
@@ -32,8 +32,8 @@ def test_samples_in():
     (1.0, 0.03333333333333144, 30), (3600.0, 0.03333333333330302, 108000),
 ])
 def test_a_window_takes_every_sample_stamped_inside_it(value, period, expected):
-    """The first four rows are four examples of the rule. The last two are measured periods of a
-    30 Hz time vector, of 300 s and of 3700 s."""
+    """The first four rows are four examples of the rule. The last two are measured periods of
+    time stamps at 30 Hz, of 300 s and of 3700 s."""
     assert samples_in(value, period) == expected
 
 
@@ -73,11 +73,6 @@ class TestResolveStepSize:
         (key, value), = kwargs.items()
         with pytest.raises(ValueError, match=rf"{key}=... must be a number above 0.0. It is {value}."):
             check_window({'window_size': 10, **kwargs})
-
-    def test_window_manager_agrees(self):
-        for window, step in [(10, None), (10, 0.5), (10, 5), (0.5, 0.25)]:
-            wm = WindowManager(window_size=window, step_size=step)
-            assert wm.resolve_step() == resolve_step_size(window, step)
 
 
 def test_a_step_fraction_steps_by_its_share_of_the_window():
@@ -359,11 +354,11 @@ class TestContinuousReslicePathMatchesTheGrid:
 
 
 class TestTheTwoRoutesReadTheSameClock:
-    """A time vector means the same thing on both routes of a row plan.
+    """Time stamps mean the same thing on both routes of a row plan.
 
         The grid in time reads the timestamps, so `window_size=1.0` is one
         second. The route by sample number converts a window size into a sample
-        count once, up front, and takes the sample period from the time vector
+        count once, up front, and takes the sample period from the time stamps
         when there is no `sample_rate`, so a 100 Hz recording gets windows a
         hundred samples wide and the streams are cut to a common duration.
     """

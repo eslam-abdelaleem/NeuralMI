@@ -13,7 +13,7 @@ the shifts are those of every other term, because they come from the same
 streams.
 
 Two routes cut the rows. Streams on a regular clock (continuous or
-categorical, with a ``sample_rate``, a regular time vector or neither) that
+categorical, with a ``sample_rate``, regular time stamps or neither) that
 start together and step together are windowed by sample number, each in its
 own samples, and every full window is a row. Any other plan (a spike stream,
 an irregular clock, clocks that start apart, streams whose whole-sample steps
@@ -59,9 +59,10 @@ from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (EARLIER_UP_TO, ONE_MISSING, PAUSE_TOLERANCE, WHOLE_TOLERANCE, WindowManager,
                                  common_period, edge_tolerance, nearest_index, offsets_inside, one_grid,
                                  refuse_mixed_streams, rows_line_up, sample_clock, samples_in, stream_period,
-                                 whole_number)
+                                 whole_at_least, whole_number)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
-from neural_mi.data.processors.categorical import ENCODINGS, READINGS, category_width, warn_if_encoding_is_wide
+from neural_mi.data.processors.categorical import (ENCODINGS, FAR_AFTER_SLOT, FAR_BEFORE_SLOT, READINGS, category_width,
+                                                 warn_if_encoding_is_wide)
 from neural_mi.data.processors.continuous import (AROUND, KINDS, ContinuousWindowDataset, SINC_HALF_WIDTH,
                                                   check_interpolation, interpolation_reach)
 from neural_mi.data.processors.spikes import sorted_trains, spike_population_extent
@@ -104,8 +105,6 @@ def select_channels(stream: Stream, indices) -> Stream:
     data = stream.data
     if isinstance(data, list):
         selected = [data[k] for k in indices]
-    elif getattr(data, 'ndim', None) == 2:
-        selected = data[:, list(indices)]
     else:
         selected = data[:, list(indices), ...]
     return replace(stream, data=selected)
@@ -133,13 +132,13 @@ def check_record_settings(record, where: str) -> None:
         check_value(where.replace('()', f"({name}=...)", 1), entries[name], value, RECORD_CHOICES.get(name))
 
 
-def resolve_stream(data, time=None, processor=None, params=None, where: str = 'the settings of the signal') -> Stream:
+def resolve_stream(data, time=None, processor=None, params=None) -> Stream:
     """A stream with every setting its processor takes, from ``params`` or the schema's default.
 
-    A setting that the processor does not take is refused with the message of the record of its kind. ``where``
-    names the settings in the message. The values of the settings were checked where the call first read them
-    (:func:`check_record_settings`, :func:`check_window` and ``validation.check_values``). The data of the stream have
-    a form that numpy reads (:func:`neural_mi.data.arrays.plain_numbers`).
+    A setting that the processor does not take is refused with the message of the record of its kind. The values of
+    the settings were checked where the call first read them (:func:`check_record_settings`, :func:`check_window` and
+    ``validation.check_values``). The data of the stream have a form that numpy reads
+    (:func:`neural_mi.data.arrays.plain_numbers`).
     """
     data = plain_numbers(data)
     if processor is None:
@@ -165,7 +164,7 @@ def _ragged(data) -> bool:
 
 
 def clock_of(record) -> Optional[np.ndarray]:
-    """The timestamps of a record as numbers, or None without them. A column of shape (samples, 1) gives one time
+    """The time stamps of a record as numbers, or None without them. A column of shape (samples, 1) gives one time
     for each sample, as a vector does. Time stamps that are no real numbers raise a ``TypeError``."""
     timestamps = getattr(record, 'timestamps', None)
     if timestamps is None:
@@ -206,13 +205,13 @@ def check_record(record, where: str) -> None:
         return
     n_samples = len(data)
     if clock.ndim != 1:
-        raise ValueError(f"The timestamps of {where} must give one time for each sample. They have the shape "
+        raise ValueError(f"The time stamps of {where} must give one time for each sample. They have the shape "
                          f"{clock.shape}.")
     if len(clock) != n_samples:
-        raise ValueError(f"{where} has {n_samples} samples and {len(clock)} timestamps. Each sample needs one "
-                         f"timestamp.")
+        raise ValueError(f"{where} has {n_samples} samples and {len(clock)} time stamps. Each sample needs one "
+                         f"time stamp.")
     if not np.all(np.isfinite(clock)):
-        raise ValueError(f"The timestamps of {where} hold a value that is not a finite number.")
+        raise ValueError(f"The time stamps of {where} hold a value that is not a finite number.")
     if n_samples > 1:
         _check_order(record, clock, where)
         check_rate(record, where)
@@ -240,9 +239,9 @@ def check_rate(record, where: str, rate: Optional[float] = None) -> None:
     differ = abs(1.0 / rate - measured) / measured
     if differ > RATE_TOLERANCE:
         raise ValueError(
-            f"{where} gives its period twice: {1.0 / rate:g} by sample_rate={rate:g} and {measured:g} by its timestamps. "
-            f"The two periods differ by {differ:.1%} of the period of the timestamps. They may differ by 1 % at most. "
-            f"Pass the timestamps alone, or a sample_rate that agrees with them.")
+            f"{where} gives its period twice: {1.0 / rate:g} by sample_rate={rate:g} and {measured:g} by its "
+            f"time stamps. The two periods differ by {differ:.1%} of the period of the time stamps. They may differ "
+            f"by {RATE_TOLERANCE:.0%} at most. Pass the time stamps alone, or a sample_rate that agrees with them.")
 
 
 def _check_channel_names(record, n_channels: int, where: str) -> None:
@@ -258,15 +257,15 @@ def _check_channel_names(record, n_channels: int, where: str) -> None:
 
 
 def _check_order(record, clock: np.ndarray, where: str) -> None:
-    """Refuse timestamps that go back. Labels that are read at their time stamps (``reading_method='timestamps'``)
+    """Refuse time stamps that go back. Labels that are read at their time stamps (``reading_method='timestamps'``)
     can share a time stamp. Their period (:func:`neural_mi.data.grid.sample_clock`) must then stay above 0, because
     a window has one slot for each period. Every other record is read on a clock, which has one sample at each time,
-    so its timestamps must increase."""
+    so its time stamps must increase."""
     steps = np.diff(clock)
     at_stamps = record.kind == 'categorical' and getattr(record, 'reading_method', None) == 'timestamps'
     if at_stamps:
         if np.any(steps < 0):
-            raise ValueError(f"The timestamps of {where} must not decrease from one label to the next.")
+            raise ValueError(f"The time stamps of {where} must not decrease from one label to the next.")
         if sample_clock(len(clock), clock, record.sample_rate)[1] <= 0:
             raise ValueError(
                 f"The period of the labels of {where} is 0, because half or more of the intervals between their "
@@ -281,7 +280,7 @@ def _check_order(record, clock: np.ndarray, where: str) -> None:
             f"them. nmi.Categorical(..., reading_method='clock') reads the labels on a clock and holds one sample "
             f"at each time. nmi.Categorical(..., reading_method='timestamps') reads each label at its time stamp, "
             f"so several labels can share one.")
-    raise ValueError(f"The timestamps of {where} must increase from each sample to the next.")
+    raise ValueError(f"The time stamps of {where} must increase from each sample to the next.")
 
 
 def _column(data):
@@ -358,7 +357,7 @@ def check_clocks(entries, label, over_time: bool = False, lagged: bool = False) 
              and (settings or {}).get('sample_rate') is None]
     if not clocked or not plain:
         return
-    fix = "Give it timestamps or a sample_rate, as in nmi.Continuous(data, sample_rate=...)."
+    fix = "Give it time stamps or a sample_rate, as in nmi.Continuous(data, sample_rate=...)."
     if over_time:
         raise ValueError(f"A function over time puts every signal on one grid in time. The signal "
                          f"{label(clocked[0])} has a clock. The signal {label(plain[0])} has none, so its samples "
@@ -390,25 +389,23 @@ def refuse_spike_times(argument: str, data) -> None:
                              f"nmi.Spikes({argument}, bin_size=...).")
 
 
-def resolve_streams(entries, where=None) -> 'OrderedDict[str, Stream]':
+def resolve_streams(entries) -> 'OrderedDict[str, Stream]':
     """Every stream of a call with every setting of its processor, resolved once.
 
     ``entries`` maps the name of each stream to its data, its clock, its processor and the settings that the
     caller gave, X first. Each processor then warns about what it does not read of the settings and the clock of a
-    stream. Two streams with the same processor, settings and kind of clock warn once. ``where(name)`` names the
-    settings of a stream in a message.
+    stream. Two streams with the same processor, settings and kind of clock warn once.
     """
     streams = OrderedDict()
     for name, (data, time, processor, params) in OrderedDict(entries).items():
-        streams[name] = resolve_stream(data, time, processor, params,
-                                       where(name) if where is not None else f"the settings of the signal {signal_name(name)}")
+        streams[name] = resolve_stream(data, time, processor, params)
     warned = []
     for stream in streams.values():
         record = PROCESSORS.get(stream.processor)
         key = (stream.processor, stream.params, stream.time is None, stream.written)
         if record is not None and record.warn is not None and key not in warned:
             warned.append(key)
-            record.warn(stream.params, stream.time, stream.written)
+            record.warn(stream.params, stream.written)
     return streams
 
 
@@ -782,8 +779,7 @@ class RowPlan:
         datasets = OrderedDict((name, create_single_dataset(s))
                                for name, s in self.streams.items())
         # Each stream reads its windows on a manager of its own, at the starts of the rows plus its lag.
-        managers = OrderedDict((name, WindowManager(self.window, step_size=self.step,
-                                                     keep_every_window=self.keep_every_window,
+        managers = OrderedDict((name, WindowManager(self.window, keep_every_window=self.keep_every_window,
                                                      in_single_precision=self.in_single_precision))
                                for name in datasets)
         lags = OrderedDict((name, float(s.lag)) for name, s in self.streams.items())
@@ -810,15 +806,14 @@ class RowPlan:
                     f"The signals share no stretch of time{_at_lag(lags)}. The latest of their starts is "
                     f"{max(origin, lower):.6g}. The earliest of their ends is {end:.6g}."
                 )
-            # As WindowManager.create_windows: every window within each stream's
-            # bound (processors.base.SampledStream), with one step left at the end
-            # for the shifts.
+            # Every window lies within each stream's bound (processors.base.SampledStream),
+            # with one step left at the end for the shifts.
             starts_end = float(min(ds.window_starts_end(self.window) - lags[name] for name, ds in datasets.items()))
             # Each start is origin + i * step, rounded once. np.arange(origin, ..., step) adds a step that is
             # rounded at the origin, so its starts drift: by 4.2e-8 s per window of 0.006 s at 1.7e9 s.
             if not np.isfinite(starts_end):
                 raise ValueError(_longer_than_a_stream(datasets, self.streams, self.window, self.step, lags))
-            first = max(0, int(np.ceil((lower - origin) / self.step - 1e-9)))
+            first = max(0, whole_at_least((lower - origin) / self.step))
 
             def windows_in(shift: bool) -> int:
                 """How many windows the grid has, with one step left at its end for a ``shift``."""
@@ -853,7 +848,7 @@ class RowPlan:
             if period:
                 distance = max(getattr(datasets[stream], 'start_distance', None) or 0.0 for stream in reads)
                 notes[name] = _samples_note(self.streams[moved], self.window, self.step, period, distance=distance,
-                                            fit=_fitting_step(periods), lag_samples=samples[moved])
+                                            fit=common_period(periods), lag_samples=samples[moved])
             elif self.streams[name].processor == 'spike' and self.streams[name].params.get('bin_size'):
                 notes[name] = _bins_note(self.window, self.streams[name].params['bin_size'])
         _say_samples(notes)
@@ -968,6 +963,13 @@ class RowPlan:
         stored = storage_device(device, dataset_device)
         return RowsDataset(placed(x, stored), placed(y, stored), shifter=shifter, identity=self.identity(),
                            retention=rows['retention'])
+
+    def record_drops(self, retention, drops) -> None:
+        """Record what the rows of this plan lost before the plan was built: ``retention``, the rows built and the rows
+        kept, and ``drops``, the loss of each signal. The rows of a quantity over time lose them as they are built from
+        their series (``data.offsets.offset_drops``)."""
+        self._retention, self._drop = retention, drops
+        self._filled = [d.filled for d in drops if d.filled is not None]
 
     def materialize(self) -> 'RowPlan':
         """The same rows, built once: a plan whose streams hold their rows at offset 0."""
@@ -1179,11 +1181,6 @@ def _warn_lag_on_windows(streams, lags) -> None:
         UserWarning, stacklevel=user_stacklevel())
 
 
-def _fitting_step(periods) -> Optional[float]:
-    """The smallest step that is a whole number of samples of every one of ``periods`` (:func:`common_period`)."""
-    return common_period(periods)
-
-
 @dataclass(frozen=True)
 class TermRows:
     """What a term's task receives: a plan and the streams its term reads."""
@@ -1377,7 +1374,8 @@ def _labels_off_clock(datasets, once) -> 'OrderedDict[str, Tuple[int, int]]':
                                                       other.max_samples_per_window - 1)) for other in others]
             held = [stamps for stamps in held if stamps is not None]
             if held:
-                beside = np.logical_and.reduce([np.abs(stamps - stamp) <= 1e-6 * ds.period for stamps in held])
+                beside = np.logical_and.reduce([np.abs(stamps - stamp) <= PAUSE_TOLERANCE * ds.period
+                                                for stamps in held])
             n_far, n_held = n_far + int(np.sum(~beside)), n_held + int(ds.filled_slots[rows].sum())
         out[name] = (n_far, n_held)
     return out
@@ -1391,7 +1389,8 @@ def warn_labels_off_clock(plan: 'RowPlan') -> None:
         if n_far:
             warnings.warn(
                 f"{n_far} of the {n_held} labels of the kept windows of the signal {signal_name(name)} are stamped "
-                f"far from the time of their slot (more than 0.8 slots before it or more than 0.7 slots after it). "
+                f"far from the time of their slot (more than {FAR_BEFORE_SLOT:g} slots before it or more than "
+                f"{FAR_AFTER_SLOT:g} slots after it). "
                 f"The call reads a categorical signal as samples on a clock. A label whose time stamp lies off that "
                 f"clock can then go into another window than the window that it is stamped in. "
                 f"{_settings_text(name, 'Categorical', {'reading_method': 'timestamps'})} reads each label at its "
@@ -1582,8 +1581,8 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
                          f"interpolation_method={d.interpolation!r} reads them between samples.")
             fills = True
     if over_time and fills:
-        parts.append("A filled row changes a quantity over time. In a test with 5 % of the samples filled by a "
-                     "line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16 %.")
+        parts.append("A filled row changes a quantity over time. In a test with 5% of the samples filled by a "
+                     "line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16%.")
     return ' '.join(parts)
 
 
@@ -1747,7 +1746,7 @@ def say_unread_samples(plan: 'RowPlan', moves: bool = True) -> None:
 
 
 def _stamps(stream: Stream) -> np.ndarray:
-    """A regular stream's time vector, as its processor reads it."""
+    """A regular stream's time stamps, as its processor reads them."""
     return sample_clock(len(stream.data), stream.time, stream.params.get('sample_rate'))[0]
 
 

@@ -61,16 +61,10 @@ def _find_linear_region(group: pd.DataFrame, max_fit_curvature_t: float,
     statistically distinguishable from zero.
 
     **Why a t-test on the curvature.**  The test is
-    ``|a2| / SE(a2) < max_fit_curvature_t``: is the quadratic coefficient
-    large compared with its own uncertainty?  Comparing the curvature with the
-    slope (``|a2/a1| < delta``) divides by a quantity that goes to zero exactly
-    when the data are cleanest. Measured, that ratio declared linearity on
-    linear data only 67% of the time, at a rate set by the amount of bias (79%
-    near zero bias, 100% at strong bias) and not by how linear the relation
-    was, and it accepted visibly curved data when a large slope masked the
-    curvature.  Normalising by ``SE(a2)`` is scale-free, needs no knowledge of
-    the MI scale, and is the standard nested-model comparison; it declares
-    linearity on linear data 100% of the time and still refuses curved data.
+    ``|a2| / SE(a2) < max_fit_curvature_t``. It compares the quadratic
+    coefficient with its own uncertainty, as the standard comparison of two
+    nested models does. The ratio has no unit, so the test needs no knowledge of
+    the scale of the MI.
 
     The dependent variable is ``train_mi`` (the training-partition MI at the
     best-generalising checkpoint).  Extrapolating to gamma → 0 gives I_true.
@@ -91,7 +85,7 @@ def _find_linear_region(group: pd.DataFrame, max_fit_curvature_t: float,
         The quadratic-fit quantities the decision was made on, for the returned
         set: ``curvature_coefficient`` (a2), ``curvature_se`` (SE of a2),
         ``curvature_t`` (the test statistic), and ``curvature_slope`` (a1).
-        Reported so the verdict can be audited instead of taken on trust.
+        They let a reader check the verdict.
     """
     gammas_to_fit = sorted(group['gamma'].unique())
     converged = False

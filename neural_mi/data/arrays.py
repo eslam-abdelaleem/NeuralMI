@@ -14,15 +14,11 @@ from neural_mi.places import wrong_value
 
 
 def ensure_cpu(data):
-    """Move *data* to CPU if it is a tensor on a non-CPU device.
+    """``data`` with its tensors in the main memory, as a worker process and numpy need them.
 
-    Multiprocessing workers receive data via pickle (spawn context), so all tensors must reside on CPU. CUDA and MPS shared-memory mechanisms are not available across process boundaries.  Call this on
-    every tensor before adding it to a Pool task tuple.
-
-    Non-tensor inputs (numpy arrays, None, etc.) are returned unchanged.
-    A tuple (BranchedEncoder's compound "X-role" data) is mapped over
-    element-wise, so a GPU/MPS-resident element inside it actually gets
-    moved before crossing the spawn boundary too.
+    A worker process receives its data by pickling, and a tensor of a GPU cannot cross to it. Call this on every
+    tensor that goes to a worker. A tensor on another device is copied to the CPU. A tuple is read part by part, as
+    the two parts of the input of a joint term are. Every other object is returned as it is.
     """
     if isinstance(data, tuple):
         return tuple(ensure_cpu(d) for d in data)
@@ -150,7 +146,7 @@ def not_finite(data, spike_times: bool = False, in_single_precision: bool = True
         counts = [int(np.size(times)) - int(finite(np.asarray(times, dtype=float)).sum()) for times in data]
     else:
         try:
-            values = data.detach().cpu().numpy() if torch.is_tensor(data) else np.asarray(data)
+            values = as_array(data)
         except (ValueError, TypeError):
             # Parts that form no single array, such as the two parts of the rows of a joint term, are read one by
             # one. Their channels are given by their place in each part.

@@ -96,7 +96,7 @@ def test_split_seed_isolates_the_split_from_other_draws():
         np.random.seed(0)
         np.random.standard_normal(extra_draws)
         net = MLP(input_dim=3, hidden_dim=8, embedding_dim=4, n_layers=1)
-        trainer = Trainer(SeparableCritic(embedding_net_x=net), lambda s, **k: s.mean(),
+        trainer = Trainer(SeparableCritic(encoder=net), lambda s, **k: s.mean(),
                           torch.optim.Adam(net.parameters(), lr=1e-3), torch.device('cpu'), split_seed=11)
         data = RowsDataset(torch.randn(300, 3), torch.randn(300, 3))
         return trainer.train(data, base_settings(dict(max_epochs=1, batch_size=32, verbose=False,

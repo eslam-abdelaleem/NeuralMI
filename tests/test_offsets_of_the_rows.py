@@ -212,8 +212,8 @@ class TestWhatTheCallSays:
         from neural_mi.training.epochs import warn_about_curve
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            warn_about_curve('not_resolved', 3, 3, None, 10, moved=True)
-            warn_about_curve('not_resolved', 3, 3, None, 10, moved=False)
+            warn_about_curve('not_resolved', 3, None, 10, moved=True)
+            warn_about_curve('not_resolved', 3, None, 10, moved=False)
         texts = [str(w.message) for w in caught]
         assert 'Training(use_random_window_offset=False)' in texts[0]
         assert 'use_random_window_offset' not in texts[1]

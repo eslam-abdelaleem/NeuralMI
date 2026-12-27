@@ -29,12 +29,12 @@ def _paths(critic):
 
 def test_mlp_encoders_take_the_path_by_default_and_the_heads_never():
     assert BASE_PARAMS_SCHEMA['use_linear_path']['default'] is True
-    assert _paths(build_critic('separable', _params())) == {'embedding_net_x', 'embedding_net_y'}
-    assert _paths(build_critic('hybrid', _params())) == {'embedding_net_x', 'embedding_net_y'}
+    assert _paths(build_critic('separable', _params())) == {'encoder', 'encoder_y'}
+    assert _paths(build_critic('hybrid', _params())) == {'encoder', 'encoder_y'}
     assert _paths(build_critic('concat', _params())) == set()
     assert _paths(build_critic('separable', _params(use_linear_path=False))) == set()
     branched = build_critic('separable', _params(difference_term=True, n_channels_x=(1, 1), input_dim_x=(5, 5)))
-    assert all(name.startswith('embedding_net_x.branches') or name == 'embedding_net_y'
+    assert all(name.startswith('encoder.branches') or name == 'encoder_y'
                for name in _paths(branched))
 
 
@@ -73,7 +73,7 @@ def test_the_concat_critics_block_scoring_keeps_an_open_path(monkeypatch):
     torch.manual_seed(0)
     net = MLP(21, 16, 1, 2, use_linear_path=True).eval()
     net.path_scale.data.fill_(0.7)
-    critic = critics.ConcatCritic(embedding_net=net).eval()
+    critic = critics.ConcatCritic(network=net).eval()
     x, y = torch.randn(7, 12), torch.randn(7, 9)
     with torch.no_grad():
         fast, _ = critic(x, y)

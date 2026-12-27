@@ -175,7 +175,7 @@ def _values_read(values: Optional[Tuple[float, float, float]], units: str) -> st
             f"{held:.4f} {units}. Only the held-out value is measured on rows that the network did not train on.")
 
 
-def warn_about_curve(diagnosis: str, epoch: int, plateau_start: int, reach: Optional[int], max_epochs: int,
+def warn_about_curve(diagnosis: str, plateau_start: int, reach: Optional[int], max_epochs: int,
                      units: str = default_of('units'), held_out: Optional[int] = None,
                      values: Optional[Tuple[float, float, float]] = None,
                      band: Optional[Tuple[int, int, float, float]] = None, *,
@@ -186,7 +186,7 @@ def warn_about_curve(diagnosis: str, epoch: int, plateau_start: int, reach: Opti
                      ran_to_limit: bool = True, moved: bool = False, log_n_ceiling: bool = True) -> None:
     """Warn when the diagnosis is not 'ok'. The texts differ between networks only in their numbers, so the
     library shows each kind once per call and counts the rest.
-    ``epoch`` is the epoch read. ``plateau_start`` is the epoch at which the plateau of the curve starts
+    ``plateau_start`` is the epoch at which the plateau of the curve starts
     (:func:`choose_epoch`). The 'too_fast' message states this epoch.
     ``held_out`` is the count of held-out rows the curve scores, given when it is smaller than one training
     batch (``split.too_few_held_out``), and each message then names it. For an estimator with ``log_n_ceiling`` the
@@ -507,7 +507,7 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
     # the curve did not resolve), each side's ceiling, and a held-out value far below the estimate. A curve that
     # never rose above zero has had its own message.
     if not (diagnosis == 'not_resolved' and all_negative):
-        warn_about_curve(diagnosis, read_ep, r.plateau_start, r.reach, r.max_epochs, units,
+        warn_about_curve(diagnosis, r.plateau_start, r.reach, r.max_epochs, units,
                          held_out=test_eval_rows if too_few_held_out(test_eval_rows or 0, rows.batch_size) else None,
                          values=(final_train_mi * scale, train_mi_raw * scale, held_at_read * scale),
                          band=(r.band[0], r.band[1], band[0] * scale, band[1] * scale),

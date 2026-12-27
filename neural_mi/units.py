@@ -24,19 +24,19 @@ def units_of(to_bits: bool) -> Tuple[float, str]:
 
 
 def mi_report_units(settings: Optional[Dict[str, Any]] = None,
-                    output_units: Optional[str] = None) -> Tuple[float, str]:
+                    units: Optional[str] = None) -> Tuple[float, str]:
     """Scale factor and label for reporting an internal MI value to the caller.
 
     Every MI in this library is computed in nats and converted to the caller's
-    ``output_units`` at the boundary. Anything that prints a value before that
+    ``units`` at the boundary. Anything that prints a value before that
     boundary, a warning or a log line, has to apply the same conversion, or the
     number it shows will not match the number the caller reads back.
 
     Parameters
     ----------
     settings : dict, optional
-        The run's ``settings``, which carries ``output_units``.
-    output_units : str, optional
+        The ``settings`` of the run. They have the setting ``units``.
+    units : str, optional
         Used directly when the caller has the value but not the dict.
 
     Returns
@@ -52,4 +52,4 @@ def mi_report_units(settings: Optional[Dict[str, Any]] = None,
     >>> f"{0.6931 * scale:.3f} {units}"
     '1.000 bits'
     """
-    return units_of((output_units or setting(settings or {}, 'units')) == 'bits')
+    return units_of((units or setting(settings or {}, 'units')) == 'bits')

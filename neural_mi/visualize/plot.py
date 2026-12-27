@@ -13,7 +13,6 @@ from numbers import Real
 import warnings
 
 import matplotlib.pyplot as plt
-import matplotlib.patches as patches
 import pandas as pd
 import numpy as np
 from matplotlib.ticker import MaxNLocator
@@ -264,7 +263,7 @@ def plot_sweep_curve(dataframe: pd.DataFrame, param_col: str, mean_col: str = 'e
                                 f" Its columns are {', '.join(map(str, dataframe.columns))}."))
     created_fig = ax is None
     if created_fig:
-        fig, ax = plt.subplots(1, 1, figsize=(8, 6))
+        _, ax = plt.subplots(1, 1, figsize=(8, 6))
 
     # The points stand in the order in which the heatmap and the bars draw the values of a key (_drawn_order). Values
     # that are numbers are the positions of the points. Other values, such as names, lists and True and False, have
@@ -365,7 +364,7 @@ def plot_sweep_heatmap(dataframe: pd.DataFrame, param_x: str, param_y: str,
     figsize = read_figsize(ax, kwargs, 'plot_sweep_heatmap()')
     created_fig = ax is None
     if created_fig:
-        fig, ax = plt.subplots(1, 1, figsize=figsize or (max(4, pivot.shape[1] * 0.9 + 1.5),
+        _, ax = plt.subplots(1, 1, figsize=figsize or (max(4, pivot.shape[1] * 0.9 + 1.5),
                                                           max(3, pivot.shape[0] * 0.7 + 1.0)))
 
     annot = kwargs.pop('annot', True)
@@ -440,7 +439,7 @@ def plot_sweep_bar(dataframe: pd.DataFrame, param_cols: list, mean_col: str = 'e
     figsize = read_figsize(ax, kwargs, 'plot_sweep_bar()')
     created_fig = ax is None
     if created_fig:
-        fig, ax = plt.subplots(1, 1, figsize=figsize or (max(6, len(df) * 0.6 + 1.5), 5))
+        _, ax = plt.subplots(1, 1, figsize=figsize or (max(6, len(df) * 0.6 + 1.5), 5))
 
     yerr = df[std_col] if std_col in df.columns else None
     color = kwargs.pop('color', 'steelblue')
@@ -591,7 +590,7 @@ def plot_rigorous_fit(trainings: pd.DataFrame, fit: Dict[str, Any],
     title = kwargs.pop('title', None)
     created_fig = ax is None
     if created_fig:
-        fig, ax = plt.subplots(1, 1, figsize=figsize or (8, 6))
+        _, ax = plt.subplots(1, 1, figsize=figsize or (8, 6))
 
     raw_color = 'gray' if color is None else color
     mean_color = 'black' if color is None else color
@@ -711,7 +710,7 @@ def plot_embeddings(
     if z.ndim != 2:
         raise ValueError(f"plot_embeddings(z=...) must be an array of shape (n_samples, embedding_dim). It has the "
                          f"shape {z.shape}.")
-    n_samples, embedding_dim = z.shape
+    embedding_dim = z.shape[1]
 
     if dim not in (2, 3):
         raise ValueError(f"plot_embeddings(dim=...) must be 2 or 3. It is {dim!r}.")

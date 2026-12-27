@@ -29,7 +29,7 @@ from neural_mi.training.split import held_out_rows
 def _trainer():
     torch.manual_seed(0)
     net = MLP(input_dim=3, hidden_dim=8, embedding_dim=4, n_layers=1)
-    trainer = Trainer(SeparableCritic(embedding_net_x=net), infonce_lower_bound,
+    trainer = Trainer(SeparableCritic(encoder=net), infonce_lower_bound,
                       torch.optim.Adam(net.parameters(), lr=1e-3), torch.device('cpu'))
     trainer.model.eval()          # as during evaluation: spectral norm stops updating, so scores are repeatable
     return trainer
@@ -117,7 +117,7 @@ class TestHeldOutRows:
         monkeypatch.setattr(Trainer, '_eval_blocks', spy)
         net = MLP(input_dim=3, hidden_dim=8, embedding_dim=4, n_layers=1)
         y_net = MLP(input_dim=2, hidden_dim=8, embedding_dim=4, n_layers=1)
-        trainer = Trainer(SeparableCritic(embedding_net_x=net, embedding_net_y=y_net), infonce_lower_bound,
+        trainer = Trainer(SeparableCritic(encoder=net, encoder_y=y_net), infonce_lower_bound,
                           torch.optim.Adam(list(net.parameters()) + list(y_net.parameters()), lr=1e-3),
                           torch.device('cpu'), split_seed=3)
         kwargs = {'max_epochs': 3, 'batch_size': 64, 'max_eval_rows': 100,

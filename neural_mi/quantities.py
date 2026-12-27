@@ -53,7 +53,8 @@ from neural_mi.config import (GROUPS, STEPS, Categorical, Continuous, Estimator,
                               Permutation, Preprocessing, Rigorous, Spikes, Split, Training, check_form)
 from neural_mi.defaults import ARGUMENTS, default_of
 from neural_mi.engine import run
-from neural_mi.places import function_place, grid_keys, grid_place, listed_as, name_error, register_function
+from neural_mi.places import (ARGUMENTS_OF_THE_CALL, function_place, grid_keys, grid_place, listed_as, name_error,
+                              register_function)
 from neural_mi.results import Results
 
 # A signal as a function takes it: an array or a tensor of samples or of rows built already, a list with one array
@@ -103,11 +104,7 @@ SHARED = (
     _shared('n_repeats', ARGUMENTS['n_repeats']['default'], int),
     _shared('equalize_rows', ARGUMENTS['equalize_rows']['default'], bool),
     _shared('n_workers', ARGUMENTS['n_workers']['default'], int),
-    _shared('warn_networks_above', default_of('warn_networks_above'), int),
-    _shared('seed', None, Optional[int]),
-    _shared('device', None, Optional[str]),
-    _shared('verbose', None, Optional[bool]),
-    _shared('show_progress', True, bool),
+    *(_shared(name, default_of(name), annotation) for name, annotation in ARGUMENTS_OF_THE_CALL.items()),
 )
 
 # The description of the shared arguments. The docstring of every function ends with it. A measurement leaves out
@@ -229,7 +226,7 @@ def _named(function):
     (:data:`SHARED`). Its signature gets every shared argument. Its docstring gets their description. Every call
     goes through one check before the engine sees it. A keyword that the function does not take stops the call
     with the message of the rule on a name that a place does not have. A function with a direction refuses signals
-    that are not named ``source`` and ``target``. Python refuses a missing argument, and the check refuses a signal
+    that are not named ``source`` and ``target``. The check refuses a missing argument and a signal
     passed as None. A group or a step that is not written in its one form stops the call, and so does a key of
     ``sweep_grid`` that the grid of the function does not take. The function is registered as a place of the rule
     (:mod:`neural_mi.places`).
@@ -546,7 +543,8 @@ def transfer_entropy(x: Optional[Signal] = None, *, source: Optional[Signal] = N
     lag : number or list, default=0
         Moves the source in time against the target. A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares the source with the
-        future of the target. A lag counts samples, or seconds with a ``sample_rate`` or a spike signal.
+        future of the target. A lag counts the steps of the grid of the function, so it is a whole
+        number. A step is a sample of a signal or a bin of a spike signal.
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
@@ -602,7 +600,8 @@ def conditional_transfer_entropy(x: Optional[Signal] = None, *, source: Optional
     lag : number or list, default=0
         Moves the source in time against the target and W. A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares the source with the
-        future of the target. A lag counts samples, or seconds with a ``sample_rate`` or a spike signal.
+        future of the target. A lag counts the steps of the grid of the function, so it is a whole
+        number. A step is a sample of a signal or a bin of a spike signal.
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
@@ -741,7 +740,7 @@ def directed_information_rate(*, source: Signal, target: Signal, history_window:
     history_window : int or list of int
         The history of both the source and the target, in steps. See :func:`active_information_storage` for a
         list. At ``history_window=0`` there is no past to condition on. The call then computes the MI of
-        ``mi(x, y, window_size=1)`` with one network and warns.
+        ``mi(source, target, window_size=1)`` with one network and warns.
     stride : int, default=1
         See :func:`active_information_storage`.
 

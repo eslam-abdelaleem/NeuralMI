@@ -83,7 +83,7 @@ class TestTheNetworks:
         """With encoder='resnet18' a parameter of the network changes after one training step."""
         torch.manual_seed(0)
         critic = _critic(encoder='resnet18')
-        network = _encoder(critic.embedding_net_x).backbone
+        network = _encoder(critic.encoder).backbone
         assert all(p.requires_grad for p in network.parameters())
         before = _state(network)
         with warnings.catch_warnings():
@@ -161,7 +161,7 @@ class TestFrozenNetworks:
         the head train."""
         torch.manual_seed(0)
         critic = _critic(encoder='resnet18', freeze_encoder=True, n_channels_x=1, input_dim_x=16 * 16)
-        frozen = _encoder(critic.embedding_net_x)
+        frozen = _encoder(critic.encoder)
         assert isinstance(frozen, FrozenEncoder)
         network = frozen.encoder.backbone
         norms = [m for m in network.modules() if isinstance(m, nn.BatchNorm2d)]
@@ -198,7 +198,7 @@ class TestFrozenEncoders:
         critic = build_critic('separable', {'input_dim_x': 6, 'n_channels_x': 6, 'input_dim_y': 2, 'n_channels_y': 2,
                                             'embedding_dim': 4, 'hidden_dim': 8, 'n_layers': 1, 'encoder_y': 'mlp',
                                             'use_input_scaling': False, 'freeze_encoder': True, **form})
-        frozen = _encoder(critic.embedding_net_x)
+        frozen = _encoder(critic.encoder)
         assert isinstance(frozen, FrozenEncoder)
         norms = [m for m in frozen.encoder.modules() if isinstance(m, nn.BatchNorm1d)]
         assert norms
@@ -211,21 +211,21 @@ class TestFrozenEncoders:
         critic = build_critic('separable', {'input_dim_x': 6, 'n_channels_x': 6, 'input_dim_y': 2, 'n_channels_y': 2,
                                             'embedding_dim': 4, 'hidden_dim': 8, 'n_layers': 1, 'encoder_y': 'mlp',
                                             'freeze_encoder_y': True})
-        assert isinstance(_encoder(critic.embedding_net_y), FrozenEncoder)
-        assert not any(isinstance(m, FrozenEncoder) for m in critic.embedding_net_x.modules())
+        assert isinstance(_encoder(critic.encoder_y), FrozenEncoder)
+        assert not any(isinstance(m, FrozenEncoder) for m in critic.encoder.modules())
 
     def test_a_y_side_without_an_encoder_of_its_own_follows_x(self):
         critic = build_critic('separable', {'input_dim_x': 6, 'n_channels_x': 6, 'input_dim_y': 2, 'n_channels_y': 2,
                                             'embedding_dim': 4, 'hidden_dim': 8, 'n_layers': 1,
                                             'freeze_encoder': True})
-        assert isinstance(_encoder(critic.embedding_net_x), FrozenEncoder)
-        assert isinstance(_encoder(critic.embedding_net_y), FrozenEncoder)
+        assert isinstance(_encoder(critic.encoder), FrozenEncoder)
+        assert isinstance(_encoder(critic.encoder_y), FrozenEncoder)
 
     def test_a_shared_encoder_is_frozen_once(self):
         critic = build_critic('separable', {'input_dim_x': 6, 'n_channels_x': 6, 'input_dim_y': 6, 'n_channels_y': 6,
                                             'embedding_dim': 4, 'hidden_dim': 8, 'n_layers': 1,
                                             'use_shared_encoder': True, 'freeze_encoder': True})
-        assert _encoder(critic.embedding_net_x) is _encoder(critic.embedding_net_y)
+        assert _encoder(critic.encoder) is _encoder(critic.encoder_y)
 
     @pytest.mark.parametrize('form', [{'encoder': 'mlp'}, {'custom_encoder': _UserEncoder}])
     def test_a_call_with_a_frozen_encoder_runs(self, form):

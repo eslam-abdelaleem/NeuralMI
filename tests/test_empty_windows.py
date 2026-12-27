@@ -184,7 +184,7 @@ class TestRetentionReporting:
 class TestMixedUnitWarning:
     """The warning about a signal without a clock beside one with a clock stays silent on correct usage.
 
-        An explicit time vector already puts the regular-grid side into real
+        Time stamps already put the regular-grid side into real
         seconds, so it counts as a shared unit, the same as `sample_rate`.
     """
 

@@ -18,7 +18,7 @@ def max_events_in_window(event_times: np.ndarray, window_size: float) -> int:
     Parameters
     ----------
     event_times : np.array
-        Array of event timestamps
+        Array of the time stamps of the events
     window_size : float
         Length of the time window in seconds/time units
         

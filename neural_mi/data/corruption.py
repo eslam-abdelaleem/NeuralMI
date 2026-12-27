@@ -19,10 +19,10 @@ def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: float = 0.
     `tau`, :math:`\\tau(\\lfloor v/\\tau \\rfloor + 1/2)`. ``'noise'`` adds an
     independent draw from :math:`U(-\\tau/2, \\tau/2)` to every held value.
 
-    An entry equal to `empty_value` holds no measurement: an unused spike-time
-    slot, an empty bin, or a gap the continuous processor padded with zeros. It
-    is left as it is, so corruption never creates activity where none was
-    recorded. Bin centres lie :math:`\\tau/2` away from every multiple of
+    An entry equal to `empty_value` is read as no measurement. An unused
+    spike-time slot and an empty bin have that value. A continuous sample can
+    have it as well. Such an entry is left as it is, so corruption never creates
+    activity where none was recorded. Bin centres lie :math:`\\tau/2` away from every multiple of
     :math:`\\tau`, so rounding never moves a held value onto an empty value of
     zero either, and the number of spikes stays the same.
 

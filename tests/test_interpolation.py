@@ -22,9 +22,8 @@ def _read(stamps, values, starts, window, **settings):
     stream = resolve_stream(np.asarray(values, dtype=float).reshape(len(stamps), -1), np.asarray(stamps, dtype=float),
                             'continuous', dict(window_size=window, **settings))
     dataset = ContinuousWindowDataset(stream)
-    manager = WindowManager(window, step_size=window)
+    manager = WindowManager(window)
     manager.window_times, manager.n_windows = np.asarray(starts, dtype=float), len(starts)
-    manager.t_start, manager.t_end = float(starts[0]), float(starts[-1]) + window
     dataset.set_window_manager(manager)
     dataset.move_data_to_windows()
     return dataset.data[:, 0, :].numpy(), dataset.validate_window_coverage(), dataset

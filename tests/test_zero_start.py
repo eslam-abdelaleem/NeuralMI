@@ -35,7 +35,7 @@ def _scores(critic, model='mlp', train=False):
 @pytest.mark.parametrize('model', ENCODERS)
 def test_every_encoder_gives_its_readout(model):
     critic = build_critic('separable', _params(encoder=model))
-    for net in (critic.embedding_net_x, critic.embedding_net_y):
+    for net in (critic.encoder, critic.encoder_y):
         assert isinstance(net.readout, torch.nn.Linear) and net.readout.out_features == 8
 
 
@@ -44,10 +44,10 @@ def test_the_separable_critic_starts_at_zero_with_every_encoder(model):
     critic = build_critic('separable', _params(encoder=model))
     assert torch.count_nonzero(_scores(critic, model)) == 0
     assert torch.count_nonzero(_scores(critic, model, train=True)) == 0
-    half = critic.embedding_net_x.readout.out_features // 2
-    assert torch.count_nonzero(critic.embedding_net_x.readout.weight[:half]) == 0
-    assert torch.count_nonzero(critic.embedding_net_y.readout.weight[half:]) == 0
-    assert torch.count_nonzero(critic.embedding_net_x.readout.weight[half:]) > 0
+    half = critic.encoder.readout.out_features // 2
+    assert torch.count_nonzero(critic.encoder.readout.weight[:half]) == 0
+    assert torch.count_nonzero(critic.encoder_y.readout.weight[half:]) == 0
+    assert torch.count_nonzero(critic.encoder.readout.weight[half:]) > 0
 
 
 @pytest.mark.parametrize('critic_type', ['hybrid', 'concat'])
@@ -80,8 +80,8 @@ def test_the_zeroed_rows_learn():
     loss = -(torch.diagonal(scores) - torch.logsumexp(scores, dim=1)).mean()
     loss.backward()
     optimizer.step()
-    half = critic.embedding_net_x.readout.out_features // 2
-    assert torch.count_nonzero(critic.embedding_net_x.readout.weight[:half]) > 0
+    half = critic.encoder.readout.out_features // 2
+    assert torch.count_nonzero(critic.encoder.readout.weight[:half]) > 0
     assert torch.count_nonzero(_scores(critic)) > 0
 
 
@@ -90,7 +90,7 @@ def test_a_custom_critic_starts_as_its_recipe_builds_it():
 
     def recipe(input_dim_x, input_dim_y, embedding_dim):
         net = MLP(input_dim_x, 16, embedding_dim, 2)
-        return SeparableCritic(embedding_net_x=net, embedding_net_y=MLP(input_dim_y, 16,
+        return SeparableCritic(encoder=net, encoder_y=MLP(input_dim_y, 16,
                                                                                             embedding_dim, 2))
     critic = build_critic('separable', _params(custom_critic=recipe))
     assert torch.count_nonzero(_scores(critic)) > 0

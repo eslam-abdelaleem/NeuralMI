@@ -53,7 +53,7 @@ def test_build_critic_custom_embedding_minimal_signature():
     critic = build_critic('separable', DUMMY_EMBEDDING_PARAMS,
                           custom_encoder=MinimalCustom)
     assert isinstance(critic, SeparableCritic)
-    assert isinstance(critic.embedding_net_x, MinimalCustom)
+    assert isinstance(critic.encoder, MinimalCustom)
 
 
 def test_build_critic_custom_embedding_input_style_channels():
@@ -81,7 +81,7 @@ def test_build_critic_custom_embedding_input_style_channels():
     # DUMMY_EMBEDDING_PARAMS: n_channels_x=2 (raw channels), input_dim_x=10
     # (flattened n_channels*window_size) -- input_style='channels' must
     # select the former, not the latter.
-    assert critic.embedding_net_x.input_dim == 2
+    assert critic.encoder.input_dim == 2
 
 
 def test_build_critic_lru():
@@ -89,9 +89,9 @@ def test_build_critic_lru():
     critic = build_critic('separable', params)
     assert isinstance(critic, SeparableCritic)
     from neural_mi.models.embeddings import LRUEncoder
-    assert isinstance(critic.embedding_net_x, LRUEncoder)
+    assert isinstance(critic.encoder, LRUEncoder)
     x = torch.randn(3, 2, 5)  # (batch, n_channels_x, window_size)
-    out = critic.embedding_net_x(x)
+    out = critic.encoder(x)
     assert out.shape == (3, DUMMY_EMBEDDING_PARAMS['embedding_dim'])
 
 
@@ -103,10 +103,11 @@ def test_build_critic_branches_a_difference_term_with_the_x_encoder():
     pair = build_critic('separable', {**base, 'n_channels_x': (3, 2), 'input_dim_x': (3 * 7, 2 * 4)})
     alone = build_critic('separable', {**base, 'n_channels_x': 2, 'input_dim_x': 2 * 7})
     for critic, n in ((pair, 2), (alone, 1)):
-        net = critic.embedding_net_x
+        net = critic.encoder
         assert isinstance(net, BranchedEncoder) and len(net.branches) == n
         assert all(isinstance(b, LSTM) for b in net.branches)
-    assert pair.embedding_net_x((torch.randn(3, 3, 7), torch.randn(3, 2, 4))).shape == (3, DUMMY_EMBEDDING_PARAMS['embedding_dim'])
+    embedded = pair.encoder((torch.randn(3, 3, 7), torch.randn(3, 2, 4)))
+    assert embedded.shape == (3, DUMMY_EMBEDDING_PARAMS['embedding_dim'])
 
 
 def test_build_critic_unknown_encoder_lists_options():
@@ -153,7 +154,7 @@ class TestBias:
         """
         params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False, encoder=model, **kw)
         critic = build_critic('separable', params)
-        net = critic.embedding_net_x
+        net = critic.encoder
         torch.manual_seed(0)
         with torch.no_grad():
             for prm in net.parameters():
@@ -195,7 +196,7 @@ class TestDeepSets:
     def _net(self, **overrides):
         params = dict(DUMMY_EMBEDDING_PARAMS, encoder='deepsets', n_channels_x=3, n_channels_y=3)
         params.update(overrides)
-        return build_critic('separable', params).embedding_net_x
+        return build_critic('separable', params).encoder
 
     def test_builds_and_forwards(self):
         net = self._net()
