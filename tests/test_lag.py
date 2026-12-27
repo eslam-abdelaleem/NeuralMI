@@ -132,14 +132,13 @@ class TestLagShiftWindows:
 # --- Task Routing Tests ---
 
 def test_task_parameter_routing():
-    """Proves that run_training_task correctly passes new parameters to the Trainer."""
+    """run_training_task passes the settings of its task to the trainer."""
     from neural_mi.analysis.task import Task, run_training_task
     
     # Dummy data
     x_data = torch.randn(10, 2)
     y_data = torch.randn(10, 2)
     
-    # The new parameters we want to test
     params = {
         'critic': 'separable',
         'learning_rate': 0.01,
@@ -156,7 +155,7 @@ def test_task_parameter_routing():
         'kernel_size': 3,
         'use_bidirectional': False,
         'n_heads': 4,
-        # Our newly wired parameters:
+        # The two settings that the test reads at the trainer:
         'max_eval_rows': 42,
         'track_embedding_spectrum': True,
     }
@@ -178,7 +177,6 @@ def test_task_parameter_routing():
         # The settings that the task passed to trainer.train, the second argument after the dataset
         settings = mock_train.call_args[0][1]
 
-        # Assert the new parameters made it through the pipeline
         assert settings['max_eval_rows'] == 42
         assert settings['track_embedding_spectrum'] is True
 

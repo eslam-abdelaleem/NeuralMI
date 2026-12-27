@@ -33,9 +33,6 @@ class TestPairwiseMI:
         results = nmi.mi(x, pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1)
         for col in ('channel_x', 'channel_y', 'estimate_mean', 'estimate_std'):
             assert col in results.dataframe.columns, f"Missing column: {col}"
-        assert 'mi_estimate' not in results.dataframe.columns, (
-            "The per-pair column is 'estimate_mean', as in every analysis."
-        )
 
     def test_pairwise_cross_returns_full_matrix(self):
         """With x_data and y_data → (n_ch_x × n_ch_y) pairs."""

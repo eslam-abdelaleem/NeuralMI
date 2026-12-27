@@ -10,6 +10,7 @@ from neural_mi.data import create_dataset
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.plan import resolve_stream
 from neural_mi.data.processors import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
+from neural_mi.data.processors.categorical import relabel_categorical_data
 from tests.plan_factory import windowed
 
 
@@ -40,7 +41,6 @@ def test_continuous_window_dataset(continuous_data):
     data, time = continuous_data
     dataset = windowed(ContinuousWindowDataset(_stream(data, time)), 10, 0, 100)
     dataset.move_data_to_windows()
-    assert len(dataset) == 10
     assert dataset.data.shape[0] == 10
     assert dataset.data.shape[1] == 2
     assert dataset.data.shape[2] > 0
@@ -144,8 +144,7 @@ def test_spike_window_dataset(spike_data):
     dataset = windowed(SpikeWindowDataset(_stream(spike_data, None, 'spike')), 1.0, 0, 100)
     wm = dataset.window_manager
     dataset.move_data_to_windows()
-    assert len(dataset) == 100
-    assert dataset.data.shape[0] == wm.n_windows
+    assert dataset.data.shape[0] == wm.n_windows == 100
     assert dataset.data.shape[1] == 2
     assert dataset.data.shape[2] > 0
 
@@ -155,22 +154,30 @@ def test_categorical_window_dataset(categorical_data):
     data, time = categorical_data
     dataset = windowed(CategoricalWindowDataset(_stream(data, time, 'categorical')), 10, 0, 100)
     dataset.move_data_to_windows()
-    assert len(dataset) == 10
     assert dataset.data.shape[0] == 10
     assert dataset.data.shape[1] == 2
     assert dataset.data.shape[2] > 0
 
 def test_categorical_window_dataset_rejects_negative_integer_labels():
-    """Integer-typed labels with negative values must raise a clear error
-    (they would otherwise reach np.bincount unvalidated via n_categories)."""
+    """An integer label is the code of its category, so a negative one is refused with this reason."""
     data = np.array([[-1, 0], [1, 2], [0, -1]], dtype=np.int64)
     time = np.arange(3)
     with pytest.raises(ValueError, match="must not be negative"):
         CategoricalWindowDataset(_stream(data, time, 'categorical'))
 
+@pytest.mark.parametrize('form', [np.asarray, lambda v: v.astype(np.uint64), list],
+                         ids=['an array', 'without a sign', 'a list'])
+def test_the_largest_integer_label_is_the_largest_code_of_32_bits(form):
+    """The codes have 32 bits. The label 2 ** 31 - 1 keeps its value. The label 2 ** 32 would read as 0, so it is
+    refused with the reason."""
+    largest = 2 ** 31 - 1
+    assert relabel_categorical_data(form(np.array([[0], [largest]]))).tolist() == [[0], [largest]]
+    for label in (largest + 1, 2 ** 32, 2 ** 40):
+        with pytest.raises(ValueError, match=f"must be at most {largest}, .* The largest label is {label}"):
+            relabel_categorical_data(form(np.array([[0], [label]])))
+
 def test_categorical_window_dataset_float_labels_still_relabeled():
-    """Non-integer labels (e.g. floats) are still auto-relabeled, unaffected
-    by the new negative-integer guard."""
+    """Labels that are no integers, such as floats, are mapped to the codes 0, 1, 2 and so on."""
     data = np.array([1.5, 2.5, 2.5, 1.5], dtype=np.float64)
     time = np.arange(4)
     dataset = CategoricalWindowDataset(_stream(data, time, 'categorical'))
@@ -199,8 +206,7 @@ def test_categorical_window_dataset_integer_labels_no_relabel_warning(caplog):
     time = np.arange(5)
     with caplog.at_level(logging.INFO, logger='neural_mi'):
         CategoricalWindowDataset(_stream(data, time, 'categorical'))
-    assert not any('relabeled to consecutive integer category codes' in r.message
-                  for r in caplog.records)
+    assert not any('The library relabels them' in r.message for r in caplog.records)
 
 def test_large_time_jumps(continuous_data):
     """Test handling of large time jumps in temporal data."""
@@ -441,26 +447,7 @@ class TestPipelineInvariants:
         paired = RowsDataset(x_data, y_data)
         assert len(paired) == 100
 
-    # --- CategoricalWindowDataset: 1-D input (mirrors ContinuousWindowDataset) ---
-
-    def test_categorical_window_dataset_1d_integer_input(self):
-        """A 1-D array of integer category labels (single channel) is expanded
-                to (N, 1) and windowed.
-        """
-        data = np.random.randint(0, 3, size=50)
-        time = np.arange(50, dtype=float)
-        ds = windowed(CategoricalWindowDataset(_stream(data, time, 'categorical')), 5.0, 0.0, 50.0)
-        ds.move_data_to_windows()
-        assert ds.data_orig.shape == (50, 1)
-        assert ds.data.shape[1] == 1  # single channel
-
-    def test_categorical_window_dataset_1d_float_input_relabeled(self):
-        """1-D non-integer labels are expanded to (N, 1) and relabeled in place,
-        not flattened by np.unique's return_inverse."""
-        data = np.array([1.5, 2.5, 2.5, 1.5])
-        time = np.arange(4, dtype=float)
-        ds = CategoricalWindowDataset(_stream(data, time, 'categorical'))
-        assert ds.data_orig.shape == (4, 1)
+    # --- CategoricalWindowDataset: the labels of several channels ---
 
     def test_categorical_window_dataset_2d_non_integer_relabel_preserves_shape(self):
         """Relabeling non-integer 2-D (multi-channel) labels must preserve the

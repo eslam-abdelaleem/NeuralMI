@@ -2,9 +2,11 @@
 """The spectrum of the embeddings and its metrics (neural_mi/training/spectrum.py).
 """
 
+import pytest
 import torch
 import numpy as np
-from neural_mi.training.spectrum import compute_cross_covariance_spectrum, compute_spectral_metrics
+from neural_mi.training.spectrum import (WHITENING_METHODS, compute_cross_covariance_rotation,
+                                         compute_cross_covariance_spectrum, compute_spectral_metrics)
 
 
 # --- Spectral Metric Tests ---
@@ -43,3 +45,18 @@ def test_spectral_metrics_uniform_dimensions():
 
     assert np.isclose(metrics['participation_ratio_singular'], 4.0)
     assert np.isclose(metrics['participation_ratio_eig'],4.0)
+
+
+@pytest.mark.parametrize('value', [np.nan, np.inf])
+@pytest.mark.parametrize('whitening', WHITENING_METHODS)
+def test_embeddings_that_are_not_all_finite_have_a_decomposition_of_nan(whitening, value):
+    """A network that diverged gives such embeddings. Every value is NaN, in the shapes that finite embeddings give.
+    The participation ratios are NaN as well."""
+    rng = np.random.default_rng(0)
+    zx, zy = rng.normal(size=(50, 4)), rng.normal(size=(50, 3))
+    finite = compute_cross_covariance_rotation(zx, zy, whitening)
+    zx[7, 1] = value
+    result = compute_cross_covariance_rotation(zx, zy, whitening)
+    assert {name: v.shape for name, v in result.items()} == {name: v.shape for name, v in finite.items()}
+    assert all(np.isnan(v).all() for v in result.values())
+    assert np.isnan(list(compute_spectral_metrics(result['singular_values']).values())).all()

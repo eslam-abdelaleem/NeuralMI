@@ -697,9 +697,9 @@ class TestLegsShareOneShift:
 
     def test_the_sequence_is_reproducible_from_the_seed(self):
         """Same seed, same shifts; a different seed moves them."""
-        from neural_mi.data.shifters import WindowShifter
+        from neural_mi.data.shifters import BundleShifter, stream_spec
         raw = torch.arange(400, dtype=torch.float32).reshape(400, 1)
-        shifter = WindowShifter(raw, 10, 10)
+        shifter = BundleShifter({'x': stream_spec(raw, 10, 10)}, shift=True, offsets=[float(k) for k in range(10)])
 
         def draw(seed):
             gen = torch.Generator()

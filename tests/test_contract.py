@@ -303,7 +303,7 @@ def test_a_grid_key_that_changes_nothing_is_refused(grid, analysis, extra, error
         _call(analysis, x, y, w, sweep_grid=grid, **_COMMON, **extra)
 
 
-def test_renamed_config_fields_are_swept_under_their_schema_names():
+def test_a_grid_over_the_method_of_the_split_names_its_column():
     x, y, _ = _data()
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')

@@ -91,10 +91,11 @@ def _holds(values: np.ndarray, letters: str, kinds: tuple) -> bool:
 
 
 def _runs(read) -> bool:
-    """Whether ``read`` runs on values of their type."""
+    """Whether ``read`` runs on values of their type. A whole number beyond the range of a float does not read as a
+    float."""
     try:
         read()
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
     return True
 
@@ -159,7 +160,7 @@ def not_finite(data, spike_times: bool = False, in_single_precision: bool = True
             # Data of objects, such as a list that holds None, is read as numbers. None is then NaN.
             try:
                 values = values.astype(float)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return 0, []
         if not np.issubdtype(values.dtype, np.inexact):
             return 0, []
@@ -194,9 +195,11 @@ def refuse_not_finite(named: str, data, spike_times: bool = False, in_single_pre
                       labels: bool = False) -> None:
     """Stop when ``data`` holds what is no real number (:func:`refuse_values_that_are_no_numbers`) or a value that is
     NaN or infinite (:func:`not_finite`). The message gives the argument that took the data, the count of such values
-    and their channels. ``named`` is the argument as the message writes it, as in '`x`'."""
+    and their channels. ``named`` is the argument as the message writes it, as in '`x`'. ``labels`` says that the
+    values are the labels of a categorical signal. The rows are built from the codes of the labels, so a label can
+    lie beyond the range of 32 bits."""
     refuse_values_that_are_no_numbers(named, data, spike_times, labels)
-    count, channels = not_finite(data, spike_times, in_single_precision)
+    count, channels = not_finite(data, spike_times, in_single_precision and not labels)
     if count:
         what = 'spike time' if spike_times else 'value'
         raise ValueError(f"{named} holds {not_finite_text(count, channels, spike_times)}. Remove "

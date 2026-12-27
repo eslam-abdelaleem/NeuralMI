@@ -44,6 +44,7 @@ def scalar(value: Any) -> Any:
 
 
 def finite(value) -> bool:
+    """Whether an entry of a result has a value: a number or a recording, and neither None nor NaN."""
     return value is not None and not (isinstance(value, float) and math.isnan(value))
 
 
@@ -93,7 +94,8 @@ def _ladder_and_fit(trainings: pd.DataFrame, rep: pd.Series):
 
 
 def _draw_training(result, ax, panel):
-    """The held-out curve of each repeat, with the chosen epoch marked."""
+    """The held-out curve of each repeat, with the chosen epoch marked. A repeat whose network failed to train has
+    no curve."""
     runs, colours, units, kwargs = panel.repeats, panel.colours, panel.units, panel.kwargs
     _reads(kwargs, 'a training curve', 'title')
     if (runs is None or runs.empty or 'test_mi_history' not in runs.columns
@@ -112,6 +114,8 @@ def _draw_training(result, ax, panel):
         )
     index_col = 'repeat_id' if 'repeat_id' in runs.columns else None
     for i, (_, rep) in enumerate(runs.iterrows()):
+        if not finite(rep['test_mi_history']):
+            continue
         history = list(rep['test_mi_history'])
         colour = colours[i % len(colours)]
         label = 'Test MI' if len(runs) == 1 else f"repeat {rep[index_col]}"

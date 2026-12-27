@@ -115,7 +115,7 @@ class TestTheNetworks:
                    model=Model(encoder='resnet18', embedding_dim=4, hidden_dim=8, n_layers=1),
                    training=Training(max_epochs=1, batch_size=20), seed=0, show_progress=False)
         texts = [str(w.message) for w in caught]
-        assert not [t for t in texts if 'are not preserved' in t], texts
+        assert not [t for t in texts if 'flattens the spatial axes' in t], texts
         assert [t for t in texts if 'resizes them to 224x224' in t], texts
 
     def test_images_of_another_size_are_resized_with_a_warning(self):
@@ -226,6 +226,34 @@ class TestFrozenEncoders:
                                             'embedding_dim': 4, 'hidden_dim': 8, 'n_layers': 1,
                                             'use_shared_encoder': True, 'freeze_encoder': True})
         assert _encoder(critic.encoder) is _encoder(critic.encoder_y)
+
+    @pytest.mark.parametrize('form', [{'encoder': 'mlp', 'norm_layer': 'batch'}, {'custom_encoder': _UserEncoder}])
+    def test_the_branches_of_a_term_of_a_difference_stay_and_their_head_trains(self, form):
+        """The joint term of a conditional MI has one branch for X and one for the third signal. A head joins them."""
+        torch.manual_seed(0)
+        critic = build_critic('separable', {'input_dim_x': (6, 3), 'n_channels_x': (6, 3), 'input_dim_y': 2,
+                                            'n_channels_y': 2, 'embedding_dim': 4, 'hidden_dim': 8, 'n_layers': 1,
+                                            'encoder_y': 'mlp', 'use_input_scaling': False, 'freeze_encoder': True,
+                                            'difference_term': True, **form})
+        frozen = _encoder(critic.encoder)
+        assert isinstance(frozen, FrozenEncoder) and frozen.head is None
+        branched = frozen.encoder
+        assert len(branched.branches) == 2
+        before, head = _state(branched.branches), _state(branched.head)
+        _steps(critic, (torch.randn(16, 6), torch.randn(16, 3)), torch.randn(16, 2))
+        assert not _unchanged(before, branched.branches)
+        assert _unchanged(head, branched.head)
+
+    @pytest.mark.parametrize('form', [{'encoder': 'mlp'}, {'custom_encoder': _UserEncoder}])
+    def test_a_conditional_call_with_a_frozen_encoder_runs(self, form):
+        rng = np.random.default_rng(0)
+        x, w = rng.standard_normal((300, 3)), rng.standard_normal((300, 1))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.conditional_mi(x, x + 0.5 * rng.standard_normal((300, 3)), given=w,
+                                        model=Model(freeze_encoder=True, hidden_dim=16, embedding_dim=4, **form),
+                                        training=Training(max_epochs=3), seed=0, show_progress=False)
+        assert np.isfinite(result.estimate)
 
     @pytest.mark.parametrize('form', [{'encoder': 'mlp'}, {'custom_encoder': _UserEncoder}])
     def test_a_call_with_a_frozen_encoder_runs(self, form):

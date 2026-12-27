@@ -15,9 +15,10 @@ checks of the split (``Trainer``), the chunks of a rigorous ladder
 (:mod:`neural_mi.analysis.ladder`) and the blocks of a block shuffle
 (:mod:`neural_mi.analysis.permutation`).
 
-Each training task also reports which rows it read (:func:`row_identity`), so
-that the terms of a difference, trained in separate tasks, can be checked to
-have read the same rows (:func:`neural_mi.analysis.quantity.combine_terms`).
+Each training task also reports which rows it read
+(:meth:`neural_mi.data.plan.RowPlan.identity`), so that the terms of a
+difference, trained in separate tasks, can be checked to have read the same
+rows (:func:`neural_mi.analysis.quantity.combine_terms`).
 
 The module also says which streams of a plan a term reads as X and as Y (:class:`Roles` and :data:`PAIR`), and
 :func:`pack` gives a term its rows from them.
@@ -44,10 +45,6 @@ class RowGeometry:
     """Rows in time order: consecutive rows start ``step`` apart, and each covers ``span``, in one unit."""
     step: float
     span: float
-
-    def __post_init__(self):
-        if not (self.step > 0 and self.span > 0):
-            raise ValueError(f"A row step and span must be positive, got step={self.step}, span={self.span}.")
 
     @property
     def rows_per_span(self) -> int:
@@ -95,32 +92,13 @@ def kept_rows(n_rows: int, params: Dict[str, Any]) -> int:
     return n_rows if phases <= 1 else max(0, (n_rows - phases) // phases + 1)
 
 
-def row_identity(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
-    """Which rows a task reads, before any shift: the identity a :class:`~neural_mi.data.plan.RowPlan` gave
-    the dataset (``count``, ``origin``, ``step``, each stream's window in ``spans`` and a digest of the
-    kept rows' start times in ``kept``), or else ``count`` and the recorded ``step``. Rows built by
-    offset and kept from phase 0 also know their ``origin``. Rows built before the task, passed in or
-    windowed once by :func:`neural_mi.engine.run`, are known by their count and the recorded geometry, and
-    every task of a call receives the same ones."""
-    given = dataset.identity
-    if given is not None:
-        return dict(given)
-    geometry = row_geometry(params)
-    identity = {'count': len(dataset), 'origin': None, 'step': geometry.step if geometry else None,
-                'spans': None, 'kept': None}
-    if dataset.shifter is not None:
-        # Rows built by offset, kept from phase 0.
-        identity['origin'] = 0.0
-    return identity
-
-
 def _close(a: float, b: float) -> bool:
     return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
 
 
 def same_rows(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
-    """Whether two tasks' :func:`row_identity` name the same rows: equal counts, and equal origins, steps,
-    kept rows and windows of Y wherever both identities know them."""
+    """Whether the identities of two tasks (:meth:`neural_mi.data.plan.RowPlan.identity`) name the same rows: equal
+    counts, and equal origins, steps, kept rows and windows of Y wherever both identities have them."""
     if a['count'] != b['count']:
         return False
     for key in ('origin', 'step'):
@@ -133,7 +111,7 @@ def same_rows(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
 
 
 def describe_rows(identity: Dict[str, Any]) -> str:
-    """A :func:`row_identity` in words, for a message."""
+    """The identity of the rows of a task (:meth:`neural_mi.data.plan.RowPlan.identity`) in words, for a message."""
     text = f"{identity['count']} rows"
     if identity.get('origin') is not None:
         text += f" starting at {identity['origin']:.6g}"

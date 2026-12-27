@@ -1,10 +1,9 @@
 # tests/test_decoders.py
-"""Tests for build_decoder's dispatch and the CNN1D/CNN2D decoder classes.
+"""The decoders, the function that builds the decoder of each encoder and the weight of the reconstruction.
 
-Covers that build_decoder correctly reaches CNN1DDecoder for
-encoder='cnn' and CNN2DDecoder for encoder='cnn2d' (matching
-the real encoder names, not 'cnn1d'), and that use_decoder=True works
-end-to-end for both without a shape mismatch in the reconstruction loss.
+Every built-in encoder with a decoder of its own gets that decoder, and each decoder learns to rebuild the rows of a
+call. A call with an encoder without one gets the MLP decoder and a warning. The reconstruction term has the weights
+of the call. A weight of 1 or more gives a warning.
 """
 import warnings
 
@@ -15,7 +14,7 @@ import torch
 import neural_mi as nmi
 from neural_mi import Model, Training
 from neural_mi.models.decoders import (
-    build_decoder, MLPDecoder, CNN1DDecoder, CNN2DDecoder, TransformerDecoder,
+    DECODERS, build_decoder, MLPDecoder, CNN1DDecoder, CNN2DDecoder, TransformerDecoder,
 )
 from neural_mi.defaults import default_of
 
@@ -73,9 +72,31 @@ class TestBuildDecoderDispatch:
         rates = {m.p for m in d.modules() if isinstance(m, torch.nn.Dropout)}
         assert rates == {dropout}
 
-    def test_dedicated_decoders_do_not_fall_back(self, recwarn):
-        _build('gru', embedding_dim=4, hidden_dim=8, n_channels=2, window_size=10, n_layers=1)
+    @pytest.mark.parametrize('name', DECODERS)
+    def test_dedicated_decoders_do_not_fall_back(self, name, recwarn):
+        decoder = _build(name, embedding_dim=4, hidden_dim=8, n_channels=2, window_size=16, n_layers=1)
+        assert type(decoder) is DECODERS[name]
         assert not [w for w in recwarn if "has no decoder of its own" in str(w.message)]
+
+
+@pytest.mark.filterwarnings('ignore')
+@pytest.mark.parametrize('name', DECODERS)
+def test_each_decoder_learns_to_rebuild_the_rows(name):
+    """X is two sine waves with a little noise, and Y is X one sample earlier. The library standardises the rows, so
+    a decoder that gives their mean has an error near 1. The embedding has 8 numbers for the 16 or 32 of a row."""
+    time, rng = np.arange(400), np.random.default_rng(0)
+    waves = np.sin(time[:, None] / np.array([9.0, 14.0])) + 0.1 * rng.standard_normal((400, 2))
+    width, shape = (16, (-1, 2, 4, 4)) if name == 'cnn2d' else (8, (-1, 2, 8))
+    x, y = (np.lib.stride_tricks.sliding_window_view(signal, width, axis=0).reshape(shape)
+            for signal in (waves, np.roll(waves, 1, axis=0) + 0.1 * rng.standard_normal((400, 2))))
+
+    def error(learning_rate):
+        return nmi.mi(x, y, model=Model(encoder=name, use_decoder=True, reconstruction_weight=1.0, hidden_dim=16,
+                                        embedding_dim=8, n_layers=1, n_heads=2),
+                      training=Training(max_epochs=10, patience=10, learning_rate=learning_rate, batch_size=32),
+                      device='cpu', seed=0, show_progress=False).get('decoder_recon_loss')
+    assert error(0.0) > 0.9
+    assert error(5e-3) < 0.3
 
 
 def test_a_critic_without_an_embedding_of_each_side_refuses_a_decoder():
@@ -253,6 +274,19 @@ class TestBottleneckWeighting:
         with pytest.warns(UserWarning, match=inert):
             assert self._recon(mi_weight=4.0, variational=False) == pytest.approx(base, rel=1e-6)
 
+    @pytest.mark.parametrize('weights, heavy', [
+        (dict(lam=0.99), []), (dict(lam=1.0), ['x', 'y']), (dict(reconstruction_weight_y=2.5), ['y'])],
+        ids=['below 1', 'both sides', 'one side'])
+    def test_a_weight_of_1_or_more_gives_a_warning(self, weights, heavy):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            self._recon(**weights)
+        value = weights.get('lam', weights.get('reconstruction_weight_y'))
+        assert [str(w.message) for w in caught if 'weighs the reconstruction' in str(w.message)] == [
+            f"Model(reconstruction_weight_{side}={value:g}) weighs the reconstruction at least as heavily as the "
+            f"mutual information that it is there to regularise. The reconstruction weights are relative to the MI "
+            f"term. Values well below 1 are the usual choice." for side in heavy]
+
     def test_shared_lambda_reaches_both_axes(self):
         # reconstruction_weight_x/y are present as None once defaults are applied, so
         # the shared reconstruction_weight has to survive that None on the way through.
@@ -342,6 +376,5 @@ class TestTransformerDecoderHeads:
 
 def test_every_decoder_belongs_to_a_built_in_encoder():
     """DECODERS maps the name of a built-in encoder to its decoder, so each of its keys is a key of ENCODERS."""
-    from neural_mi.models.decoders import DECODERS
     from neural_mi.models.embeddings import ENCODERS
     assert set(DECODERS) <= set(ENCODERS)

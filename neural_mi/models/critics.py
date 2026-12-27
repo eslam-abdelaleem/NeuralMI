@@ -136,26 +136,19 @@ def embeds_each_side(critic) -> bool:
     of its own, or gives none.
     """
     if isinstance(critic, str):
-        declared = CRITICS.get(critic)
-        # An unknown name is refused with the other settings.
-        return True if declared is None else declared.embeds_each_side
+        return CRITICS[critic].embeds_each_side
     declared = getattr(type(critic), 'embeds_each_side', None)
     return declared if declared is not None else _gives_own_embeddings(critic)
 
 
-def side_embedding_sizes(critic: nn.Module, x, y) -> Optional[Tuple[int, int]]:
-    """The size of the embedding of each side a critic gives, which a decoder rebuilds that side from, or
-    None when it gives none.
+def side_embedding_sizes(critic: nn.Module, x, y) -> Tuple[int, int]:
+    """The size of the embedding that a critic gives of each side. A decoder rebuilds the side from it. A call with
+    ``use_decoder=True`` refuses a critic that gives none (:func:`embeds_each_side`).
 
-    The separable and hybrid critics embed each side with an encoder of its own,
-    and a custom critic gives its embeddings through a ``get_embeddings`` of its
-    own. The concat critic scores the pair without embedding either side.
     The sizes are read on the rows ``x`` and ``y`` in eval mode, without gradients
     and on a forked random stream, so that asking changes nothing in the training
     that follows.
     """
-    if not embeds_each_side(critic):
-        return None
     was_training = critic.training
     critic.eval()
     try:

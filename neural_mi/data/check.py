@@ -208,6 +208,9 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         marks = None if missing is None else missing.get(name)
         if marks is not None:
             kept = ~np.asarray(marks, dtype=bool)
+            if not kept.any():
+                # No row is left to describe. The rows of the quantity give the reason (neural_mi.data.offsets).
+                continue
             data = data[torch.as_tensor(kept)] if torch.is_tensor(data) else np.asarray(data)[kept]
         scaled = direct is None and bool((encoder_scales or {}).get(name, False))
         finite, mean, std, lowest, highest = _channel_moments(data, rows)

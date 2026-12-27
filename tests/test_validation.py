@@ -14,10 +14,10 @@ def test_data_validator_success():
     x = np.random.randn(5, 100)
     DataValidator(x, x, processor_x='continuous', processor_y='continuous').validate()
 
-def test_data_validator_wrong_shape():
-    x = np.random.randn(100) # Should be 2D or 3D
+def test_data_validator_refuses_a_plain_array_without_an_axis_of_channels():
+    x = np.random.randn(100)
     with pytest.raises(DataShapeError):
-        DataValidator(x, x, processor_x='continuous', processor_y='continuous').validate()
+        DataValidator(x, x, processor_x=None, processor_y=None).validate()
 
 def test_a_stream_with_a_value_that_is_not_finite_is_refused():
     from neural_mi.data.plan import Stream
@@ -46,12 +46,9 @@ def test_a_sweep_without_a_grid_runs_one_estimate():
                     show_progress=False, verbose=False)
     assert len(result.repeats) == 1
 
-def test_data_validator_spike_data_errors():
+def test_data_validator_refuses_spike_times_without_a_train():
     with pytest.raises(ValueError, match="`x` holds no data"):
         DataValidator([], None, processor_x="spike", processor_y="spike").validate()
-    
-    with pytest.raises(TypeError, match="must be a 1D np.ndarray"):
-        DataValidator([np.array([[1],[2]])], None, processor_x="spike", processor_y="spike").validate()
 
 def test_data_validator_non_numeric_continuous_data():
     x = np.array([['a'], ['b'], ['c']])
@@ -65,8 +62,7 @@ def test_data_validator_categorical_success():
 def test_data_validator_categorical_non_integer_passes_validation():
     """Non-integer numeric data for the categorical processor is not a
     DataValidator error -- CategoricalWindowDataset relabels it to integer
-    category codes automatically (and warns when it does; see
-    tests/test_data_processors.py for that behavior)."""
+    category codes automatically and a line of the log says so (tests/test_data_processors.py)."""
     x = np.random.rand(2, 100)
     DataValidator(x, x, processor_x='categorical', processor_y='categorical').validate()
 

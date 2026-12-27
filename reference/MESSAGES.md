@@ -163,8 +163,6 @@ When the call dropped windows, the message adds their number and the setting tha
 
 Every message of a fit begins with the configuration and repeat that the fit is about. That beginning is `Fit for` and the values of the grid, or `Fit for this call` when the call has no grid. The fit of a difference quantity, such as conditional MI with `rigorous=True`, reads the combined value of each rung.
 
-**`...the linear region is too small after pruning`** The fit draws its line through the rungs of the values of gamma that it keeps after it leaves out the curved end of the ladder. A line needs two rungs. With fewer, the fit uses every value of gamma that is left, and `is_reliable` is `False`. Use a smaller `n_chunks` or more data.
-
 **`...the fit is unreliable, because it uses fewer values of gamma than Rigorous(min_fit_points=...)`** `is_reliable` is `False` because the fit has fewer values of gamma than `Rigorous(min_fit_points=...)`. Widen `Rigorous(n_chunks=...)`, or lower `Rigorous(min_fit_points=...)` and accept a weaker fit.
 
 **`...the fit is unreliable. No linear region was found`** Enough rungs remain, but they never met the curvature criterion. The fit uses them without the linearity that it assumes, so its intercept cannot be trusted.

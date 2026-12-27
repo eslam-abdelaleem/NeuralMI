@@ -108,10 +108,8 @@ def _label_value(value: Any) -> str:
     return re.sub(r'[^\w.\-]+', '', str(value))
 
 
-def model_file(path: Optional[str], labels: Optional[Dict[str, Any]] = None) -> Optional[str]:
+def model_file(path: str, labels: Optional[Dict[str, Any]] = None) -> str:
     """The file one network is saved to: the call's path plus the labels of the network."""
-    if not path:
-        return None
     if not labels:
         return path
     root, ext = os.path.splitext(path)
@@ -155,12 +153,10 @@ class _Unsaved(str):
 
 
 def save_network(model: torch.nn.Module, params: Dict[str, Any], build_keys,
-                 labels: Optional[Dict[str, Any]] = None) -> Optional[str]:
+                 labels: Optional[Dict[str, Any]] = None) -> str:
     """Save `model` with what rebuilding it needs, under the call's path plus `labels`, and return the path
     written."""
-    path = model_file(params.get('save_best_model_path'), labels)
-    if path is None:
-        return None
+    path = model_file(params['save_best_model_path'], labels)
     directory = os.path.dirname(path)
     if directory:
         os.makedirs(directory, exist_ok=True)

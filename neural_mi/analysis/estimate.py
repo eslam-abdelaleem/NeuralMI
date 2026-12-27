@@ -163,14 +163,11 @@ def term_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any],
 
 def results_by_term(kind: QuantityKind, results: List[Dict[str, Any]],
                     sizes: List[int]) -> Dict[str, List[Dict[str, Any]]]:
-    """The task results of :func:`term_tasks` by term key, in the order of the grid. A term of a quantity of
-    several terms that failed in every repeat is refused, because the quantity then has no value."""
+    """The task results of :func:`term_tasks` by term key, in the order of the grid."""
     by_term, start = {}, 0
     for term, size in zip(kind.terms, sizes):
         by_term[term.key] = results[start:start + size]
         start += size
-        if len(kind.terms) > 1 and not any('train_mi' in r for r in by_term[term.key]):
-            raise RuntimeError(f"{kind.label}: all I({term.label}) runs failed, no valid train_mi values.")
     return by_term
 
 
@@ -672,7 +669,7 @@ def _offset_series(call, where: str):
     if any(processor is not None for processor in processors.values()):
         # The grid of one step reads every stream at its own time. The lag moves the offsets of the rows later.
         series, missing, reach = one_step_series(OrderedDict((name, replace(stream, lag=0.0))
-                                                             for name, stream in streams.items()), where)
+                                                             for name, stream in streams.items()))
     else:
         series = OrderedDict((name, _series_of(stream.data, name, where)) for name, stream in streams.items())
         # Series of different length are read on one clock from their first samples, and the call says so.

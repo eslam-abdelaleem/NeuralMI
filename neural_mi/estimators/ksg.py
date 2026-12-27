@@ -130,16 +130,11 @@ def _kth_distance(points: np.ndarray, k: int, exclude: int) -> np.ndarray:
     """Max-norm distance from each row to its k-th nearest row more than ``exclude`` rows away in time, by k-d tree."""
     n = len(points)
     rows = np.arange(n)
-    tree = cKDTree(points)
-    n_query = min(n, k + 1 + 2 * exclude)
-    while True:
-        dist, idx = tree.query(points, k=n_query, p=np.inf, workers=process_threads())
-        kept = np.abs(idx - rows[:, None]) > exclude
-        position = np.argmax(np.cumsum(kept, axis=1) >= k, axis=1)
-        found = kept.sum(axis=1) >= k
-        if found.all() or n_query == n:
-            return dist[rows, position]
-        n_query = min(n, 2 * n_query)
+    # The row itself and the ``exclude`` rows on each side of it are left out, so k + 1 + 2 * exclude rows contain k
+    # neighbours.
+    dist, idx = cKDTree(points).query(points, k=min(n, k + 1 + 2 * exclude), p=np.inf, workers=process_threads())
+    kept = np.abs(idx - rows[:, None]) > exclude
+    return dist[rows, np.argmax(np.cumsum(kept, axis=1) >= k, axis=1)]
 
 
 def _count_within(points: np.ndarray, radius: np.ndarray, exclude: int) -> np.ndarray:

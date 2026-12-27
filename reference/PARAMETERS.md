@@ -85,7 +85,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 
 ### `Categorical`
 
-`nmi.Categorical` reads integer labels of shape `(n_samples, n_channels)`. Other values are mapped to consecutive integers with a warning. A function over time cannot read a categorical signal, because its rows spend their last axis on the categories.
+`nmi.Categorical` reads integer labels of shape `(n_samples, n_channels)`. Other values are mapped to consecutive integers. A line of the log says so. A function over time cannot read a categorical signal, because its rows spend their last axis on the categories.
 
 | Parameter | Default | Meaning |
 |--|--|----|
@@ -254,7 +254,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | Parameter | Default | Meaning |
 |--|--|----|
 | `units` | `'bits'` | `'bits'` or `'nats'`, for every MI value in the result. |
-| `track_embedding_spectrum` | `False` | Record the participation ratios and spectrum every epoch in `repeats` (`embedding_spectrum_history`). Needs a critic that gives an embedding of each side (not `critic='concat'`). |
+| `track_embedding_spectrum` | `False` | Record the participation ratios and spectrum every epoch in `repeats` (`embedding_spectrum_history`). An epoch whose embeddings are not all finite records NaN. Needs a critic that gives an embedding of each side (not `critic='concat'`). |
 | `embedding_whitening_method` | `'std'` | Normalisation of the embeddings before the cross-covariance SVD behind the participation ratios and the rotated embeddings: `'std'`, `'zca'` or `'none'`. `'none'` leaves the embeddings as they are. |
 | `return_embeddings` | `False` | Keep each repeat's embeddings of every window, in `details[config_id]['embeddings']`. Available in the analyses where a repeat is one network, with a critic that gives an embedding of each side (not `critic='concat'`). |
 | `track_embeddings` | `False` | Keep embeddings every epoch for `result.animate()`: `True` (512 samples), a count, a fraction or `'full'`. Needs a critic that gives an embedding of each side (not `critic='concat'`). |

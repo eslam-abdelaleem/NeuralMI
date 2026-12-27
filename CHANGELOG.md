@@ -65,6 +65,23 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the library trains on rows that lie on the GPU of a Mac, goes on with a call when one of its networks diverges, names the signal whose pause covers the time that the signals share, refuses an integer label above the largest code and removes the branches that no call reaches (F-98)
+
+- The step repairs the faults R235 to R241, R243 and R244. A call with an integer label above 2147483647 stops. No other number changes.
+- `Training(dataset_device='auto')` trains on the GPU of a Mac. The call had stopped with an error of torch. The scaling of the input computes its statistics in double precision. This GPU has no double precision, so the statistics of rows that lie there come from the CPU.
+- A call records a network that diverges as failed and goes on with its other networks. It had stopped with "SVD did not converge" under `Output(track_embedding_spectrum=True)`, under a rotation of the tracked embeddings at each epoch and when the network diverged at a late epoch. The participation ratios and the rotated embeddings of such a network are NaN.
+- `result.plot()` draws the repeats that trained beside a repeat whose network failed. `result.animate()` gives the reason for a network that failed and draws a network with an epoch at NaN. The figure of `dimensionality()` has empty axes when every network failed. These calls had stopped with an error of Python, of scikit-learn or of matplotlib.
+- `result.animate()` says that a rigorous difference and `coding_precision()` have no training curve. It had named a column that the result does not have.
+- An integer label above 2147483647 is refused with the reason. Such a label had read as another label without a message, because the code of a category has 32 bits.
+- A label beyond the range of a float of 32 bits, such as 1e300, is a category like any other label. It had been refused as infinite.
+- A signal without a sample in the stretch of time that every signal covers stops the call with this reason. The call had said that the signals share no stretch of time or had stopped with an error of Python. A `custom_quantity` whose spec does not read this signal runs.
+- The refusal of a stretch of time that is shorter than one window gives the earliest start of a window and the end of the stretch.
+- A tensor of whole numbers without a sign of 16, 32 or 64 bits runs with a window, in a record and in a function over time. It had stopped there.
+- `create_dataset` reads a table of pandas, a tuple of rows and a memory view in a record with an interpolation and with time stamps that lie on no regular clock. It had stopped with an error of Python.
+- A whole number beyond the range of a float is refused as a value that is no number. `Model(custom_critic=dict)` is refused as a class that builds no network. Both calls had stopped with an error of Python about something else.
+- The branches that no call reaches are gone. One of them gave the warning about a linear region that is too small after pruning.
+- Assertions in 13 test files could not fail, because they looked for texts that the library never writes. They are repaired or gone. New cases test the decoder of each encoder, `use_bias=False` with each norm layer, a frozen encoder in a conditional MI, the rotation of the tracked embeddings and two warnings.
+
 ### Fixed: the library names the estimate that an error stops, raises `nmi.InsufficientDataError` for too little data and raises `nmi.DataShapeError` for a signal whose shape it cannot read (F-97)
 
 - The step repairs the faults R230 to R233. No number changes.

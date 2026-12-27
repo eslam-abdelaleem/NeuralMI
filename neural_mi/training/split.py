@@ -304,11 +304,9 @@ def subset_rows(value, pool: int, true_rows: int) -> int:
     return min(value, pool)
 
 
-def blocks_of(n_rows: int, max_rows: int) -> Tuple[int, Optional[int]]:
+def blocks_of(n_rows: int, max_rows: int) -> Tuple[int, int]:
     """The number of blocks of at most ``max_rows`` rows in which ``n_rows`` rows are evaluated, and the rows of the
-    largest block. No rows make one block without a size, ``(1, None)``."""
-    if not n_rows:
-        return 1, None
+    largest block."""
     n_blocks = -(-n_rows // max_rows)
     return n_blocks, -(-n_rows // n_blocks)
 
@@ -448,8 +446,6 @@ def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
 
     Returns True if a leak was detected (and a warning raised), else False.
     """
-    if step <= 0 or span <= 0:
-        return False
     reach = span + step if moves else span
     needed = RowGeometry(step, reach).rows_per_span - 1
     if gap_size >= needed:

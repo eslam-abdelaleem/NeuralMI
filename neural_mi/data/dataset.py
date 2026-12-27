@@ -31,7 +31,7 @@ class RowsDataset(Dataset):
     ``x_data`` holds the rows of X: a tensor whose first axis counts the rows, or the pair (rest of X,
     conditioning set) of the joint term of a difference. ``y_data`` holds the rows of Y. ``shifter`` moves
     the rows each epoch when the windows shift (its ``windows_at`` gives the rows at an offset).
-    ``identity`` says which rows they are (:func:`neural_mi.data.rows.row_identity`). ``retention`` is
+    ``identity`` says which rows they are (:meth:`neural_mi.data.plan.RowPlan.identity`). ``retention`` is
     ``(built, retained, share)`` for the windows that the plan kept, or ``None`` for rows that were passed in
     built. X and Y whose rows do not line up one for one are refused, as every call refuses them.
     """

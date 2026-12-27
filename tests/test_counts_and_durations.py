@@ -178,7 +178,7 @@ class TestThePeriodOfASignal:
         said = _said(lambda: nmi.mi(nmi.Continuous(X, timestamps=t), nmi.Continuous(Y, timestamps=t),
                                     window_size=0.05, **KSG))
         warning = next(text for text in said if text.startswith('The first inter-sample interval'))
-        assert 'the mean of the intervals of one period' in warning and 'The dataset uses the median' not in warning
+        assert 'the mean of the intervals of one period' in warning
 
 
 class TestASampleRateBesideTimeStamps:

@@ -158,10 +158,6 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str],
     """
     mean_cols = [c for c in mean_cols if c in runs.columns]
     first_cols = [c for c in first_cols if c in runs.columns and c not in group_cols]
-    if runs.empty:
-        cols = (list(group_cols) + ['estimate_mean', 'estimate_std', 'n_repeats', 'n_zero_repeats', 'n_failed_repeats']
-                + [f'{c}_mean' for c in mean_cols] + first_cols)
-        return pd.DataFrame(columns=cols)
 
     work = runs.copy()
     keyed = {}
@@ -388,9 +384,7 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
     lead = ['config_id', *config_keys, *axis_keys]
 
     def _ordered(frames_list):
-        frame = pd.concat(frames_list, ignore_index=True) if frames_list else pd.DataFrame()
-        if frame.empty:
-            return frame
+        frame = pd.concat(frames_list, ignore_index=True)
         cols = [c for c in lead if c in frame.columns]
         frame = frame[cols + [c for c in frame.columns if c not in cols]]
         return frame.sort_values('config_id', kind='stable').reset_index(drop=True)

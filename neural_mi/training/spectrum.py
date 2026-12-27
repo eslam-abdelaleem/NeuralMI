@@ -3,7 +3,7 @@
 The trainer and the task read the participation ratios and the rotated embeddings from it. One whitening and
 one singular value decomposition serve both.
 """
-from typing import Dict, Optional
+from typing import Dict
 
 import numpy as np
 
@@ -15,19 +15,18 @@ from neural_mi.transforms import CHANNEL_TRANSFORMS
 WHITENING_METHODS = ('std', 'zca', 'none')
 
 
-def _whiten(z: np.ndarray, embedding_whitening_method: Optional[str]) -> np.ndarray:
+def _whiten(z: np.ndarray, embedding_whitening_method: str) -> np.ndarray:
     """Normalize centred embeddings before their cross-covariance is taken, with the transforms
     ``Preprocessing`` applies to streams (:mod:`neural_mi.transforms`). Dead dimensions keep their
-    (zero) scale instead of being divided by it. None is the default."""
-    method = embedding_whitening_method
-    if method is None:
-        method = default_of('embedding_whitening_method')
-    # A method of whitening other than 'none' is a channel transform of Preprocessing (CHANNEL_TRANSFORMS).
-    return z if method == 'none' else CHANNEL_TRANSFORMS[method]().fit(z).transform(z)
+    (zero) scale instead of being divided by it."""
+    if embedding_whitening_method == 'none':
+        return z
+    # Any other method of whitening is a channel transform of Preprocessing (CHANNEL_TRANSFORMS).
+    return CHANNEL_TRANSFORMS[embedding_whitening_method]().fit(z).transform(z)
 
 
 def cross_covariance_svd(
-        zx, zy, embedding_whitening_method: Optional[str] = default_of('embedding_whitening_method'),
+        zx, zy, embedding_whitening_method: str = default_of('embedding_whitening_method'),
 ) -> Dict[str, np.ndarray]:
     """The SVD of the cross-covariance of two embeddings.
 
@@ -46,7 +45,7 @@ def cross_covariance_svd(
         spectrum counts dimensions with shared variance regardless of the
         embedding's output scale. ``'zca'`` spheres each embedding fully and
         needs ``N`` well above the embedding size. ``'none'`` leaves the scale as
-        it is. ``None`` stands for the default.
+        it is.
 
     Returns
     -------
@@ -54,7 +53,9 @@ def cross_covariance_svd(
         ``'zx_centered'``, ``'zy_centered'`` (original scale),
         ``'singular_values'`` (largest first), ``'rotation_x'`` (left singular
         vectors, ``(d_x, min(d_x, d_y))``) and ``'rotation_y'`` (right singular
-        vectors, ``(d_y, min(d_x, d_y))``).
+        vectors, ``(d_y, min(d_x, d_y))``). Embeddings that are not all finite have
+        no decomposition, so every value is NaN. A network that diverged gives
+        such embeddings.
     """
     if hasattr(zx, 'detach'):
         zx = zx.detach().cpu().float().numpy()
@@ -62,6 +63,11 @@ def cross_covariance_svd(
         zy = zy.detach().cpu().float().numpy()
     zx_c = np.asarray(zx, dtype=np.float64)
     zy_c = np.asarray(zy, dtype=np.float64)
+    if not (np.isfinite(zx_c).all() and np.isfinite(zy_c).all()):
+        d_x, d_y = zx_c.shape[1], zy_c.shape[1]
+        shapes = {'zx_centered': zx_c.shape, 'zy_centered': zy_c.shape, 'singular_values': min(d_x, d_y),
+                  'rotation_x': (d_x, min(d_x, d_y)), 'rotation_y': (d_y, min(d_x, d_y))}
+        return {name: np.full(shape, np.nan) for name, shape in shapes.items()}
     zx_c = zx_c - zx_c.mean(axis=0, keepdims=True)
     zy_c = zy_c - zy_c.mean(axis=0, keepdims=True)
     n = zx_c.shape[0]
@@ -75,7 +81,7 @@ def cross_covariance_svd(
 
 
 def compute_cross_covariance_spectrum(
-        zx, zy, embedding_whitening_method: Optional[str] = default_of('embedding_whitening_method'),
+        zx, zy, embedding_whitening_method: str = default_of('embedding_whitening_method'),
 ) -> np.ndarray:
     """Singular values of the cross-covariance of two embeddings.
 
@@ -85,7 +91,7 @@ def compute_cross_covariance_spectrum(
 
 
 def compute_cross_covariance_rotation(
-        zx, zy, embedding_whitening_method: Optional[str] = default_of('embedding_whitening_method'),
+        zx, zy, embedding_whitening_method: str = default_of('embedding_whitening_method'),
 ) -> Dict[str, np.ndarray]:
     """Embeddings re-expressed so that dimension 0 carries the most shared variance.
 
@@ -112,8 +118,11 @@ def compute_cross_covariance_rotation(
 
 
 def compute_spectral_metrics(spectrum: np.ndarray, eps: float = 1e-12) -> Dict[str, float]:
-    """Computes dimensionality metrics from singular values."""
+    """Computes dimensionality metrics from singular values. A spectrum of NaN (:func:`cross_covariance_svd`) gives
+    NaN."""
     s = np.array(spectrum)
+    if np.isnan(s).any():
+        return {'participation_ratio_eig': np.nan, 'participation_ratio_singular': np.nan}
     s = s[s > eps]
     
     metrics = {}

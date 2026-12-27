@@ -322,8 +322,7 @@ def test_no_small_data_warning_from_two_hundred_up():
         warnings.simplefilter('always')
         nmi.mi(x, x + rng.standard_normal((300, 2)).astype(np.float32), model=MODEL, training=TRAINING,
                show_progress=False)
-    assert not any('reach the estimator' in str(w.message) or 'Small dataset' in str(w.message)
-                   for w in caught)
+    assert not any('reach the estimator' in str(w.message) for w in caught)
 
 
 def _small_data_messages(*args, **kwargs):
@@ -638,7 +637,7 @@ class TestTheRecordHoldsWhatTheCallRan:
         x, y = self._xy()
         result = self._quietly(lambda: nmi.mi(x, y, sweep_grid={'estimator': ['gaussian', 'ksg']}, show_progress=False))
         assert result.settings['estimator'] == ['gaussian', 'ksg']
-        assert 'base_params' not in result.settings and not [k for k in result.settings if k.startswith('_')]
+        assert not [k for k in result.settings if k.startswith('_')]
 
     @pytest.mark.parametrize('windows', [[2, 4], [4, 2]])
     def test_a_list_of_history_windows_is_recorded_in_its_order(self, windows):

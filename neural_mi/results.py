@@ -508,12 +508,7 @@ class Results:
             # An analysis with an axis keeps embeddings per axis value and repeat.
             axis_keys = [k for k in (self.settings.get('axis_keys') or []) if k in rows.columns]
             key = (*(scalar(row[k]) for k in axis_keys), rid) if axis_keys else rid
-        embeddings = entry.get('embeddings') or {}
-        chosen = embeddings.get(key)
-        if chosen is None and len(embeddings) == 1:
-            chosen = next(iter(embeddings.values()))
-        if chosen:
-            record.update(chosen)
+        record.update((entry.get('embeddings') or {}).get(key) or {})
         return record
 
     # ------------------------------------------------------------------

@@ -246,8 +246,7 @@ def test_the_series_of_a_record_have_the_type_that_keeps_every_value(kind, clock
         stamps[300:] += 40.0
     if clock == 'between the samples':
         settings['interpolation_method'] = 'previous'
-    series, missing, _ = one_step_series(OrderedDict(x=resolve_stream(values, stamps, 'continuous', settings)),
-                                         'test')
+    series, missing, _ = one_step_series(OrderedDict(x=resolve_stream(values, stamps, 'continuous', settings)))
     read = series['x']
     assert read.dtype == (torch.float32 if KINDS[kind] is np.float32 else torch.float64)
     kept = np.ones(len(read), dtype=bool) if missing is None else ~missing.rows['x']

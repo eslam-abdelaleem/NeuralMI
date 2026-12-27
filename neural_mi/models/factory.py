@@ -6,7 +6,7 @@ that the build reads, so that a saved network is rebuilt as it was trained.
 """
 import inspect
 import warnings
-from typing import Any, Dict, NamedTuple, Optional, Tuple
+from typing import Any, Dict, Mapping, NamedTuple, Optional, Tuple
 
 import torch.nn as nn
 
@@ -107,13 +107,19 @@ def check_custom_critic(recipe) -> None:
         )
 
 
+def _parameters_of(recipe) -> Mapping[str, inspect.Parameter]:
+    """The parameters of a critic recipe by name. A callable whose signature Python cannot read, such as some built-in
+    functions, has none here."""
+    try:
+        return inspect.signature(recipe).parameters
+    except (TypeError, ValueError):
+        return {}
+
+
 def critic_recipe_takes(recipe) -> Optional[set]:
     """The names a critic recipe takes among ``CRITIC_SIZES`` and ``CRITIC_SETTINGS``, or None when it takes
     them all (``**kwargs``)."""
-    try:
-        parameters = inspect.signature(recipe).parameters
-    except (TypeError, ValueError):
-        return set()
+    parameters = _parameters_of(recipe)
     if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values()):
         return None
     return set(parameters) & set(CRITIC_SIZES + CRITIC_SETTINGS)
@@ -173,7 +179,7 @@ def _custom_critic(recipe, params: Dict[str, Any]) -> nn.Module:
     available['norm_layer'] = norm_layer_of(params)
     takes = critic_recipe_takes(recipe)
     kwargs = available if takes is None else {name: available[name] for name in takes}
-    required = [name for name, p in inspect.signature(recipe).parameters.items()
+    required = [name for name, p in _parameters_of(recipe).items()
                 if p.default is inspect.Parameter.empty and p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
                 and name not in kwargs]
     if required:

@@ -159,8 +159,7 @@ def test_a_slower_stream_with_linear_gives_a_quantity_over_time_its_rows(caplog)
     with caplog.at_level(logging.INFO, logger='neural_mi'):
         series, missing, reach = one_step_series(OrderedDict(
             x=resolve_stream(np.zeros((3000, 1)), t100, 'continuous', {'window_size': 0.01}),
-            y=resolve_stream(t30[:, None], t30, 'continuous', {'window_size': 0.01, 'interpolation_method': 'linear'})),
-            'test')
+            y=resolve_stream(t30[:, None], t30, 'continuous', {'window_size': 0.01, 'interpolation_method': 'linear'})))
     y = series['y'].numpy().ravel()
     after = np.arange(len(y)) / 100.0 > t30[-1] + 1e-9       # the rows after the last sample of Y
     assert reach == 6 and after.sum() <= 2
@@ -216,7 +215,7 @@ def test_the_reach_of_linear_covers_the_rows_that_share_a_sample_of_a_slower_str
     def series(y):
         rows, _, reach = one_step_series(OrderedDict(
             x=resolve_stream(np.zeros((3000, 1)), t100, 'continuous', {'window_size': 0.01}),
-            y=resolve_stream(y, t30, 'continuous', {'window_size': 0.01, 'interpolation_method': 'linear'})), 'test')
+            y=resolve_stream(y, t30, 'continuous', {'window_size': 0.01, 'interpolation_method': 'linear'})))
         return rows['y'].numpy().ravel(), reach
 
     before, reach = series(values)

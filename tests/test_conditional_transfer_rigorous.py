@@ -128,8 +128,7 @@ class TestTransferRigorous:
 
     @staticmethod
     def _bidirectional_run(both_directions):
-        """One small rigorous transfer run, with the number of trainings it makes and its warnings."""
-        import warnings
+        """One small rigorous transfer run, with the number of trainings it makes."""
         import neural_mi as nmi
         import neural_mi.analysis.runner as runner_module
         rng = np.random.default_rng(13)
@@ -145,26 +144,23 @@ class TestTransferRigorous:
                 return original(task)
             return wrapper
 
-        with patch.object(runner_module, 'run_training_task', counted(runner_module.run_training_task)), \
-                warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
+        with patch.object(runner_module, 'run_training_task', counted(runner_module.run_training_task)):
             result = nmi.transfer_entropy(
                 source=x, target=y, history_window=5, both_directions=both_directions,
                 rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2), model=_MODEL,
                 training=Training(max_epochs=30, learning_rate=3e-3, batch_size=32, patience=10), verbose=False,
                 show_progress=False, seed=0)
-        return len(calls), result, [str(w.message) for w in caught]
+        return len(calls), result
 
     def test_rigorous_with_both_directions_gives_each_direction_its_own_ladder(self):
         """A bidirectional ladder trains the reverse direction on a ladder of its own. The forward direction
         keeps its value, and the reverse direction is reported with its own fit."""
-        n_forward, forward, _ = self._bidirectional_run(False)
-        n_both, both, both_messages = self._bidirectional_run(True)
+        n_forward, forward = self._bidirectional_run(False)
+        n_both, both = self._bidirectional_run(True)
         assert n_both == 2 * n_forward
         assert both.estimate == forward.estimate
         assert {'estimate_reverse', 'estimate_reverse_error', 'is_reliable_reverse', 'directionality_index'} <= set(both.repeats.columns)
         assert set(both.details[0]['trainings']['term']) == {'combined', 'combined_reverse'}
-        assert not [m for m in both_messages if 'from X to Y only' in m]
 
     def test_transfer_standard_path_unaffected(self):
         """Without rigorous=True a transfer entropy has an estimate and no column of the correction."""

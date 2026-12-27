@@ -50,7 +50,7 @@ def _run(*args, function=None, **kwargs):
 
 
 @pytest.mark.parametrize('value', [Recipe(2, 2, 4), object()], ids=['module', 'not_callable'])
-def test_an_object_is_refused_with_the_new_form(value):
+def test_an_object_is_refused_with_the_form_of_a_recipe(value):
     x, y = _data()
     with pytest.raises(TypeError, match=r"custom_critic=MyCritic"):
         nmi.mi(x, y, model=nmi.Model(custom_critic=value), training=_TRAINING, show_progress=False)
@@ -89,6 +89,19 @@ def test_a_recipe_that_cannot_take_the_pair_is_told_why():
         _run(x, y, function=nmi.conditional_mi, given=x[:, :1].copy(),
              model=nmi.Model(custom_critic=OneX), seed=0, device='cpu')
     assert any('the pair (rest of X, conditioning set)' in note for note in caught.value.__notes__)
+
+
+@pytest.mark.parametrize('recipe, text', [
+    (dict, "Model(custom_critic=...) must build a torch.nn.Module. It built a 'dict'."),
+    (max, 'max expected at least 1 argument, got 0'),
+], ids=['a class', 'a function'])
+def test_a_recipe_without_a_signature_stops_with_its_own_reason(recipe, text):
+    """Python gives no signature for some of its built-in classes and functions, so the call builds such a recipe
+    without an argument. The reason is what it builds or its own error."""
+    x, y = _data()
+    with pytest.raises(TypeError) as caught:
+        _run(x, y, model=nmi.Model(custom_critic=recipe), seed=0, device='cpu')
+    assert str(caught.value) == text
 
 
 def test_the_same_seed_gives_the_same_result():

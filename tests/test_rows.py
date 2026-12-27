@@ -13,8 +13,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
-from neural_mi.data.rows import (RowGeometry, describe_rows, offset_rows, record_rows, row_geometry, row_identity,
-                                 same_rows)
+from neural_mi.data.rows import RowGeometry, describe_rows, offset_rows, row_geometry, same_rows
 from neural_mi.analysis.estimate import pair_plan
 from neural_mi.data.plan import resolve_stream
 from tests.plan_factory import plan_of
@@ -295,12 +294,17 @@ class TestShiftingRowsAStrideThins:
         assert draws == {0, 1, 2}
 
     def test_a_window_shift_stays_within_one_step(self):
-        from neural_mi.data.shifters import WindowShifter
+        x, y = _series(200)
+
+        def shifter(step):
+            windows = {'window_size': 10, 'step_size': step}
+            streams = [resolve_stream(signal, None, 'continuous', windows) for signal in (x, y)]
+            return pair_plan(*streams, {'use_random_window_offset': True}).rows()['shifter']
+
         generator = torch.Generator().manual_seed(0)
-        tiled = WindowShifter(torch.zeros(200, 1), window_size=10, step_size=4)
-        assert {tiled.random_shift(generator) for _ in range(60)} == {0, 1, 2, 3}
-        dense = WindowShifter(torch.zeros(200, 1), window_size=10, step_size=1)
-        assert {dense.random_shift(generator) for _ in range(20)} == {0}
+        four = shifter(4)
+        assert {four.random_shift(generator) for _ in range(60)} == {0, 1, 2, 3}
+        assert shifter(1) is None
 
     @pytest.mark.parametrize('stride, shift, phases', [(3, True, 3), (3, False, 1), (1, True, 1)],
                              ids=['strided_and_shifting', 'not_shifting', 'every_step'])
@@ -364,19 +368,10 @@ class TestRowIdentity:
         plan = pair_plan(resolve_stream(x, None, 'continuous', settings), resolve_stream(y, None, 'continuous', settings),
                          params)
         dataset = plan.build(PAIR)
-        identity = row_identity(dataset, params)
+        identity = dataset.identity
         assert identity == plan.identity()
         assert identity['count'] == len(dataset) and identity['origin'] == 0.0 and identity['step'] == 5.0
         assert identity['spans'] == {'x': 10.0, 'y': 10.0}
-
-    def test_rows_built_before_the_task_are_known_by_their_count_and_record(self):
-        from neural_mi.data.dataset import RowsDataset
-        dataset = RowsDataset(torch.zeros(7, 1, 3), torch.zeros(7, 1, 3))
-        assert row_identity(dataset, {}) == {'count': 7, 'origin': None, 'step': None, 'spans': None,
-                                             'kept': None}
-        params = {}
-        record_rows(params, RowGeometry(step=3.0, span=3.0))
-        assert row_identity(dataset, params)['step'] == 3.0
 
     def test_same_rows_compares_what_both_identities_know(self):
         rows = {'count': 400, 'origin': 0.05, 'step': 0.5, 'spans': {'x': 0.5, 'y': 0.5}, 'kept': 'a1'}

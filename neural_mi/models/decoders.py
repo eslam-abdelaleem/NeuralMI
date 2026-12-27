@@ -38,7 +38,6 @@ from typing import Optional, Tuple
 
 from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
-from neural_mi.places import wrong_value
 from neural_mi.models.embeddings import resolve_activation, xavier, check_heads
 from neural_mi.models.embeddings import LRUBlock
 
@@ -48,22 +47,11 @@ CUSTOM_ENCODER_PREFIX = 'custom class '
 
 # The activations of the output of a decoder: 'linear' and 'sigmoid' with the mean squared error, 'softmax' with the
 # cross-entropy.
-OUTPUT_ACTIVATIONS = ('linear', 'sigmoid', 'softmax')
-
-
-def _get_output_activation(name: str):
-    """Return a callable that applies the named activation to a 3-D tensor."""
-    if name == 'linear':
-        return lambda x: x
-    elif name == 'sigmoid':
-        return torch.sigmoid
-    elif name == 'softmax':
-        return lambda x: F.softmax(x, dim=1)   # softmax over channels
-    else:
-        raise ValueError(wrong_value("nmi.Model(decoder_output_activation_x=...) or "
-                                     "nmi.Model(decoder_output_activation_y=...)", name,
-                                     f"one of {', '.join(repr(a) for a in OUTPUT_ACTIVATIONS[:-1])} or "
-                                     f"{OUTPUT_ACTIVATIONS[-1]!r}"))
+OUTPUT_ACTIVATIONS = {
+    'linear': lambda x: x,
+    'sigmoid': torch.sigmoid,
+    'softmax': lambda x: F.softmax(x, dim=1),   # over the channels
+}
 
 
 class BaseDecoder(nn.Module):
@@ -74,10 +62,10 @@ class BaseDecoder(nn.Module):
     def __init__(self, n_channels: Optional[int] = None, window_size: Optional[int] = None,
                  output_activation: str = default_of('decoder_output_activation_x')):
         """Store what the forward pass of a decoder reads: the channels and the window of the input that it
-        reconstructs and the activation of its output (:func:`_get_output_activation`)."""
+        reconstructs and the activation of its output (``OUTPUT_ACTIVATIONS``)."""
         super().__init__()
         self.n_channels, self.window_size = n_channels, window_size
-        self._act = _get_output_activation(output_activation)
+        self._act = OUTPUT_ACTIVATIONS[output_activation]
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
         """Reconstruct the input from embedding ``z``.

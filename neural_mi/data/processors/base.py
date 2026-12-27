@@ -4,18 +4,17 @@ sampled on a regular clock."""
 from abc import ABC, abstractmethod
 
 import numpy as np
-from torch.utils.data import Dataset
 
 from neural_mi.data.grid import fitted_clock, samples_in, stretches
 
 
-class TemporalWindowDataset(Dataset, ABC):
+class TemporalWindowDataset(ABC):
     """
     Base class for all temporal window datasets.
 
     Keeps 2 versions of main data
     1. data_orig: A numpy master matching the original (n_samples, n_channels), assigned in child classes
-    2. data: The data moved to windows (n_windows, n_samples_in_window, n_channels)
+    2. data: The data moved to windows (n_windows, n_channels, n_values_in_window)
     """
     
     def __init__(self):
@@ -53,20 +52,8 @@ class TemporalWindowDataset(Dataset, ABC):
 
     def remove_invalid_windows(self):
         """Trim data to only valid windows."""
-        if self.window_manager is not None and self.data is not None:
-            self.data = self.data[self.window_manager.valid_windows, :, :]
-    
-    # ------ Size and indexing
-    def __getitem__(self, idx):
-        """The window at ``idx``."""
-        return self.data[idx]
-    
-    def __len__(self):
-        if self.window_manager:
-            return self.window_manager.n_windows
-        else:
-            return 0
-    
+        self.data = self.data[self.window_manager.valid_windows, :, :]
+
     @abstractmethod
     def get_temporal_extent(self):
         """Return (t_start, t_end) of the data."""

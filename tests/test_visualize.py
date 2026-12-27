@@ -212,6 +212,14 @@ class TestEstimatePlotConservativeEpoch:
         assert self._vline_xs(ax) == [2]
         plt.close('all')
 
+    @pytest.mark.parametrize('peak, lines', [(4, [2, 4]), (2, [2])], ids=['another epoch', 'the same epoch'])
+    def test_the_peak_of_the_smoothed_curve_has_a_line_at_another_epoch(self, peak, lines):
+        ax = rf.estimate(mi=0.5, history=(0.1, 0.3, 0.5, 0.48, 0.52), best_epoch=2, peak_epoch=peak).plot(show=False)
+        assert self._vline_xs(ax) == lines
+        labels = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert ('Peak of the smoothed curve (4)' in labels) == (peak == 4)
+        plt.close('all')
+
     @patch('matplotlib.pyplot.show')
     def test_several_repeats_draw_one_curve_each(self, mock_show):
         rows = [{'config_id': 0, 'repeat_id': rid, 'estimate': 0.4, 'test_mi_history': [0.1, 0.3, 0.4]}
@@ -220,6 +228,21 @@ class TestEstimatePlotConservativeEpoch:
         labels = {t.get_text() for t in ax.get_legend().get_texts()}
         assert {'repeat 0', 'repeat 1', 'repeat 2'} <= labels
         plt.close('all')
+
+    @patch('matplotlib.pyplot.show')
+    def test_a_repeat_whose_network_failed_to_train_has_no_curve(self, mock_show):
+        """The other repeats keep the colours that they have beside a network that trained."""
+        def curves(failed):
+            rows = [{'config_id': 0, 'repeat_id': rid, 'estimate': np.nan if rid == failed else 0.4,
+                     **({} if rid == failed else {'test_mi_history': [0.1, 0.3, 0.4]})} for rid in range(3)]
+            ax = rf.make_results('estimate', rows).plot(show=False)
+            found = {line.get_label(): line.get_color() for line in ax.lines if len(line.get_xdata()) == 3}
+            plt.close('all')
+            return found
+        every = curves(None)
+        assert sorted(every) == ['repeat 0', 'repeat 1', 'repeat 2']
+        for failed in range(3):
+            assert curves(failed) == {name: c for name, c in every.items() if name != f'repeat {failed}'}
 
 
 # ---------------------------------------------------------------------------
@@ -253,6 +276,17 @@ class TestDimensionalityPlot:
                                        show=False)
         labels = {t.get_text() for t in ax.get_legend().get_texts()}
         assert {'split 0', 'split 1', 'split 2'} <= labels
+        plt.close('all')
+
+    @patch('matplotlib.pyplot.show')
+    def test_a_result_whose_every_network_failed_has_an_empty_figure(self, mock_show):
+        import pandas as pd
+        repeats = pd.DataFrame(_dim_rows()).assign(estimate=np.nan, best_restart_mi=np.nan, mi_running_max=np.nan)
+        details = {'dimension_at_most': None, 'dimension_at_most_per_split': {0: None}, 'plateau_mi': {0: np.nan},
+                   'plateau_fraction': 0.95, 'reference_dim': 16, 'participation_ratio_singular': np.nan}
+        ax = plot_dimensionality_curve(repeats, details, show=False)
+        ax.figure.canvas.draw()
+        assert ax.get_xscale() == 'log' and list(ax.get_xticks()) == [1, 2, 3, 16]
         plt.close('all')
 
     def test_runs_without_a_curve_raise_a_clear_error(self):
@@ -501,12 +535,12 @@ class TestRigorousReliabilityAnnotation:
 
     @patch('matplotlib.pyplot.show')
     def test_unreliable_reason_reflects_actual_flags(self, mock_show):
-        """The reason shown is the check that decided it, and only that one."""
+        """The reason shown is the check that decided it, and only that one. A large residual decides nothing."""
         ax = _rigorous_result({'is_reliable': False, 'has_large_residual': True,
                                'has_high_leverage': True}).plot(show=False)
         texts = [t.get_text() for t in ax.texts]
         assert any('gamma=1 leverage' in t for t in texts), texts
-        assert not any('fit_quality' in t for t in texts), texts
+        assert not any('residual' in t for t in texts), texts
         plt.close('all')
 
     @patch('matplotlib.pyplot.show')
@@ -516,7 +550,7 @@ class TestRigorousReliabilityAnnotation:
                                'has_high_leverage': False}).plot(show=False)
         texts = [t.get_text() for t in ax.texts]
         assert any('unreliable' in t.lower() for t in texts)
-        assert not any('warning=True' in t for t in texts), texts
+        assert not any('leverage' in t or 'residual' in t for t in texts), texts
         plt.close('all')
 
     @patch('matplotlib.pyplot.show')

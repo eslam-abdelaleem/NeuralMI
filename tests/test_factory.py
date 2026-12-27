@@ -143,16 +143,16 @@ class TestBias:
         critic = build_critic('separable', params)
         assert (_n_bias(critic) > 0) is explicit
 
-    @pytest.mark.parametrize('model,kw', [
-        ('mlp', {}), ('cnn', {}), ('gru', {}), ('lstm', {}), ('tcn', {}), ('lru', {}),
-    ])
-    def test_zero_input_embeds_to_zero(self, model, kw):
-        """The property that makes use_bias=False worth having.
+    @pytest.mark.parametrize('norm_layer', ['none', 'layer', 'batch'])
+    @pytest.mark.parametrize('model', ['mlp', 'cnn', 'gru', 'lstm', 'tcn', 'lru', 'deepsets'])
+    def test_zero_input_embeds_to_zero(self, model, norm_layer):
+        """The property that makes use_bias=False worth having. A norm layer that subtracts a mean would move the
+        zeros.
 
         Every parameter is randomised first, so this cannot pass merely because
         biases initialise to zero.
         """
-        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False, encoder=model, **kw)
+        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False, encoder=model, norm_layer=norm_layer)
         critic = build_critic('separable', params)
         net = critic.encoder
         torch.manual_seed(0)

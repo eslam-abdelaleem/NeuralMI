@@ -12,6 +12,10 @@ from neural_mi.data.grid import (LABEL_GAP, sample_clock, samples_in, slotted_sa
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import logger, user_stacklevel
 
+# The codes of the categories are whole numbers of 32 bits.
+_LARGEST_CODE = int(np.iinfo(np.int32).max)
+
+
 def relabel_categorical_data(data, labels=None, signal: str = 'the signal') -> np.ndarray:
     """Coerce ``data`` to non-negative, consecutive integer category codes.
 
@@ -24,8 +28,7 @@ def relabel_categorical_data(data, labels=None, signal: str = 'the signal') -> n
     Parameters
     ----------
     data : array-like
-        Categorical data of shape ``(n_samples, n_channels)`` (or
-        ``(n_samples,)``, treated as one channel).
+        Categorical data of shape ``(n_samples, n_channels)``.
     signal : str, optional
         The signal in a message, as in "the signal `x`".
 
@@ -35,8 +38,6 @@ def relabel_categorical_data(data, labels=None, signal: str = 'the signal') -> n
         ``(n_samples, n_channels)`` array of dtype ``int32``.
     """
     arr = np.array(data)
-    if arr.ndim == 1:
-        arr = np.expand_dims(arr, 1)  # (n_samples, 1), mirrors ContinuousWindowDataset
     if not np.issubdtype(arr.dtype, np.integer) and labels is not None:
         # A stream cut from a longer one takes the codes of the longer stream (RowPlan.cut).
         arr = np.searchsorted(labels, arr)
@@ -54,13 +55,13 @@ def relabel_categorical_data(data, labels=None, signal: str = 'the signal') -> n
             f"{', ...' if len(unique_labels) > 10 else ''}). Pass integer codes, as in "
             f"`data.astype(int)`, to choose the codes yourself."
         )
-    elif arr.size > 0 and arr.min() < 0:
-        # Integer-typed input skips the relabeling above, so a negative
-        # label would otherwise reach np.bincount downstream (via
-        # n_categories = data.max() + 1) and raise an opaque error there.
+    elif arr.size > 0 and not 0 <= arr.min() <= arr.max() <= _LARGEST_CODE:
+        fault = (f"must not be negative, because each label counts as the code of its category. The smallest label is "
+                 f"{arr.min()}." if arr.min() < 0 else
+                 f"must be at most {_LARGEST_CODE}, because each label counts as the code of its category and the rows "
+                 f"have one column for each code from 0 to the largest label. The largest label is {arr.max()}.")
         raise ValueError(
-            f"The integer labels of {signal} must not be negative, because each label "
-            f"counts as the code of its category. The smallest label is {arr.min()}. Labels that are "
+            f"The integer labels of {signal} {fault} Labels that are "
             f"no integers, such as strings or floats, are relabelled to consecutive codes "
             f"automatically. Remap category codes to the range from 0 to the number of categories first."
         )
@@ -261,8 +262,6 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
 
     def validate_window_coverage(self):
         """Check which windows have sufficient data coverage."""
-        if self.window_manager is None:
-            return None
         return self.filled_slots >= self.min_labels()
 
     def min_labels(self) -> int:

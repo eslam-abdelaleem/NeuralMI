@@ -2,16 +2,18 @@
 """A call reads the same numbers in the same way in every form, in each place where it takes numbers.
 
 The forms are the ones that numpy or torch does not read as they are, such as an array of objects, a view that starts
-at its last row and a tensor that requires grad. Complex numbers are refused in each place but as labels. Values that
-are no numbers are refused in each place. A direct call of an estimator without a network reads a finite value whose
-square is beyond the range of 64 bits. A signal of floats of 16 bits gives no warning of numpy and has the value of the
-same numbers in 64 bits.
+at its last row, a tensor that requires grad and a tensor of whole numbers without a sign. Complex numbers and whole
+numbers beyond the range of a float are refused in each place but as labels. Values that are no numbers are refused in
+each place. A direct call of an estimator without a network reads a finite value whose square is beyond the range of 64
+bits. A signal of floats of 16 bits gives no warning of numpy and has the value of the same numbers in 64 bits. A
+network trains on rows that lie on the GPU.
 """
 import math
 import warnings
 from fractions import Fraction
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 
@@ -174,6 +176,26 @@ class TestEveryFormOfTheSameNumbers:
         assert {form: _outcome(lambda: estimate(make(stamps))) for form, make in forms.items()} == {
             form: estimate(stamps) for form in forms}
 
+    @pytest.mark.parametrize('bits', [8, 16, 32, 64])
+    def test_tensors_of_whole_numbers_without_a_sign(self, bits):
+        """numpy and torch both have these types. The tensor gives the result of the array of the same type."""
+        counts = (64 + 16 * X).astype(f'uint{bits}')
+        calls = {place: call for place, (values, call) in PLACES.items() if values is X}
+        assert {place: _outcome(lambda: call(torch.tensor(counts))) for place, call in calls.items()} == {
+            place: call(counts) for place, call in calls.items()}
+
+    @pytest.mark.parametrize('stamps', [STAMPS, STAMPS + 0.3 * (np.arange(N) % 2)], ids=['a clock', 'no clock'])
+    @pytest.mark.parametrize('interpolation_method', [None, 'linear', 'previous', 'sinc'])
+    def test_the_other_objects_that_create_dataset_reads(self, stamps, interpolation_method):
+        """``create_dataset`` reads a table, a tuple of rows and a memory view, whatever the time stamps and the
+        interpolation of the record are."""
+        def rows(values):
+            record = nmi.Continuous(values, timestamps=stamps, interpolation_method=interpolation_method)
+            return create_dataset(record, window_size=4.0).x_data.tolist()
+        forms = {'a table': pd.DataFrame(X), 'a tuple of rows': tuple(map(tuple, X)), 'a memory view': memoryview(X)}
+        assert {form: _outcome(lambda: rows(values)) for form, values in forms.items()} == {
+            form: rows(X) for form in forms}
+
     def test_spike_times_that_are_bools(self):
         """numpy subtracts no bools. An array of them gives the rows of the list of the same bools."""
         rows_of, train = PLACES['spike times of create_dataset'][1], np.arange(80) > 40
@@ -253,6 +275,23 @@ class TestValuesThatAreNoNumbers:
         data[3] = 'word'
         assert ('must be an array of one time for each sample, as a real number' if 'time stamps' in place else
                 'must contain numeric data and holds type object.') in str(_outcome(lambda: call(data)))
+
+    @pytest.mark.parametrize('place', [place for place in PLACES if 'labels' not in place])
+    def test_a_whole_number_beyond_the_range_of_a_float(self, place):
+        values, call = PLACES[place]
+        data = values.astype(object)
+        data[3] = 10 ** 400
+        assert ('must be an array of one time for each sample, as a real number' if 'time stamps' in place else
+                'must contain numeric data and holds type object.') in str(_outcome(lambda: call(data)))
+
+    @pytest.mark.parametrize('place', ['labels', 'labels of create_dataset'])
+    @pytest.mark.parametrize('label', [1e300, 10 ** 400], ids=['beyond 32 bits', 'beyond a float'])
+    def test_a_label_of_any_size_is_one_category(self, place, label):
+        """The rows hold the code of a label and never its value. The largest of four labels has the code 3."""
+        labels, call = PLACES[place]
+        data, codes = labels.astype(object), labels.copy()
+        data[3], codes[3] = label, 3
+        assert _outcome(lambda: call(data)) == call(codes)
 
     @pytest.mark.parametrize('place', ['spike times', 'spike times of create_dataset'])
     def test_text_that_spells_spike_times(self, place):
@@ -393,6 +432,26 @@ class TestTensorsOfAGPU:
         on_the_gpu = {name: values.to(self.DEVICE) for name, values in indices.items()}
         assert nmi.mi(X, Y, split=nmi.Split(**on_the_gpu), **NETWORK).estimate == nmi.mi(
             X, Y, split=nmi.Split(**indices), **NETWORK).estimate
+
+    TRAININGS = {
+        'rows': lambda **k: nmi.mi(X, Y, **k),
+        'windows': lambda **k: nmi.mi(nmi.Continuous(X), nmi.Continuous(Y), window_size=4, **k),
+        'a grid over the scaling of the input': lambda **k: nmi.mi(
+            X, Y, sweep_grid={'use_input_scaling': [True, False]}, **k),
+        'two terms': lambda **k: nmi.conditional_mi(X, Y, given=X[:, :1] + Y[:, 1:], **k),
+    }
+
+    @pytest.mark.parametrize('dataset_device', ['auto', DEVICE])
+    @pytest.mark.parametrize('name', TRAININGS)
+    def test_a_training_on_rows_that_lie_there(self, name, dataset_device):
+        """``Training(dataset_device='auto')`` puts the rows on the compute device (``reference/PARAMETERS.md``). The
+        network then trains as it does on rows of the CPU. The scaling of the input reads the statistics of the
+        rows."""
+        def estimates(where):
+            training = nmi.Training(max_epochs=2, dataset_device=where)
+            result = self.TRAININGS[name](**{**NETWORK, 'training': training, 'device': self.DEVICE})
+            return result.dataframe['estimate_mean'].tolist()
+        assert estimates(dataset_device) == pytest.approx(estimates('cpu'), abs=1e-4)
 
 
 class TestFloatsOf16Bits:

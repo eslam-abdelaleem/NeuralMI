@@ -1314,7 +1314,8 @@ class ChannelScaling(nn.Module):
     @torch.no_grad()
     def fit(self, x: torch.Tensor) -> None:
         """Set the statistics from the rows ``x``, shaped ``(n, n_channels, ...)``."""
-        x = x.double()
+        # The GPU of a Mac has no double precision, so the statistics of rows that lie there come from the CPU.
+        x = (x.cpu() if x.device.type == 'mps' else x).double()
         dims = [d for d in range(x.ndim) if d != 1]
         real = (x != self.empty) if self.empty is not None else torch.ones_like(x, dtype=torch.bool)
         count = real.sum(dim=dims).clamp_min(1)

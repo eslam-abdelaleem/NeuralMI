@@ -40,7 +40,7 @@ def test_a_recording_on_one_clock_gives_its_samples_up_to_the_last_one():
     spikes = [np.sort(rng.uniform(0.0, 25.0, 400)) for _ in range(3)]
     series, missing, _ = one_step_series(OrderedDict(
         x=resolve_stream(spikes, None, 'spike', {'window_size': 0.01, 'bin_size': 0.01}),
-        y=_continuous(y, t, 0.01)), 'test')
+        y=_continuous(y, t, 0.01)))
     rows = series['y'].numpy().ravel()
     first = int(np.flatnonzero(y[:, 0] == rows[0])[0])
     assert missing is None
@@ -52,7 +52,7 @@ def test_the_rows_of_a_hole_are_missing_and_no_row_of_the_quantity_reads_them():
     x = np.arange(2000, dtype=float)[:, None]
     t = np.arange(2000) / 100.0
     t[800:] += 0.4                                    # 40 samples are missing after sample 800
-    series, missing, _ = one_step_series(OrderedDict(x=_continuous(x, t, 0.01)), 'test')
+    series, missing, _ = one_step_series(OrderedDict(x=_continuous(x, t, 0.01)))
     hole = np.flatnonzero(missing.rows['x'])
     np.testing.assert_array_equal(hole, np.arange(800, 840))
     assert np.isnan(series['x'][hole].numpy()).all()
@@ -88,7 +88,7 @@ def test_a_stream_half_a_period_late_gives_one_sample_to_each_row():
     late = t + 0.005 + rng.uniform(-0.0005, 0.0005, 3000)
     y = np.arange(3000, dtype=float)[:, None]
     series, missing, _ = one_step_series(OrderedDict(x=_continuous(rng.standard_normal((3000, 1)), t, 0.01),
-                                                  y=_continuous(y, late, 0.01)), 'test')
+                                                  y=_continuous(y, late, 0.01)))
     rows = series['y'].numpy().ravel()
     marks = np.zeros(len(rows), dtype=bool) if missing is None else missing.rows.get('y', np.zeros(len(rows), bool))
     assert marks[1:].sum() == 0
@@ -115,7 +115,7 @@ def test_a_source_half_as_fast_keeps_the_rows_whose_history_has_a_sample(caplog)
     x = np.arange(1000, dtype=float)[:, None]
     series, missing, _ = one_step_series(OrderedDict(x=_continuous(x, np.arange(1000) / 50.0, 0.01),
                                                   y=_continuous(rng.standard_normal((2000, 1)),
-                                                                np.arange(2000) / 100.0, 0.01)), 'test')
+                                                                np.arange(2000) / 100.0, 0.01)))
     spec = {'A': [('x', -1)], 'B': [('y', 0)], 'C': [('y', -1)]}
     a, _, _ = build_offset_arrays(series, spec, missing=missing)
     n = len(a)
@@ -154,7 +154,7 @@ def test_a_strided_row_whose_moved_row_is_missing_stays_unmoved():
     t = np.arange(600) / 100.0
     t[300:] += 0.05                                   # 5 samples are missing after sample 300
     x = np.round(t * 100)[:, None]                    # each sample holds the number of its row of the grid
-    series, missing, _ = one_step_series(OrderedDict(x=_continuous(x, t, 0.01)), 'test')
+    series, missing, _ = one_step_series(OrderedDict(x=_continuous(x, t, 0.01)))
     spec = {'A': [('x', -1)], 'B': [('x', 0)]}
     dataset = plan_by_offsets(series, spec, stride=3, shift=True, missing=missing).build()
     marks = np.asarray(missing.rows['x'], dtype=bool)
@@ -189,7 +189,7 @@ def test_the_rows_that_linear_keeps_for_a_slower_stream_are_those_of_a_call_with
         streams = OrderedDict(
             x=_continuous(x, np.arange(n) / rate, 0.01, **x_params),
             y=_continuous(y, np.arange(2000) / 100.0, 0.01))
-        series, missing, _ = one_step_series(streams, 'test')
+        series, missing, _ = one_step_series(streams)
         dataset = plan_by_offsets(series, spec, stride=stride, shift=stride > 1, missing=missing).build()
         drops = offset_drops(spec, len(series['x']), missing, stride=1 if stride > 1 else stride,
                              phases=stride if stride > 1 else 1)[1] if missing is not None else []
@@ -220,11 +220,11 @@ def test_a_series_that_is_a_part_of_a_stream_reads_the_marks_of_that_stream():
     stream `x`."""
     values, t = _recording_with_a_pause(2)
     spec = {'A': [('x', s) for s in range(-3, 0)], 'B': [('y', 0)], 'C': [('y', s) for s in range(-3, 0)]}
-    one, missing, _ = one_step_series(OrderedDict(x=_continuous(values, t, 1.0)), 'test')
+    one, missing, _ = one_step_series(OrderedDict(x=_continuous(values, t, 1.0)))
     pair = OrderedDict(x=one['x'][:, [0]], y=one['x'][:, [1]])
     as_part = dataclasses.replace(missing, parts={'y': 'x'})
     two, of_two, _ = one_step_series(OrderedDict(x=_continuous(values[:, [0]], t, 1.0),
-                                                 y=_continuous(values[:, [1]], t, 1.0)), 'test')
+                                                 y=_continuous(values[:, [1]], t, 1.0)))
     rows, wanted = build_offset_arrays(pair, spec, missing=as_part), build_offset_arrays(two, spec, missing=of_two)
     for got, want in zip(rows, wanted):
         assert np.isfinite(got.numpy()).all()

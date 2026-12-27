@@ -71,13 +71,10 @@ def test_trainer_final_spectral_metrics_always_present(dummy_data, dummy_model):
     assert 'participation_ratio_singular' in results
     assert 'embedding_spectrum' in results
     assert 'embedding_spectrum_history' not in results
-    # effective_rank/spectral_entropy were dropped from the returned metrics --
-    # the raw spectrum is kept instead, from which they're cheaply derivable.
-    assert 'effective_rank' not in results
 
 def test_trainer_spectral_history_per_epoch(dummy_data, dummy_model):
     """track_embedding_spectrum=True records participation_ratio_eig/participation_ratio_singular/spectrum at every
-    epoch, and nothing else (no effective_rank/spectral_entropy)."""
+    epoch, and nothing else."""
     optimizer = torch.optim.Adam(dummy_model.parameters(), lr=0.01)
     trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
 

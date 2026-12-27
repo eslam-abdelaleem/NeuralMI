@@ -5,7 +5,7 @@ import torch
 import numpy as np
 import neural_mi as nmi
 from neural_mi.analysis.estimate import grid_tasks
-from tests.plan_factory import estimates_of, rows_of
+from tests.plan_factory import rows_of
 
 class TestSweepMechanics:
     def test_grid_tasks_of_a_grid_of_windows(self):
@@ -91,14 +91,16 @@ class TestTwoTermDifference:
         assert combined['means']['mi_w_y'] == pytest.approx(0.6)
         assert combined['value'] == pytest.approx(1.5)
 
-    def test_raises_when_joint_runs_all_fail(self, monkeypatch):
-        from collections import OrderedDict
-        from neural_mi.analysis import runner
-        from neural_mi.data.plan import RowPlan, Stream
-        monkeypatch.setattr(runner, 'run_tasks', lambda tasks, *a, **k: [{'no_mi_here': True}] * len(tasks))
-        plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))
-        with pytest.raises(RuntimeError, match="Conditional MI.*I\\(X,W;Y\\)"):
-            estimates_of(plan, 'conditional_mi')
+    def test_a_difference_whose_networks_all_failed_has_no_value(self):
+        """Every network diverges, so no repeat has a value. The call returns its result."""
+        x, w, y = np.random.default_rng(0).standard_normal((3, 200, 1))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = nmi.conditional_mi(x, y, given=w, n_repeats=2, seed=0, device='cpu', show_progress=False,
+                                        training=nmi.Training(max_epochs=5, learning_rate=1e30))
+        assert result.estimate is None and result.dataframe['n_failed_repeats'].tolist() == [2]
+        assert result.repeats['estimate'].isna().all()
+        assert any('2 of 2 repeats are left out' in str(w.message) for w in caught)
 
     def test_negative_difference_warns_with_the_keys_of_the_terms(self):
         """The warning names the keys under which the terms are reported."""

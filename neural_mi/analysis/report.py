@@ -13,7 +13,6 @@ import warnings
 from typing import Dict, Optional
 
 import numpy as np
-import torch
 
 from neural_mi.analysis.grid import grid_settings
 from neural_mi.data.arrays import as_array
@@ -148,11 +147,8 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
                  + (" in some configurations of the grid" if len(short) < len(trained) else ""))
     scales = []
     for name in streams_of_each_signal(rows or {}):
-        data = rows[name]
-        if not (torch.is_tensor(data) or isinstance(data, np.ndarray)) or len(data) == 0:
-            continue
         # The first rows tell the scale; reading every row would copy a large dataset.
-        scale = _scale_of(data[:check_first_rows])
+        scale = _scale_of(rows[name][:check_first_rows])
         if scale is None:
             continue
         scales.append(f"{signal_name(name)} {scale:.3g}")
@@ -243,8 +239,6 @@ def say_offsets(plan, user_set_keys, trains: bool) -> None:
     the setting by name, and says it in a line of the log otherwise (:meth:`neural_mi.data.plan.RowPlan.offsets`).
     A call that trains no network (``trains=False``) has no training rows, so it has no line. It still warns about the
     setting when the caller set it by name."""
-    if not getattr(plan, 'asked_to_shift', False):
-        return
     offsets, step = plan.offsets(), float(plan.step)
     if plan.shift:
         if trains:

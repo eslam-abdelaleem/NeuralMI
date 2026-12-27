@@ -39,8 +39,6 @@ from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_CHOICES, MODEL_SETT
 from neural_mi.data.arrays import refuse_values_that_are_no_numbers
 from neural_mi.data.check import unread_checks
 from neural_mi.data.plan import RECORD_CHOICES, check_window, no_signal, refuse_no_data
-from neural_mi.data.rows import ROWS_AT_MOST_KEY
-from neural_mi.models.io import MODEL_LABELS
 from neural_mi.training.augmentations import check_augmentations
 from neural_mi.training.epochs import EPOCH_RULES
 from neural_mi.training.optim import OPTIMIZERS, SCHEDULER_NAMES, class_of, keywords_taken
@@ -68,8 +66,9 @@ ARRAY_KINDS = (np.ndarray, torch.Tensor, list)
 
 def holds_numbers(array: np.ndarray) -> bool:
     """Whether the values of an array read as numbers: numbers, bools and objects that are numbers. ``None`` among
-    such objects reads as NaN. Text is no number, also where it spells one, as in ``'10'``. The check of a signal and
-    the check of the stream of a record both read it."""
+    such objects reads as NaN. A whole number beyond the range of a float is a number as well, and a label can be one.
+    Text is no number, also where it spells one, as in ``'10'``. The check of a signal and the check of the stream of
+    a record both read it."""
     if np.issubdtype(array.dtype, np.number) or array.dtype == bool:
         return True
     if array.dtype != object:
@@ -79,6 +78,8 @@ def holds_numbers(array: np.ndarray) -> bool:
         return False
     try:
         return array.astype(float) is not None
+    except OverflowError:
+        return True
     except (TypeError, ValueError):
         return False
 
@@ -142,54 +143,14 @@ class DataValidator:
         """Runs a full validation suite on a single data stream."""
         if data is None: return
         name = signal_name(name)
-        self._validate_type(data, name, proc_type)
+        check_signal(name, data, labels=proc_type == 'categorical')
         self._validate_shape(data, name, proc_type)
         self._validate_values(data, name, proc_type)
 
-    def _validate_type(self, data: Any, name: str, proc_type: Optional[str]):
-        """Validates the base type and dtype of a data stream."""
-        check_signal(name, data, labels=proc_type == 'categorical')
-
-        if proc_type in ['continuous', 'categorical']:
-            is_numeric = False
-            dtype_repr = type(data).__name__
-            if isinstance(data, np.ndarray):
-                is_numeric = holds_numbers(data)
-                dtype_repr = data.dtype
-            elif isinstance(data, torch.Tensor):
-                is_numeric = data.is_floating_point() or data.is_complex() or \
-                             data.dtype in [torch.int8, torch.int16, torch.int32, torch.int64, torch.uint8, torch.bool]
-                dtype_repr = data.dtype
-            elif isinstance(data, list):
-                # A signal may be a list. It is converted once here, as create_dataset converts it later. A numeric
-                # list then passes the check. A list that is not numeric or not regular gets this error, where
-                # `data.dtype` would raise an AttributeError, because a list has no dtype.
-                try:
-                    arr = np.asarray(data)
-                    is_numeric = holds_numbers(arr)
-                    dtype_repr = arr.dtype
-                except Exception:
-                    is_numeric = False
-
-            if not is_numeric:
-                raise TypeError(f"{name} must contain numeric data and holds type {dtype_repr}.")
-
-            # Non-integer numeric data for the categorical processor (e.g. float
-            # labels) is not an error here: CategoricalWindowDataset relabels it
-            # to consecutive integer category codes automatically and warns when
-            # it does, so no separate integer-dtype check is enforced at this
-            # earlier validation stage.
-
     def _validate_shape(self, data: Any, name: str, proc_type: Optional[str]):
-        """Validates the dimensions and size of a data stream."""
-        if proc_type in ['continuous', 'categorical']:
-            if not isinstance(data, (np.ndarray, torch.Tensor)): return
-            if data.ndim not in [2, 3]:
-                raise DataShapeError(
-                    f"{name} must be a 2D array of shape (n_samples, n_channels) "
-                    f"or rows built already of three dimensions. It is a {data.ndim}D array."
-                )
-        elif proc_type is None and isinstance(data, (np.ndarray, torch.Tensor)) and data.ndim < 2:
+        """Refuses a plain array that has no axis of channels. The data of a record were checked with the record
+        (:func:`neural_mi.data.plan.check_record`)."""
+        if proc_type is None and isinstance(data, (np.ndarray, torch.Tensor)) and data.ndim < 2:
             if self.over_time:
                 raise DataShapeError(
                     f"{name} is a {data.ndim}-D array. A function over time reads a plain array as a series of shape "
@@ -200,12 +161,6 @@ class DataValidator:
                 f"window). It is a {data.ndim}-D array. The rows of one channel are the column data[:, None], and "
                 f"window_size=... cuts a signal of one channel into rows."
             )
-        elif proc_type == 'spike':
-            if not isinstance(data, list) or len(data) == 0:
-                raise TypeError(f"{name} must be a non-empty list of arrays for spike data.")
-            for i, spikes in enumerate(data):
-                if not isinstance(spikes, np.ndarray) or spikes.ndim != 1:
-                    raise TypeError(f"The spike times of neuron {i} of {name} must be a 1D np.ndarray.")
 
     def _validate_values(self, data: Any, name: str, proc_type: Optional[str]):
         """Refuses a spike time below 0 and logs a line when the spike times of a neuron are not sorted. Every
@@ -237,31 +192,15 @@ class DataValidator:
 class ParameterValidator:
     """Checks the record of a call (``engine.Call``) and fills its defaults.
 
-    :meth:`validate` checks the keys of the record, the settings that the analysis needs and the checks that its
-    declaration names. Each value was checked where the call first read it (:func:`check_values`).
+    :meth:`validate` checks the settings that the analysis needs and runs the checks that its declaration names.
+    Each value was checked where the call first read it (:func:`check_values`).
     :meth:`apply_defaults` then fills every setting that the caller left unset.
     """
     def __init__(self, call):
         self.call, self.analysis = call, call.analysis
 
     def validate(self):
-        """Runs all parameter validation checks in sequence."""
-        self._validate_base()
-        self._validate_analysis_settings()
-
-    def _validate_base(self):
-        # The labels of a network (models.io.MODEL_LABELS) and the rows that a point of an equalized grid keeps
-        # (data.rows.ROWS_AT_MOST_KEY) are the library's own keys. A part of a preparation grid carries them
-        # (engine._run_preparation_grid).
-        bp = {key: value for key, value in self.call.settings.items() if key not in (MODEL_LABELS, ROWS_AT_MOST_KEY)}
-        # Check for unknown parameters in the settings
-        unknown_keys = set(bp.keys()) - set(BASE_PARAMS_SCHEMA.keys())
-        if unknown_keys:
-            raise ValueError(f"Unknown parameters: {unknown_keys}. "
-                             f"Allowed: {list(BASE_PARAMS_SCHEMA.keys())}")
-
-    def _validate_analysis_settings(self):
-        """A required setting of the analysis that is missing, refused with the function that takes it, and the
+        """Refuses a call that lacks a required setting of its analysis, with the function that takes it, and runs the
         checks of the analysis that its declaration names (``Analysis.check``)."""
         spec = ANALYSES[self.analysis]
         for key, entry in spec.settings.items():
@@ -483,8 +422,6 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
                     if sides and frozen and not branched and not hasattr(cls, 'frozen_part')]
 
     def reads(cls, name, n_layers):
-        if cls is None:          # an unknown encoder, which the build refuses
-            return True
         if cls in ENCODERS.values() or cls is TorchvisionEncoder:
             return cls.reads(name, n_layers)
         return names(cls, name) or (name == 'use_bias' and accepts_kwarg(cls, 'use_bias'))

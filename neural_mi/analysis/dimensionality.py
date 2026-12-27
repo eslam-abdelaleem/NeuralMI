@@ -319,8 +319,6 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
 
 def _log_grid(low: int, high: int, n: int) -> List[int]:
     """About ``n`` integers from ``low`` to ``high``, evenly spaced on a log scale."""
-    if high <= low:
-        return [int(low)]
     return sorted({int(round(v)) for v in np.geomspace(low, high, n)})
 
 
@@ -364,8 +362,6 @@ def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n
             # of its own, so every fit draws independently (neural_mi/seeds.py).
             tasks.append(replace(task, settings={**task.settings, 'channel_split_id': channel_split_id},
                                  role=f"split{channel_split_id}dim{task.settings['embedding_dim']}"))
-    if not tasks:
-        return []
     return (yield Batch(tasks, None, "Dimensionality", setting(views[0][3], 'show_progress')))
 
 

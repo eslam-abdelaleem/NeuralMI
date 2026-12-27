@@ -190,4 +190,4 @@ def test_ksg_keeps_the_data_check_settings():
                      evaluation=neural_mi.Evaluation(warn_rows_below=10 ** 6))
     messages = [str(w.message) for w in caught]
     assert any('fewer than Evaluation(warn_rows_below=1000000)' in m for m in messages)
-    assert not any("warn_rows_below (estimator='ksg'" in m for m in messages)
+    assert not any('have no effect in this call' in m for m in messages)

@@ -193,7 +193,7 @@ class _EmbeddingTracker:
     """
 
     def __init__(self, n_rows: int, batch_size: int, rotate: bool, per_epoch: bool, matrices: bool,
-                 embedding_whitening_method: Optional[str]):
+                 embedding_whitening_method: str):
         self.n_rows, self.batch_size = n_rows, batch_size
         self.embedding_whitening_method = embedding_whitening_method
         self.rotate, self.per_epoch, self.matrices = rotate, per_epoch, matrices
@@ -204,7 +204,7 @@ class _EmbeddingTracker:
 
     @classmethod
     def from_settings(cls, settings: Mapping[str, Any], n_rows: int, batch_size: int,
-                      embedding_whitening_method: Optional[str]) -> Optional['_EmbeddingTracker']:
+                      embedding_whitening_method: str) -> Optional['_EmbeddingTracker']:
         """The tracker that ``track_embeddings`` asks for over the ``n_rows`` rows of a task, or None when it asks for
         none. The tracked rows are always the FIRST rows, so that the labels of the user align with the order of the
         data."""
@@ -319,7 +319,7 @@ class Trainer:
                  device: torch.device, use_variational: bool = default_of('use_variational'), mi_weight: float = default_of('mi_weight'),
                  estimator_options: Optional[Dict[str, Any]] = None,
                  custom_smoothing_fn: Optional[Callable] = None,
-                 embedding_whitening_method: Optional[str] = default_of('embedding_whitening_method'),
+                 embedding_whitening_method: str = default_of('embedding_whitening_method'),
                  max_gradient_norm: Optional[float] = default_of('max_gradient_norm'),
                  decoder_x: Optional[nn.Module] = None,
                  decoder_y: Optional[nn.Module] = None,

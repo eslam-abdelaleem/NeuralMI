@@ -258,12 +258,11 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
 
     def remove_invalid_windows(self):
         """Keep the windows that every stream is valid on, with their counts of stored spikes."""
-        if self.window_manager is not None and self.data is not None:
-            kept = self.window_manager.valid_windows
-            self._stored_per_window = self._stored_per_window[kept]
-            self._empty_per_window = self._empty_per_window[kept]
-            self._held_per_window = self._held_per_window[kept]
-            self._beyond_per_window = self._beyond_per_window[kept]
+        kept = self.window_manager.valid_windows
+        self._stored_per_window = self._stored_per_window[kept]
+        self._empty_per_window = self._empty_per_window[kept]
+        self._held_per_window = self._held_per_window[kept]
+        self._beyond_per_window = self._beyond_per_window[kept]
         super().remove_invalid_windows()
 
     def spikes_beyond_the_cap(self, rows=None) -> Optional[Tuple[int, int, int, int]]:

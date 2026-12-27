@@ -28,7 +28,7 @@ def run_precision_analysis(x, y, params, record=None, time=None, **given):
     return precision_module.run_precision_analysis(pair_plan(x, y, settings), settings,
                                                    **analysis_settings('coding_precision', given), **padding)
 from neural_mi.data.corruption import corrupt
-from neural_mi.data.shifters import WindowShifter
+from neural_mi.data.shifters import BundleShifter
 from neural_mi.training.trainer import Trainer
 import neural_mi.training.split as split_module
 from neural_mi.analysis.estimate import pair_plan
@@ -299,7 +299,9 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
     x_data = np.random.randn(T, C).astype('float32')
     y_data = np.random.randn(T, C).astype('float32')
 
-    monkeypatch.setattr(WindowShifter, 'random_shift', lambda self, generator=None: window_size - 1)
+    drawn = []
+    monkeypatch.setattr(BundleShifter, 'random_shift',
+                        lambda self, generator=None: drawn.append(window_size - 1) or drawn[-1])
 
     _captured_split = {}
     _real_create_blocked_split = split_module.create_blocked_split
@@ -332,6 +334,7 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
         corruption_levels=[0.5], corrupted_signal='both', corruption_method='rounding', threshold_fraction=0.9,
     )
 
+    assert drawn
     assert len(_captured_tau0) == 2, "Expected one tau=0.0 corruption call each for x and y"
     train_idx = _captured_split['train_idx']
 

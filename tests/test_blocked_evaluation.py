@@ -161,6 +161,16 @@ class TestHeldOutRows:
         assert results['test_mi_ceiling'] == pytest.approx(math.log(100))
         assert f'The held-out MI is evaluated on all {n_test} rows in 2 blocks' in caplog.text
 
+    def test_more_rows_than_there_are_gives_a_warning(self, monkeypatch):
+        n_test = held_out_rows(self.N, 0.9)
+        with pytest.warns(UserWarning) as caught:
+            seen, results, _ = self._held_out_rows(monkeypatch, n_test, test_eval_rows=n_test + 1,
+                                                   train_eval_rows=150)
+        assert [str(w.message) for w in caught if 'test_eval_rows' in str(w.message)] == [
+            f"Evaluation(test_eval_rows={n_test + 1}) exceeds the {n_test} held-out rows, so the evaluation reads "
+            f"{n_test}."]
+        assert len(seen[0]) == results['test_eval_rows'] == n_test
+
     def test_unrecognised_string_raises(self):
         """A call refuses a word that the setting does not take before any work."""
         with pytest.raises(ValueError, match=r"nmi.Evaluation\(test_eval_rows=...\) must be a whole number of at "

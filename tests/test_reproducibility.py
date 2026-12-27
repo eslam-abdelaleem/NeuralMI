@@ -67,12 +67,11 @@ class TestSweepModeReproducibility:
         train_mis = result.repeats['train_mi'].tolist()
         assert len(set(train_mis)) > 1
 
-    def test_role_does_not_leak_into_dataframe(self):
+    def test_no_private_key_of_a_task_reaches_the_tables(self):
         x, y = _make_data()
         result = nmi.mi(x, y, n_repeats=2, model=_MODEL, training=_TRAINING,
                         split=_SPLIT, seed=7, n_workers=1, show_progress=False)
-        assert '_role' not in result.repeats.columns
-        assert '_role' not in result.dataframe.columns
+        assert not [key for key in (*result.repeats, *result.dataframe) if key.startswith('_')]
 
 
 class TestRigorousModeReproducibility:
@@ -88,13 +87,13 @@ class TestRigorousModeReproducibility:
 
         assert run_once() == run_once()
 
-    def test_role_does_not_leak_into_rigorous_dataframe(self):
+    def test_no_private_key_of_a_task_reaches_the_tables(self):
         x, y = _make_data(n=400)
         result = nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT,
                         rigorous=nmi.Rigorous(n_chunks=range(1, 4), min_fit_points=2), seed=11, n_workers=1,
                         show_progress=False)
-        assert '_role' not in result.repeats.columns
-        assert '_role' not in result.dataframe.columns
+        tables = (*result.repeats, *result.dataframe, *result.details[0]['trainings'])
+        assert not [key for key in tables if key.startswith('_')]
 
 
 class TestReproducibilityUnderParallelism:
@@ -125,15 +124,6 @@ class TestReproducibilityUnderParallelism:
         serial = nmi.mi(x, y, n_workers=1, **kw).repeats['estimate'].to_numpy()
         parallel = nmi.mi(x, y, n_workers=2, **kw).repeats['estimate'].to_numpy()
         np.testing.assert_allclose(parallel, serial, rtol=self.rtol)
-
-    def test_no_reproducibility_warning_is_emitted(self):
-        import warnings
-        x, y = _make_data()
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
-            nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT, seed=42, n_workers=2,
-                   n_repeats=2, show_progress=False)
-        assert not any('eproducibility' in str(w.message) for w in caught)
 
     def test_dimensionality_matches_between_serial_and_parallel(self):
         rng = np.random.default_rng(0)

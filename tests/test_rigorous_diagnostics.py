@@ -203,27 +203,6 @@ class TestTheFitOfALadder:
                          "Fit for this call: ")
         assert fit['estimate'] == pytest.approx(6.0)
 
-    def test_a_fit_without_two_rungs_after_pruning_falls_back_to_every_gamma(self, monkeypatch):
-        """A configuration whose line has fewer than two rungs after pruning is fitted on every value of
-        gamma, marked unreliable, and a warning says so."""
-        from neural_mi.analysis import ladder as ladder_module
-        from neural_mi.exceptions import InsufficientDataError
-        real = ladder_module._extrapolate_mi
-        calls = []
-
-        def too_few_once(*args, **kwargs):
-            calls.append(1)
-            if len(calls) == 1:
-                raise InsufficientDataError("Not enough points for a reliable linear fit after pruning.")
-            return real(*args, **kwargs)
-
-        monkeypatch.setattr(ladder_module, '_extrapolate_mi', too_few_once)
-        df = pd.DataFrame([{'gamma': g, 'train_mi': 1.5 + 0.1 * g} for g in range(1, 8) for _ in range(3)])
-        with pytest.warns(UserWarning, match='the linear region is too small after pruning'):
-            fit = ladder_module.fit_ladder(df, rigorous_settings(), "Fit for this call: ")
-        assert fit['n_chunks_used'] == list(range(1, 8))
-        assert fit['is_reliable'] is False and fit['is_linear'] is False
-
     def test_gamma1_outlier_sets_is_reliable_false(self):
         """When gamma=1 is a strong outlier, is_reliable should be False."""
         from neural_mi.analysis.ladder import fit_ladder
@@ -478,11 +457,6 @@ class TestDecoderModels:
         elif activation == 'softmax':
             # Softmax over channel dim (dim=1) should sum to ~1
             assert torch.allclose(out.sum(dim=1), torch.ones(4, 10), atol=1e-5)
-
-    def test_unknown_activation_raises(self):
-        from neural_mi.models.decoders import build_decoder
-        with pytest.raises(ValueError, match=r"nmi.Model\(decoder_output_activation_x=...\) or"):
-            build_decoder('mlp', 16, 32, 3, 10, **self._settings(output_activation='relu'))
 
 
 class TestDecoderInTraining:

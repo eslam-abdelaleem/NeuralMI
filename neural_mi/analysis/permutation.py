@@ -90,8 +90,6 @@ def _circular_offset(length: float, integer: bool, min_shift: float) -> float:
     comes from :func:`circular_room`. The call checks the room before any work (:func:`check_circular_room`)."""
     if integer:
         lo, hi = circular_room(int(length), min_shift)
-        if hi < lo:
-            raise InsufficientDataError(f"A circular shift of {int(length)} samples has no room between {lo} and {hi}.")
         return int(np.random.randint(lo, hi + 1))
     return float(np.random.uniform(min_shift * length, (1.0 - min_shift) * length))
 
@@ -104,8 +102,6 @@ def _circular_shift_spike_population(spikes: list, t_start: float, t_end: float,
     as synchrony, and breaks only its alignment with the other streams.
     """
     duration = t_end - t_start
-    if duration <= 0:
-        return [np.asarray(st).copy() for st in spikes]
     delta = _circular_offset(duration, integer=False, min_shift=min_shift)
     shifted = []
     for st in spikes:
@@ -127,8 +123,6 @@ def _block_shuffle_spike_population(spikes: list, t_start: float, t_end: float,
     through the same raw pipeline as the unshuffled data.
     """
     duration = t_end - t_start
-    if duration <= 0 or block_size <= 0:
-        return [np.asarray(st).copy() for st in spikes]
     n_blocks = max(1, int(round(duration / block_size)))
     edges = np.linspace(t_start, t_end, n_blocks + 1)
     order = np.random.permutation(n_blocks)
@@ -160,7 +154,7 @@ def _window_rows(plan: RowPlan, settings: Dict[str, Any]) -> int:
     """
     stream = plan.streams['x']
     if stream.processor is not None:
-        return _stream_window_rows(stream, settings)
+        return _stream_window_rows(stream)
     rows = plan.geometry() or row_geometry(settings)
     if rows is None:
         return 1
@@ -169,18 +163,13 @@ def _window_rows(plan: RowPlan, settings: Dict[str, Any]) -> int:
     return RowGeometry(rows.step / phases, rows.span).rows_per_span
 
 
-def _stream_window_rows(stream, settings: Dict[str, Any]) -> int:
+def _stream_window_rows(stream) -> int:
     """The samples of one window of a raw stream that its processor windows: its ``window_size`` converted to
     samples with the stream's sample rate or clock (:class:`neural_mi.data.plan.Stream`)."""
-    params = stream.params or {}
-    window = params.get('window_size')
-    if window is None:
-        rows = row_geometry(settings)
-        return samples_in(rows.span, 1.0) if rows is not None else 1
     # The period of a stream is measured once (data.grid.sample_clock).
     period = sample_clock(len(stream.data) if stream.time is None else len(stream.time), stream.time,
-                          params.get('sample_rate'))[1]
-    return samples_in(float(window), period)
+                          stream.params.get('sample_rate'))[1]
+    return samples_in(float(stream.params['window_size']), period)
 
 
 def _roll_rows(x: Any, offset: int) -> Any:

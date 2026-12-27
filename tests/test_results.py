@@ -310,6 +310,11 @@ class TestToDict:
         assert isinstance(matrix, list)
         assert isinstance(matrix[0], list)
 
+    def test_to_dict_numpy_scalars_as_numbers(self):
+        r = rf.estimate()
+        r.details[0] = {'count': np.int64(3), 'flag': np.bool_(True), 'value': np.float32('nan')}
+        assert json.dumps(r.to_dict()['details']) == '{"0": {"count": 3, "flag": true, "value": null}}'
+
     def test_to_dict_training_history_included(self):
         d = rf.estimate(history=(0.1, 0.2, 0.3, 0.25)).to_dict()
         assert d['repeats'][0]['test_mi_history'] == pytest.approx([0.1, 0.2, 0.3, 0.25])

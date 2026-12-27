@@ -479,6 +479,10 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
                 UserWarning, stacklevel=user_stacklevel())
         columns, layout = _channels_last(array)
         marks = None if missing is None or missing.get(name) is None else np.asarray(missing[name], dtype=bool)
+        if marks is not None and marks.all():
+            # No row is left to fit a transform on. The rows of the quantity give the reason, because every one of them
+            # reads a missing row (neural_mi.data.offsets).
+            continue
         if array.ndim <= 2 and transforms['time'] is not None:
             recorded = np.isfinite(columns).all(axis=1)
             columns = copy.deepcopy(transforms['time']).fit(columns).transform(columns)
@@ -486,7 +490,8 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
                 # A row whose filter reads a missing row has no value of its own either.
                 marks = marks | (recorded & ~np.isfinite(columns).all(axis=1))
         channel = transforms['channel']
-        if channel is not None:
+        # A time transform can leave no row either, when each row that it computes reads a missing one.
+        if channel is not None and (marks is None or not marks.all()):
             fitted = copy.deepcopy(channel).fit(columns if marks is None else columns[~marks])
             n_channels = columns.shape[1]
             if isinstance(fitted, PCA) and (fitted.n_components or 0) > n_channels:

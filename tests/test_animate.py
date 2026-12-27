@@ -120,10 +120,20 @@ class TestFitReducer:
         assert len(reduced) == 4
         assert all(r.shape == (30, 2) for r in reduced)
 
-    def test_empty_history_returns_empty(self):
-        reducer, reduced = _fit_reducer([], n_components=2, reduction='pca')
-        assert reducer is None
-        assert reduced == []
+    @pytest.mark.parametrize('rows', [[0, 41], range(120)], ids=['two rows', 'every row'])
+    def test_a_row_that_is_not_finite_has_no_projection(self, rows):
+        """The other rows get the coordinates that a fit on these rows alone gives."""
+        pytest.importorskip('sklearn')
+        stacked = np.random.default_rng(0).normal(size=(120, 8)).astype(np.float32)
+        stacked[list(rows), 3] = np.nan
+        _, reduced = _fit_reducer(list(stacked.reshape(4, 30, 8)), n_components=2, reduction='pca')
+        points = np.concatenate(reduced)
+        finite = np.isfinite(stacked).all(axis=1)
+        assert points.shape == (120, 2) and points.dtype == np.float32
+        assert np.isnan(points[~finite]).all()
+        if finite.any():
+            _, [alone] = _fit_reducer([stacked[finite]], n_components=2, reduction='pca')
+            np.testing.assert_array_equal(points[finite], alone)
 
 
 # ---------------------------------------------------------------------------
@@ -327,6 +337,20 @@ class TestAnimateEmbeddings:
         assert isinstance(anim, manim.FuncAnimation)
         plt.close('all')
 
+    @pytest.mark.parametrize('n_components', [2, 3])
+    def test_each_frame_draws_its_epoch(self, n_components):
+        """The curve ends at the epoch of the frame. The points are the embeddings of this epoch."""
+        result = _make_result(embedding_dim=n_components)
+        history = result.details[0]['embeddings'][0]['embedding_history_x']
+        anim = result.animate(n_components=n_components, show=False)
+        curve, (points,) = anim._fig.axes[0].lines[0], anim._fig.axes[-1].collections
+        for epoch in range(len(history)):
+            anim._draw_frame(epoch)
+            assert list(curve.get_ydata()) == list(result.repeats['test_mi_history'][0])[:epoch + 1]
+            drawn = points.get_offsets() if n_components == 2 else np.stack(points._offsets3d, axis=1)
+            assert np.array_equal(drawn, history[epoch])
+        plt.close('all')
+
     @patch('matplotlib.pyplot.show')
     def test_reduction_none(self, mock_show):
         """reduction='none' should use first n_components dimensions directly."""
@@ -363,6 +387,52 @@ from unittest.mock import MagicMock  # noqa: E402 (already imported via top-leve
 # Picking one network
 # ---------------------------------------------------------------------------
 
+class TestAnEpochWithNaN:
+    """reference/USING.md: an epoch whose values are NaN leaves a gap in the curves. The panels of the spectrum and of
+    the embeddings are empty at this epoch."""
+
+    @staticmethod
+    def _with_nan(epochs, embedding_dim=4):
+        result = _make_result(embedding_dim=embedding_dim, include_spectral=True, include_spectrum=True,
+                              include_train=True)
+        repeat, embeddings = result.repeats.iloc[0], result.details[0]['embeddings'][0]
+        for epoch in epochs:
+            repeat['test_mi_history'][epoch] = repeat['train_mi_history'][epoch] = np.nan
+            repeat['embedding_spectrum_history'][epoch].update(participation_ratio_singular=np.nan,
+                                                               embedding_spectrum=[np.nan] * 8)
+            embeddings['embedding_history_x'][epoch][:] = np.nan
+        return result
+
+    @pytest.mark.parametrize('n_components', [2, 3])
+    @pytest.mark.parametrize('embedding_dim', [3, 4], ids=['three dimensions', 'reduced'])
+    def test_the_limits_are_those_of_the_other_epochs(self, n_components, embedding_dim):
+        if embedding_dim > n_components:
+            pytest.importorskip('sklearn')
+        result = self._with_nan([2], embedding_dim)
+        figure = result.animate(show=False, n_components=n_components)._fig
+        _, points = _fit_reducer(result.details[0]['embeddings'][0]['embedding_history_x'], n_components, 'pca')
+        points = np.concatenate([p for epoch, p in enumerate(points) if epoch != 2])
+        of_embeddings = figure.axes[-1]
+        limits = [of_embeddings.get_xlim(), of_embeddings.get_ylim()]
+        limits += [of_embeddings.get_zlim()] if n_components == 3 else []
+        for (low, high), values in zip(limits, points.T):
+            assert low < values.min() and values.max() < high
+        assert figure.axes[2].get_ylim() == pytest.approx((0, 1.12))
+        plt.close('all')
+
+    def test_a_network_without_a_finite_recording_has_empty_panels(self):
+        figure = self._with_nan(range(5)).animate(show=False)._fig
+        assert all(np.isfinite([*ax.get_xlim(), *ax.get_ylim()]).all() for ax in figure.axes)
+        plt.close('all')
+
+    def test_an_infinite_value_sets_no_limit(self):
+        result = _make_result(include_embeddings=False, include_train=True)
+        result.repeats.iloc[0]['train_mi_history'][3] = -np.inf
+        low, high = result.animate(show=False)._fig.axes[0].get_ylim()
+        assert -1 < low < 0.1 and 1.1 < high < 2
+        plt.close('all')
+
+
 def _axis_result(analysis, axis, kind=None):
     """A result whose networks differ along ``axis`` and in ``repeat_id``. ``kind`` is the quantity of its view."""
     import itertools
@@ -398,6 +468,13 @@ class TestPickOneNetwork:
         assert result._one_network(channel_split_id=1, embedding_dim=4, repeat_id=0)['tag'] == (1, 4, 0)
         with pytest.raises(ValueError, match='embedding_dim=...'):
             result._one_network(channel_split_id=1, repeat_id=0)
+
+    def test_a_network_without_recorded_embeddings_does_not_get_those_of_another(self):
+        """A network that failed to train has none."""
+        result = _axis_result('pairwise', {'channel_y': (0,)})
+        del result.details[0]['embeddings'][(0, 0)]
+        assert 'tag' not in result._one_network(channel_y=0, repeat_id=0)
+        assert result._one_network(channel_y=0, repeat_id=1)['tag'] == (0, 1)
 
     def test_a_value_no_network_has_is_refused(self):
         with pytest.raises(ValueError, match='No network of configuration 0 has channel_y=5'):
@@ -469,6 +546,38 @@ def test_animate_gives_the_reason_for_a_rigorous_result_and_for_an_estimator_wit
         rigorous.animate(show=False)
     with pytest.raises(ValueError, match="This result holds no training curve"):
         nmi.mi(x, y, estimator=nmi.Estimator('ksg'), show_progress=False).animate(show=False)
+
+
+def test_animate_names_a_column_of_curves_only_where_the_result_has_it():
+    """A rung of a rigorous difference keeps the combined value of its networks, and coding_precision() scores one
+    network at each level. No table of these results has a training curve."""
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    x, y, w = rng.normal(size=(400, 2)), rng.normal(size=(400, 1)), rng.normal(size=(400, 1))
+    settings = dict(model=nmi.Model(hidden_dim=8, embedding_dim=4, n_layers=1), training=nmi.Training(max_epochs=2),
+                    show_progress=False, seed=0)
+    ladder = dict(rigorous=nmi.Rigorous(n_chunks=[1, 2]), **settings)
+    for result in (nmi.conditional_mi(x, y, given=w, **ladder),
+                   nmi.transfer_entropy(source=x, target=y, history_window=1, both_directions=True, **ladder),
+                   nmi.conditional_mi(x, y, given=w, estimator=nmi.Estimator('gaussian')),
+                   nmi.coding_precision(x, y, corruption_levels=[0.5], **settings)):
+        tables = [result.repeats, result.details[0].get('trainings', result.repeats)]
+        assert not any('test_mi_history' in table for table in tables)
+        with pytest.raises(ValueError, match=r"This result holds no training curve, so animate\(\) has nothing to"):
+            result.animate(show=False)
+
+
+def test_animate_gives_the_error_that_stopped_the_training_of_a_failed_network():
+    from tests import results_factory as rf
+    rows = [{'config_id': 0, 'repeat_id': 0, 'estimate': np.nan, 'training_error': 'Training stopped after 3 NaN.'},
+            {'config_id': 0, 'repeat_id': 1, 'estimate': 0.4, 'test_mi_history': [0.1, 0.3, 0.4]}]
+    result = rf.make_results('estimate', rows)
+    with pytest.raises(ValueError) as error:
+        result.animate(repeat_id=0, show=False)
+    assert str(error.value) == ("The network failed to train, so animate() has no training curve to draw. "
+                                "Training stopped after 3 NaN.")
+    assert isinstance(result.animate(repeat_id=1, show=False), manim.FuncAnimation)
+    plt.close('all')
 
 
 # ---------------------------------------------------------------------------

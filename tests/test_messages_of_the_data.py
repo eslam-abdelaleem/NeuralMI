@@ -19,6 +19,8 @@
 - A spec of another form is refused with the form of a spec.
 - The pairs of a conditional quantity read the third signal at the lag of the call.
 - A refusal for too little data and a refusal of a signal for its shape have the class that the page names.
+- A signal without a sample in the stretch of time that the signals share stops the call with this reason.
+- An integer label beyond the range of the codes is refused.
 """
 import io
 import logging
@@ -35,7 +37,6 @@ from neural_mi.defaults import AUGMENTATION_DEFAULTS
 from neural_mi.estimators import ksg_mi
 from neural_mi.places import class_place, function_place, grid_place, name_error
 from neural_mi.transforms import PCA
-from neural_mi.validation import DataValidator
 
 GAUSSIAN = dict(estimator=nmi.Estimator('gaussian'), show_progress=False, seed=0)
 KSG = dict(estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
@@ -46,6 +47,7 @@ Y = X @ np.array([[1.0, 0.3], [0.2, 1.0]]) + _rng.normal(size=(400, 2))
 W = X[:, :1] + _rng.normal(size=(400, 1))
 ROWS = X[:, :, None]
 LABELS = _rng.integers(0, 3, (400, 1))
+FAR_LABELS = np.array([0, 1, 2 ** 32])[LABELS]          # the code 2 ** 32 would read as 0 in 32 bits
 CLOCK = np.arange(400) / 100
 JITTER = CLOCK + _rng.uniform(-1e-3, 1e-3, 400)
 FIRST = np.concatenate([[-0.05], CLOCK[1:]])
@@ -406,6 +408,16 @@ class TestTheNameOfASignal:
             lambda: create_dataset({'position': nmi.Continuous(X), 'state': nmi.Categorical(LABELS - 1)},
                                    window_size=2),
             "The integer labels of the signal `state` must not be negative"),
+        'labels beyond the codes': (
+            lambda: create_dataset({'position': nmi.Continuous(X), 'state': nmi.Categorical(FAR_LABELS)},
+                                   window_size=2),
+            "The integer labels of the signal `state` must be at most 2147483647, because each label counts as the "
+            "code of its category and the rows have one column for each code from 0 to the largest label. The largest "
+            "label is 4294967296."),
+        'labels beyond the codes on a grid in time': (
+            lambda: nmi.mi(nmi.Continuous(X, timestamps=CLOCK + 0.006), nmi.Categorical(FAR_LABELS, timestamps=CLOCK),
+                           window_size=0.02, **GAUSSIAN),
+            "The integer labels of the signal `y` must be at most 2147483647"),
         'a training of named signals': (
             lambda: create_dataset({'position': X, 'speed': Y}, window_size=2).plan.build(),
             "The rows of a training read the signals `x` and `y`. This plan has the signals `position` and `speed`."),
@@ -416,8 +428,10 @@ class TestTheNameOfASignal:
             lambda: build_offset_arrays({'x': X}, {'A': [('z', 0)], 'B': [('x', 0)]}),
             "spec references `z`. data provides only `x`."),
         'four axes': (
-            lambda: DataValidator(np.zeros((5, 2, 2, 2)), None, 'continuous', None, names=('source', 'y')).validate(),
-            "`source` must be a 2D array of shape (n_samples, n_channels) or rows built already of three dimensions."),
+            lambda: nmi.transfer_entropy(source=nmi.Continuous(np.zeros((400, 2, 2, 2))), target=Y, history_window=1,
+                                         **KSG),
+            "The data of nmi.Continuous() of `source` must be an array of shape (samples, channels), or of shape "
+            "(samples,) for one channel. It has the shape (400, 2, 2, 2)."),
     }
 
     @pytest.mark.parametrize('case', REFUSALS)
@@ -1021,3 +1035,90 @@ class TestTheClassOfAnError:
     @pytest.mark.parametrize('kind', [nmi.InsufficientDataError, nmi.DataShapeError])
     def test_both_classes_are_a_ValueError_of_the_library(self, kind):
         assert issubclass(kind, ValueError) and issubclass(kind, nmi.NeuralMIError)
+
+
+# The record PAUSED has 21 samples, a pause and 21 more samples. Every sample of INSIDE lies inside the pause.
+PAUSED = nmi.Continuous(X[:42], timestamps=np.r_[np.arange(21.0), np.arange(100.0, 121.0)])
+INSIDE = nmi.Continuous(Y[:21], timestamps=np.arange(40.0, 61.0))
+PAIR = {'A': [('x', 0)], 'B': [('y', 0)]}
+TRANSFORMS = {'none': {}, 'ar': dict(preprocessing=nmi.Preprocessing(time_transform='ar')),
+              **{name: dict(preprocessing=nmi.Preprocessing(channel_transform=name))
+                 for name in ('std', 'zca', 'pca', 'copula')}}
+
+
+@pytest.mark.filterwarnings('error::RuntimeWarning')
+@pytest.mark.filterwarnings('ignore')
+class TestASignalWithoutASampleInTheSharedStretch:
+    """The signals share a stretch of time that lies inside a pause of one of them. The call stops, and its message
+    says what it received. No transform of a call changes the reason. A signal that no group of a spec reads changes
+    nothing."""
+
+    CASES = {
+        'x': (
+            lambda **k: nmi.mi(PAUSED, INSIDE, window_size=5, **GAUSSIAN, **k),
+            "The signal `x` has no sample in the stretch of time that every signal covers, from 40 to 61. The first "
+            "window starts at a sample of this signal, so the call has no window."),
+        'x under a lag': (
+            lambda **k: nmi.mi(PAUSED, INSIDE, window_size=5, lag=3, **GAUSSIAN, **k),
+            "The signal `x` has no sample in the stretch of time that every signal covers with lag=3, from 40 to 58. "
+            "The first window starts at a sample of this signal, so the call has no window."),
+        'y': (
+            lambda **k: nmi.mi(INSIDE, PAUSED, window_size=5, **GAUSSIAN, **k),
+            "No window is left. 3 of 3 windows were dropped (100%). The signal `y` has a pause longer than 1.5 sample "
+            "periods (gap_factor) inside 3 of them. Most such pauses are 80 periods long. The longest pause is 80 "
+            "periods. An interpolation fills the most frequent of them. y=nmi.Continuous(data, "
+            "interpolation_method='linear', gap_factor=80.5) keeps 3 of the 3 windows."),
+        'the source': (
+            lambda **k: nmi.transfer_entropy(source=PAUSED, target=INSIDE, history_window=2, **GAUSSIAN, **k),
+            "The signal `source` has no sample in the stretch of time that every signal covers, from 40 to 61. The "
+            "first row starts at a sample of this signal, so the call has no row."),
+        'the target': (
+            lambda **k: nmi.transfer_entropy(source=INSIDE, target=PAUSED, history_window=2, **GAUSSIAN, **k),
+            "No row of the quantity is left, because every row reads a row of the grid that has no sample of its own "
+            "in the signal `target`. A row of the quantity spans 3 rows of the grid. No stretch of the signal "
+            "`target` between two holes is that long."),
+        'the target in pairs of channels': (
+            lambda **k: nmi.transfer_entropy(source=INSIDE, target=PAUSED, history_window=2, pairwise=True, **GAUSSIAN,
+                                             **k),
+            "No row of the quantity is left, because every row reads a row of the grid that has no sample of its own "
+            "in the signal `target`. A row of the quantity spans 3 rows of the grid. No stretch of the signal "
+            "`target` between two holes is that long."),
+        'a signal of a spec': (
+            lambda **k: nmi.custom_quantity({'x': INSIDE, 'y': PAUSED}, PAIR, **GAUSSIAN, **k),
+            "No row of the quantity is left, because every row reads a row of the grid that has no sample of its own "
+            "in the signal `y`. A row of the quantity spans 1 row of the grid. No stretch of the signal `y` between "
+            "two holes is that long."),
+    }
+
+    @pytest.mark.parametrize('case', CASES)
+    def test_the_call_stops_with_the_reason(self, case):
+        call, text = self.CASES[case]
+        assert {name: _refusal(lambda: call(**settings)) for name, settings in TRANSFORMS.items()} == {
+            name: ('InsufficientDataError', text) for name in TRANSFORMS}
+
+    def test_create_dataset_stops_with_the_same_reason(self):
+        assert _refusal(lambda: create_dataset(PAUSED, INSIDE, window_size=5)) == (
+            'InsufficientDataError', self.CASES['x'][1])
+
+    @pytest.mark.parametrize('transform', TRANSFORMS)
+    def test_a_signal_that_no_group_reads(self, transform):
+        signals = {'x': nmi.Continuous(X, timestamps=np.arange(400.0)),
+                   'y': nmi.Continuous(Y, timestamps=np.arange(400.0))}
+        unread = nmi.Continuous(X[:42], timestamps=np.r_[np.arange(-50.0, -29.0), np.arange(500.0, 521.0)])
+        with_it, without = (nmi.custom_quantity(data, PAIR, **GAUSSIAN, **TRANSFORMS[transform]).estimate
+                            for data in ({**signals, 'w': unread}, signals))
+        assert with_it == without
+
+    @pytest.mark.parametrize('moves, window, end', [
+        (False, 10, '.'), (True, 6, ' plus the step that the shift of the rows leaves at its end.')],
+        ids=['rows that stay', 'rows that move'])
+    def test_the_message_names_the_first_start_of_a_window(self, moves, window, end):
+        """X has its first sample of the shared stretch at 55, so the first window starts there. A window of 6 has room
+        until 61, and the message says why the call has none."""
+        late = nmi.Continuous(X[:42], timestamps=np.r_[np.arange(21.0), np.arange(55.0, 76.0)])
+        training = nmi.Training(max_epochs=1, use_random_window_offset=moves)
+        assert _refusal(lambda: nmi.mi(late, INSIDE, window_size=window, training=training, **SMALL)) == (
+            'InsufficientDataError',
+            f"The signals hold no window of {window} with a step of {window}. The earliest start of a window is 55. "
+            f"The stretch of time that every signal covers ends at 61. The time between them is shorter than one "
+            f"window{end}")

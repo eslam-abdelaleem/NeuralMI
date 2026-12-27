@@ -24,7 +24,7 @@ from neural_mi.training.trainer import Trainer
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.places import listed_as, setting_with
 from neural_mi.models.io import EMBEDDING_BATCH, MODEL_LABELS, save_network
-from neural_mi.data.rows import IDENTITY_KEY, PAIR, Roles, record_rows, row_identity
+from neural_mi.data.rows import IDENTITY_KEY, PAIR, Roles, record_rows
 from neural_mi.data.processors import scaled_streams, side_scaling, stream_kind_of
 from neural_mi.defaults import default_of, setting, setting_of_y
 from neural_mi.seeds import network_seed, repeat_seed
@@ -200,7 +200,7 @@ def _dataset(task: Task, device):
     dataset = task.rows.dataset(dataset_device=setting(settings, 'dataset_device'), device=device)
     if task.rows.plan.geometry() is not None:
         record_rows(settings, task.rows.plan.geometry())
-    return dataset, row_identity(dataset, settings)
+    return dataset, dict(dataset.identity)
 
 
 def _check_image_rows(side: str, name: str, encoder, shape: Tuple[int, ...], stream: Optional[str] = None) -> None:
@@ -527,15 +527,6 @@ def _embeddings(model, run, settings: Dict[str, Any], device) -> Dict[str, Any]:
     rows of the dataset hold the windows of the last shift drawn, not the rows that the network was scored on.
     """
     all_x, all_y = run.x, run.y
-    if all_y is None:
-        # Unreachable through the functions. A call that takes one recording, as
-        # dimensionality(), active_information_storage() and pairwise=True do, builds the
-        # second side from it before any training. The model scores pairs, so a task that
-        # trained at all has two sides.
-        raise ValueError(
-            "Embedding extraction reached a trained network without the rows of its second side. Every "
-            "analysis builds both sides before it trains, so this is a bug in NeuralMI."
-        )
     model.eval()
     # all_x may be a plain tensor or a tuple (BranchedEncoder's
     # pair, the joint term of a difference).

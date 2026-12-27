@@ -32,17 +32,13 @@ def previous(timestamps, values, target_times):
     return values[np.clip(np.searchsorted(timestamps, target_times, side='right') - 1, 0, len(timestamps) - 1)]
 
 
-def sinc(timestamps, values, target_times, half_width: int = SINC_HALF_WIDTH, period: Optional[float] = None):
+def sinc(timestamps, values, target_times, period: float, half_width: int = SINC_HALF_WIDTH):
     """A weighted sum of the ``2 * half_width`` samples around each target time. The weights are a sinc
     function under a Lanczos window that reaches ``half_width`` periods to each side, on the clock of the
     period of the stream, so the stamps must lie on a regular clock. A dataset passes the period of the whole
-    stream (``period``), so a part of a recording reads the clock of the whole. Without it the period is measured on
-    ``timestamps`` (:func:`neural_mi.data.grid.sample_clock`)."""
-    if period is None:
-        period = sample_clock(len(timestamps), timestamps)[1]
+    stream (``period``), so a part of a recording reads the clock of the whole. A dataset reads a value only where
+    ``half_width`` samples of the stretch lie on each side of it (:meth:`ContinuousWindowDataset._slot_reading`)."""
     first = np.searchsorted(timestamps, target_times, side='right') - half_width
-    if first.min() < 0 or first.max() + 2 * half_width > len(timestamps):
-        raise ValueError(f"The sinc kernel needs {half_width} samples on each side of every target time.")
     total, weight_sum = 0.0, 0.0
     for step in range(2 * half_width):
         d = (target_times - timestamps[first + step]) / period
@@ -126,17 +122,9 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             (``reference/PARAMETERS.md``).
         """
         super().__init__()
-        data, settings = stream.data, stream.params
+        settings = stream.params
         self.signal = stream.signal
-
-        if isinstance(data, list):
-            data = np.array(data)
-        elif isinstance(data, torch.Tensor):
-            data = as_array(data)
-
-        if data.ndim == 1:
-            data = np.expand_dims(data, 1)  # (n_samples, 1)
-        self.data_orig = data  # (n_samples, n_channels)
+        self.data_orig = as_array(stream.data)  # (n_samples, n_channels)
 
         self.timestamps, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
         # A sample rate beside time stamps sets the period, and the stamps set where the samples lie.
@@ -279,7 +267,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         """The interpolation that fills the most frequent hole of the stream: ``(gap_factor, valid)``, where
         ``'linear'`` with that ``gap_factor``, half a period above the hole, keeps the windows ``valid`` at the
         current starts. ``None`` for a stream without a hole. It reads the time stamps only."""
-        if self.common_hole is None or self.window_manager is None:
+        if self.common_hole is None:
             return None
         gap = self.common_hole + 0.5
         starts = np.asarray(self.window_manager.window_times, dtype=float)
@@ -290,7 +278,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         reading of a call that asks for it. ``None`` for a stream whose windows each have a sample of their own.
         It reads the time stamps only. A window after the last sample of the stream has no sample after it, so
         ``'linear'`` leaves it missing, also when the default reading gives it the last sample."""
-        if self.window_manager is None or self.unowned is None or not self.unowned.any():
+        if self.unowned is None or not self.unowned.any():
             return None
         starts = np.asarray(self.window_manager.window_times, dtype=float)
         return self._slot_reading(starts, self._stretch, 'linear')['valid']
@@ -349,6 +337,4 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
 
     def validate_window_coverage(self):
         """Which windows their stretch fills, from a start within half a period of a sample."""
-        if self.window_manager is None:
-            return None
         return self._valid

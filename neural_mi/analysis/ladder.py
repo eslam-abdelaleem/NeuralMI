@@ -95,8 +95,6 @@ def _find_linear_region(group: pd.DataFrame, max_fit_curvature_t: float,
         if len(gammas_to_fit) < 3:
             break
         subset = group[group['gamma'].isin(gammas_to_fit)].copy()
-        if len(subset) < 3:
-            break
         weights = 1 / subset['gamma'].map(subset['gamma'].value_counts())
         X_quad = sm.add_constant(np.vstack([subset['gamma'], subset['gamma']**2]).T)
         model_quad = sm.WLS(subset['train_mi'], X_quad, weights=weights).fit()
@@ -154,9 +152,6 @@ def _extrapolate_mi(group: pd.DataFrame, gammas_to_fit: List[int],
     primary uncertainty measure; ``estimate_prediction_error`` is provided for completeness.
     """
     final_subset = group[group['gamma'].isin(gammas_to_fit)].copy()
-    if len(final_subset) < 2:
-        raise InsufficientDataError("Not enough points for a reliable linear fit after pruning.")
-
     weights = 1 / final_subset['gamma'].map(final_subset['gamma'].value_counts())
     X_linear = sm.add_constant(final_subset['gamma'])
     fit_linear = sm.WLS(final_subset['train_mi'], X_linear, weights=weights).fit()
@@ -477,7 +472,8 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int]
 
 
 def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
-               warn_ceiling_fraction_above: Optional[float] = None, log_n_ceiling: bool = True) -> Dict[str, Any]:
+               warn_ceiling_fraction_above: float = default_of('warn_ceiling_fraction_above'),
+               log_n_ceiling: bool = True) -> Dict[str, Any]:
     """Fit the rungs of one configuration and repeat, and return the fit with its diagnostics.
 
     ``rungs`` holds one row for each rung: ``gamma``, ``chunk`` and ``train_mi``, with the diagnostics of its
@@ -487,15 +483,12 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
 
     The fit leaves out the rungs that produced nothing or did not resolve (:func:`_drop_rungs`). A ladder with
     fewer than two values of gamma left cannot be extrapolated (:func:`_unfittable_ladder`). Otherwise the fit
-    finds the linear region of the ladder and extrapolates it to infinite data. When pruning leaves too few
-    rungs for the line, the fit uses every value of gamma and is unreliable. The diagnostics of the fit and of
+    finds the linear region of the ladder and extrapolates it to infinite data. The diagnostics of the fit and of
     each value of gamma come in every case. A value of gamma is saturated when the mean saturation of its rungs is
-    above ``warn_ceiling_fraction_above``, the setting of ``nmi.Evaluation`` (its default when None).
+    above ``warn_ceiling_fraction_above``, the setting of ``nmi.Evaluation``.
     ``log_n_ceiling`` says whether the estimator of the rungs cannot exceed the log of the rows that it scores. No
     value of gamma is saturated for another estimator.
     """
-    if warn_ceiling_fraction_above is None:
-        warn_ceiling_fraction_above = default_of('warn_ceiling_fraction_above')
     n_rungs = len(rungs)
     kept, n_zero_chunks, n_unresolved_chunks = _drop_rungs(rungs, where, settings['max_failed_fraction'],
                                                      settings['min_fit_points'])
@@ -508,17 +501,8 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
     n_chunks_used, is_linear, curvature_stats = _find_linear_region(
         kept, settings['max_fit_curvature_t'], min_fit_points)
     n_chunks_used = [int(g) for g in n_chunks_used]
-    try:
-        estimate, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(kept, n_chunks_used, settings['confidence_level'])
-    except InsufficientDataError:
-        # Pruning left too few rungs for the line: the fit uses every value of gamma and is unreliable.
-        n_chunks_used = sorted(int(g) for g in kept['gamma'].unique())
-        is_linear = False
-        warnings.warn(
-            f"{where}the linear region is too small after pruning. The fit falls back to all "
-            f"{len(n_chunks_used)} gamma values and is_reliable is False.",
-            UserWarning, stacklevel=user_stacklevel())
-        estimate, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(kept, n_chunks_used, settings['confidence_level'])
+    estimate, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(
+        kept, n_chunks_used, settings['confidence_level'])
     diagnostics = _compute_fit_diagnostics(kept, n_chunks_used, settings['warn_residual_above'],
                                            settings['warn_leverage_above'])
     per_gamma = _compute_per_gamma_diagnostics(kept, n_chunks_used, warn_ceiling_fraction_above, where, log_n_ceiling)

@@ -67,7 +67,7 @@ def test_unset_fields_dropped():
     assert cfg.Training().settings() == {}
 
 
-def test_split_renames():
+def test_a_split_gives_its_settings():
     d = cfg.Split(split_method="random", split_gap_fraction=0.0).settings()
     assert d == {"split_method": "random", "split_gap_fraction": 0.0}
 

@@ -106,8 +106,8 @@ def grid_keys(function: str) -> Tuple[str, ...]:
     return tuple(dict.fromkeys(schema + signals + OWN.get(function, ())))
 
 
-def _names_outside_the_grid() -> Tuple[str, ...]:
-    """The names of every place but the grid."""
+def all_names() -> Tuple[str, ...]:
+    """Every name that a place of the library has. A key of a grid is a name of one of these places."""
     return tuple(dict.fromkeys(
         [p for parameters in FUNCTIONS.values() for p in parameters]
         + [s for settings, _ in CLASSES.values() for s in settings]
@@ -116,30 +116,16 @@ def _names_outside_the_grid() -> Tuple[str, ...]:
         + [name for augmentation, settings in AUGMENTATIONS.items() for name in (augmentation, *settings)]))
 
 
-def grid_only() -> Tuple[str, ...]:
-    """The keys of a grid that no other place has, such as ``split_method``."""
-    elsewhere = _names_outside_the_grid()
-    every = dict.fromkeys(key for function in FUNCTIONS for key in grid_keys(function))
-    return tuple(key for key in every if key not in elsewhere)
-
-
-def all_names() -> Tuple[str, ...]:
-    """Every name that a place of the library has."""
-    return _names_outside_the_grid() + grid_only()
-
-
 def belongs(name: str) -> Dict[str, Tuple[str, ...]]:
     """Every place of the library that has ``name``: the functions that take it, the groups, the steps and the
     records of a signal that have it as a setting, the transforms that take it, the estimators that have it as an
-    option, the augmentations that have it as a setting, the augmentation of this name and, for a name that no other
-    place has, the grid."""
+    option, the augmentations that have it as a setting and the augmentation of this name."""
     return {'functions': tuple(f for f, parameters in FUNCTIONS.items() if name in parameters),
             'classes': tuple(c for c, (settings, _) in CLASSES.items() if name in settings),
             'transforms': tuple(t for t, (parameters, _) in TRANSFORMS.items() if name in parameters),
             'estimators': tuple(e for e, options in ESTIMATOR_OPTIONS.items() if name in options),
             'augmentations': tuple(a for a, settings in AUGMENTATIONS.items() if name in settings),
-            'augmentation': (name,) if name in AUGMENTATIONS else (),
-            'grid': (name,) if name in grid_only() else ()}
+            'augmentation': (name,) if name in AUGMENTATIONS else ()}
 
 
 def listed_as(items: Sequence[str], word: str = 'and') -> str:
@@ -422,8 +408,6 @@ def where(name: str, function: Optional[str] = None) -> str:
                      f"{{{those[0]!r}: {{{name!r}: ...}}}}).")
     if found['augmentation']:
         parts.append(f"It is an augmentation, as in training=nmi.Training(augmentation_params={{{name!r}: ...}}).")
-    if found['grid']:
-        parts.append(f"It is a key of sweep_grid, as in sweep_grid={{{name!r}: [...]}}.")
     return ' '.join(parts)
 
 

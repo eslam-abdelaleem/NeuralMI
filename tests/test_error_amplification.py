@@ -134,7 +134,7 @@ class TestDifferenceWarnings:
         messages = self._raised("Conditional MI", -0.03, ("XW;Y", 0.0, 'mi_xw_y'),
                                 [("W;Y", 0.03, 'mi_w_y')], self.NATS)
         assert len(messages) == 1
-        assert "fell short" in messages[0] and "flips" not in messages[0]
+        assert "fell short" in messages[0] and "flip the order" not in messages[0]
         assert "1.0x" in messages[0]
 
     def test_negative_interaction_information_is_a_result(self):

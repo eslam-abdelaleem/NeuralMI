@@ -45,8 +45,6 @@ def samples_in(duration: float, period: float) -> int:
 def common_period(periods) -> Optional[float]:
     """The shortest time that is a whole number of every one of ``periods``, among the first thousand multiples of
     the longest period, or None. A whole number is judged as :func:`samples_in` judges it (:func:`whole_number`)."""
-    if not periods:
-        return None
     longest = max(periods)
     for multiple in range(1, 1001):
         time = multiple * longest
@@ -55,11 +53,8 @@ def common_period(periods) -> Optional[float]:
     return None
 
 
-def offsets_inside(unit: Optional[float], step: float) -> Optional[list]:
-    """The offsets that a plan draws: the whole multiples of ``unit`` that lie inside one ``step``, from 0, or None
-    when every time inside one step is such an offset (``unit`` None)."""
-    if unit is None:
-        return None
+def offsets_inside(unit: float, step: float) -> list:
+    """The offsets that a plan draws: the whole multiples of ``unit`` that lie inside one ``step``, from 0."""
     count = max(1, int(math.ceil(step / unit - 1e-9)))
     return [k * unit for k in range(count)]
 
@@ -127,10 +122,6 @@ class WindowManager:
         self.window_times = None
         self.valid_windows = None
         self.n_windows = 0
-
-    def __len__(self):
-        """len() will return however many valid windows there are"""
-        return self.n_windows
 
 
 def one_grid(params):

@@ -71,6 +71,28 @@ def test_whitening_none_leaves_the_embeddings_as_they_are(simple_data):
     assert not np.allclose(rotation('std')[0], singular)
 
 
+@pytest.mark.parametrize('each_epoch', [True, False])
+def test_the_rotation_of_the_tracked_embeddings(simple_data, each_epoch):
+    """``rotate_each_epoch=True`` rotates the embeddings of each epoch with a matrix of their own. The default rotates
+    every epoch with one matrix, so that the axes stay the same over the history."""
+    x, y = simple_data
+    output = Output(track_embeddings=50, return_rotated_embeddings=True, rotate_each_epoch=each_epoch,
+                    return_rotation_matrices=True)
+    result = nmi.mi(x, y, model=_MODEL, training=Training(max_epochs=3, batch_size=32), output=output, seed=0,
+                    n_workers=1, show_progress=False)
+    for side in 'xy':
+        history, rotated = result.get(f'embedding_history_{side}'), result.get(f'embedding_history_{side}_rotated')
+        matrices = (result.get(f'embedding_rotation_history_{side}') if each_epoch else
+                    [result.get(f'embedding_rotation_{side}')] * len(history))
+        assert len(history) == len(rotated) == len(matrices) == 3
+        for embeddings, turned, matrix in zip(history, rotated, matrices):
+            assert embeddings.shape == (50, _BASE['embedding_dim'])
+            np.testing.assert_allclose(turned, (embeddings - embeddings.mean(axis=0)) @ matrix, atol=1e-5)
+    # A rotation has one singular value for each column of the embeddings.
+    values = result.get('embedding_rotation_singular_values')
+    assert np.shape(values) == ((3, _BASE['embedding_dim']) if each_epoch else (_BASE['embedding_dim'],))
+
+
 def test_return_embeddings_false_no_keys(simple_data):
     """return_embeddings=False (default) must NOT add embeddings to details."""
     x, y = simple_data
@@ -85,7 +107,7 @@ def test_return_embeddings_uses_frozen_snapshot_not_live_shift_state(tmp_path, m
     embeddings from the canonical (shift=0) view -- the same view the reported
     test_mi/train_mi are already scored against -- not whatever shift was left
     over in the dataset after the last training epoch."""
-    from neural_mi.data.shifters import WindowShifter, safe_n_windows
+    from neural_mi.data.shifters import BundleShifter, safe_n_windows
 
     np.random.seed(0)
     torch.manual_seed(0)
@@ -96,7 +118,9 @@ def test_return_embeddings_uses_frozen_snapshot_not_live_shift_state(tmp_path, m
     # Force every drawn shift to a fixed, large, non-zero value so the dataset's
     # live .data is guaranteed to differ from the canonical shift=0 view by the
     # time training ends.
-    monkeypatch.setattr(WindowShifter, 'random_shift', lambda self, generator=None: window_size // 2)
+    drawn = []
+    monkeypatch.setattr(BundleShifter, 'random_shift',
+                        lambda self, generator=None: drawn.append(window_size // 2) or drawn[-1])
 
     model_path = str(tmp_path / 'model.pt')
     results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=window_size, step_size=window_size,
@@ -104,6 +128,7 @@ def test_return_embeddings_uses_frozen_snapshot_not_live_shift_state(tmp_path, m
                      training=Training(max_epochs=5, patience=10, use_random_window_offset=True),
                      output=Output(return_embeddings=True, save_best_model_path=model_path), n_workers=1,
                      show_progress=False, seed=0)
+    assert drawn
 
     # Rows that shift leave one step at the end for the shift.
     n_windows = safe_n_windows(T, window_size, window_size, window_size - 1)

@@ -31,6 +31,7 @@ import matplotlib.animation as manim
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import check_value, listed_as, wrong_value
+from neural_mi.visualize.figures import finite
 from neural_mi.visualize.plot import reduction_class
 
 # The panels of an animation. A panel other than 'mi' draws a recording of its own: the key of the recording in the
@@ -186,16 +187,16 @@ def animate_training(
     details = result._one_network(config_id, repeat_id, what="animate()", takes=_ARGUMENTS, **axis)
 
     # ---- collect history arrays ----
-    test_history = list(details.get('test_mi_history', []))
-    train_history = list(details.get('train_mi_history', []))
-    spectral_history = list(details.get('embedding_spectrum_history', []))
-    embed_history_x = list(details.get('embedding_history_x', []))
+    test_history = _recorded(details, 'test_mi_history')
+    train_history = _recorded(details, 'train_mi_history')
+    spectral_history = _recorded(details, 'embedding_spectrum_history')
+    embed_history_x = _recorded(details, 'embedding_history_x')
     best_epoch = details.get('best_epoch')
 
     n_frames = len(test_history)
     if n_frames == 0:
         entry = result.details.get(result._one_config(config_id, "animate()"), {})
-        raise ValueError(_no_curve(entry.get('trainings')))
+        raise ValueError(_no_curve(entry.get('trainings'), details.get('training_error')))
 
     # ---- resolve panels ----
     if panels is None:
@@ -289,7 +290,7 @@ def animate_training(
             ax_mi.axvline(best_epoch, color='tomato', linestyle='--',
                           linewidth=1.0, alpha=0.5, label=f'Best ({best_epoch})')
         ax_mi.set_xlim(-0.5, n_frames - 0.5)
-        _mi_vals = [v for v in test_history + train_history if not np.isnan(v)]
+        _mi_vals = [v for v in test_history + train_history if np.isfinite(v)]
         _mi_lo = min(_mi_vals) if _mi_vals else 0.0
         _mi_hi = max(_mi_vals) if _mi_vals else 1.0
         _mi_pad = max(abs(_mi_hi - _mi_lo) * 0.12, 0.02)
@@ -325,11 +326,10 @@ def animate_training(
         _first_spec = np.asarray(spectral_history[0]['embedding_spectrum'])
         bar_container = ax_spec.bar(range(len(_first_spec)), _first_spec,
                                      color='mediumpurple', alpha=0.8)
-        _spec_max = max(
-            float(np.asarray(m['embedding_spectrum']).max())
-            for m in spectral_history if 'embedding_spectrum' in m
-        )
-        ax_spec.set_ylim(0, _spec_max * 1.12)
+        _spectra = np.concatenate([np.asarray(m['embedding_spectrum'], dtype=float)
+                                   for m in spectral_history if 'embedding_spectrum' in m])
+        _valid_spectra = _spectra[~np.isnan(_spectra)]
+        ax_spec.set_ylim(0, (_valid_spectra.max() if len(_valid_spectra) else 1.0) * 1.12)
         ax_spec.set_xlabel('Singular value index')
         ax_spec.set_ylabel('Magnitude')
         ax_spec.set_title('Spectrum (epoch 0)')
@@ -341,7 +341,14 @@ def animate_training(
     if embed_axes and _reduced_x:
         _src = _reduced_x
         _all_flat = np.concatenate(_src, axis=0)  # (n_frames * n_tracked, n_components)
+        _finite = _all_flat[np.isfinite(_all_flat).all(axis=1)]
         _pad_frac = 0.06
+
+        def _limits(dim_i):
+            """The limits of one axis from the points of every epoch. A point that is not finite is not drawn."""
+            lo, hi = (_finite[:, dim_i].min(), _finite[:, dim_i].max()) if len(_finite) else (0.0, 0.0)
+            pad = (hi - lo) * _pad_frac or 0.1
+            return lo - pad, hi + pad
 
         for ax_emb, lk in zip(embed_axes, embed_label_keys):
             color_arr = embedding_labels[lk] if (embedding_labels and lk in embedding_labels) else None
@@ -354,9 +361,7 @@ def animate_training(
                                     s=20, alpha=0.7)
                 # Set fixed limits
                 for dim_i, setter in enumerate([ax_emb.set_xlim, ax_emb.set_ylim]):
-                    lo, hi = _all_flat[:, dim_i].min(), _all_flat[:, dim_i].max()
-                    pad = (hi - lo) * _pad_frac or 0.1
-                    setter(lo - pad, hi + pad)
+                    setter(*_limits(dim_i))
                 ax_emb.set_xlabel(f'{method_label}-1' if method_label else 'Dim 1')
                 ax_emb.set_ylabel(f'{method_label}-2' if method_label else 'Dim 2')
             else:  # 3D
@@ -364,9 +369,7 @@ def animate_training(
                                     c=c, cmap=cmap, vmin=vmin, vmax=vmax,
                                     s=20, alpha=0.7)
                 for dim_i, setter in enumerate([ax_emb.set_xlim, ax_emb.set_ylim, ax_emb.set_zlim]):
-                    lo, hi = _all_flat[:, dim_i].min(), _all_flat[:, dim_i].max()
-                    pad = (hi - lo) * _pad_frac or 0.1
-                    setter(lo - pad, hi + pad)
+                    setter(*_limits(dim_i))
                 ax_emb.set_xlabel(f'{method_label}-1' if method_label else 'Dim 1')
                 ax_emb.set_ylabel(f'{method_label}-2' if method_label else 'Dim 2')
                 ax_emb.set_zlabel(f'{method_label}-3' if method_label else 'Dim 3')
@@ -467,20 +470,29 @@ def animate_training(
 # ---------------------------------------------------------------------------
 
 
-def _no_curve(trainings) -> str:
-    """Why a result has no one training curve to animate. ``trainings`` is the table of the networks of its
-    configuration, or None. A quantity of several terms and the rigorous correction combine several networks, each
-    with its own curve in that table. An estimator such as KSG trains no network."""
-    if trainings is not None and len(trainings) > 1:
+def _recorded(details: dict, key: str) -> list:
+    """The recording ``key`` of a network, one entry for each epoch. The list is empty when the network has none. The
+    table of the repeats has NaN there for a network that failed to train."""
+    history = details.get(key)
+    return list(history) if finite(history) else []
+
+
+def _no_curve(trainings, error) -> str:
+    """Why a network has no training curve to animate. ``error`` is the message of the error that stopped its
+    training, if one did. ``trainings`` is the table of the networks of its configuration, or None. The networks of
+    the terms of a difference and of the chunks of the rigorous correction have their curves in that table. An
+    estimator such as KSG trains no network, and a chunk of a difference keeps the combined value alone."""
+    if isinstance(error, str):
+        return f"The network failed to train, so animate() has no training curve to draw. {error}"
+    if trainings is not None and 'test_mi_history' in trainings:
         terms = list(dict.fromkeys(trainings['term'])) if 'term' in trainings else []
-        what = (f"the networks of {len(terms)} terms, {listed_as(terms)}" if len(terms) > 1 else
-                f"{len(trainings)} networks, one for each chunk of the rigorous correction" if 'chunk_id' in trainings
-                else f"{len(trainings)} networks")
+        what = (f"the networks of {len(terms)} terms, {listed_as(terms)}" if terms else
+                f"{len(trainings)} networks, one for each chunk of the rigorous correction")
         return (f"This result combines {what}. Each network has its own training curve, in the column "
                 f"test_mi_history of result.details[config_id]['trainings']. animate() draws the training of one "
                 f"network, so it has no curve to draw for this result.")
-    return ("This result holds no training curve, so animate() has nothing to draw. A call records the curve of each "
-            "network that it trains.")
+    return ("This result holds no training curve, so animate() has nothing to draw. animate() reads the curve in the "
+            "column test_mi_history of result.repeats.")
 
 
 # The named arguments of animate_training() besides the result. A keyword that is none of them and no key of the
@@ -512,24 +524,25 @@ def _fit_reducer(
     """Fit a reducer on all frames' embeddings and return per-frame projections.
 
     Fitting on the concatenation of all frames gives consistent coordinates
-    across the animation.
+    across the animation. A row that is not finite has no projection, so its
+    coordinates are NaN.
 
     Returns
     -------
     reducer : fitted reducer object or None
     reduced_per_frame : list of (n_tracked, n_components) arrays
     """
-    if not embed_history:
-        return None, []
-
     embedding_dim = embed_history[0].shape[1]
     if embedding_dim <= n_components or reduction == 'none':
         return None, [z[:, :n_components] for z in embed_history]
 
     all_embeds = np.concatenate(embed_history, axis=0)  # (n_frames * n_tracked, embedding_dim)
 
+    usable = np.isfinite(all_embeds).all(axis=1)
     reducer = reduction_class(reduction)(n_components=n_components)
-    all_reduced = reducer.fit_transform(all_embeds)
+    all_reduced = np.full((len(all_embeds), n_components), np.nan, dtype=all_embeds.dtype)
+    if usable.any():
+        all_reduced[usable] = reducer.fit_transform(all_embeds[usable])
 
     n_tracked = embed_history[0].shape[0]
     reduced_per_frame = [

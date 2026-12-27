@@ -4,8 +4,6 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-import contextlib
-
 import numpy as np
 import pytest
 import torch
@@ -606,8 +604,7 @@ class TestThreeWayWindowAlignment:
 
     def test_the_last_window_is_the_same_for_every_stream(self):
         """Without a gap the pairings keep the same windows. A window lies within each stream's samples
-        whatever its rule, so X does not drop an end window that W keeps, and the run has nothing to align
-        or truncate."""
+        whatever its rule, so X does not drop an end window that W keeps."""
         from neural_mi.data import create_dataset
         t, x, y, w = self._series(gap=0.0)
         xy = create_dataset(nmi.Continuous(x, timestamps=t), nmi.Continuous(y, timestamps=t), **self.WINDOW)
@@ -615,11 +612,9 @@ class TestThreeWayWindowAlignment:
         assert np.array_equal(xy.window_times, wy.window_times)
 
         xs, ys, ws = self._signals(t, x, y, w)
-        with _capture_warnings() as seen:
-            r = nmi.conditional_mi(xs, ys, given=ws, **self.WINDOW, model=_MODEL, training=self._training(),
-                                   n_workers=1, show_progress=False, seed=0)
+        r = nmi.conditional_mi(xs, ys, given=ws, **self.WINDOW, model=_MODEL, training=self._training(),
+                               n_workers=1, show_progress=False, seed=0)
         assert r.estimate is not None and np.isfinite(r.estimate)
-        assert not any('Truncating all three' in m for m in seen)
 
     def test_matching_windows_are_a_no_op(self):
         """When both pairings already agree the alignment must change nothing,
@@ -632,37 +627,9 @@ class TestThreeWayWindowAlignment:
         assert a.estimate == b.estimate
 
 
-@contextlib.contextmanager
-def _capture_warnings():
-    """Collect neural_mi logger warnings emitted inside the block."""
-    import logging
-    seen = []
-
-    class _H(logging.Handler):
-        def emit(self, record):
-            seen.append(record.getMessage())
-
-    lg = logging.getLogger('neural_mi')
-    h = _H()
-    lg.addHandler(h)
-    old = lg.level
-    lg.setLevel(logging.WARNING)
-    try:
-        yield seen
-    finally:
-        lg.removeHandler(h)
-        lg.setLevel(old)
-
-
-class TestEarlyMergeFallback:
-    """A side outside the regular-grid family still merges X and W early.
-
-    The shifted tuple builder takes only continuous/categorical streams, and
-    the eager builder behind it cannot window a tuple at all, so a spike Y
-    sends X and W back through the raw channel-concat. That branch was
-    unreachable by any test when it was written and called a helper with the
-    wrong arity, which is why it is pinned here.
-    """
+class TestASpikeTrainBesideTwoContinuousSignals:
+    """Y is a spike train and X and W are continuous. A spike train has no samples on a clock, so the call cuts its
+    windows on a grid in time. The joint term reads X and W from the windows of this grid."""
 
     @staticmethod
     def _spike_y_data(seed=0):

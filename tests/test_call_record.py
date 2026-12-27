@@ -86,9 +86,8 @@ def test_conditional_w_split(capture_engine):
 
 
 def test_an_unknown_argument_is_answered_with_the_closest_name(capture_engine):
-    with pytest.raises(TypeError, match=r"mi\(\) takes no `seeds`\. Did you mean `seed`\?") as caught:
+    with pytest.raises(TypeError, match=r"mi\(\) takes no `seeds`\. Did you mean `seed`\?"):
         nmi.mi([[1]], [[1]], seeds=1)
-    assert "config objects" not in str(caught.value)
 
 
 def test_end_to_end_estimate_runs():

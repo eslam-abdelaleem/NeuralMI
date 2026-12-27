@@ -25,17 +25,15 @@ from neural_mi.places import Place, check_value, listed_as, name_error
 _METHOD = {'type': str, 'choices': ('auto', 'none', 'pca', 'tsne', 'umap')}
 
 
-def _heatmap(ax, values, *, annot=True, fmt='.3f', cmap='viridis', mask=None, xticklabels=None,
-             yticklabels=None, cbar_label=None, cbar=True, errors=None, **kwargs):
+def _heatmap(ax, values, *, xticklabels, yticklabels, annot=True, fmt='.3f', cmap='viridis', mask=None,
+             cbar_label=None, cbar=True, errors=None, **kwargs):
     """Draw a table of values as coloured cells, the first row at the top, and return the mesh.
 
     Each value is written in its cell with ``fmt``, in a dark or a light colour as the cell is light or dark. A
     finite entry of ``errors`` is written under its value as ``± error``. A cell whose value is NaN or whose
-    entry of ``mask`` is True stays empty. The labels of a DataFrame name the rows
-    and the columns unless ``xticklabels`` or ``yticklabels`` are given. Other keyword arguments go to
+    entry of ``mask`` is True stays empty. Other keyword arguments go to
     :meth:`matplotlib.axes.Axes.pcolormesh`, as ``vmin`` and ``vmax`` do.
     """
-    table = values if isinstance(values, pd.DataFrame) else None
     data = np.asarray(values, dtype=float)
     hidden = np.isnan(data) if mask is None else np.asarray(mask, dtype=bool) | np.isnan(data)
     n_rows, n_cols = data.shape
@@ -43,10 +41,6 @@ def _heatmap(ax, values, *, annot=True, fmt='.3f', cmap='viridis', mask=None, xt
                          cmap=cmap, **kwargs)
     ax.set_xlim(0, n_cols)
     ax.set_ylim(n_rows, 0)
-    if xticklabels is None:
-        xticklabels = list(table.columns) if table is not None else list(range(n_cols))
-    if yticklabels is None:
-        yticklabels = list(table.index) if table is not None else list(range(n_rows))
     ax.set_xticks(np.arange(n_cols) + 0.5, labels=xticklabels)
     ax.set_yticks(np.arange(n_rows) + 0.5, labels=yticklabels)
     for spine in ax.spines.values():
@@ -504,6 +498,8 @@ def plot_dimensionality_curve(
     ratio = details['plateau_fraction']
     splits = sorted(repeats['channel_split_id'].unique())
     colours = _colours(max(len(splits), 1))
+    # The scale comes before the points, so that the axis has positive limits when no network gave a value.
+    ax.set_xscale('log', base=2)
     for colour, split in zip(colours, splits):
         fits = repeats[repeats['channel_split_id'] == split]
         ax.scatter(fits['embedding_dim'], fits['estimate'], color=colour, alpha=0.35, s=18,
@@ -518,7 +514,6 @@ def plot_dimensionality_curve(
         if reading is not None:
             ax.axvline(reading, color=colour, linestyle='--', linewidth=1)
     ks = sorted(repeats['embedding_dim'].unique())
-    ax.set_xscale('log', base=2)
     ax.set_xticks(ks)
     ax.set_xticklabels([str(k) for k in ks])
     ax.set_xlabel('embedding dimension', fontsize=11)

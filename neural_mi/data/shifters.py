@@ -112,16 +112,6 @@ class WindowShifter:
                                             shift, self.n_windows)
         return self.encoder(raw_windows) if self.encoder is not None else raw_windows
 
-    def random_shift(self, generator: torch.Generator = None) -> int:
-        """A shift within one step: every distinct set of window boundaries, and windows that start
-        one sample apart never move."""
-        return int(torch.randint(0, max(1, self.step_size), (1,), generator=generator).item())
-
-    @property
-    def moves(self) -> bool:
-        """Whether a shift can move the windows: they start more than one sample apart."""
-        return self.step_size > 1
-
 
 class RowPhaseShifter:
     """Rows built by offset at every step of their series, kept one in every ``phases`` from a phase
@@ -201,8 +191,6 @@ class BundleShifter:
             (:meth:`neural_mi.data.plan.RowPlan.offsets`). Each is a whole number of samples of every stream.
         """
         streams = OrderedDict(streams)
-        if not streams:
-            raise ValueError("A plan that moves its windows needs at least one signal.")
         periods = OrderedDict((name, spec.get('period', 1.0)) for name, spec in streams.items())
         durations = {name: spec['raw'].shape[0] * periods[name] for name, spec in streams.items()}
         duration = min(durations.values())
@@ -263,10 +251,7 @@ def prep_shift_side(data, proc_type, proc_params, width=None, in_single_precisio
         n_categories = category_width(data, codes, width)['n_categories']
         return raw, partial(encode_categories, n_categories=n_categories,
                             encoding=processor_setting('categorical', proc_params, 'encoding_method'))
-    raw = float_tensor(data, in_single_precision)
-    if raw.ndim == 1:
-        raw = raw.unsqueeze(-1)
-    return raw, None
+    return float_tensor(data, in_single_precision), None
 
 
 class RoleShifter:

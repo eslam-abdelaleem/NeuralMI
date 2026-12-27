@@ -223,7 +223,7 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
     assert grid.route == 'grid' and len(grid) == int((1200 - window - 0.6) // stride) + 1
     if window == 1:
         record = resolve_stream(x, None, 'continuous', {'window_size': 1})
-        series, missing, _ = one_step_series(OrderedDict(x=record, y=record), 'test')
+        series, missing, _ = one_step_series(OrderedDict(x=record, y=record))
         assert len(series['x']) == 1200 and missing is None
 
 

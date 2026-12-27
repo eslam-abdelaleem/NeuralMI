@@ -245,8 +245,8 @@ def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows'
                    f"nmi.Continuous(data, interpolation_method='linear') reads a value for each row between the "
                    f"samples of the signal {signal_name(name)} instead.")
         else:
-            fix = (f"A row of the quantity spans {span} rows of the grid. No stretch of {streams} between two "
-                   f"holes is that long.")
+            fix = (f"A row of the quantity spans {span} {'row' if span == 1 else 'rows'} of the grid. No stretch of "
+                   f"{streams} between two holes is that long.")
         raise InsufficientDataError(f"No row of the quantity is left, because every row reads a row of the grid that "
                                     f"has no sample of its own in {streams}. {fix}")
     return positions
@@ -640,7 +640,7 @@ def grid_rows(specs):
     return rows, geometry, missing, plan.reach()
 
 
-def one_step_series(specs, caller: str) -> Tuple['OrderedDict[str, Any]', Optional[MissingRows], int]:
+def one_step_series(specs) -> Tuple['OrderedDict[str, Any]', Optional[MissingRows], int]:
     """Every stream on one grid of rows one step wide that tile time, as ``(T, C)`` series, with the rows
     that have no sample of their own (:class:`MissingRows`) and the rows that an interpolation reads beyond a
     row (its reach, :func:`spec_geometry`): the one way the records of signals reach a quantity defined by time
@@ -648,15 +648,8 @@ def one_step_series(specs, caller: str) -> Tuple['OrderedDict[str, Any]', Option
 
     An offset counts rows, so a row has to be one time step. The engine reads every record at its time step: one
     bin of spikes and one sample of a continuous signal. A categorical signal spends the last axis of its rows on
-    its categories. Such rows cannot be flattened without changing what a lag means, so they are refused.
+    its categories, so a call refuses it before its rows are built.
     """
     rows, grid, missing, reach = grid_rows(specs)
-    wide = {n: r.shape[-1] for n, r in rows.items() if r.shape[-1] != 1}
-    if wide:
-        raise ValueError(
-            f"{caller} reads one row for each time step. The rows of {_named(sorted(wide))} are wider than one "
-            f"step ({listed_as([f'{signal_name(n)} has {w}' for n, w in wide.items()])}), because a categorical signal "
-            f"spends the last axis of its rows on its categories. {caller} cannot read such rows."
-        )
     reach_rows = whole_at_least(reach / grid.step) if grid is not None and reach else 0
     return OrderedDict((n, r.squeeze(-1)) for n, r in rows.items()), missing, reach_rows

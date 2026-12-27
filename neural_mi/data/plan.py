@@ -154,9 +154,7 @@ def resolve_stream(data, time=None, processor=None, params=None, name=None) -> S
     data = plain_numbers(data)
     if processor is None:
         return Stream(data, time, None, dict(params or {}), name=name)
-    record = PROCESSORS.get(processor)
-    if record is None:
-        raise ValueError(f"Unknown processor type: '{processor}'.")
+    record = PROCESSORS[processor]
     unknown = sorted(set(params or {}) - set(record.settings))
     if unknown:
         raise name_error(class_place(SIGNALS[processor].__name__), unknown[0])
@@ -487,8 +485,6 @@ class RowPlan:
                  row_geometry=None, phases: int = 1, kinds=None, keep_every_window: bool = False,
                  in_single_precision: bool = True):
         self.streams = OrderedDict((name, replace(s, name=name)) for name, s in OrderedDict(streams).items())
-        if not self.streams:
-            raise ValueError("A call needs at least one signal.")
         self.shift = bool(shift)
         self.keep_every_window = bool(keep_every_window)
         self.in_single_precision = bool(in_single_precision)
@@ -521,21 +517,16 @@ class RowPlan:
         time the step stays a duration. The span of a row is the longest stretch that a stream reads in a window:
         its whole samples, and the reach of an interpolation beyond them (:meth:`reach`). A window of spike times and
         a window of labels read at their time stamps span the window itself."""
-        if self.row_geometry is not None:
+        if self.row_geometry is not None or self.window is None:
             return self.row_geometry
-        if self.window is not None:
-            step = float(self.step)
-            if self.route == 'unfold':
-                period = self._period(next(iter(self.streams)))
-                step = samples_in(self.step, period) * period
-            spans = [float(self.window) + self.reach()] + [
-                samples_in(self.window, period) * period for period in
-                (_sample_period(s, self._periods, name) for name, s in self.streams.items()) if period]
-            return RowGeometry(step, max(spans))
-        identity = self._identity or {}
-        if identity.get('step') is not None and identity.get('spans'):
-            return RowGeometry(float(identity['step']), float(max(identity['spans'].values())))
-        return None
+        step = float(self.step)
+        if self.route == 'unfold':
+            period = self._period(next(iter(self.streams)))
+            step = samples_in(self.step, period) * period
+        spans = [float(self.window) + self.reach()] + [
+            samples_in(self.window, period) * period for period in
+            (_sample_period(s, self._periods, name) for name, s in self.streams.items()) if period]
+        return RowGeometry(step, max(spans))
 
     def offsets(self, interpolated=()) -> Optional[list]:
         """The offsets that the rows of this plan move by at an epoch, in the unit of the window, from 0, or None for
@@ -555,8 +546,6 @@ class RowPlan:
 
         ``interpolated`` names streams that count as read with an interpolation. The offsets are then those of the
         call that a message offers with an interpolation of these streams."""
-        if self.window is None:
-            return [0.0]
         periods = [_sample_period(s, self._periods, name) for name, s in self.streams.items()
                    if _reads_samples(s) and name not in interpolated]
         periods = [period for period in periods if period]
@@ -651,8 +640,8 @@ class RowPlan:
         return len(self.rows()['times'])
 
     def identity(self) -> Dict[str, Any]:
-        """The rows as :func:`neural_mi.data.rows.row_identity` reports them: their count, the grid's
-        origin and step, each stream's window and a digest of the rows' start times."""
+        """Which rows a task reads, before any shift: their number (``count``), the ``origin`` and the ``step`` of the
+        grid, the window of each stream (``spans``) and a digest of the start times of the rows (``kept``)."""
         if self._identity is not None:
             return dict(self._identity)
         rows = self.rows()
@@ -818,23 +807,31 @@ class RowPlan:
             times, origin = self._times, (float(self._times[0]) if len(self._times) else None)
         else:
             extents = OrderedDict((name, ds.get_temporal_extent()) for name, ds in datasets.items())
-            origin = float(max(e[0] for e in extents.values()))
+            origin = latest = float(max(e[0] for e in extents.values()))
             # The grid starts on a sample of the first stream that is read on a regular clock, at or after the
             # latest start. A categorical stream that is read at its time stamps is read on no clock.
-            sampled = next((ds for ds in datasets.values() if getattr(ds, 'clock', None) is not None), None)
+            sampled = next((name for name, ds in datasets.items() if getattr(ds, 'clock', None) is not None), None)
             if sampled is not None:
-                stamps = np.asarray(sampled.timestamps, dtype=float)
-                at = int(np.searchsorted(stamps, origin - 1e-9 * abs(sampled.period)))
+                stamps = np.asarray(datasets[sampled].timestamps, dtype=float)
+                at = int(np.searchsorted(stamps, latest - 1e-9 * abs(datasets[sampled].period)))
                 origin = float(stamps[min(at, len(stamps) - 1)])
             # The windows of the plan at lag 0 start at origin + i * step. A lag keeps them and leaves out the windows
             # that it pushes off the recording of a stream. In the time of the first stream, a stream with a lag
             # covers its extent less its lag.
             lower = float(max(e[0] - lags[name] for name, e in extents.items()))
             end = float(min(e[1] - lags[name] for name, e in extents.items()))
-            if max(origin, lower) >= end:
+            shared = max(latest, lower)
+            if shared >= end:
                 raise InsufficientDataError(
                     f"The signals share no stretch of time{_at_lag(lags)}. The latest of their starts is "
-                    f"{max(origin, lower):.6g}. The earliest of their ends is {end:.6g}."
+                    f"{shared:.6g}. The earliest of their ends is {end:.6g}."
+                )
+            if origin >= end:
+                one = 'row' if self.keep_every_window else 'window'
+                raise InsufficientDataError(
+                    f"The signal {signal_name(sampled)} has no sample in the stretch of time that every signal covers"
+                    f"{_at_lag(lags)}, from {shared:.6g} to {end:.6g}. The first {one} starts at a sample of this "
+                    f"signal, so the call has no {one}."
                 )
             # Every window lies within each stream's bound (processors.base.SampledStream),
             # with one step left at the end for the shifts.
@@ -854,8 +851,8 @@ class RowPlan:
             if not len(times):
                 raise InsufficientDataError(
                     f"The signals hold no window of {self.window:g} with a step of {self.step:g}{_at_lag(lags)}. The "
-                    f"stretch of time that every signal covers starts at {max(origin, lower):.6g} and is shorter than "
-                    f"one window"
+                    f"earliest start of a window is {max(origin, lower):.6g}. The stretch of time that every signal "
+                    f"covers ends at {end:.6g}. The time between them is shorter than one window"
                     + (" plus the step that the shift of the rows leaves at its end." if self.shift else "."))
             starts = times
         attach(datasets, managers, times, lags)
@@ -888,7 +885,7 @@ class RowPlan:
             kept = np.logical_and.reduce(list(valid.values()))
             built, retained = int(kept.size), int(kept.sum())
             once = _each_window_once(signals, times, read, {name: kept for name in datasets}, self.step)
-            retention = (built, retained, retained / built if built else 0.0)
+            retention = (built, retained, retained / built)
             # An interpolation can let rows move that stay without it, so the grid of a call with it can be shorter.
             drop = _drops(datasets, valid, kept, once, windows_with=lambda reads: windows_in(
                 self.asked_to_shift and self.offsets(interpolated=reads) != [0.0]))
@@ -1029,8 +1026,6 @@ class RowPlan:
             plan._filled = [filled.of(rows) for filled in self._filled]
             return plan
         lo, hi = int(rows[0]), int(rows[-1]) + 1
-        if hi - lo != len(rows) or np.any(np.diff(rows) != 1):
-            raise ValueError("A chunk of a plan of raw signals is one contiguous stretch of its rows.")
         times = self.rows()['times'][lo:hi]
         widths = self.rows().get('widths') or {}
         start, end = float(times[0]), float(times[-1]) + self.window + (self.step if self.shift else 0.0)
@@ -1230,8 +1225,6 @@ class TermRows:
 
 
 def _take_rows(data, rows):
-    if isinstance(data, tuple):
-        return tuple(_take_rows(part, rows) for part in data)
     if torch.is_tensor(data) and not isinstance(rows, slice):
         return data[torch.as_tensor(rows)]
     return data[rows]
@@ -1541,8 +1534,6 @@ def drop_message(retention, drops, unit: str = 'windows', over_time: bool = Fals
     """The message about the windows (or rows) that a call dropped: how many, and the details of
     :func:`drop_details`."""
     built, retained, share = retention
-    if not built:
-        return "The grid holds no window."
     head = (f"{built - retained} of {built} {unit} {'was' if built - retained == 1 else 'were'} dropped "
             f"({1 - share:.0%})." if retained < built
             else f"The call keeps all {built} {unit}.")
@@ -1654,7 +1645,7 @@ def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows
         return
     built, retained, share = retention
     threshold = default_of('warn_retained_window_fraction_below') if threshold is None else threshold
-    if built and share < threshold:
+    if share < threshold:
         warnings.warn(f"{built - retained} of {built} {unit} {'was' if built - retained == 1 else 'were'} dropped "
                       f"({1 - share:.0%}). "
                       f"{drop_details(retention, drops, unit, over_time)} Change the threshold of this "

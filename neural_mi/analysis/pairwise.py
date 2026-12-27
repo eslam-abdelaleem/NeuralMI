@@ -42,8 +42,6 @@ def pair_keys(kind) -> Tuple[str, str]:
 
 def n_channels(data) -> int:
     """The channels of a stream: the spike trains of a list, or axis 1 of an array of two or more axes."""
-    if data is None:
-        return 0
     if isinstance(data, list):
         return len(data)
     return int(data.shape[1]) if getattr(data, 'ndim', 1) >= 2 else 1

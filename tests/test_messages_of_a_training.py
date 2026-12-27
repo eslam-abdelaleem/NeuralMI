@@ -10,6 +10,7 @@ import torch
 import neural_mi as nmi
 from neural_mi.messages import logger
 from neural_mi.training.augmentations import apply_augmentations
+from neural_mi.training.spectrum import WHITENING_METHODS
 from neural_mi.training.trainer import Trainer
 
 X = np.random.default_rng(0).standard_normal((200, 2))
@@ -65,6 +66,96 @@ class TestAnEpochWithNaNIsSkippedForEarlyStopping:
         assert '(epochs 4 to 8)' in result.repeats['training_error'][0]
 
 
+RECORDINGS = dict(track_embeddings=True, return_embeddings=True, track_embedding_spectrum=True, track_train_mi=True,
+                  return_rotated_embeddings=True, rotate_each_epoch=True, return_rotation_matrices=True)
+
+
+def _critic(epochs=(), row=None):
+    """A critic of two linear layers. In evaluation its embeddings of x are NaN for every row at the ``epochs``, and
+    at every epoch for the row of x with the values ``row``. The factor that makes them NaN is part of the state of
+    the network, so the network of an epoch without NaN gives finite embeddings once it is loaded again."""
+
+    class Critic(torch.nn.Module):
+        def __init__(self, input_dim_x, input_dim_y, embedding_dim):
+            super().__init__()
+            self.x_side = torch.nn.Linear(input_dim_x, embedding_dim)
+            self.y_side = torch.nn.Linear(input_dim_y, embedding_dim)
+            self.register_buffer('factor', torch.ones(()))
+            self.epoch, self.was_training = -1, False
+
+        def train(self, mode=True):
+            if mode and not self.was_training:
+                self.epoch += 1
+                self.factor.fill_(np.nan if self.epoch in epochs else 1.0)
+            self.was_training = mode
+            return super().train(mode)
+
+        def get_embeddings(self, x, y):
+            zx = self.x_side(x.flatten(1))
+            if not self.training:
+                zx = zx * self.factor
+            if not self.training and row is not None:
+                here = (x.flatten(1) == torch.as_tensor(row, dtype=x.dtype)).all(dim=1, keepdim=True)
+                zx = zx.masked_fill(here, np.nan)
+            return zx, self.y_side(y.flatten(1))
+
+        def forward(self, x, y):
+            zx, zy = self.get_embeddings(x, y)
+            return zx @ zy.T, torch.zeros((), device=x.device)
+
+    return Critic
+
+
+class TestANetworkThatDivergesDoesNotStopTheCall:
+    """reference/PARAMETERS.md, max_nan_epochs: the result records a network that stays at NaN as failed, and the call
+    goes on with its other networks. The recordings of the embeddings make no difference."""
+
+    @pytest.mark.parametrize('recordings', [{}, *({name: True} for name in RECORDINGS), RECORDINGS],
+                             ids=['none', *RECORDINGS, 'every'])
+    def test_the_other_configuration_of_a_grid_keeps_its_estimate(self, monkeypatch, recordings):
+        output = nmi.Output(**recordings)
+        grid, _ = _train(monkeypatch, None, epochs=5, sweep_grid={'learning_rate': [1e-3, 1e30]}, output=output)
+        alone, _ = _train(monkeypatch, None, {'learning_rate': 1e-3}, epochs=5, output=output)
+        assert grid.dataframe['n_failed_repeats'].tolist() == [0, 1]
+        assert grid.dataframe['estimate_mean'][0] == alone.estimate
+        assert 'NaN values of the held-out MI' in grid.repeats['training_error'][1]
+
+    @pytest.mark.parametrize('epochs', [(3,), (6, 7)], ids=['in the middle', 'at the end'])
+    @pytest.mark.parametrize('whitening', WHITENING_METHODS)
+    def test_an_epoch_with_nan_records_nan(self, epochs, whitening):
+        """The other epochs keep their values, and the network has an estimate."""
+        result = nmi.mi(X, Y, model=nmi.Model(custom_critic=_critic(epochs), embedding_dim=2),
+                        training=nmi.Training(max_epochs=8, patience=8),
+                        output=nmi.Output(embedding_whitening_method=whitening, **RECORDINGS), seed=0,
+                        device='cpu', show_progress=False)
+        repeat, embeddings = result.repeats.iloc[0], result.details[0]['embeddings'][0]
+        spectra = repeat['embedding_spectrum_history']
+        recorded = {'test_mi_history': repeat['test_mi_history'], 'train_mi_history': repeat['train_mi_history'],
+                    **{name: [entry[name] for entry in spectra] for name in (
+                        'embedding_spectrum', 'participation_ratio_eig', 'participation_ratio_singular')},
+                    **{name: embeddings[name] for name in (
+                        'embedding_history_x', 'embedding_history_x_rotated', 'embedding_history_y_rotated',
+                        'embedding_rotation_history_x', 'embedding_rotation_history_y',
+                        'embedding_rotation_singular_values')}}
+        for name, values in recorded.items():
+            assert [epoch for epoch, value in enumerate(values) if np.isnan(value).any()] == list(epochs), name
+            assert len(values) == 8, name
+        assert result.dataframe['n_failed_repeats'][0] == 0 and np.isfinite(result.estimate)
+        assert np.isfinite(repeat['participation_ratio_eig'])
+
+    @pytest.mark.parametrize('recordings', [{}, RECORDINGS], ids=['none', 'every'])
+    def test_a_training_row_without_a_finite_embedding_leaves_the_network_without_an_estimate(self, recordings):
+        """The held-out rows give a finite value at each epoch, so the training goes to its end. The training rows
+        give NaN, so the result counts the network as failed."""
+        result = nmi.mi(X, Y, model=nmi.Model(custom_critic=_critic(row=X[0]), embedding_dim=2),
+                        training=nmi.Training(max_epochs=4), output=nmi.Output(**recordings), seed=0,
+                        split=nmi.Split(train_indices=range(150), test_indices=range(150, 200)),
+                        device='cpu', show_progress=False)
+        assert result.estimate is None and result.dataframe['n_failed_repeats'][0] == 1
+        assert np.isfinite(result.repeats['test_mi_history'][0]).all()
+        assert np.isnan(result.repeats['participation_ratio_eig'][0])
+
+
 class TestTheMessagesCountEpochsAsBestEpochDoes:
     """best_epoch counts from 0, and so does every message that names an epoch."""
 
@@ -101,6 +192,38 @@ class TestAMessagePairsAValueWithTheEpochOfThatValue:
         result, messages = _train(monkeypatch, curve)
         assert result.repeats['best_epoch'][0] == 5
         assert any('bits at epoch 17)' in m for m in messages)
+
+
+class _Closeness(torch.nn.Module):
+    """A critic whose score is highest where x and y are equal. Its weight takes no part in the score."""
+
+    def __init__(self):
+        super().__init__()
+        self.weight = torch.nn.Parameter(torch.zeros(()))
+
+    def forward(self, x, y):
+        return -(x.flatten(1) - y.flatten(1).T) ** 2 + 0 * self.weight, torch.zeros((), device=x.device)
+
+
+@pytest.mark.parametrize('training, causes', [
+    ({'max_epochs': 3}, 'too few epochs or too few samples'), ({'max_epochs': 20, 'patience': 1}, 'too few samples')],
+    ids=['every epoch', 'stopped by patience'])
+def test_a_training_value_below_zero_beside_a_held_out_value_above_it(training, causes):
+    """reference/MESSAGES.md: the two values of the network contradict each other. The call reports 0 and keeps the
+    measured value. Here y has the opposite sign of x in the rows of the training."""
+    x = np.random.default_rng(0).standard_normal((400, 1))
+    y = np.where(np.arange(400)[:, None] < 300, -x, x)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result = nmi.mi(x, y, model=nmi.Model(custom_critic=_Closeness), training=nmi.Training(**training),
+                        split=nmi.Split(train_indices=range(300), test_indices=range(300, 400)), seed=0, device='cpu',
+                        show_progress=False)
+    row = result.repeats.iloc[0]
+    assert result.estimate == row['train_mi'] == 0 and row['train_mi_raw'] < 0 < row['test_mi']
+    message = next(str(w.message) for w in caught
+                   if str(w.message).startswith('The training MI at the reported epoch is negative ('))
+    assert 'stands more than Evaluation(above_zero_se=3) standard errors above zero on its 100 rows.' in message
+    assert f'This usually means {causes} for the network to learn the dependence.' in message
 
 
 class TestASettingThatIsAcceptedIsRead:

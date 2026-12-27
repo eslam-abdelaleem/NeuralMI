@@ -359,10 +359,10 @@ class EvalRows:
     training."""
     test_eval_rows: int
     test_blocks: int
-    test_block_size: Optional[int]
+    test_block_size: int
     train_size: int
     train_blocks: int
-    train_block_size: Optional[int]
+    train_block_size: int
     n_held_out: int
     batch_size: int
     # Whether the training rows moved by an offset at each epoch (Training(use_random_window_offset=True)).
@@ -402,9 +402,9 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
     test_eval_rows = rows.test_eval_rows if rows.test_eval_rows > 0 else None
     train_eval_rows = rows.train_size if rows.train_size > 0 else None
     test_ceiling = (np.log(rows.test_block_size) * scale
-                    if rows.test_block_size and rows.test_block_size >= 2 else None)
+                    if rows.test_block_size >= 2 else None)
     train_ceiling = (np.log(rows.train_block_size) * scale
-                     if rows.train_block_size and rows.train_block_size >= 2 else None)
+                     if rows.train_block_size >= 2 else None)
     test_ceiling_fraction = (r.test_mi * scale / test_ceiling) if test_ceiling else None
 
     # Does peak-epoch selection distinguish epochs at all? When the smoothed test trace rides near its ceiling for
