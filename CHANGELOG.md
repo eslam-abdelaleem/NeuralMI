@@ -65,6 +65,19 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the generators return the exact value of their data, refuse a channel paired with itself and a value without a meaning, warn about an argument that they do not read and describe every argument (F-84)
+
+- The step repairs the faults R99 to R102, R191 and R192 of the audit before the release. All of them are in `nmi.generators`. No generated data change.
+- `generate_xor_pair()` returns the right mutual information for every noise (R99). It returned 2.1757 bits for `noise=2e-5` and 17.9099 bits for `noise=1e-6`. The true value is 1 bit. At the default `noise=0.1` the value changes from 0.9999987287 to 0.9999987547 bits.
+- `LatentGaussian.mi_rate()` integrates over the whole period (R191). It left out the last interval between two frequencies. On `LatentGaussian.shared()` it returns 1.197658 bits in place of 1.197601 bits, as the slope of `affine_fit()` does. `n_omega=1` is accepted.
+- `generate_spike_pair()` returns the information that its windows show (R192). Two levels with the same entry of `counts` cannot be told apart. `count_range=(0, high)` allows windows without a spike. The docstring of `burst_sd` says when the value is an upper bound. The windowed generators return more than 12.7877 bits for a channel that has more. `generate_lagged_pair()` returns the right value for a small noise. Its value for `noise=0.0` is infinite.
+- `mi_rate()`, `block_mi()`, `affine_fit()`, `storage_transfer()` and `exact()` of `LatentGaussian` refuse a channel that a call names twice at one offset (R100). `mi_rate(a='y')` compared Y with Y and returned 1.1354 bits. The message names the groups, the channel and the reason.
+- The generators check their arguments with the one check of the library (R101). A value without a meaning stops the call with the name of the argument. Examples are a negative or a missing mutual information, a `stay_probability` of 2, a `burn` of -1 and a matrix `Q` that is no covariance. A singular `Q` is accepted. A whole float counts as a whole number.
+- `seed=None` draws new data in every generator. `generate_nonlinear_from_latent()` leaves the streams of torch on every device as they are (R101).
+- An argument that a call does not read gets the warning about settings without an effect (R101). They are `counts` with `coding='timing'`, `count_range` and `burst_sd` with `coding='count'` and `f_max_hz` with one channel.
+- The docstring of every generator describes every argument (R102).
+- Tests: 219 new cases in `tests/test_generators.py` and `tests/test_oracle.py`. 158 of them fail on the code before the step. The whole suite passes with 5111 tests and 2 skipped. The script `the_values_of_the_generators.py` of the audit contains its output before and after the step.
+
 ### Fixed: a call names the settings of Y for the encoder of Y, counts the weights of the first layer that it builds, warns about an encoder setting that it does not read and checks the encoder of each side (F-89)
 
 - The step repairs the faults R70 to R74, R77 to R79, R124, R145 and R186 to R188 of the audit before the release.

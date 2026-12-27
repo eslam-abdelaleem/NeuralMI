@@ -5,6 +5,11 @@ These tests assert the reported value is right, not merely that data comes out
 with the expected shape: a generator whose stated truth is wrong is worse than
 no generator, since it silently invalidates whatever is validated against it.
 """
+import inspect
+import re
+import warnings
+from decimal import Decimal, localcontext
+
 import numpy as np
 import neural_mi as nmi
 import pytest
@@ -312,3 +317,314 @@ def test_a_generator_of_a_pair_returns_numpy_rows_and_the_exact_mi(name):
 def test_the_generator_of_the_oracle_returns_the_data_and_the_oracle():
     data, oracle = nmi.generators.generate_shared_latent_gaussian(n_samples=1000, dims={'x': 2, 'y': 2})
     assert set(data) == {'x', 'y'} and isinstance(oracle, nmi.generators.LatentGaussian)
+
+
+# ---------------------------------------------------------------------------
+# The exact value for every value that a generator accepts
+# ---------------------------------------------------------------------------
+
+# The mutual information of the XOR pair at each noise, from an integration with 40 digits.
+_XOR_BITS = {1e-6: 1.0, 1e-5: 1.0, 2e-5: 1.0, 0.01: 1.0, 0.1: 0.99999875471474882, 0.3: 0.82399734485360113,
+             1.0: 0.16074721979641687, 10.0: 0.0018011183354480800}
+
+
+def _plug_in_bits(a, b):
+    """The mutual information in bits of two series of labels from their table of counts, without its bias."""
+    a, b = (np.unique(labels, return_inverse=True)[1] for labels in (a, b))
+    table = np.zeros((a.max() + 1, b.max() + 1))
+    np.add.at(table, (a, b), 1)
+    bias = (np.sum(table > 0) - sum(table.shape) + 1) / (2 * len(a) * np.log(2))
+    return pmf_mi_bits(table / len(a)) - bias
+
+
+class TestTheExactValue:
+    """Every generator reports the quantity an estimate should be checked against. The exact value is therefore right
+    for every value that a generator accepts."""
+
+    @pytest.mark.parametrize('noise', _XOR_BITS)
+    def test_the_xor_pair_at_every_noise(self, noise):
+        """The docstring says that the value approaches exactly 1 bit as the noise goes to zero."""
+        assert generate_xor_pair(2, noise=noise)[2] == pytest.approx(_XOR_BITS[noise], abs=1e-12)
+
+    @pytest.mark.parametrize('noise', [1e-5, 0.1, 1.0])
+    def test_the_draws_of_the_xor_pair(self, noise):
+        """The data are two series of bits, their XOR and the noise, in the order of the draws."""
+        x, y, _ = generate_xor_pair(50, noise=noise, seed=3)
+        rng = np.random.default_rng(3)
+        bits = np.stack([rng.integers(0, 2, size=50) for _ in range(2)], axis=1)
+        assert np.array_equal(x, bits)
+        assert np.array_equal(y[:, 0], (bits[:, 0] ^ bits[:, 1]).astype(float) + rng.normal(size=50) * noise)
+
+    def test_levels_with_one_spike_count_are_one_symbol(self):
+        """Two pairs of levels share a count, so the counts are the symbols of a pmf with two levels."""
+        x, y, exact = generate_spike_pair(20000, n_channels=1, counts=[3, 3, 6, 6], rho=0.85, seed=0)
+        assert exact == pytest.approx(pmf_mi_bits(symmetric_joint_pmf(2, 0.85 + 0.15 / 3)))
+        # The spike at t=0 that pins the grid of the windows is no spike of the first window.
+        counts = [np.bincount(trains[0][1:].astype(int), minlength=20000) for trains in (x, y)]
+        assert _plug_in_bits(*counts) == pytest.approx(exact, abs=0.02)
+        assert generate_spike_pair(10, counts=[4, 4, 4, 4])[2] == pytest.approx(0.0, abs=1e-12)
+
+    @pytest.mark.parametrize('n_channels, count_range, shown', [
+        (1, (0, 2), 1 / 2), (2, (0, 2), 3 / 4), (1, (0, 5), 4 / 5), (4, (0, 1), 0.0), (1, (1, 3), 1.0)])
+    def test_a_window_without_a_spike_shows_no_level(self, n_channels, count_range, shown):
+        """``shown`` is the share of the windows in which a population has a spike. Both populations need one."""
+        x, y, exact = generate_spike_pair(20000, coding='timing', n_channels=n_channels, count_range=count_range)
+        assert exact == pytest.approx(shown ** 2 * pmf_mi_bits(symmetric_joint_pmf(4, 0.85)))
+
+        def level(trains):
+            spikes = np.concatenate([trains[0][1:], *trains[1:]])
+            window = spikes.astype(int)
+            number = np.bincount(window, minlength=20000)
+            mean = np.bincount(window, spikes - window, minlength=20000) / np.maximum(number, 1)
+            return np.where(number > 0, (4 * mean).astype(int), -1)
+        assert _plug_in_bits(level(x), level(y)) == pytest.approx(exact, abs=0.02)
+
+    @pytest.mark.parametrize('snr', [3.0, 1e4, 1e6])
+    def test_the_windows_of_two_latents_with_a_high_information(self, snr):
+        """The docstring gives the formula of the exact value. The test evaluates it with 60 digits."""
+        exact = generate_windowed_oscillatory(2, latent_mi=20.0, snr=snr)[2]
+        v = np.sum(np.sin(2 * np.pi * 10.0 * np.arange(256) / 512.0) ** 2)
+        with localcontext() as context:
+            context.prec = 60
+            rho = (1 - Decimal(2) ** -40).sqrt() * Decimal(float(v)) / (Decimal(float(v)) + 1 / Decimal(snr) ** 2)
+            expected = float(-(1 - rho ** 2).ln() / Decimal(2).ln() / 2)
+        assert exact == pytest.approx(expected, rel=1e-9)
+
+    def test_the_windows_without_noise(self):
+        """Windows without noise have the information of their latents. A carrier of 0 Hz is 0 and has none."""
+        assert generate_windowed_oscillatory(2, latent_mi=20.0, snr=np.inf)[2] == 20.0
+        assert generate_windowed_oscillatory(2, latent_mi=np.inf, snr=np.inf)[2] == np.inf
+        assert generate_windowed_multichannel(2, n_channels=3, f_min_hz=0.0, snr=np.inf)[2] == pytest.approx(2 * 0.5)
+
+    @pytest.mark.parametrize('noise', [0.5, 1e-3, 1e-5, 1e-7, 1e-9, 1e-12])
+    def test_the_lagged_pair_at_every_noise(self, noise):
+        """The two channels read one latent. The test evaluates their information with 60 digits."""
+        exact = generate_lagged_pair(20, lag=2, noise=noise)[2]
+        proj = LatentGaussian.shared(dims={'x': 1, 'y': 1}, latent_dim=1, coupling=3.0).proj
+        with localcontext() as context:
+            context.prec = 60
+            x, y = (Decimal(float(proj[v][0, 0])) ** 2 / (1 - Decimal(0.95) ** 2) for v in 'xy')
+            r = Decimal(noise) ** 2
+            expected = float(((x + r) * (y + r) / (r * (x + y + r))).ln() / Decimal(2).ln() / 2)
+        assert exact == pytest.approx(expected, abs=1e-6)
+
+    @pytest.mark.parametrize('dim', [1, 3])
+    def test_the_lagged_pair_without_noise(self, dim):
+        """The two signals are functions of one latent, so their information is infinite."""
+        x, y, exact = generate_lagged_pair(20, lag=2, dim=dim, noise=0.0)
+        assert exact == np.inf
+        assert np.linalg.matrix_rank(np.c_[x[:-2], y[2:]], tol=1e-4) == 1
+
+
+# ---------------------------------------------------------------------------
+# The values of the arguments
+# ---------------------------------------------------------------------------
+
+# A small call of each generator of a pair.
+_CALLS = {
+    generate_correlated_gaussians: dict(n_samples=10, dim=2, mi=1.0),
+    generate_windowed_oscillatory: dict(n_windows=3, window_size=16),
+    generate_windowed_multichannel: dict(n_windows=3, n_channels=2, window_size=16),
+    generate_nonlinear_from_latent: dict(n_samples=5, latent_dim=2, observed_dim=3, mi=1.0),
+    generate_spike_pair: dict(n_windows=10),
+    generate_xor_pair: dict(n_samples=10),
+    generate_categorical_pair: dict(n_samples=40, stay_probability=0.5),
+    generate_lagged_pair: dict(n_samples=20, lag=2),
+}
+_TIMING = dict(coding='timing')
+
+
+def _name(value):
+    return getattr(value, '__name__', None) or repr(value)
+
+
+def _data(function, **arguments):
+    """The numbers of x and of y in a call of ``function``, and the exact value."""
+    x, y, exact = function(**{**_CALLS[function], **arguments})[:3]
+    return tuple(np.concatenate(side) if isinstance(side, list) else np.asarray(side) for side in (x, y)) + (exact,)
+
+
+class TestTheValuesOfTheArguments:
+    """The library refuses a call only when it cannot give it a meaningful answer. The message names the generator, the
+    argument and what it must be. A value that gives right data with the right exact value runs without a message."""
+
+    @pytest.mark.parametrize('function, name, value, others', [
+        (generate_correlated_gaussians, 'mi', -1.0, {}), (generate_correlated_gaussians, 'mi', np.nan, {}),
+        (generate_correlated_gaussians, 'dim', 0, {}), (generate_correlated_gaussians, 'n_samples', -1, {}),
+        (generate_correlated_gaussians, 'n_samples', 2.5, {}), (generate_correlated_gaussians, 'seed', -1, {}),
+        (generate_correlated_gaussians, 'seed', [-1], {}),
+        (generate_windowed_oscillatory, 'latent_mi', -1, {}), (generate_windowed_oscillatory, 'snr', 0, {}),
+        (generate_windowed_oscillatory, 'snr', np.nan, {}), (generate_windowed_oscillatory, 'snr', 1e-40, {}),
+        (generate_windowed_oscillatory, 'sample_rate', 0, {}),
+        (generate_windowed_oscillatory, 'f_carrier_hz', np.inf, {}),
+        (generate_windowed_oscillatory, 'window_size', 2.5, {}),
+        (generate_windowed_multichannel, 'latent_mi', np.nan, {}), (generate_windowed_multichannel, 'snr', 0, {}),
+        (generate_windowed_multichannel, 'f_min_hz', np.nan, {}),
+        (generate_windowed_multichannel, 'f_max_hz', '40', {}),
+        (generate_windowed_multichannel, 'n_channels', -1, {}),
+        (generate_nonlinear_from_latent, 'mi', -1.0, {}), (generate_nonlinear_from_latent, 'latent_dim', 0, {}),
+        (generate_nonlinear_from_latent, 'observed_dim', -1, {}),
+        (generate_nonlinear_from_latent, 'hidden_dim', 2.5, {}),
+        (generate_nonlinear_from_latent, 'seed', 2 ** 64, {}),
+        (generate_spike_pair, 'window_size', 0, {}), (generate_spike_pair, 'window_size', np.nan, {}),
+        (generate_spike_pair, 'window_size', 1e308, {}),
+        (generate_spike_pair, 'n_channels', 0, {}), (generate_spike_pair, 'lag_windows', 1.5, {}),
+        (generate_spike_pair, 'counts', [-1, 2, 3, 4], {}), (generate_spike_pair, 'counts', [1.5, 2, 3, 4], {}),
+        (generate_spike_pair, 'count_range', (5, 5), _TIMING), (generate_spike_pair, 'count_range', (9,), _TIMING),
+        (generate_spike_pair, 'count_range', (1.5, 3.5), _TIMING), (generate_spike_pair, 'burst_sd', -1, _TIMING),
+        (generate_spike_pair, 'burst_sd', np.inf, _TIMING),
+        (generate_xor_pair, 'noise', np.nan, {}), (generate_xor_pair, 'noise', np.inf, {}),
+        (generate_xor_pair, 'noise', 1e39, dict(use_torch=True)), (generate_xor_pair, 'n_samples', -1, {}),
+        (generate_categorical_pair, 'n_categories', 0, {}), (generate_categorical_pair, 'n_channels', 2.5, {}),
+        (generate_categorical_pair, 'agreement', np.nan, {}), (generate_categorical_pair, 'stay_probability', 2, {}),
+        (generate_lagged_pair, 'n_samples', -1, {}), (generate_lagged_pair, 'lag', 2.5, {}),
+        (generate_lagged_pair, 'dim', -1, {}),
+        (mi_to_rho, 'mi', -1, dict(dim=1)), (mi_to_rho, 'dim', 0, dict(mi=1)),
+        (symmetric_joint_pmf, 'n_levels', 2.5, dict(rho=0.5)), (symmetric_joint_pmf, 'rho', np.nan, dict(n_levels=3)),
+        (pmf_mi_bits, 'p', [[1.0, 1.0], [1.0, 1.0]], {}), (pmf_mi_bits, 'p', [[np.nan, 0.5], [0.5, 0.0]], {}),
+        (pmf_mi_bits, 'p', [0.5, 0.5], {}),
+    ], ids=_name)
+    def test_a_value_without_a_meaning_is_refused_by_name(self, function, name, value, others):
+        with pytest.raises((TypeError, ValueError), match=re.escape(f"{function.__name__}({name}=...) must be ")):
+            function(**{**_CALLS.get(function, {}), **others, name: value})
+
+    @pytest.mark.parametrize('name', ['coupling', 'noise'])
+    def test_signals_beyond_the_range_of_float32_are_refused(self, name):
+        with pytest.raises(ValueError, match=re.escape("generate_lagged_pair(coupling=..., noise=...) must be numbers "
+                                                       "that keep the data within the range of float32. It is (")):
+            generate_lagged_pair(20, lag=2, **{name: 1e39})
+
+    @pytest.mark.parametrize('function, name, value, same', [
+        (generate_windowed_oscillatory, 'snr', -3.0, 3.0),
+        (generate_windowed_oscillatory, 'sample_rate', -512.0, 512.0),
+        (generate_windowed_multichannel, 'snr', -3.0, 3.0), (generate_lagged_pair, 'noise', -0.5, 0.5),
+        (generate_lagged_pair, 'coupling', -3.0, 3.0), (generate_categorical_pair, 'n_channels', 2, 1),
+        (generate_correlated_gaussians, 'n_samples', 0, 10), (generate_windowed_oscillatory, 'n_windows', 0, 3),
+        (generate_windowed_multichannel, 'n_windows', 0, 3), (generate_nonlinear_from_latent, 'n_samples', 0, 5),
+        (generate_xor_pair, 'n_samples', 0, 10), (generate_lagged_pair, 'n_samples', 0, 20)], ids=_name)
+    def test_a_value_that_leaves_the_exact_value_is_kept(self, function, name, value, same):
+        """The sign of a noise has no meaning. A call without samples returns empty arrays."""
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            assert _data(function, **{name: value})[2] == _data(function, **{name: same})[2]
+
+    @pytest.mark.parametrize('function', [generate_correlated_gaussians, generate_nonlinear_from_latent], ids=_name)
+    def test_an_infinite_information_is_kept(self, function):
+        x, y, exact = _data(function, mi=np.inf)
+        assert exact == np.inf and np.isfinite(x).all() and np.isfinite(y).all()
+
+    @pytest.mark.parametrize('function, name, value', [
+        (generate_correlated_gaussians, 'n_samples', 10.0), (generate_correlated_gaussians, 'mi', np.array([1.0])),
+        (generate_correlated_gaussians, 'dim', torch.tensor(2)), (generate_correlated_gaussians, 'seed', 0.0),
+        (generate_windowed_oscillatory, 'sample_rate', torch.tensor(512.0)), (generate_lagged_pair, 'lag', 2.0),
+        (generate_xor_pair, 'noise', np.array([0.1]))], ids=_name)
+    def test_a_whole_float_and_an_array_of_one_number_are_the_number(self, function, name, value):
+        number = np.asarray(value).item()
+        for given, plain in zip(_data(function, **{name: value}), _data(function, **{name: type(number)(number)})):
+            assert np.array_equal(given, plain)
+
+    def test_the_empty_series_of_categories(self):
+        x, y, exact = generate_categorical_pair(0, n_channels=2)
+        assert x.shape == y.shape == (0, 2) and exact == generate_categorical_pair(10)[2]
+
+
+class TestAnArgumentThatIsNotRead:
+    """A setting that is accepted is read. A setting that the chosen path does not read produces a warning that names
+    it."""
+
+    @pytest.mark.parametrize('function, given, unread, reader', [
+        (generate_spike_pair, dict(count_range=(100, 101), burst_sd=9),
+         'generate_spike_pair(count_range=...) and generate_spike_pair(burst_sd=...)',
+         "generate_spike_pair(coding='timing')"),
+        (generate_spike_pair, dict(coding='timing', counts=[1]), 'generate_spike_pair(counts=...)',
+         "generate_spike_pair(coding='count')"),
+        (generate_windowed_multichannel, dict(n_channels=1, f_max_hz=np.nan),
+         'generate_windowed_multichannel(f_max_hz=...)', 'two or more channels'),
+    ], ids=['count coding', 'timing coding', 'one channel'])
+    def test_the_warning_names_the_argument_and_its_reader(self, function, given, unread, reader):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            data = _data(function, **given)
+        assert [str(w.message) for w in caught] == [
+            f"These settings have no effect in this call and are ignored: {unread} ({reader} only)."]
+        assert caught[0].category is UserWarning and caught[0].filename == __file__
+        read = {name: value for name, value in given.items() if f'({name}=...)' not in unread}
+        for one, other in zip(data, _data(function, **read)):
+            assert np.array_equal(one, other)
+
+    @pytest.mark.parametrize('function, given', [
+        (generate_spike_pair, dict()), (generate_spike_pair, dict(count_range=[2, 9], burst_sd=0.035)),
+        (generate_spike_pair, dict(coding='timing', counts=None, count_range=(0, 3), burst_sd=0.0)),
+        (generate_windowed_multichannel, dict(n_channels=1)),
+        (generate_windowed_multichannel, dict(n_channels=1, f_min_hz=4.0, f_max_hz=4.0)),
+        (generate_windowed_multichannel, dict(n_channels=2, f_max_hz=9.0))], ids=_name)
+    def test_a_default_and_an_argument_that_is_read_give_no_message(self, function, given):
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            _data(function, **given)
+
+
+# ---------------------------------------------------------------------------
+# The random streams
+# ---------------------------------------------------------------------------
+
+class TestTheRandomStreams:
+    """A seed of None draws fresh randomness. A generator leaves the random streams of the caller as they are."""
+
+    @pytest.mark.parametrize('function', _CALLS, ids=_name)
+    def test_a_seed_repeats_the_draw_and_none_draws_afresh(self, function):
+        assert np.array_equal(_data(function, seed=4)[0], _data(function, seed=4)[0])
+        assert not np.array_equal(_data(function, seed=None)[0], _data(function, seed=None)[0])
+
+    @pytest.mark.parametrize('seed', [7, None])
+    @pytest.mark.parametrize('function', _CALLS, ids=_name)
+    def test_the_streams_of_the_caller_stay_as_they_are(self, function, seed, monkeypatch):
+        """The test reads the stream of NumPy and the ones of torch on the CPU and on MPS. It counts the calls that seed
+        the CUDA devices, because torch makes such a call on a computer without a CUDA device as well."""
+        seeded = []
+        monkeypatch.setattr(torch.cuda, 'manual_seed_all', seeded.append)
+        readers = [torch.get_rng_state, lambda: np.append(*np.random.get_state()[1:3])]
+        readers += [torch.mps.get_rng_state] if torch.backends.mps.is_available() else []
+        before = [read().tolist() for read in readers]
+        _data(function, seed=seed)
+        assert before == [read().tolist() for read in readers] and not seeded
+
+    def test_the_seed_gives_the_two_networks(self):
+        """The two networks are the ones that torch builds one after the other from the seed."""
+        x, y, _, z_x, z_y = generate_nonlinear_from_latent(5, 2, 3, 1.0, seed=7, return_latents=True, use_torch=True)
+        with torch.random.fork_rng(devices=[]):
+            torch.default_generator.manual_seed(7)
+            networks = [torch.nn.Sequential(torch.nn.Linear(2, 64), torch.nn.Softplus(), torch.nn.Linear(64, 3))
+                        for _ in range(2)]
+        assert torch.equal(x, networks[0](z_x)) and torch.equal(y, networks[1](z_y))
+
+    def test_the_defaults_of_torch_do_not_change_the_networks(self):
+        """NumPy draws the latents. The networks have the device and the dtype of these latents."""
+        plain = _data(generate_nonlinear_from_latent)
+        try:
+            torch.set_default_dtype(torch.float64)
+            with torch.device('meta'):
+                other = _data(generate_nonlinear_from_latent)
+        finally:
+            torch.set_default_dtype(torch.float32)
+        assert all(np.array_equal(one, two) for one, two in zip(plain, other))
+
+
+# ---------------------------------------------------------------------------
+# The docstrings
+# ---------------------------------------------------------------------------
+
+class TestTheDocstrings:
+    """The docstring of a generator describes each argument and gives the formulas of its code."""
+
+    @pytest.mark.parametrize('function', [*_CALLS, LatentGaussian.shared, LatentGaussian.sample], ids=_name)
+    def test_each_argument_is_described(self, function):
+        section = inspect.getdoc(function).split('Parameters\n----------\n')[1].split('\nReturns\n-------')[0]
+        described = {name for line in re.findall(r'^(\w+(?:, \w+)*) : ', section, re.M) for name in line.split(', ')}
+        assert described == set(inspect.signature(function).parameters) - {'self'}
+
+    def test_the_noise_of_the_windows_has_the_standard_deviation_of_the_formula(self):
+        assert 'σ = 1 / snr' in generate_windowed_oscillatory.__doc__
+        # Without a carrier the windows contain their noise alone.
+        x = generate_windowed_oscillatory(200, f_carrier_hz=0.0, snr=4.0)[0]
+        assert x.std() == pytest.approx(1 / 4, rel=0.02)

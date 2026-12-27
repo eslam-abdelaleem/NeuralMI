@@ -292,8 +292,10 @@ None of these messages reports an error. Each means that a setting had no effect
 - With `y`, `dimensionality()` splits no channels, so `channel_split_method`, `temporal_lag` and `first_side_channels` have no effect. `n_channel_splits` stops such a call instead.
 - `dimensionality(temporal_lag=...)` applies to `channel_split_method='lagged'`.
 - `coding_precision(n_noise_draws=...)` applies to `corruption_method='noise'`.
+- `generate_spike_pair(counts=...)` applies to `coding='count'`. `count_range` and `burst_sd` apply to `coding='timing'`.
+- `generate_windowed_multichannel(f_max_hz=...)` applies to two or more channels. A single channel has the frequency `f_min_hz`.
 
-A setting counts when the call writes it, also at its default value. In a call with a `sweep_grid`, a configuration reads a setting with the settings and the estimator that the grid gives it. A fixed setting is listed when no configuration reads it. `Model(n_heads=2)` beside `sweep_grid={'encoder': ['mlp', 'transformer']}` is therefore not listed, because the transformer reads it. A `sweep_grid` over a setting that no configuration reads is refused before any work, because every configuration would give the same result.
+A setting counts when the call writes it, also at its default value. An argument of a generator counts when its value is not its default. In a call with a `sweep_grid`, a configuration reads a setting with the settings and the estimator that the grid gives it. A fixed setting is listed when no configuration reads it. `Model(n_heads=2)` beside `sweep_grid={'encoder': ['mlp', 'transformer']}` is therefore not listed, because the transformer reads it. A `sweep_grid` over a setting that no configuration reads is refused before any work, because every configuration would give the same result.
 
 **`equalize_rows=True has no effect here`** `equalize_rows=True` gives every value of a list of lags or of windows, or of a grid over a setting of the rows, the rows of the value with the fewest. The call prepares its rows once, so every configuration reads the same rows and nothing is cut.
 

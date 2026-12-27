@@ -132,8 +132,8 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 
 | file | covers |
 |---|---|
-| `test_oracle.py` | `LatentGaussian`: the exact identities, sampling, SNR, error paths, latent dynamics that couple components (lagged covariance against a sample, the rate against the block-MI slope, the infinite past against long histories, channel specs), and agreement between the offset builder and the named quantities |
-| `test_generators.py` | the exact value and the form `x, y, exact` of every synthetic generator, in numpy and torch |
+| `test_oracle.py` | `LatentGaussian`: the exact identities, sampling, SNR, error paths, latent dynamics that couple components (lagged covariance against a sample, the rate against the block-MI slope and against the information of one step, the infinite past against long histories, channel specs), and agreement between the offset builder and the named quantities. The refusal of a channel that a call reads twice at one offset, a covariance `Q` of the innovations that is singular, channels without observation noise, and the values that each argument refuses and keeps |
+| `test_generators.py` | the exact value and the form `x, y, exact` of every synthetic generator, in numpy and torch. The exact value of `generate_xor_pair` against an integration with 40 digits at noises from 1e-6 to 10, the exact value of a windowed and of a lagged pair with little noise against their formulas with 60 digits, the exact value of `generate_spike_pair` where a window does not show its level, the values that each argument refuses and keeps, and the warning about an argument that a call does not read. The random streams of the caller around a call of each generator, `seed=None`, and a docstring that describes every argument |
 
 ### Models
 

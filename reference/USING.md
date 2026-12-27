@@ -538,7 +538,7 @@ built.n_windows_retained, built.retained_window_fraction
 
 ### Generators with a known answer
 
-`nmi.generators` makes synthetic data with an exactly known MI or lag, so that you can check an analysis before you trust it on a recording. Every generator of a pair returns `x, y, exact`. `x` and `y` are numpy arrays, or lists of arrays of spike times for `generate_spike_pair`. `exact` is the known answer in bits. The docstring of each generator says which quantity it is.
+`nmi.generators` makes synthetic data with an exactly known MI or lag, so that you can check an analysis before you trust it on a recording. Every generator of a pair returns `x, y, exact`. `x` and `y` are numpy arrays, or lists of arrays of spike times for `generate_spike_pair`. `exact` is the known answer in bits. The docstring of each generator says which quantity it is. The `seed` of a generator is 0 by default, so a repeated call returns the same data. `seed=None` draws new data at each call.
 
 ```python
 from neural_mi import generators
@@ -588,7 +588,7 @@ oracle.storage_transfer('y', 'x')                                # storage of Y,
 
 `LatentGaussian.shared` builds processes that share one AR(1) latent with correlation time $\tau = -1/\log\phi$. The shared latent violates Massey's no-feedback condition, so the directed quantities converge below the symmetric MI rate. Only a two-sided window over X recovers that rate ([THEORY.md](THEORY.md#temporal-information-quantities)). `oracle.sample(..., return_latents=True)` also returns the latent. `oracle.snr(name)` gives the ratio of latent to noise variance for each channel. The projections are random, so the channels of one process can differ in SNR by two orders of magnitude. Choose a channel to display by its SNR. `generate_shared_latent_gaussian(n_samples, ...)` returns the data and the oracle together.
 
-The general model takes the latent dynamics, a readout matrix per process and the noise: `LatentGaussian(Phi, proj, noise, Q)`, with $Z_t = \Phi Z_{t-1} + \eta_t$, $\eta_t \sim N(0, Q)$ and $V_t = M_V Z_t + \epsilon_V$. A $\Phi$ that couples components lets one group of latents drive another, so transfer has a direction. A latent that only one process reads gives that process a memory of its own. To ask about single channels, a spec can name channel indices into the stacked processes instead of a process name.
+The general model takes the latent dynamics, a readout matrix per process and the noise: `LatentGaussian(Phi, proj, noise, Q)`, with $Z_t = \Phi Z_{t-1} + \eta_t$, $\eta_t \sim N(0, Q)$ and $V_t = M_V Z_t + \epsilon_V$. A $\Phi$ that couples components lets one group of latents drive another, so transfer has a direction. A latent that only one process reads gives that process a memory of its own. To ask about single channels, a spec can name channel indices into the stacked processes instead of a process name. A call reads each channel at most once at each offset, because the information between a channel and itself is infinite. `mi_rate`, `block_mi` and `affine_fit` therefore need two groups `a` and `b` without a common channel. By default `a` is the first process and `b` the second.
 
 ```python
 import numpy as np

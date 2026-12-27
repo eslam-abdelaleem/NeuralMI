@@ -29,8 +29,14 @@ only a two-sided (acausal) window over X recovers the rate. That is a property
 of the system instead of a defect, and it is what makes the system a useful
 test of whether an estimator is measuring the estimand it claims to.
 """
+import inspect
+import math
+import numbers
+import sys
+import warnings
 from collections import OrderedDict
-from typing import Any, Dict, Optional, Sequence, Tuple
+from collections.abc import Callable, Mapping
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from contextlib import contextmanager
 
@@ -38,6 +44,8 @@ import numpy as np
 import torch
 from scipy.linalg import solve_discrete_are, solve_discrete_lyapunov
 
+from neural_mi.messages import user_stacklevel
+from neural_mi.places import Place, check_value, describe, listed_as, name_error, read_as, wrong_value
 from neural_mi.units import LN2
 
 
@@ -46,34 +54,172 @@ _TRAPZ = getattr(np, "trapezoid", None) or np.trapz
 
 Spec = Sequence[Tuple[object, int]]     # (process name or channel indices, offset)
 
+# The entries of the arguments of this module, for the one check of a value (neural_mi.places.check_value).
+_COUNT = {'type': int, 'min': 0}
+_AT_LEAST_ONE = {'type': int, 'min': 1}
+_WHOLE = {'type': int}
+_OFFSET = {'type': int, 'reason': "An offset counts time steps."}
+_NUMBER = {'type': float}
+_POSITIVE = {'type': float, 'above': 0.0}
+_PROBABILITY = {'type': float, 'min': 0.0, 'max': 1.0}
+_INFORMATION = {'type': float, 'min': 0.0, 'infinite': True}
+_SEED = {'type': (int, type(None)), 'min': 0}
+
+
+def _number(value: Any) -> Any:
+    """``value`` as it is given, with a tensor read as an array and an array of one number read as this number."""
+    if isinstance(value, torch.Tensor):
+        value = value.numpy(force=True)
+    return value.reshape(-1)[0] if isinstance(value, np.ndarray) and value.size == 1 else value
+
+
+def _value(place: str, entry: Dict[str, Any], value: Any) -> Any:
+    """``value`` as a generator reads it, after the one check against ``entry``
+    (:func:`neural_mi.places.check_value`). A count becomes a whole number. Any other number keeps its type, because
+    the type decides the rounding of the numbers that a generator returns."""
+    value = _number(value)
+    check_value(place, entry, value)
+    return value if entry['type'] is float else read_as(entry, value)
+
+
+def _checked(function: str, **arguments) -> List[Any]:
+    """The ``arguments`` of a call of ``function`` as :func:`_value` reads them. Each comes as a value with its
+    entry."""
+    return [_value(f"{function}({name}=...)", entry, value) for name, (value, entry) in arguments.items()]
+
+
+def _count_list(place: str, value: Any) -> Sequence[int]:
+    """A list of counts as :func:`_value` reads it. An array or a range is read as a list."""
+    if not isinstance(value, (list, tuple)):
+        value = np.asarray(value, dtype=object).tolist()
+    return _value(place, {'type': (list, tuple), 'items': _COUNT}, value)
+
+
+def _computed(place: str, value: Any, what: str, compute: Callable) -> np.ndarray:
+    """The numbers that ``compute`` gives for ``value``, an argument that can be an array. A value that leads to an
+    error or to a number that is not finite is refused. ``what`` says in the message what the argument must be."""
+    try:
+        with np.errstate(all='ignore'):
+            result = compute()
+        if np.isfinite(result).all():
+            return result
+    except (TypeError, ValueError, ArithmeticError):
+        pass
+    raise ValueError(wrong_value(place, value, what))
+
+
+def _warn_unread(function: Callable, readers: str, **arguments) -> None:
+    """Warn about each of the ``arguments`` that a call of ``function`` does not read, unless it has its default.
+    ``readers`` says which calls read them."""
+    parameters = inspect.signature(function).parameters
+    unread = [f"{function.__name__}({name}=...)" for name, value in arguments.items()
+              if not np.array_equal(value, parameters[name].default)]
+    if unread:
+        warnings.warn(f"These settings have no effect in this call and are ignored: {listed_as(unread)} ({readers}).",
+                      UserWarning, stacklevel=user_stacklevel())
+
+
+def _stream(function: str, seed: Any) -> np.random.Generator:
+    """The random stream of a call of ``function``. ``None`` gives a fresh one. A list of whole numbers and the random
+    objects of NumPy are seeds as well, as in ``np.random.default_rng``."""
+    place, seed = f"{function}(seed=...)", _number(seed)
+    if np.isscalar(seed):
+        seed = _value(place, _SEED, seed)
+    try:
+        return np.random.default_rng(seed)
+    except (TypeError, ValueError):
+        raise ValueError(wrong_value(place, seed, describe(_SEED))) from None
+
 
 @contextmanager
-def _torch_seed(seed: int):
-    """Seed torch's global RNG for the duration of the block, then restore it.
+def _torch_seed(seed: Optional[int]):
+    """Seed torch's CPU stream for the duration of the block, then restore it. ``None`` seeds it afresh.
 
     ``torch.nn.Linear`` draws its initial weights from the global generator and
     takes no ``generator=`` argument, so a generator that builds a network has
     no way to seed it locally. Saving and restoring the state keeps that from
-    leaking into the caller's stream.
+    leaking into the caller's stream. ``torch.manual_seed`` would also seed the
+    streams of the other devices, so the block seeds the CPU stream alone.
     """
-    state = torch.random.get_rng_state()
-    torch.manual_seed(seed)
-    try:
+    with torch.random.fork_rng(devices=[]):
+        if seed is None:
+            torch.default_generator.seed()
+        else:
+            torch.default_generator.manual_seed(seed)
         yield
-    finally:
-        torch.random.set_rng_state(state)
 
 
-def _slogdet(matrix: np.ndarray) -> float:
-    """Log-determinant of a positive-definite matrix, real symmetric or complex Hermitian."""
+def _singular() -> np.linalg.LinAlgError:
+    """The error for channels whose covariance has no finite log-determinant."""
+    return np.linalg.LinAlgError(
+        "The covariance of these channels is not positive definite, so its log-determinant gives no value. This "
+        "usually means that channels without observation noise, or with noise far below their signal, are "
+        "combinations of one another. A larger noise gives each channel a part of its own.")
+
+
+def _slogdet(matrix: np.ndarray, noise: np.ndarray) -> float:
+    """Log-determinant of a positive-definite covariance, real symmetric or complex Hermitian.
+
+    ``noise`` is the variance of the observation noise of each channel. A noise that is lost in the rounding of the
+    variance of its channel leaves the matrix singular where such channels are combinations of one another. Rounding
+    can give this matrix a positive determinant, so the function checks the rank of these channels.
+    """
+    variance = matrix.diagonal().real
+    quiet = noise <= sys.float_info.epsilon * variance
+    if quiet.any():
+        scale = np.sqrt(np.where(variance[quiet] > 0, variance[quiet], 1.0))
+        correlation = matrix[np.ix_(quiet, quiet)] / np.outer(scale, scale)
+        if np.linalg.matrix_rank(correlation, hermitian=True) < len(scale):
+            raise _singular()
     sign, logdet = np.linalg.slogdet(matrix)
-    if np.real(sign) <= 0:
-        raise np.linalg.LinAlgError(
-            f"Covariance block is not positive definite (slogdet sign={sign}). "
-            f"This usually means a process was given zero observation noise or "
-            f"the same (process, offset) pair appears twice in one spec."
-        )
+    if not (sign.real > 0 and math.isfinite(logdet)):
+        raise _singular()
     return float(logdet)
+
+
+def _refuse_repeats(start: str, groups: Dict[str, List[Tuple[np.ndarray, Optional[int]]]]) -> None:
+    """Refuse a call whose ``groups`` name one channel twice at one offset, in one group or in two of them.
+
+    The covariance of a channel and its copy is singular. Rounding would decide whether the call stops or returns a
+    number. A group is a list of (channels, offset) pairs, with the offset None where the call has none. ``start``
+    says what the call reads and begins the message.
+    """
+    holders = {}
+    for group, pairs in groups.items():
+        for channels, offset in pairs:
+            for channel in channels.tolist():
+                holders.setdefault((channel, offset), []).append(group)
+    for (channel, offset), held_by in holders.items():
+        if len(held_by) > 1:
+            first, second = held_by[:2]
+            at = '' if offset is None else f" at offset {offset}"
+            where = f"twice in `{first}`" if first == second else f"in `{first}` and in `{second}`"
+            reason = "The covariance of a channel and its copy is singular, so its log-determinant gives no value."
+            if {first, second} in ({'A', 'B'}, {'a', 'b'}):
+                reason = "The information between a channel and itself is infinite."
+            raise ValueError(f"{start} Channel {channel} of the stacked processes is{at} {where}. {reason}")
+
+
+def _matrix(value: Any, columns: Optional[int] = None) -> np.ndarray:
+    """``value`` as a matrix with ``columns`` columns, or as a square matrix without ``columns``. A vector is a
+    matrix of one row."""
+    matrix = np.atleast_2d(np.asarray(value, dtype=float))
+    rows, width = matrix.shape
+    # A square matrix has at least one row. A process can have no channel.
+    if width != (max(rows, 1) if columns is None else columns):
+        raise ValueError(f"The shape is {matrix.shape}.")
+    return matrix
+
+
+def _covariance(value: Any, size: int) -> np.ndarray:
+    """``value`` as the covariance of ``size`` variables, a symmetric matrix without a negative eigenvalue. Both
+    properties are checked up to rounding. The function returns the symmetric part of the matrix."""
+    matrix = _matrix(value, size)
+    rounding = 1e-8 * np.abs(matrix).max()
+    if (len(matrix) != size or np.abs(matrix - matrix.T).max() > rounding
+            or np.linalg.eigvalsh(matrix).min() < -rounding):
+        raise ValueError("The matrix is no covariance.")
+    return (matrix + matrix.T) / 2
 
 
 class LatentGaussian:
@@ -99,7 +245,7 @@ class LatentGaussian:
         Observation-noise standard deviation: one value for every channel, or
         per process a value or one per channel. Defaults to 1.0.
     Q : array_like of shape (d, d), optional
-        Covariance of the latent innovations. Defaults to the identity.
+        Covariance of the latent innovations. Defaults to the identity. It can be singular.
 
     Attributes
     ----------
@@ -126,22 +272,33 @@ class LatentGaussian:
     """
 
     def __init__(self, Phi, proj: Dict[str, np.ndarray], noise=1.0, Q=None):
+        if not isinstance(proj, Mapping):
+            raise TypeError(wrong_value("LatentGaussian(proj=...)", proj, "a dictionary of matrices"))
         if not proj:
             raise ValueError("proj must name at least one process.")
-        self.Phi = np.atleast_2d(np.asarray(Phi, dtype=float))
+        self.Phi = _computed("LatentGaussian(Phi=...)", Phi, "a square matrix of finite numbers", lambda: _matrix(Phi))
         self.d = self.Phi.shape[0]
-        self.Q = np.eye(self.d) if Q is None else np.asarray(Q, dtype=float)
+        self.Q = np.eye(self.d) if Q is None else _computed(
+            "LatentGaussian(Q=...)", Q, f"a symmetric matrix of finite numbers of shape ({self.d}, {self.d}) without a "
+            f"negative eigenvalue", lambda: _covariance(Q, self.d))
         self.phi = float(np.max(np.abs(np.linalg.eigvals(self.Phi))))
         if self.phi >= 1.0:
             raise ValueError(f"Phi has spectral radius {self.phi:.3g}; a stationary latent needs it below 1.")
         self.tau = -1.0 / np.log(self.phi) if self.phi > 0 else 0.0
-        self.proj = OrderedDict((v, np.atleast_2d(np.asarray(m, dtype=float))) for v, m in proj.items())
+        self.proj = OrderedDict((v, _computed(
+            f"LatentGaussian(proj=...) for {v!r}", m, f"a matrix of finite numbers of shape (n_channels, {self.d})",
+            lambda: _matrix(m, self.d))) for v, m in proj.items())
         self.dims = OrderedDict((v, m.shape[0]) for v, m in self.proj.items())
         self.names = tuple(self.dims)
-        if isinstance(noise, dict):
+        if isinstance(noise, Mapping):
             missing = set(self.dims) - set(noise)
             if missing:
                 raise ValueError(f"noise dict is missing entries for {sorted(missing)}.")
+            place = Place("LatentGaussian(noise=...) has no process `{name}`.", self.names,
+                          f"The processes are {listed_as([repr(v) for v in self.names])}.")
+            for v in noise:
+                if v not in self.dims:
+                    raise name_error(place, v)
             self.noise = {v: noise[v] for v in self.dims}
         else:
             self.noise = {v: noise for v in self.dims}
@@ -149,14 +306,20 @@ class LatentGaussian:
 
         # Every process stacked into one set of channels, for channel-level specs and the infinite past.
         self._C = np.vstack(list(self.proj.values()))
-        self._r = np.concatenate([np.broadcast_to(np.asarray(self.noise[v], dtype=float) ** 2, (n,))
-                                  for v, n in self.dims.items()])
+        self._r = np.concatenate([_computed(
+            f"LatentGaussian(noise=...) for {v!r}", self.noise[v],
+            f"a number with a finite square or an array of such numbers of shape ({n},)",
+            lambda: np.broadcast_to(np.asarray(self.noise[v], dtype=float) ** 2, (n,))) for v, n in self.dims.items()])
         bounds = np.cumsum([0, *self.dims.values()])
         self._index = {v: np.arange(lo, hi) for v, lo, hi in zip(self.names, bounds[:-1], bounds[1:])}
+        for v, channels in self._index.items():
+            # A whole number names a channel, so a process can have it as its name only where the two are the same.
+            if not isinstance(v, str) and channels.tolist() != [v]:
+                check_value("The name of a process", {'type': str, 'reason': "A whole number names a channel."}, v)
 
     @classmethod
     def shared(cls, dims: Optional[Dict[str, int]] = None, latent_dim: int = 2, phi: float = 0.9,
-               noise=1.0, coupling: float = 1.0, seed: int = 0) -> 'LatentGaussian':
+               noise=1.0, coupling: float = 1.0, seed: Optional[int] = 0) -> 'LatentGaussian':
         """Processes sharing one latent of ``latent_dim`` independent AR(1) components with memory ``phi``.
 
         Parameters
@@ -179,17 +342,24 @@ class LatentGaussian:
         coupling : float, optional
             Scales every projection matrix. Larger values raise the mutual
             information without changing the timescale. Defaults to 1.0.
-        seed : int, optional
-            Seeds the projection matrices. Defaults to 0.
+        seed : int or None, optional
+            Seeds the projection matrices. Defaults to 0. None draws fresh randomness.
         """
+        name = 'LatentGaussian.shared'
         if dims is None:
             dims = {'x': 8, 'y': 8}
+        if not isinstance(dims, Mapping):
+            raise TypeError(wrong_value(f"{name}(dims=...)", dims, "a dictionary of whole numbers"))
         if not dims:
             raise ValueError("dims must name at least one process.")
+        dims = {v: _value(f"{name}(dims=...) for {v!r}", _COUNT, n) for v, n in dims.items()}
+        latent_dim, phi = _checked(name, latent_dim=(latent_dim, _AT_LEAST_ONE), phi=(phi, _NUMBER))
         if not 0.0 <= phi < 1.0:
             raise ValueError(f"phi must lie in [0, 1) for a stationary latent, got {phi}.")
-        rng = np.random.default_rng(seed)
-        proj = {v: coupling * rng.normal(size=(n, latent_dim)) / np.sqrt(latent_dim) for v, n in dims.items()}
+        rng = _stream(name, seed)
+        proj = {v: _computed(f"{name}(coupling=...)", coupling, "a finite number", lambda: (
+            _number(coupling) * rng.normal(size=(n, latent_dim)) / np.sqrt(latent_dim)).reshape(n, latent_dim))
+            for v, n in dims.items()}
         return cls(phi * np.eye(latent_dim), proj, noise)
 
     # ------------------------------------------------------------------
@@ -226,11 +396,24 @@ class LatentGaussian:
             return np.where(self._r[channels] == 0.0, np.inf, signal / self._r[channels])
 
     def _channels(self, process) -> np.ndarray:
-        """The stacked channels of a process name, or channel indices as given."""
+        """The stacked channels of a process name or of channel indices. A negative index counts from the end."""
         if isinstance(process, str):
             self.dim(process)
             return self._index[process]
-        return np.atleast_1d(np.asarray(process, dtype=int))
+        n = len(self._r)
+        entry = {'type': int, 'min': -n, 'max': n - 1, 'reason': f"The processes stack {n} channels."}
+        indices = np.atleast_1d(np.asarray(process, dtype=object)).tolist()
+        return np.array([_value("A channel of LatentGaussian", entry, i) for i in indices], dtype=int) % max(n, 1)
+
+    def _pairs(self, group: str, spec: Spec) -> List[Tuple[np.ndarray, int]]:
+        """The pairs of the group ``group`` of :meth:`exact`, each with its stacked channels and its offset."""
+        try:
+            pairs = [(process, offset) for process, offset in spec]
+        except (TypeError, ValueError):
+            raise TypeError(wrong_value(f"LatentGaussian.exact({group}=...)", spec,
+                                        "a list of (process, offset) pairs")) from None
+        place = f"An offset of LatentGaussian.exact({group}=...)"
+        return [(self._channels(process), _value(place, _OFFSET, offset)) for process, offset in pairs]
 
     def _latent_cov(self, lag: int) -> np.ndarray:
         """``E[Z_t Z_{t+lag}^T]``."""
@@ -263,8 +446,8 @@ class LatentGaussian:
         pairs, where offset is measured in time bins relative to a common
         reference. Negative offsets are past, zero is present, positive is
         future. A process is a name, or channel indices into the processes
-        stacked in order, to pick single channels. An empty ``C`` gives the
-        unconditional ``I(A; B)``.
+        stacked in order, to pick single channels. A channel appears at most
+        once at each offset. An empty ``C`` gives the unconditional ``I(A; B)``.
 
         Every named quantity in the taxonomy is this function under a different
         offset pattern. Active information storage is
@@ -284,19 +467,21 @@ class LatentGaussian:
         float
             Mutual information in bits.
         """
-        A, B, C = list(A), list(B), list(C)
+        A, B, C = self._pairs('A', A), self._pairs('B', B), self._pairs('C', C)
         if not A or not B:
             raise ValueError("A and B must each contain at least one (process, offset) pair.")
+        _refuse_repeats("LatentGaussian.exact() reads one channel twice at one offset.", {'A': A, 'B': B, 'C': C})
 
         spec = A + B + C
         cov = self._cov_from_spec(spec)
+        noise = np.concatenate([self._r[channels] for channels, _ in spec])
         w_a, w_b = self._width(A), self._width(B)
         idx_a = np.arange(w_a)
         idx_b = np.arange(w_a, w_a + w_b)
         idx_c = np.arange(w_a + w_b, cov.shape[0])
 
         def logdet(idx):
-            return 0.0 if len(idx) == 0 else _slogdet(cov[np.ix_(idx, idx)])
+            return 0.0 if len(idx) == 0 else _slogdet(cov[np.ix_(idx, idx)], noise[idx])
 
         return (logdet(np.r_[idx_a, idx_c]) + logdet(np.r_[idx_b, idx_c])
                 - logdet(idx_c) - logdet(np.r_[idx_a, idx_b, idx_c])) / (2.0 * LN2)
@@ -313,32 +498,46 @@ class LatentGaussian:
         transfer ``log det E_own - log det E_joint``, halved and in bits, where
         ``E`` is the one-step prediction error of the target given its own past,
         or its past and the sources' past. ``target`` and ``sources`` are
-        process names or channel indices, as in :meth:`exact`.
+        process names or channel indices, as in :meth:`exact`, without a
+        channel in common.
         """
         tgt, src = self._channels(target), self._channels(sources)
+        _refuse_repeats(f"LatentGaussian.storage_transfer() reads target={target!r} and sources={sources!r}.",
+                        {'target': [(tgt, None)], 'sources': [(src, None)]})
         if k is not None:
+            k = _value("LatentGaussian.storage_transfer(k=...)", _AT_LEAST_ONE, k)
             own = [(tgt, -j) for j in range(1, k + 1)]
             return (self.exact(own, [(tgt, 0)]),
                     self.exact([(src, -j) for j in range(1, k + 1)], [(tgt, 0)], own))
         variance = self._C[tgt] @ self.Sigma_Z @ self._C[tgt].T + np.diag(self._r[tgt])
         own = self._innovation(tgt)
         joint = self._innovation(np.r_[tgt, src])[:len(tgt), :len(tgt)]
-        return ((_slogdet(variance) - _slogdet(own)) / (2.0 * LN2),
-                (_slogdet(own) - _slogdet(joint)) / (2.0 * LN2))
+        noise = self._r[tgt]
+        return ((_slogdet(variance, noise) - _slogdet(own, noise)) / (2.0 * LN2),
+                (_slogdet(own, noise) - _slogdet(joint, noise)) / (2.0 * LN2))
 
     def _innovation(self, channels: np.ndarray) -> np.ndarray:
         """One-step prediction-error covariance of ``channels`` given their whole joint past."""
         C, R = self._C[channels], np.diag(self._r[channels])
-        P = solve_discrete_are(self.Phi.T, C.T, self.Q, R)
+        # The solver can return numbers for channels with a singular covariance, so the covariance is checked first.
+        _slogdet(C @ self.Sigma_Z @ C.T + R, self._r[channels])
+        try:
+            P = solve_discrete_are(self.Phi.T, C.T, self.Q, R)
+        except np.linalg.LinAlgError:
+            raise _singular() from None
         return C @ P @ C.T + R
 
     def block_mi(self, w: int, a=None, b=None) -> float:
         """Exact ``I(A_1^w; B_1^w)`` in bits, the extensive block quantity.
 
         Grows without bound as ``w`` increases, approaching ``rate * w + b``.
-        Use :meth:`affine_fit` to recover the slope and intercept.
+        Use :meth:`affine_fit` to recover the slope and intercept. ``a`` and
+        ``b`` are process names or channel indices, as in :meth:`exact`,
+        without a channel in common. They default to the first and the second
+        process.
         """
-        a, b = self._default_pair(a, b)
+        w = _value("LatentGaussian.block_mi(w=...)", _AT_LEAST_ONE, w)
+        a, b = self._default_pair('block_mi', a, b)
         offsets = range(w)
         return self.exact(A=[(a, o) for o in offsets], B=[(b, o) for o in offsets])
 
@@ -349,12 +548,14 @@ class LatentGaussian:
         slope that :meth:`affine_fit` recovers. The spectral density of the
         latent is ``H Q H^*`` with ``H = (I - Phi e^{-i omega})^{-1}``. Exact up
         to quadrature, so ``n_omega`` controls the only approximation in this
-        class.
+        class. ``a`` and ``b`` are those of :meth:`block_mi`.
         """
-        a, b = self._default_pair(a, b)
+        n_omega = _value("LatentGaussian.mi_rate(n_omega=...)", _AT_LEAST_ONE, n_omega)
+        a, b = self._default_pair('mi_rate', a, b)
         ia, ib = self._channels(a), self._channels(b)
         Ca, Cb = self._C[ia], self._C[ib]
-        noise_a, noise_b = np.diag(self._r[ia]), np.diag(self._r[ib])
+        r_a, r_b = self._r[ia], self._r[ib]
+        noise_a, noise_b = np.diag(r_a), np.diag(r_b)
         omega = np.linspace(-np.pi, np.pi, n_omega, endpoint=False)
         eye = np.eye(self.d)
         vals = np.empty(n_omega)
@@ -365,29 +566,36 @@ class LatentGaussian:
             Sbb = Cb @ S @ Cb.T + noise_b
             Sab = Ca @ S @ Cb.T
             joint = np.block([[Saa, Sab], [Sab.conj().T, Sbb]])
-            vals[i] = _slogdet(Saa) + _slogdet(Sbb) - _slogdet(joint)
-        return float(_TRAPZ(vals, omega) / (4 * np.pi) / LN2)
+            vals[i] = _slogdet(Saa, r_a) + _slogdet(Sbb, r_b) - _slogdet(joint, np.r_[r_a, r_b])
+        # The integrand has the period 2 pi, so the trapezoid rule over one period is the mean of the values.
+        return float(vals.mean() / 2 / LN2)
 
     def affine_fit(self, w_lo: int, w_hi: int, a=None, b=None) -> Tuple[float, float]:
         """Fit ``block_mi(w) = rate * w + intercept`` over ``[w_lo, w_hi]``.
 
         The slope converges to :meth:`mi_rate` and the intercept to the
         subextensive part of the block MI. Fit well away from ``w=1``, where
-        edge effects still dominate.
+        edge effects still dominate. ``a`` and ``b`` are those of
+        :meth:`block_mi`.
 
         Returns
         -------
         tuple of (float, float)
             Slope in bits per bin, and intercept in bits.
         """
+        w_lo, w_hi = _checked('LatentGaussian.affine_fit', w_lo=(w_lo, _AT_LEAST_ONE), w_hi=(w_hi, _AT_LEAST_ONE))
         if w_hi <= w_lo:
             raise ValueError(f"Need w_hi > w_lo to fit a line, got {w_lo} and {w_hi}.")
+        a, b = self._default_pair('affine_fit', a, b)
         widths = np.arange(w_lo, w_hi + 1)
         values = np.array([self.block_mi(int(w), a, b) for w in widths])
         slope, intercept = np.polyfit(widths, values, 1)
         return float(slope), float(intercept)
 
-    def _default_pair(self, a, b):
+    def _default_pair(self, function: str, a, b):
+        """The groups ``a`` and ``b`` of a call of ``function``. The first process stands for ``a`` and the second for
+        ``b`` where the call leaves them out."""
+        note = ''
         if a is None or b is None:
             if len(self.names) < 2:
                 raise ValueError(
@@ -396,13 +604,15 @@ class LatentGaussian:
                 )
             a = a if a is not None else self.names[0]
             b = b if b is not None else self.names[1]
-        self._channels(a), self._channels(b)
+            note = " The first process stands for `a` and the second for `b` where a call leaves them out."
+        _refuse_repeats(f"LatentGaussian.{function}() reads a={a!r} and b={b!r}.{note}",
+                        {'a': [(self._channels(a), None)], 'b': [(self._channels(b), None)]})
         return a, b
 
     # ------------------------------------------------------------------
     # sampling
     # ------------------------------------------------------------------
-    def sample(self, n_samples: int, seed: int = 0, burn: int = 500,
+    def sample(self, n_samples: int, seed: Optional[int] = 0, burn: int = 500,
                return_latents: bool = False):
         """Draw ``n_samples`` time steps from the model.
 
@@ -410,9 +620,9 @@ class LatentGaussian:
         ----------
         n_samples : int
             Number of time steps to return.
-        seed : int, optional
+        seed : int or None, optional
             Seeds the noise draws, independently of anything that fixed the
-            projections. Defaults to 0.
+            projections. Defaults to 0. None draws fresh randomness.
         burn : int, optional
             Latent steps discarded so the returned series starts stationary.
             Defaults to 500.
@@ -429,15 +639,23 @@ class LatentGaussian:
         ndarray, optional
             The latent ``Z``, of shape ``(n_samples, d)``, only if ``return_latents=True``.
         """
-        rng = np.random.default_rng(seed)
+        n_samples, burn = _checked('LatentGaussian.sample', n_samples=(n_samples, _COUNT), burn=(burn, _COUNT))
+        rng = _stream('LatentGaussian.sample', seed)
+        try:
+            root = np.linalg.cholesky(self.Q)
+        except np.linalg.LinAlgError:
+            # A singular Q has no Cholesky factor, so the root comes from its eigenvectors.
+            values, vectors = np.linalg.eigh(self.Q)
+            root = vectors * np.sqrt(np.clip(values, 0.0, None))
         z = rng.multivariate_normal(np.zeros(self.d), self.Sigma_Z)
-        eta = rng.normal(size=(n_samples + burn, self.d)) @ np.linalg.cholesky(self.Q).T
+        eta = rng.normal(size=(n_samples + burn, self.d)) @ root.T
         latent = np.empty((n_samples + burn, self.d))
         for t in range(n_samples + burn):
             z = self.Phi @ z + eta[t]
             latent[t] = z
         latent = latent[burn:]
-        observed = {v: latent @ self.proj[v].T + np.asarray(self.noise[v]) * rng.normal(size=(n_samples, n))
+        observed = {v: (latent @ self.proj[v].T
+                        + np.asarray(self.noise[v], dtype=float) * rng.normal(size=(n_samples, n)))
                     for v, n in self.dims.items()}
         if return_latents:
             return observed, latent
@@ -446,7 +664,7 @@ class LatentGaussian:
 
 def generate_shared_latent_gaussian(n_samples: int = 20000, dims: Optional[Dict[str, int]] = None,
                                     latent_dim: int = 2, phi: float = 0.9, noise=1.0,
-                                    coupling: float = 1.0, seed: int = 0,
+                                    coupling: float = 1.0, seed: Optional[int] = 0,
                                     return_latents: bool = False):
     """Sample from :meth:`LatentGaussian.shared` and return the oracle with it.
 
@@ -458,6 +676,8 @@ def generate_shared_latent_gaussian(n_samples: int = 20000, dims: Optional[Dict[
     ----------
     n_samples : int, optional
         Number of time steps to sample. Defaults to 20000.
+    seed : int or None, optional
+        Seeds the projection matrices and the draw of the samples. Defaults to 0. None draws fresh randomness.
     return_latents : bool, optional
         If True, append the shared latent to the returned tuple. Defaults to
         False. Every other parameter is passed straight to
@@ -507,13 +727,16 @@ def mi_to_rho(dim: int, mi: float) -> float:
     float
         The corresponding correlation coefficient `rho`.
     """
+    for name, value, entry in (('dim', dim, {**_POSITIVE, 'infinite': True}), ('mi', mi, _INFORMATION)):
+        for number in value.ravel().tolist() if isinstance(value, (np.ndarray, torch.Tensor)) else [value]:
+            check_value(f"mi_to_rho({name}=...)", entry, number)
     # Convert MI from bits to nats for the formula
     mi_nats = mi * LN2
     return np.sqrt(1 - np.exp(-2.0 / dim * mi_nats))
 
 
 def generate_correlated_gaussians(
-    n_samples: int, dim: int, mi: float, use_torch: bool = False, seed: int = 0
+    n_samples: int, dim: int, mi: float, use_torch: bool = False, seed: Optional[int] = 0
 ) -> Tuple[Any, Any, float]:
     """Two correlated multivariate Gaussian datasets, with their exact mutual information.
 
@@ -530,6 +753,8 @@ def generate_correlated_gaussians(
         The ground truth mutual information in bits.
     use_torch : bool, optional
         Return ``torch.Tensor`` instead of ``np.ndarray``. Defaults to False.
+    seed : int or None, optional
+        Seeds the draws. Defaults to 0. None draws fresh randomness.
 
     Returns
     -------
@@ -538,19 +763,55 @@ def generate_correlated_gaussians(
     exact_mi : float
         The mutual information ``I(X; Y)`` in bits, the argument ``mi``.
     """
+    name = 'generate_correlated_gaussians'
+    n_samples, dim, mi = _checked(name, n_samples=(n_samples, _COUNT), dim=(dim, _AT_LEAST_ONE), mi=(mi, _INFORMATION))
     rho = mi_to_rho(dim, mi)
     mean = np.zeros(2 * dim)
     cov = np.eye(2 * dim)
     cov[dim:, :dim] = np.eye(dim) * rho
     cov[:dim, dim:] = np.eye(dim) * rho
     
-    data = np.random.default_rng(seed).multivariate_normal(mean, cov, size=n_samples)
+    data = _stream(name, seed).multivariate_normal(mean, cov, size=n_samples)
     x = data[:, :dim]
     y = data[:, dim:]
     
     if use_torch:
         return torch.from_numpy(x).float(), torch.from_numpy(y).float(), float(mi)
     return x, y, float(mi)
+
+
+def _window_times(function: str, window_size: int, sample_rate: Any) -> np.ndarray:
+    """The times of the samples of a window in seconds."""
+    return _computed(f"{function}(sample_rate=...)", sample_rate, "a number other than 0",
+                     lambda: np.broadcast_to(np.arange(window_size) / _number(sample_rate), (window_size,)))
+
+
+def _phase(function: str, name: str, frequency: Any, times: np.ndarray) -> np.ndarray:
+    """The phase of a carrier at ``times``. The argument ``name`` of ``function`` gives its ``frequency`` in Hz."""
+    return _computed(f"{function}({name}=...)", frequency, "a finite number",
+                     lambda: np.broadcast_to(2.0 * np.pi * _number(frequency) * times, times.shape))
+
+
+def _noise_std(function: str, snr: Any) -> float:
+    """The standard deviation ``1 / snr`` of the noise of the windows. One above 1e37 can give noise that float32 does
+    not hold."""
+    number = _number(snr)
+    if not isinstance(number, numbers.Real) or not abs(number) >= 1e-37:
+        raise ValueError(wrong_value(f"{function}(snr=...)", snr, "a number with an absolute value of at least 1e-37")
+                         + " The noise of the windows has the standard deviation 1 / snr.")
+    return 1.0 / number
+
+
+def _observed_mi(latent_mi: float, v_sq: float, noise_std: float) -> float:
+    """The mutual information of one channel of two windows in bits. The latents of the two windows share ``latent_mi``
+    bits and scale a carrier with the squared norm ``v_sq``. ``noise_std`` is the standard deviation of the noise of
+    each sample."""
+    # 1 - rho_obs^2 is the sum of a term of the latents and a term of the noise. The difference itself loses its digits
+    # near a correlation of 1.
+    lack, noise_var = 2.0 ** (-2.0 * latent_mi), float(noise_std) ** 2
+    share = noise_var / (v_sq + noise_var) if v_sq else 1.0
+    with np.errstate(divide='ignore'):
+        return 0.5 * np.log2(1.0 / np.float64(lack + (1.0 - lack) * share * (2.0 - share)))
 
 
 def generate_windowed_oscillatory(
@@ -561,7 +822,7 @@ def generate_windowed_oscillatory(
     sample_rate: float = 512.0,
     latent_mi: float = 1.0,
     snr: float = 3.0,
-    seed: int = 0,
+    seed: Optional[int] = 0,
 ) -> Tuple[np.ndarray, np.ndarray, float]:
     """Generate IID windows of amplitude-modulated oscillations with known MI.
 
@@ -572,10 +833,10 @@ def generate_windowed_oscillatory(
 
     The MI between X and Y is analytically computable from the SNR:
 
-        ρ_obs = ρ_latent * v² / (v² + σ²/1)
+        ρ_obs = ρ_latent * v² / (v² + σ²)
         I_obs = −½ log₂(1 − ρ_obs²) per channel
 
-    where v is the carrier template norm and σ = amplitude_std / snr.
+    where v is the norm of the carrier and σ = 1 / snr is the standard deviation of the noise.
 
     Parameters
     ----------
@@ -593,6 +854,8 @@ def generate_windowed_oscillatory(
         Desired MI in bits between the scalar latents. Defaults to 1.0.
     snr : float, optional
         Signal amplitude relative to noise std. Defaults to 3.0.
+    seed : int or None, optional
+        Seeds the latents and the noise. Defaults to 0. None draws fresh randomness.
 
     Returns
     -------
@@ -600,29 +863,27 @@ def generate_windowed_oscillatory(
         ``(X, Y, true_mi)`` where X and Y have shape
         ``(n_windows, n_channels, window_size)`` and ``true_mi`` is in bits.
     """
+    name = 'generate_windowed_oscillatory'
+    n_windows, n_channels, window_size, latent_mi = _checked(
+        name, n_windows=(n_windows, _COUNT), n_channels=(n_channels, _COUNT), window_size=(window_size, _COUNT),
+        latent_mi=(latent_mi, _INFORMATION))
+    t, noise_std = _window_times(name, window_size, sample_rate), _noise_std(name, snr)
+    carrier = np.sin(_phase(name, 'f_carrier_hz', f_carrier_hz, t))  # (window_size,)
+    v_sq = float(np.dot(carrier, carrier))             # ||v||²
+
     rho = mi_to_rho(1, latent_mi)
     cov = np.array([[1.0, rho], [rho, 1.0]])
-    _rng = np.random.default_rng(seed)
+    _rng = _stream(name, seed)
     latents = _rng.multivariate_normal([0.0, 0.0], cov, size=(n_windows, n_channels))
     z_x = latents[:, :, 0]  # (n_windows, n_channels), independent per channel
     z_y = latents[:, :, 1]  # (n_windows, n_channels)
 
-    t = np.arange(window_size) / sample_rate
-    carrier = np.sin(2.0 * np.pi * f_carrier_hz * t)  # (window_size,)
-    v_sq = float(np.dot(carrier, carrier))             # ||v||²
-
-    noise_std = 1.0 / snr
     X = z_x[:, :, None] * carrier[None, None, :]      # (n_windows, n_channels, window_size)
     Y = z_y[:, :, None] * carrier[None, None, :]
     X = X + noise_std * _rng.standard_normal(X.shape)
     Y = Y + noise_std * _rng.standard_normal(Y.shape)
 
-    # Analytical observable MI per channel
-    sigma_sq = noise_std ** 2
-    rho_obs = rho * v_sq / (v_sq + sigma_sq)
-    rho_obs = float(np.clip(rho_obs, -1 + 1e-8, 1 - 1e-8))
-    mi_per_channel = -0.5 * np.log2(1.0 - rho_obs ** 2)
-    true_mi = float(n_channels * mi_per_channel)
+    true_mi = float(n_channels * _observed_mi(latent_mi, v_sq, noise_std)) if n_channels else 0.0
 
     return X.astype(np.float32), Y.astype(np.float32), true_mi
 
@@ -636,7 +897,7 @@ def generate_windowed_multichannel(
     sample_rate: float = 500.0,
     latent_mi: float = 0.5,
     snr: float = 3.0,
-    seed: int = 0,
+    seed: Optional[int] = 0,
 ) -> Tuple[np.ndarray, np.ndarray, float]:
     """Generate IID multi-channel windows where each channel has a different carrier.
 
@@ -661,13 +922,16 @@ def generate_windowed_multichannel(
     f_min_hz : float, optional
         Carrier frequency for channel 0 in Hz. Defaults to 4.0.
     f_max_hz : float, optional
-        Carrier frequency for the last channel in Hz. Defaults to 40.0.
+        Carrier frequency for the last channel in Hz. Defaults to 40.0. A
+        single channel has the frequency ``f_min_hz``.
     sample_rate : float, optional
         Sampling rate in Hz. Defaults to 500.0.
     latent_mi : float, optional
         Desired MI per channel in bits. Defaults to 0.5.
     snr : float, optional
         Signal amplitude relative to noise std. Defaults to 3.0.
+    seed : int or None, optional
+        Seeds the latents and the noise. Defaults to 0. None draws fresh randomness.
 
     Returns
     -------
@@ -675,12 +939,22 @@ def generate_windowed_multichannel(
         ``(X, Y, true_mi)`` where X and Y have shape
         ``(n_windows, n_channels, window_size)`` and ``true_mi`` is total bits.
     """
+    name = 'generate_windowed_multichannel'
+    n_windows, n_channels, window_size, latent_mi = _checked(
+        name, n_windows=(n_windows, _COUNT), n_channels=(n_channels, _COUNT), window_size=(window_size, _COUNT),
+        latent_mi=(latent_mi, _INFORMATION))
+    f_min_hz, f_max_hz = _number(f_min_hz), _number(f_max_hz)
+    if n_channels == 1:
+        if not np.array_equal(f_max_hz, f_min_hz):
+            _warn_unread(generate_windowed_multichannel, "two or more channels only", f_max_hz=f_max_hz)
+        f_max_hz = f_min_hz
+    t, noise_std = _window_times(name, window_size, sample_rate), _noise_std(name, snr)
+    for argument, frequency in (('f_min_hz', f_min_hz), ('f_max_hz', f_max_hz)):
+        _phase(name, argument, frequency, t)
     rho = mi_to_rho(1, latent_mi)
-    t = np.arange(window_size) / sample_rate
-    noise_std = 1.0 / snr
 
     n_ch = max(n_channels, 2)
-    _rng = np.random.default_rng(seed)
+    _rng = _stream(name, seed)
     freqs = [f_min_hz + c * (f_max_hz - f_min_hz) / (n_ch - 1) for c in range(n_channels)]
 
     X = np.zeros((n_windows, n_channels, window_size), dtype=np.float32)
@@ -697,8 +971,7 @@ def generate_windowed_multichannel(
                       noise_std * _rng.standard_normal((n_windows, window_size)))
         Y[:, c, :] = (z_y[:, None] * carrier[None, :] +
                       noise_std * _rng.standard_normal((n_windows, window_size)))
-        rho_obs = float(np.clip(rho * v_sq / (v_sq + noise_std ** 2), -1 + 1e-8, 1 - 1e-8))
-        total_mi += -0.5 * np.log2(1.0 - rho_obs ** 2)
+        total_mi += _observed_mi(latent_mi, v_sq, noise_std)
 
     return X, Y, float(total_mi)
 
@@ -706,7 +979,7 @@ def generate_windowed_multichannel(
 def generate_nonlinear_from_latent(
     n_samples: int, latent_dim: int, observed_dim: int, mi: float,
     hidden_dim: int = 64, use_torch: bool = False, return_latents: bool = False,
-    seed: int = 0
+    seed: Optional[int] = 0
 ) -> tuple:
     """Generates two nonlinearly related datasets from a shared latent variable.
 
@@ -731,6 +1004,8 @@ def generate_nonlinear_from_latent(
     return_latents : bool, optional
         If True, also return the shared latents `(z_x, z_y)` used to
         construct `x` and `y`. Defaults to False.
+    seed : int or None, optional
+        Seeds the latents and the two MLPs. Defaults to 0. None draws fresh randomness.
 
     Returns
     -------
@@ -742,18 +1017,25 @@ def generate_nonlinear_from_latent(
     z_x, z_y : arrays of shape (n_samples, latent_dim)
         The two latents, after ``exact_mi``, only with ``return_latents=True``.
     """
+    # torch seeds the two MLPs with a whole number of 64 bits.
+    n_samples, latent_dim, observed_dim, mi, hidden_dim, seed = _checked(
+        'generate_nonlinear_from_latent', n_samples=(n_samples, _COUNT), latent_dim=(latent_dim, _AT_LEAST_ONE),
+        observed_dim=(observed_dim, _COUNT), mi=(mi, _INFORMATION), hidden_dim=(hidden_dim, _COUNT),
+        seed=(seed, {**_SEED, 'max': 2 ** 64 - 1}))
     z_x, z_y, _ = generate_correlated_gaussians(n_samples, latent_dim, mi, use_torch=True, seed=seed)
 
     # The two projections are part of the construction, so they are seeded too:
     # without this the "same" call returns different observables every time.
+    # They have the device and the dtype of the latents, whatever the defaults of torch are.
+    like = {'device': z_x.device, 'dtype': z_x.dtype}
     with _torch_seed(seed):
         mlp_x = torch.nn.Sequential(
-            torch.nn.Linear(latent_dim, hidden_dim), torch.nn.Softplus(),
-            torch.nn.Linear(hidden_dim, observed_dim)
+            torch.nn.Linear(latent_dim, hidden_dim, **like), torch.nn.Softplus(),
+            torch.nn.Linear(hidden_dim, observed_dim, **like)
         )
         mlp_y = torch.nn.Sequential(
-            torch.nn.Linear(latent_dim, hidden_dim), torch.nn.Softplus(),
-            torch.nn.Linear(hidden_dim, observed_dim)
+            torch.nn.Linear(latent_dim, hidden_dim, **like), torch.nn.Softplus(),
+            torch.nn.Linear(hidden_dim, observed_dim, **like)
         )
 
     with torch.no_grad():
@@ -785,6 +1067,7 @@ def symmetric_joint_pmf(n_levels: int, rho: float) -> np.ndarray:
     ``rho=1/n_levels`` makes them independent (zero MI) and ``rho -> 1`` makes
     them identical (``log2(n_levels)`` bits).
     """
+    n_levels, rho = _checked('symmetric_joint_pmf', n_levels=(n_levels, _WHOLE), rho=(rho, _NUMBER))
     if n_levels < 2:
         raise ValueError(f"n_levels must be at least 2, got {n_levels}.")
     if not 0.0 < rho < 1.0:
@@ -794,9 +1077,17 @@ def symmetric_joint_pmf(n_levels: int, rho: float) -> np.ndarray:
     return p / p.sum()
 
 
+def _joint_pmf(value: Any) -> np.ndarray:
+    """``value`` as a matrix of probabilities. They sum to 1 up to rounding."""
+    p = np.asarray(value, dtype=float)
+    if p.ndim != 2 or (p < -1e-8).any() or not np.isclose(p.sum(), 1.0):
+        raise ValueError("The array is no joint pmf.")
+    return p
+
+
 def pmf_mi_bits(p: np.ndarray) -> float:
     """Exact mutual information of a joint pmf, in bits."""
-    p = np.asarray(p, dtype=float)
+    p = _computed("pmf_mi_bits(p=...)", p, "a matrix of probabilities that sum to 1", lambda: _joint_pmf(p))
     px, py = p.sum(1), p.sum(0)
     nz = p > 0
     return float((p[nz] * np.log2(p[nz] / np.outer(px, py)[nz])).sum())
@@ -809,14 +1100,18 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
                         counts: Optional[Sequence[int]] = None,
                         count_range: Tuple[int, int] = (2, 9),
                         burst_sd: float = 0.035,
-                        seed: int = 0):
+                        seed: Optional[int] = 0):
     """Two spike populations sharing a discrete latent, with exact MI.
 
     Each window carries a latent level drawn from
     :func:`symmetric_joint_pmf`, and the window's spikes are generated so that
     the level is the only thing the two populations share. The mutual
     information between a window of X and the matching window of Y is therefore
-    the pmf's, exactly.
+    the pmf's, exactly. The returned value accounts for two cases in which a
+    window does not show its level. With ``coding='count'``, levels with the
+    same entry of ``counts`` cannot be told apart. With ``coding='timing'``, a
+    window in which a population is silent does not show the level of this
+    population. ``count_range=(0, high)`` allows such windows.
 
     Two codings, differing in what carries the information:
 
@@ -876,9 +1171,11 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
         Defaults to ``(2, 9)``.
     burst_sd : float, optional
         ``coding='timing'`` only: burst width as a fraction of the window.
-        Defaults to 0.035.
-    seed : int, optional
-        Defaults to 0.
+        Defaults to 0.035. The centres of two neighbouring levels are
+        ``1 / n_levels`` of a window apart. The returned value is an upper bound
+        when the bursts are so wide that the spikes of a window fit two levels.
+    seed : int or None, optional
+        Defaults to 0. None draws fresh randomness.
 
     Returns
     -------
@@ -897,14 +1194,22 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
     """
     if coding not in ('count', 'timing'):
         raise ValueError(f"coding must be 'count' or 'timing', got {coding!r}.")
+    name = 'generate_spike_pair'
+    n_windows, window_size, n_channels, n_levels, rho, lag_windows = _checked(
+        name, n_windows=(n_windows, _WHOLE), window_size=(window_size, _POSITIVE),
+        n_channels=(n_channels, _AT_LEAST_ONE), n_levels=(n_levels, _WHOLE), rho=(rho, _NUMBER),
+        lag_windows=(lag_windows, _WHOLE))
     if lag_windows < 0:
         raise ValueError(f"lag_windows must be non-negative, got {lag_windows}.")
     if lag_windows >= n_windows:
         raise ValueError(
             f"lag_windows ({lag_windows}) must be smaller than n_windows "
             f"({n_windows}). Otherwise no overlapping windows remain.")
+    _computed(f"{name}(window_size=...)", window_size,
+              "a number that keeps the spike times within the range of float64",
+              lambda: n_windows * np.float64(window_size))
 
-    rng = np.random.default_rng(seed)
+    rng = _stream(name, seed)
     pmf = symmetric_joint_pmf(n_levels, rho)
     exact_mi = pmf_mi_bits(pmf)
 
@@ -912,15 +1217,32 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
     level_x, level_y = np.unravel_index(flat, pmf.shape)
 
     if coding == 'count':
+        _warn_unread(generate_spike_pair, f"{name}(coding='timing') only", count_range=count_range, burst_sd=burst_sd)
         if counts is None:
             base = [2, 5, 8, 11]
             counts = [base[i] if i < len(base) else base[-1] + 3 * (i - len(base) + 1)
                       for i in range(n_levels)]
-        counts = np.asarray(counts, dtype=int)
+        counts = np.asarray(_count_list(f"{name}(counts=...)", counts), dtype=int)
         if len(counts) != n_levels:
             raise ValueError(
                 f"counts has {len(counts)} entries but n_levels is {n_levels}.")
+        values, symbol = np.unique(counts, return_inverse=True)
+        if len(values) < n_levels:
+            # Levels with one spike count cannot be told apart, so their probabilities add up.
+            merged = np.zeros((len(values), len(values)))
+            np.add.at(merged, (symbol[:, None], symbol[None, :]), pmf)
+            exact_mi = pmf_mi_bits(merged)
     else:
+        _warn_unread(generate_spike_pair, f"{name}(coding='count') only", counts=counts)
+        burst_sd = _value(f"{name}(burst_sd=...)", {'type': float, 'min': 0.0}, burst_sd)
+        count_range = _count_list(f"{name}(count_range=...)", count_range)
+        if len(count_range) != 2 or count_range[0] >= count_range[1]:
+            raise ValueError(wrong_value(f"{name}(count_range=...)", count_range,
+                                         "two whole numbers, the first below the second"))
+        # A window shows its level unless all neurons of the population are silent in it.
+        low, high = count_range
+        silent = 1.0 / (high - low) if low == 0 else 0.0
+        exact_mi *= (1.0 - silent ** n_channels) ** 2
         centres = (np.arange(n_levels) + 0.5) / n_levels
 
     def build(levels, window_offset):
@@ -957,7 +1279,7 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
 
 
 def generate_xor_pair(n_samples: int, noise: float = 0.1, use_torch: bool = False,
-                      seed: int = 0):
+                      seed: Optional[int] = 0):
     """The XOR synergy problem, with exact mutual information.
 
     ``X = (x1, x2)`` are independent fair bits and ``Y = (x1 XOR x2) + N(0, noise)``.
@@ -965,11 +1287,10 @@ def generate_xor_pair(n_samples: int, noise: float = 0.1, use_torch: bool = Fals
     exactly. The pair determines it together. The information is purely synergistic
     and cannot be found one variable at a time.
 
-    The returned MI is ``H(Y) - H(Y | X)``. The conditional is a plain Gaussian,
-    and the marginal is an equal mixture of ``N(0, noise)`` and ``N(1, noise)``
-    whose entropy is evaluated by quadrature. The value is therefore exact to
-    quadrature instead of in closed form. As ``noise -> 0`` it approaches
-    exactly 1 bit.
+    The returned MI is the 1 bit of ``x1 XOR x2`` minus the entropy that this bit
+    has once ``Y`` is known. That entropy is an average over the noise and is
+    evaluated by quadrature. The value is therefore exact to quadrature instead
+    of in closed form. As ``noise -> 0`` it approaches exactly 1 bit.
 
     Parameters
     ----------
@@ -977,8 +1298,8 @@ def generate_xor_pair(n_samples: int, noise: float = 0.1, use_torch: bool = Fals
         Number of samples.
     noise : float, optional
         Standard deviation of the Gaussian added to Y. Defaults to 0.1. Must be
-        positive. At exactly zero, Y is discrete and this differential-entropy
-        calculation does not apply; the limit is still 1 bit.
+        positive. At exactly zero, Y is discrete and has no noise to average
+        over. The limit is still 1 bit.
     use_torch : bool, optional
         Return ``torch.Tensor`` instead of ``np.ndarray``. Defaults to False.
     seed : int or None, optional
@@ -991,26 +1312,29 @@ def generate_xor_pair(n_samples: int, noise: float = 0.1, use_torch: bool = Fals
     exact_mi : float
         Mutual information ``I(X; Y)`` in bits.
     """
+    n_samples, noise = _checked('generate_xor_pair', n_samples=(n_samples, _COUNT), noise=(noise, _NUMBER))
     if noise <= 0:
         raise ValueError(
             f"noise must be positive and is {noise}. At exactly zero Y is discrete "
-            f"and this differential-entropy calculation does not apply. The "
-            f"limiting value is 1 bit.")
-    rng = np.random.default_rng(seed)
+            f"and has no noise to average over. The limiting value is 1 bit.")
+    noise = float(noise)
+    rng = _stream('generate_xor_pair', seed)
     x1 = rng.integers(0, 2, size=n_samples)
     x2 = rng.integers(0, 2, size=n_samples)
     bit = np.bitwise_xor(x1, x2).astype(float)
-    y = bit + rng.normal(size=n_samples) * noise
+    kind = np.float32 if use_torch else np.float64
+    y = _computed("generate_xor_pair(noise=...)", noise,
+                  f"a number that keeps the data within the range of {kind.__name__}",
+                  lambda: (bit + rng.normal(size=n_samples) * noise).astype(kind))
 
-    # H(Y): equal mixture of N(0, noise) and N(1, noise), by quadrature.
-    grid = np.linspace(-6 * noise, 1 + 6 * noise, 20001)
-    comp = np.exp(-0.5 * ((grid[:, None] - np.array([0.0, 1.0])) / noise) ** 2)
-    comp /= noise * np.sqrt(2 * np.pi)
-    dens = comp.mean(axis=1)
-    nz = dens > 0
-    h_y = -float(_TRAPZ(dens[nz] * np.log2(dens[nz]), grid[nz]))
-    h_y_given_x = 0.5 * np.log2(2 * np.pi * np.e * noise ** 2)
-    exact_mi = float(h_y - h_y_given_x)
+    # The entropy of the bit given Y is an average over z, the noise of a sample in units of its standard deviation.
+    # The wrong value of the bit has the log-odds -(0.5 / noise + z) / noise. The grid has the scale of z, so it fits
+    # every noise.
+    z = np.linspace(-40.0, 40.0, 20001)
+    with np.errstate(over='ignore'):
+        log_odds = -(0.5 / noise + z) / noise
+    entropy = _TRAPZ(np.exp(-0.5 * z ** 2) * np.logaddexp(0.0, log_odds), z) / (np.sqrt(2 * np.pi) * LN2)
+    exact_mi = float(np.clip(1.0 - entropy, 0.0, 1.0))
 
     x = np.vstack([x1, x2]).T
     y = y.reshape(-1, 1)
@@ -1022,7 +1346,7 @@ def generate_xor_pair(n_samples: int, noise: float = 0.1, use_torch: bool = Fals
 def generate_categorical_pair(n_samples: int, n_channels: int = 1,
                               n_categories: int = 3, agreement: float = 0.9,
                               stay_probability: float = 0.95,
-                              use_torch: bool = False, seed: int = 0):
+                              use_torch: bool = False, seed: Optional[int] = 0):
     """Two correlated categorical series, with exact per-channel MI.
 
     ``x`` is a Markov chain that holds its state with probability
@@ -1049,8 +1373,8 @@ def generate_categorical_pair(n_samples: int, n_channels: int = 1,
         without affecting the per-sample MI. Defaults to 0.95.
     use_torch : bool, optional
         Return ``torch.Tensor`` instead of ``np.ndarray``. Defaults to False.
-    seed : int, optional
-        Defaults to 0.
+    seed : int or None, optional
+        Defaults to 0. None draws fresh randomness.
 
     Returns
     -------
@@ -1059,9 +1383,14 @@ def generate_categorical_pair(n_samples: int, n_channels: int = 1,
         Per-channel ``I(x_t; y_t)`` in bits. Channels are independent, so the
         joint MI over all channels is ``n_channels`` times this.
     """
+    name = 'generate_categorical_pair'
+    n_samples, n_channels, n_categories, agreement, stay_probability = _checked(
+        name, n_samples=(n_samples, _COUNT), n_channels=(n_channels, _COUNT),
+        n_categories=(n_categories, _AT_LEAST_ONE), agreement=(agreement, _NUMBER),
+        stay_probability=(stay_probability, _PROBABILITY))
     if not 0.0 < agreement <= 1.0:
         raise ValueError(f"agreement must lie in (0, 1], got {agreement}.")
-    rng = np.random.default_rng(seed)
+    rng = _stream(name, seed)
     K = n_categories
 
     joint = np.full((K, K), (1.0 - agreement) / (K * K))
@@ -1071,7 +1400,7 @@ def generate_categorical_pair(n_samples: int, n_channels: int = 1,
     x = np.zeros((n_samples, n_channels), dtype=int)
     y = np.zeros((n_samples, n_channels), dtype=int)
     for ch in range(n_channels):
-        x[0, ch] = rng.integers(K)
+        x[:1, ch] = rng.integers(K)
         for t in range(1, n_samples):
             x[t, ch] = x[t - 1, ch] if rng.random() < stay_probability else rng.integers(K)
         copy = rng.random(n_samples) < agreement
@@ -1084,7 +1413,7 @@ def generate_categorical_pair(n_samples: int, n_channels: int = 1,
 
 def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, dim: int = 1,
                          phi: float = 0.95, noise: float = 0.5,
-                         coupling: float = 3.0, seed: int = 0):
+                         coupling: float = 3.0, seed: Optional[int] = 0):
     """A pair whose dependence sits at a known lag, with exact MI at that lag.
 
     Built from :meth:`LatentGaussian.shared` and then offset, so both the lag
@@ -1109,8 +1438,8 @@ def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, dim: int = 1,
         Scales the projections, raising the MI at the peak without moving it.
         Defaults to 3.0. Together with ``noise`` this sets ``exact_mi``, which the function computes and returns.
 
-    seed : int, optional
-        Defaults to 0.
+    seed : int or None, optional
+        Defaults to 0. None draws fresh randomness.
 
     Returns
     -------
@@ -1127,6 +1456,8 @@ def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, dim: int = 1,
     >>> x.shape, round(mi, 3)
     ((4000, 1), 0.969)
     """
+    n_samples, lag, dim = _checked('generate_lagged_pair', n_samples=(n_samples, _COUNT), lag=(lag, _WHOLE),
+                                   dim=(dim, _COUNT))
     if lag < 0:
         raise ValueError(f"lag must be non-negative, got {lag}.")
     oracle = LatentGaussian.shared(dims={'x': dim, 'y': dim}, latent_dim=1, phi=phi,
@@ -1135,7 +1466,12 @@ def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, dim: int = 1,
     # Taking X from later in the series makes Y trail it, so the cross-lag peak
     # sits at +lag. The value there is the aligned (offset-0) MI of the source
     # processes, since the offset is exactly what the slicing undoes.
-    x = sample['x'][lag:lag + n_samples]
-    y = sample['y'][:n_samples]
-    exact_mi = oracle.exact(A=[('x', 0)], B=[('y', 0)])
-    return x.astype('float32'), y.astype('float32'), exact_mi
+    x, y = (_computed("generate_lagged_pair(coupling=..., noise=...)", (coupling, noise),
+                      "numbers that keep the data within the range of float32", lambda: side.astype('float32'))
+            for side in (sample['x'][lag:lag + n_samples], sample['y'][:n_samples]))
+    # All channels read one latent, so the signal-to-noise ratios of the channels of a signal add up. The two sums give
+    # the information in closed form. A signal without a readout has none.
+    with np.errstate(divide='ignore'):
+        a, b = (1.0 / oracle.snr(v).sum() if oracle.proj[v].any() else np.inf for v in ('x', 'y'))
+        exact_mi = float(0.5 * np.log2(1.0 + 1.0 / (a + b + a * b)))
+    return x, y, exact_mi
