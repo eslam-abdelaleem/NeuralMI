@@ -7,6 +7,7 @@ called via the `.plot()` method of the `Results` object.
 """
 import contextlib
 import difflib
+import importlib.util
 import inspect
 from numbers import Real
 import warnings
@@ -86,6 +87,36 @@ def value_text(value: Any) -> str:
     a grid writes it. In a column of a table it is None or NaN. The type of the column and the version of pandas
     decide which."""
     return 'None' if pd.api.types.is_scalar(value) and pd.isna(value) else str(value)
+
+
+def reported_dimension(reading: Optional[float], plateau_fraction: Optional[float] = None) -> str:
+    """The reading of ``dimensionality()`` in the log, in the summary and in the title of its figure: "at most 3
+    embedding dimensions", or "no reported dimension" for a result whose splits all have none. With
+    ``plateau_fraction`` it also gives the share of the MI, as in "at most 1 embedding dimension carries 95% of the
+    MI"."""
+    if reading is None:
+        return "no reported dimension"
+    text = f"at most {reading} embedding dimension" + ("" if reading == 1 else "s")
+    if plateau_fraction is None:
+        return text
+    return f"{text} {'carries' if reading == 1 else 'carry'} {plateau_fraction:.0%} of the MI"
+
+
+# The reductions of embeddings by their names in plot_embeddings(method=...) and in animate(reduction=...). Each entry
+# gives the name in a message, the package, the module and the class. The extra `viz` installs both packages.
+_REDUCTIONS = {'pca': ('PCA', 'scikit-learn', 'sklearn.decomposition', 'PCA'),
+               'tsne': ('t-SNE', 'scikit-learn', 'sklearn.manifold', 'TSNE'),
+               'umap': ('UMAP', 'umap-learn', 'umap', 'UMAP')}
+
+
+def reduction_class(method: str) -> type:
+    """The class that reduces embeddings by ``method``. A call without the package of the class stops with the line that
+    installs the extra."""
+    name, package, module, cls = _REDUCTIONS[method]
+    try:
+        return getattr(importlib.import_module(module), cls)
+    except ImportError:
+        raise ImportError(f'{name} requires {package}. Install it with: pip install "neural_mi[viz]"')
 
 
 def _drawn_order(column: pd.Series) -> Tuple[np.ndarray, List[Any]]:
@@ -471,7 +502,7 @@ def plot_dimensionality_curve(
     created_fig = ax is None
     if ax is None:
         _, ax = plt.subplots(figsize=figsize or (8, 5))
-    ratio = details.get('plateau_fraction', 0.95)
+    ratio = details['plateau_fraction']
     splits = sorted(repeats['channel_split_id'].unique())
     colours = _colours(max(len(splits), 1))
     for colour, split in zip(colours, splits):
@@ -494,8 +525,7 @@ def plot_dimensionality_curve(
     ax.set_xlabel('embedding dimension', fontsize=11)
     ax.set_ylabel(f'MI ({units})', fontsize=11)
     reading = details.get('dimension_at_most')
-    ax.set_title(title if title is not None else f'at most {reading} embedding dimensions carry '
-                                                  f'{ratio:.0%} of the MI', fontsize=12)
+    ax.set_title(title if title is not None else reported_dimension(reading, ratio), fontsize=12)
     ax.plot([], [], color='grey', linestyle=':', label=f'{ratio:.0%} of the plateau')
     ax.plot([], [], color='grey', linestyle='--', label='reading')
     ax.legend(fontsize=8)
@@ -643,11 +673,13 @@ def plot_embeddings(
 
         - ``'none'``: use the first ``dim`` dimensions directly (requires
           ``embedding_dim >= dim``).
-        - ``'pca'``: sklearn PCA (always available).
-        - ``'tsne'``: sklearn t-SNE.
-        - ``'umap'``: UMAP (requires the ``umap-learn`` package).
+        - ``'pca'``: PCA of scikit-learn.
+        - ``'tsne'``: t-SNE of scikit-learn.
+        - ``'umap'``: UMAP of umap-learn.
         - ``'auto'``: uses ``'none'`` if ``embedding_dim <= dim``, else tries
           ``'umap'``, falls back to ``'pca'``.
+
+        ``pip install "neural_mi[viz]"`` installs scikit-learn and umap-learn.
     dim : {2, 3}, default=2
         Output dimensionality: 2 → 2-D scatter, 3 → 3-D scatter.
     title : str, optional
@@ -690,9 +722,7 @@ def plot_embeddings(
         if embedding_dim <= dim:
             method = 'none'
         else:
-            import importlib.util
-            # Check availability without importing yet -- the 'umap' branch
-            # below does the real import when it's actually used.
+            # The search finds the package without importing it. The branch of 'umap' below imports it.
             method = 'umap' if importlib.util.find_spec('umap') is not None else 'pca'
 
     # --- Apply dimensionality reduction ---
@@ -704,20 +734,9 @@ def plot_embeddings(
             )
         z_plot = z[:, :dim]
     elif method == 'pca':
-        try:
-            from sklearn.decomposition import PCA
-        except ImportError:
-            raise ImportError(
-                'PCA requires scikit-learn. Install it with: pip install "neural_mi[viz]"'
-            )
-        z_plot = PCA(n_components=dim).fit_transform(z)
+        z_plot = reduction_class('pca')(n_components=dim).fit_transform(z)
     elif method == 'tsne':
-        try:
-            from sklearn.manifold import TSNE
-        except ImportError:
-            raise ImportError(
-                't-SNE requires scikit-learn. Install it with: pip install "neural_mi[viz]"'
-            )
+        TSNE = reduction_class('tsne')
         # The settings of t-SNE go to t-SNE and every other keyword to ax.scatter. scikit-learn names the number of
         # iterations n_iter before its version 1.5 and max_iter from its version 1.7 on. The versions between them
         # take both names. The call gives the number under a name that the installed scikit-learn takes.
@@ -732,16 +751,9 @@ def plot_embeddings(
                 settings[name] = kwargs.pop(name)
         z_plot = TSNE(n_components=dim, **settings).fit_transform(z)
     else:
-        try:
-            import umap
-        except ImportError:
-            raise ImportError(
-                "method='umap' requires the umap-learn package. "
-                "Install it with: pip install umap-learn"
-            )
-        reducer = umap.UMAP(n_components=dim, **{k: v for k, v in kwargs.items()
-                                                  if k in ('n_neighbors', 'min_dist',
-                                                            'metric', 'random_state')})
+        reducer = reduction_class('umap')(n_components=dim, **{k: v for k, v in kwargs.items()
+                                                               if k in ('n_neighbors', 'min_dist',
+                                                                        'metric', 'random_state')})
         z_plot = reducer.fit_transform(z)
         for _k in ('n_neighbors', 'min_dist', 'metric', 'random_state'):
             kwargs.pop(_k, None)

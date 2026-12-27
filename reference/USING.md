@@ -42,7 +42,7 @@ result.summary()
 
 The held-out samples determine the epoch, so the library tells you when there are fewer of them than one training batch. The data check that runs before training says so, as does every message about the held-out curve.
 
-Every setting belongs to a group of settings: `Model` for the networks, `Training` for the optimisation loop, `Split` for the training and held-out sets, `Estimator` for the bound and `Output` for units and extras. How to read a signal belongs to the record of the signal ([Signals](#signals)). Every group of settings is optional. A plain `dict` in place of a group of settings stops the call with the object to write. The values in the example below only show where each setting goes. The library is tested and documented with its defaults, so they are a reasonable starting point for any data.
+The settings of a call come in groups: `Preprocessing` for the transforms of the signals and the data check, `Model` for the networks, `Training` for the optimisation loop, `Evaluation` for how an estimate is read from a training run and checked, `Split` for the training and held-out sets, `Estimator` for the estimator and `Output` for units and extras. How to read a signal belongs to the record of the signal ([Signals](#signals)). Every group of settings is optional. A plain `dict` in place of a group of settings stops the call with the object to write. The values in the example below only show where each setting goes. The library is tested and documented with its defaults, so they are a reasonable starting point for any data.
 
 ```python
 from neural_mi import Model, Training, Split, Output
@@ -93,8 +93,8 @@ A *configuration* is one combination of the values in `sweep_grid`. A call witho
 | `band_train_mi_low`, `band_train_mi_high` | the lower and the higher of the training values at those two epochs |
 | `test_eval_rows`, `train_eval_rows` | the number of held-out and training samples that each evaluation scores |
 | `n_test_eval_blocks`, `n_train_eval_blocks` | the number of blocks in which each of those groups is scored |
-| `train_mi_ceiling`, `test_mi_ceiling` | the InfoNCE ceilings of the two groups |
-| `train_ceiling_fraction`, `test_ceiling_fraction` | how close the training and the held-out values came to their ceilings |
+| `train_mi_ceiling`, `test_mi_ceiling` | the logarithm of the number of training and of held-out samples in one block of the evaluation, in the units of the result. For InfoNCE this number is the ceiling of the value. SMILE, TUBA and NWJ have no such ceiling, so their values can lie above it. A result of KSG or of the Gaussian estimator has neither these two columns nor the two fractions. |
+| `train_ceiling_fraction`, `test_ceiling_fraction` | the training and the held-out values divided by these two numbers. For InfoNCE they say how close each value came to its ceiling. |
 | `retained_window_fraction` and the window counts | for windowed data |
 | `test_mi_history` | the held-out MI at every epoch |
 | `training_error` | the message of the error when the network failed to train (its `train_mi` is then NaN) |
@@ -275,7 +275,7 @@ Every window parameter (`history_window`, `future_window`, `half_window_x`) is a
 
 ### Quantities without a named function
 
-Every quantity above is $I(A;B \mid C)$ for some choice of processes and offsets in each group. Each builds its rows from this *spec*. `custom_quantity` runs a spec for a quantity that has no function of its own, in the same way as the named functions:
+Every quantity above except interaction information is $I(A;B \mid C)$ for some choice of processes and offsets in each group. Each builds its rows from this *spec*. `custom_quantity` runs a spec for a quantity that has no function of its own, in the same way as the named functions:
 
 ```python
 spec = {'A': [('x', s) for s in range(-10, 0)],     # X's past
@@ -321,7 +321,7 @@ result.get('coding_precision_by_threshold')           # one entry per fraction
 result.plot()
 ```
 
-`coding_precision()` trains one network on the clean data, freezes it and evaluates it on data corrupted at each level $\tau$ of `corruption_levels`. The frozen network is the one of the epoch at which the call reports the estimate. With `Evaluation(peak_fraction=...)` below 1 this epoch can come before the best one. Every $\tau$ scores the training rows behind the reported estimate (`Evaluation(train_eval_rows=...)`), in the blocks of the baseline, so the value at $\tau = 0$ is the reported estimate. The `'rounding'` method moves every value to the centre of its bin of width $\tau$. The `'noise'` method adds uniform jitter on $[-\tau/2, \tau/2]$ and averages over `n_noise_draws` draws. The coding precision is the smallest $\tau$ at which the MI falls below `threshold_fraction` times the baseline ([THEORY.md](THEORY.md#spike-timing-precision)). `corrupted_signal` sets whether X, Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the split on which the baseline is trained.
+`coding_precision()` trains one network on the clean data, freezes it and evaluates it on data corrupted at each level $\tau$ of `corruption_levels`. The frozen network is the one of the epoch at which the call reports the estimate. With `Evaluation(peak_fraction=...)` below 1 this epoch can come before the best one. Every $\tau$ scores the training rows behind the reported estimate (`Evaluation(train_eval_rows=...)`), in the blocks of the baseline, so the value at $\tau = 0$ is the reported estimate. The `'rounding'` method moves every value to the centre of its bin of width $\tau$. The `'noise'` method adds uniform jitter on $[-\tau/2, \tau/2]$ and averages over `n_noise_draws` draws. The coding precision is the smallest $\tau$ at which the MI falls below `threshold_fraction` times the baseline ([THEORY.md](THEORY.md#spike-timing-precision)). With a list of fractions, `coding_precision_by_threshold` has one entry for each fraction. `details[config_id]['coding_precision']` then reports the entry of the largest fraction, whatever the order of the list. `corrupted_signal` sets whether X, Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the split on which the baseline is trained.
 
 Both methods corrupt only the entries that contain a measurement. A spike window stores its spike times in a fixed number of slots and fills the unused slots with `padding_value`. A pad set with `start_pad_fraction` is taken off a stored time before the corruption and added back after it, so the pad does not move the bins of the rounding. These unused slots, empty bins and the zeros that pad a gap in a continuous recording stay as they are. Neither method creates a spike or moves one onto the empty value. On spike data with `bin_size`, the function degrades the counts in each bin and leaves the spike times alone. To measure timing precision, use the spike-time representation without `bin_size`.
 
@@ -357,7 +357,7 @@ result = nmi.mi(nmi.Spikes(spike_times, bin_size=0.01),
 
 Every signal that the window cuts becomes a tensor of windows of shape `(n_windows, n_channels, width)`. Already windowed 2-D data get a last axis of size 1. 4-D data are passed on unchanged for `encoder='cnn2d'` and the image augmentations. A record keeps the data and the settings and checks nothing when it is built. The call that receives it reads it. [PARAMETERS.md](PARAMETERS.md#the-records-of-a-signal) lists the settings of each record.
 
-Categorical labels of an integer type are used as they are and must be non-negative. Labels of another numeric type are mapped to $0, \dots, n-1$ in sorted order with a warning. Text labels are refused.
+Categorical labels of an integer type are used as they are and must be non-negative. Labels of another numeric type are mapped to $0, \dots, n-1$ in sorted order. A line of the log says so. Text labels are refused.
 
 The samples of a signal, its time stamps, its spike times and its labels can be numbers of any real type and of any layout in memory. An array of objects that are numbers, a big-endian array, a view with a negative stride such as `x[::-1]`, a tensor that requires grad, a tensor of `torch.bfloat16` and a tensor on a GPU give the result of the plain array of the same numbers. A list of tensors gives the result of the list of their numbers. A call reads a tensor that requires grad without its gradient. A signal of complex numbers is refused, because one value of a signal is one real number. `np.column_stack([np.real(x), np.imag(x)])` gives the real part and the imaginary part of the samples `x` as two channels.
 
@@ -701,7 +701,7 @@ result.dataframe[['embedding_dim', 'estimate_mean', 'estimate_std', 'n_repeats']
 result.plot()          # MI against embedding_dim, shaded by the spread over repeats
 ```
 
-Every analysis takes a grid. A grid accepts three kinds of key. The first is a setting of the network or of the training: any setting of `Model`, `Training`, `Split` or `Estimator`. The second is a setting that changes the rows: the window of the call, such as `window_size`, a setting of a record of a signal, such as `bin_size`, or `lag`. The third is a parameter of the quantity. A function of a quantity over time sweeps it when it is given a list, as in `transfer_entropy(source=x, target=y, history_window=[2, 4])`. The key `repeat_id` adds repeats. In a grid the name of the estimator is the key `estimator`. Each option of an estimator is a key of its own, as in `sweep_grid={'n_neighbors': [3, 8]}`.
+Every analysis takes a grid. A grid accepts three kinds of key. The first is a setting of a group: a setting of `Model`, `Training`, `Evaluation`, `Split`, `Estimator` or `Output`. A grid takes no transform of `Preprocessing`, no setting of the data check and no `units`. The settings of the data check include `Evaluation(warn_rows_below=...)` and `Evaluation(warn_retained_window_fraction_below=...)`. The second is a setting that changes the rows: the window of the call, such as `window_size`, a setting of a record of a signal, such as `bin_size`, or `lag`. The third is a parameter of the quantity. A function of a quantity over time sweeps it when it is given a list, as in `transfer_entropy(source=x, target=y, history_window=[2, 4])`. The key `repeat_id` adds repeats. In a grid the name of the estimator is the key `estimator`. Each option of an estimator is a key of its own, as in `sweep_grid={'n_neighbors': [3, 8]}`.
 
 The grid refuses four kinds of key, because each would run the same call under different labels:
 
@@ -782,6 +782,7 @@ The critic scores every pairing of samples in a batch. The estimator turns the m
 |---|---|---|
 | `'infonce'` (default) | low variance, biased low near its ceiling | $\log N$ nats, $N$ the number of samples evaluated |
 | `'smile'` | lower bias at large MI, higher variance | none |
+| `'tuba'`, `'nwj'` | lower than InfoNCE at large MI, higher variance. On Gaussian data with 3000 samples and an exact MI of 10 bits, TUBA gave 7.2 bits and NWJ 7.1 bits. InfoNCE gave 8.9 bits. | none |
 | `'ksg'` | no training; comes out too low at large MI and in many dimensions | none |
 | `'gaussian'` | no training; the information of a linear Gaussian relation, too low for a nonlinear one | none |
 
@@ -818,7 +819,7 @@ The estimator reads the same rows as the trained estimators. A row is one vector
 - A conditional quantity reads the partial correlations given its conditioning group. Transfer entropy is then half the Granger causality statistic.
 - A list of lags gives the cross-correlation function in bits. `pairwise=True` gives the correlation map in bits.
 
-Behind `Preprocessing(channel_transform='copula')` the estimator gives the Gaussian-copula estimate, because the transform maps each channel through its ranks to a normal variable. A call stops when its rows are not more numerous than the dimensions of a row, because their covariance is then singular. It warns when the rows are fewer than `warn_rows_per_dimension_below` times the dimensions, because the value is then biased upward. A window of many samples reaches this limit quickly, since its dimensions are the channels times the samples of the window. Padded spike times warn as well, because their covariance has no meaning. `ridge_fraction` adds a ridge to the diagonal of each covariance, as a share of the mean variance, so that the logarithm stays finite for channels that are nearly collinear. `neural_mi.estimators.gaussian_mi(x, y)` and `gaussian_cmi(x, y, z)` take arrays directly and return nats. They refuse rows with a value that is NaN or infinite, as a call does. They compute in 64 bits, so they also read values beyond the range of the 32 bits of a call, up to 1.8e308.
+Behind `Preprocessing(channel_transform='copula')` the estimator gives the Gaussian-copula estimate, because the transform maps each channel through its ranks to a normal variable. A call stops when its rows are not more numerous than the dimensions of a row, because their covariance is then singular. It warns when the rows are fewer than `warn_rows_per_dimension_below` times the dimensions, because the value is then biased upward. A window of many samples reaches this limit quickly, since its dimensions are the channels times the samples of the window. Padded spike times warn as well, because their covariance has no meaning. `ridge_fraction` adds a ridge to the diagonal of the correlation matrix of the rows. The diagonal of this matrix is 1 for each channel that varies, so the ridge is this share of the variance of each channel. The ridge keeps the logarithm finite for channels that are nearly collinear. `neural_mi.estimators.gaussian_mi(x, y)` and `gaussian_cmi(x, y, z)` take arrays directly and return nats. They refuse rows with a value that is NaN or infinite, as a call does. They compute in 64 bits, so they also read values beyond the range of the 32 bits of a call, up to 1.8e308.
 
 ### Encoders
 
@@ -869,7 +870,7 @@ model = nmi.Model(encoder='resnet18')                               # trained fr
 model = nmi.Model(encoder='resnet18', use_pretrained_weights=True)  # ImageNet weights, trained further
 model = nmi.Model(encoder='resnet18', use_pretrained_weights=True,
                   freeze_encoder=True)                              # only the head trains
-model = nmi.Model(encoder='mlp', use_pretrained_weights=True)       # stops: 'mlp' has no weights to load
+model = nmi.Model(encoder='mlp', use_pretrained_weights=True)       # a call with this group stops: 'mlp' has no weights
 model = nmi.Model(custom_encoder=MyNet, freeze_encoder=True)        # a network of the user stays fixed
 model = nmi.Model(encoder='resnet18', use_pretrained_weights=True, freeze_encoder=True,
                   encoder_y='mlp')                                  # images on X, another signal on Y
@@ -1027,7 +1028,7 @@ A call that names no device trains on the CPU unless a GPU is clearly faster for
 
 The library reports through two channels. One rule decides the channel of a message. What the library is doing is logged. Anything that may change how a result should be read is a Python warning, whatever the level of the logger. Such a warning reports a result that may be off, a setting that was not used as given or data that the library had to change. A call that cannot proceed raises an exception that gives the reason. The logger hides its informational messages by default. `nmi.set_verbosity(level)` sets its level for the session, with the levels `'debug'`, `'info'`, `'warning'`, `'error'` and `'critical'`. A call keeps that level unless it passes `verbose`. `verbose=True` shows the informational messages of the call. `verbose=False` shows warnings and errors only. `warnings.filterwarnings` silences a category of warnings or turns it into an error. Each kind of warning is shown once per call, notebook cell or `nmi.grouped_warnings()` block, with a count of its repeats. [MESSAGES.md](MESSAGES.md) explains each message under its text. The library's own exceptions derive from `nmi.NeuralMIError`: `nmi.DataShapeError` for a shape that a processor cannot read, `nmi.InsufficientDataError` for too little data for the request, and `nmi.TrainingError` for a training run that failed. The warnings about a quantity combined from several networks share the class `nmi.DifferenceWarning`, so that `warnings.filterwarnings` can silence them as a group.
 
-Within one call, each kind of warning or log message is shown the first time that it comes up. Later messages whose first sentence differs only in its numbers are counted, and so are exact repeats. The call ends with one line per kind that says how often it was raised. In IPython and Jupyter, the count runs over every NeuralMI call of a cell, so the line comes when the cell ends. A loop of calls in one cell therefore shows each warning once. In a script, `with nmi.grouped_warnings():` around the loop does the same:
+Within one call, each kind of warning is shown the first time that it comes up. Later warnings whose first sentence differs only in its numbers are counted, and so are exact repeats. A `nmi.TrainingFailedWarning` names one network, so only an exact repeat of it is counted. The call ends with one line per kind that says how often it was raised. A log message at the warning level or above is counted in the same way. Every line of the log at the info or the debug level is shown. In IPython and Jupyter, the count runs over every NeuralMI call of a cell, so the line comes when the cell ends. A loop of calls in one cell therefore shows each warning once. In a script, `with nmi.grouped_warnings():` around the loop does the same:
 
 ```python
 with nmi.grouped_warnings():

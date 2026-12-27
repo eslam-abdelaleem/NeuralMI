@@ -125,11 +125,6 @@ class TestFitReducer:
         assert reducer is None
         assert reduced == []
 
-    def test_unknown_reduction_raises(self):
-        history = [np.random.randn(10, 8) for _ in range(2)]
-        with pytest.raises(ValueError, match="must be one of 'pca'"):
-            _fit_reducer(history, n_components=2, reduction='tsne')
-
 
 # ---------------------------------------------------------------------------
 # _resolve_scatter_color

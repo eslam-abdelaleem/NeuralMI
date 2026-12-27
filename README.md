@@ -32,14 +32,14 @@ Giving each modality its own encoder also lets spike times, tracked trajectories
 ![Three signals on their own clocks, cut into aligned windows](docs/source/_static/alignment.png)
 
 
-Once estimation is possible at that scale, the whole family of information quantities can be estimated from a single primitive. Every quantity in the library is the same conditional mutual information $I(A;B \mid C)$ under a different choice of inputs and time offsets.
+Once estimation is possible at that scale, the whole family of information quantities can be estimated from a single primitive. Every quantity in the library except interaction information is the same conditional mutual information $I(A;B \mid C)$ under a different choice of inputs and time offsets. Interaction information is the difference of two of them, $I(X;Y \mid W) - I(X;Y)$ ([THEORY.md](reference/THEORY.md#interaction-information)).
 
-![Twelve quantities as offset patterns over one primitive](docs/source/_static/taxonomy.png)
+![The offset patterns of twelve quantities](docs/source/_static/taxonomy.png)
 
 ## Installation
 
 <!-- install-start -->
-> **Jupyter / Colab users:** prefix each shell command with `!`.
+> **Jupyter / Colab users:** prefix each shell command with `!`, apart from `cd`. Write `%cd NeuralMI` in place of `cd NeuralMI`. `%cd` changes the folder for the lines that follow. `!cd` changes it for its own line only.
 
 ```bash
 git clone https://github.com/eslam-abdelaleem/NeuralMI.git
@@ -92,7 +92,7 @@ exact    : 2.000 bits
 |---|---|
 | [01 Why information](tutorials/01_Why_Information.ipynb) | What mutual information detects that correlation misses, and where classical estimators stop working |
 | [02 Your first number](tutorials/02_Your_First_Number.ipynb) | What an estimate is and what determines its accuracy |
-| [03 Which quantity](tutorials/03_Which_Quantity.ipynb) | Twelve quantities as one $I(A;B \mid C)$ primitive under different offset patterns |
+| [03 Which quantity](tutorials/03_Which_Quantity.ipynb) | Eleven quantities as one $I(A;B \mid C)$ primitive under different offset patterns, and interaction information beside them |
 | [04 Preparing your data](tutorials/04_Preparing_Your_Data.ipynb) | How to turn a recording into tensors and split them for training and evaluation |
 | [05 Choosing the estimator and the architecture](tutorials/05_Estimator_And_Architecture.ipynb) | When to change the estimator, the critic or the encoder, and how to supply your own encoder |
 

@@ -1,13 +1,13 @@
 # neural_mi/analysis/estimate.py
 """The estimates of a quantity: its tasks, its rows and its producer.
 
-A quantity is estimated from the terms of its kind (neural_mi/analysis/quantity.py). :func:`estimates` trains
-every term on the rows of one row plan, once for every point of a grid. All the tasks go to the runner in one
-list, so the workers serve the terms and the points together.
+A quantity is estimated from the terms of its kind (neural_mi/analysis/quantity.py). :func:`estimate_steps`
+trains every term on the rows of one row plan, once for every point of a grid. All the tasks go to the runner in
+one list, so the workers serve the terms and the points together.
 Every term of a repeat shares the role and the seed of its repeat (neural_mi/seeds.py), so the order in which the
 tasks train changes no number.
 
-:func:`estimates` makes the estimates that an analysis asks for, plain or as the fits of gamma ladders
+:func:`estimate_steps` makes the estimates that an analysis asks for, plain or as the fits of gamma ladders
 (neural_mi/analysis/ladder.py), and :func:`produce_estimates` is the producer of a single estimate.
 :func:`prepare_offsets` builds the rows of a quantity defined by time offsets. :func:`report_combination` gives the
 log line and the warnings of a combined quantity.
@@ -30,7 +30,7 @@ from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, error_amplifi
                                          directionality_index, rung, warn_combination)
 from neural_mi.analysis import report
 from neural_mi.analysis.report import scaled_inputs
-from neural_mi.analysis.runner import Batch, drive
+from neural_mi.analysis.runner import Batch
 from neural_mi.data.arrays import as_tensor
 from neural_mi.data.plan import (RowPlan, Stream, TermRows, drop_note, report_dropped, retention_record, warn_filled,
                                  warn_lengths_without_clock)
@@ -233,12 +233,6 @@ class Part:
     params: Dict[str, Any]
     axis: Dict[str, Any] = field(default_factory=dict)
     reverse: Any = None
-
-
-def estimates(parts: List[Part], kind: QuantityKind, grid, ctx, *, to_bits, n_workers) -> Dict[str, Any]:
-    """The rows of the estimates of ``kind`` that an analysis asks for, one :class:`Part` each, for every
-    configuration and repeat of ``grid``, run on their own with ``n_workers`` (:func:`estimate_steps`)."""
-    return drive([estimate_steps(parts, kind, grid, ctx, to_bits=to_bits)], n_workers=n_workers)[0]
 
 
 def estimate_steps(parts: List[Part], kind: QuantityKind, grid, ctx, *, to_bits):
@@ -597,7 +591,7 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     (:func:`estimated_kind`). Its declaration says what it computes then. ``where`` names the call in messages.
     """
     kind, parameters = call.quantity, call.quantity_parameters
-    series, kinds, missing, reach, processors = _offset_series(call, where)
+    series, kinds, missing, reach = _offset_series(call, where)
     params = call.settings
     # A lag of a function over time counts the steps of its grid and moves the offsets of every stream but X.
     lags = {name: s.lag for name, s in call.streams.items() if s.lag}
@@ -654,8 +648,8 @@ def report_offset_rows(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any]
 def _offset_series(call, where: str):
     """The series of the streams of a call whose quantity builds its rows by offset, prepared: each on one grid of
     rows one step wide when a processor reads it, transformed by ``Preprocessing`` and checked. Returns the
-    series, the kind of each stream, the rows of the grid without a sample of their own, the reach of the
-    encoders and the processor of each stream."""
+    series, the kind of each stream, the rows of the grid without a sample of their own and the reach of the
+    encoders."""
     kind = call.quantity
     streams = call.streams
     processors = {name: stream.processor for name, stream in streams.items()}
@@ -684,4 +678,4 @@ def _offset_series(call, where: str):
                        missing=None if missing is None else missing.rows)
     if missing is not None:
         missing = missing.after_preprocessing(missing_after(series, prepared, missing.rows))
-    return prepared, kinds, missing, reach, processors
+    return prepared, kinds, missing, reach

@@ -163,7 +163,7 @@ class TestResults:
         r = rf.rigorous(fits=[{'estimate': 0.5, 'estimate_error': 0.1, 'slope': -0.1, 'is_reliable': True},
                               {'estimate': 0.6, 'estimate_error': 0.1, 'slope': -0.1, 'is_reliable': True}])
         ax = r.plot(show=False)
-        assert {'run 0', 'run 1'} <= {t.get_text() for t in ax.get_legend().get_texts()}
+        assert {'repeat 0', 'repeat 1'} <= {t.get_text() for t in ax.get_legend().get_texts()}
         plt.close('all')
 
     @patch('matplotlib.pyplot.show')

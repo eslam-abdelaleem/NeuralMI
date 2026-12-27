@@ -500,10 +500,10 @@ def _embeddings(model, run, settings: Dict[str, Any], device) -> Dict[str, Any]:
     """
     all_x, all_y = run.x, run.y
     if all_y is None:
-        # Unreachable through the functions. Only dimensionality() and pairwise=True
-        # accept one signal, and both build their own second side before
-        # any training happens; the model scores pairs, so a task that
-        # trained at all has two of them.
+        # Unreachable through the functions. A call that takes one recording, as
+        # dimensionality(), active_information_storage() and pairwise=True do, builds the
+        # second side from it before any training. The model scores pairs, so a task that
+        # trained at all has two sides.
         raise ValueError(
             "Embedding extraction reached a trained network without the rows of its second side. Every "
             "analysis builds both sides before it trains, so this is a bug in NeuralMI."

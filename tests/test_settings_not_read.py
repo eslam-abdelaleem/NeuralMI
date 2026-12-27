@@ -413,3 +413,41 @@ class TestTheWarningWithAndWithoutAGrid:
         # The draws cover each setting of the groups but the key of the grid, and most of them warn.
         assert written == names - {'max_epochs'}
         assert with_a_warning > 3000
+
+
+class TestTheDeviceOfACallThatTrainsNothing:
+    """A setting that is accepted is read. ``device`` is the device of the networks, so a call whose estimators train
+    none warns that it has no effect."""
+
+    TEXT = "These settings have no effect in this call and are ignored: "
+
+    def _device(self, fn):
+        return [text for text in _said(fn) if 'device=...' in text]
+
+    @pytest.mark.parametrize('name, call', [
+        ('ksg', lambda: nmi.mi(X, Y, device='cpu', **KSG)),
+        ('gaussian', lambda: nmi.mi(X, Y, device='cpu', estimator=nmi.Estimator('gaussian'), show_progress=False)),
+        ('ksg', lambda: nmi.mi(X, Y, device='cpu', rigorous=nmi.Rigorous(n_chunks=range(1, 4), min_fit_points=2),
+                               **KSG)),
+        ('ksg', lambda: nmi.mi(X, Y, device='cpu', permutation=nmi.Permutation(n_permutations=2), **KSG)),
+        ('ksg', lambda: nmi.transfer_entropy(X, pairwise=True, history_window=2, device='cpu', **KSG)),
+        ('ksg', lambda: nmi.conditional_mi(X, Y, given=X[::-1].copy(), device='cpu', **KSG)),
+    ])
+    def test_the_call_warns_once(self, name, call):
+        assert self._device(call) == [self.TEXT + f"device=... (Estimator('{name}') trains no network)."]
+
+    def test_a_grid_of_estimators_that_train_nothing_names_them(self):
+        said = self._device(lambda: nmi.mi(X, Y, device='cpu', sweep_grid={'estimator': ['ksg', 'gaussian']},
+                                           show_progress=False))
+        assert said == [self.TEXT + "device=... (Estimator('ksg') and Estimator('gaussian') train no network)."]
+
+    def test_no_device_gives_no_warning(self):
+        """Pins what stays: the warning counts a device that the call writes."""
+        assert self._device(lambda: nmi.mi(X, Y, device=None, **KSG)) == []
+        assert self._device(lambda: nmi.mi(X, Y, **KSG)) == []
+
+    def test_a_call_that_trains_reads_the_device(self):
+        """Pins what stays: a network, alone or in one configuration of a grid, reads the device."""
+        assert self._device(lambda: nmi.mi(X, Y, device='cpu', **FAST)) == []
+        assert self._device(lambda: nmi.mi(X, Y, device='cpu', sweep_grid={'estimator': ['ksg', 'infonce']},
+                                           **FAST)) == []

@@ -169,10 +169,10 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `max_epochs` | `300` | The most epochs training runs. Training usually ends earlier, once the smoothed held-out curve has not improved for `patience` epochs. |
+| `max_epochs` | `300` | The most epochs training runs. Training usually ends earlier, once the smoothed held-out curve has not improved for `patience` epochs. `dimensionality()` uses 500 when unset. |
 | `learning_rate` | `0.0005` | Optimiser learning rate. |
 | `batch_size` | `128` | Training batch size. It sets how many negatives each training step sees and does not cap the reported estimate. |
-| `patience` | `30` | Epochs without improvement of the smoothed held-out curve before training stops. With `use_random_window_offset`, the curve keeps rising for longer, and training runs as long as the curve rises. Without shifting, the curve often reaches its top early and falls, so training ends soon after. A value of `max_epochs` or more turns stopping off. Early stopping only determines when training ends, because the network evaluated is always the one at `best_epoch`. |
+| `patience` | `30` | Epochs without improvement of the smoothed held-out curve before training stops. With `use_random_window_offset`, the curve keeps rising for longer, and training runs as long as the curve rises. Without shifting, the curve often reaches its top early and falls, so training ends soon after. A value of `max_epochs` or more turns stopping off. Early stopping only determines when training ends, because the network evaluated is always the one at `best_epoch`. `dimensionality()` uses 50 when unset. |
 | `min_improvement_fraction` | `0.001` | The rise in the smoothed held-out MI, as a fraction of its best value so far, that counts as an improvement for `patience`. |
 | `max_nan_epochs` | `3` | The training of a network stops with `TrainingError` after this many epochs in a row whose held-out evaluation is NaN. The call warns at each such epoch and skips it for early stopping, so the epoch does not count toward `patience`. The result then records the network as failed. The call goes on with its other networks. |
 | `optimizer` | `'adam'` | `'adam'`, `'adamw'`, `'sgd'`, `'rmsprop'`, `'adagrad'`, or a `torch.optim.Optimizer` class. |
@@ -238,7 +238,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `name` | `'infonce'` | `'infonce'` (low variance, capped at the logarithm of the number of samples evaluated), `'smile'` (lower bias, higher variance), `'tuba'` and `'nwj'` (the TUBA and NWJ bounds, which take the same scores as InfoNCE) `'ksg'` (nearest neighbours, no training, see [USING.md](USING.md#estimators)) or `'gaussian'` (the information of Gaussian variables with the covariance of the rows, no training, see [USING.md](USING.md#the-gaussian-estimator)). The tests of known answers cover `'infonce'`, `'smile'`, `'ksg'` and `'gaussian'`. |
+| `name` | `'infonce'` | `'infonce'` (low variance, capped at the logarithm of the number of samples evaluated), `'smile'` (lower bias, higher variance), `'tuba'` and `'nwj'` (the TUBA and NWJ bounds, which take the same scores as InfoNCE), `'ksg'` (nearest neighbours, no training, see [USING.md](USING.md#estimators)) or `'gaussian'` (the information of Gaussian variables with the covariance of the rows, no training, see [USING.md](USING.md#the-gaussian-estimator)). The tests of known answers cover `'infonce'`, `'smile'`, `'ksg'` and `'gaussian'`. |
 | `clip` | `5.0` | An option of `'smile'`. The scores of the unpaired samples are clipped to `[-clip, clip]` in the normalising term. `'none'` switches the clip off. |
 | `n_neighbors` | `4` | An option of `'ksg'`. The number of neighbours of each row. |
 | `gaussianize` | `True` | An option of `'ksg'`. Map each column through its ranks to a standard normal before the search. |

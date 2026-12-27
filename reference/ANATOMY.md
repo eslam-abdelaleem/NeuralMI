@@ -149,9 +149,9 @@ for epoch in range(max_epochs):
 
 ### Taking the number from the two curves
 
-The held-out curve rises to a peak and then falls once the critic starts fitting the training sample itself, while the training curve keeps climbing. The library takes the value of the training curve at the epoch where the held-out curve peaks. [THEORY.md](THEORY.md#the-reported-number) explains why the library reports the training value.
+The held-out curve rises to a peak and then falls once the critic starts fitting the training sample itself, while the training curve keeps climbing. The library takes the value of the training curve at an epoch at the top of the held-out curve. [THEORY.md](THEORY.md#the-reported-number) explains why the library reports the training value.
 
-The raw held-out curve is noisy, so its highest point can be a fluctuation. The library smooths it with a median filter followed by a Gaussian filter (one reasonable choice among several) and takes the peak of the smoothed curve.
+The raw held-out curve is noisy, so its highest point can be a fluctuation. The library therefore smooths it with a median filter followed by a Gaussian filter (one reasonable choice among several). The code below takes the maximum of the smoothed curve. The library picks the earliest epoch at the top of that curve, as the paragraph after the figure explains.
 
 ```python
 import numpy as np

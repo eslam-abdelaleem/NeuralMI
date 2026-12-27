@@ -31,6 +31,7 @@ import matplotlib.animation as manim
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import check_value, listed_as, wrong_value
+from neural_mi.visualize.plot import reduction_class
 
 # The panels of an animation. A panel other than 'mi' draws a recording of its own: the key of the recording in the
 # repeat, the setting that makes it and what the setting records.
@@ -166,7 +167,7 @@ def animate_training(
         raise ValueError(f"animate(fps=...) must be a number above 0. It is {fps!r}.")
     if n_components not in (2, 3):
         raise ValueError(wrong_value("animate(n_components=...)", n_components, "2 or 3"))
-    _known_reduction(reduction)
+    check_value("animate(reduction=...)", {'type': str, 'choices': REDUCTIONS}, reduction)
     if panels is not None:
         panels = [panels] if isinstance(panels, str) else list(panels)
         for name in panels:
@@ -486,10 +487,6 @@ def _no_curve(trainings) -> str:
 # axis of the result is refused (Results._one_network).
 _ARGUMENTS = tuple(name for name in inspect.signature(animate_training).parameters if name not in ('result', 'axis'))
 
-def _known_reduction(reduction) -> None:
-    """Stop at a ``reduction`` that is none of :data:`REDUCTIONS`."""
-    check_value("animate(reduction=...)", {'type': str, 'choices': REDUCTIONS}, reduction)
-
 
 def _auto_panels(details: dict) -> List[str]:
     """Infer which panels to include from result.details keys."""
@@ -531,26 +528,8 @@ def _fit_reducer(
 
     all_embeds = np.concatenate(embed_history, axis=0)  # (n_frames * n_tracked, embedding_dim)
 
-    if reduction == 'pca':
-        try:
-            from sklearn.decomposition import PCA
-        except ImportError:
-            raise ImportError(
-                "PCA requires scikit-learn: pip install scikit-learn"
-            )
-        reducer = PCA(n_components=n_components)
-        all_reduced = reducer.fit_transform(all_embeds)
-    elif reduction == 'umap':
-        try:
-            import umap
-        except ImportError:
-            raise ImportError(
-                "UMAP requires umap-learn: pip install umap-learn"
-            )
-        reducer = umap.UMAP(n_components=n_components)
-        all_reduced = reducer.fit_transform(all_embeds)
-    else:
-        _known_reduction(reduction)
+    reducer = reduction_class(reduction)(n_components=n_components)
+    all_reduced = reducer.fit_transform(all_embeds)
 
     n_tracked = embed_history[0].shape[0]
     reduced_per_frame = [

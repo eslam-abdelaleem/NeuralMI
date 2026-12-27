@@ -9,6 +9,8 @@ Covers:
   - Results.compare() for estimate mode
   - the rigorous plot's is_reliable=False annotation
 """
+import sys
+
 import pytest
 import pandas as pd
 import numpy as np
@@ -18,6 +20,7 @@ import matplotlib.pyplot as plt
 from unittest.mock import patch
 
 from neural_mi.results import Results
+from neural_mi.visualize.animate import _fit_reducer
 from tests import results_factory as rf
 from neural_mi.visualize.plot import (
     set_publication_style,
@@ -26,6 +29,7 @@ from neural_mi.visualize.plot import (
     plot_dimensionality_curve,
     plot_sweep_heatmap,
     plot_sweep_bar,
+    plot_embeddings,
 )
 
 
@@ -162,6 +166,29 @@ def _dim_details(splits=(0,)):
 # estimate plot: conservative_epoch marker
 # ---------------------------------------------------------------------------
 
+class TestAMissingPackageOfTheExtraViz:
+    """Every refusal of a missing package of the extra ``viz`` gives the one instruction that installs the extra."""
+
+    @pytest.mark.parametrize('method, module, package', [
+        ('pca', 'sklearn', 'scikit-learn'), ('tsne', 'sklearn', 'scikit-learn'), ('umap', 'umap', 'umap-learn')])
+    def test_plot_embeddings(self, monkeypatch, method, module, package):
+        for name in (module, f'{module}.decomposition', f'{module}.manifold'):
+            monkeypatch.setitem(sys.modules, name, None)
+        with pytest.raises(ImportError) as error:
+            plot_embeddings(np.zeros((20, 4)), method=method, show=False)
+        assert str(error.value).endswith(f'requires {package}. Install it with: pip install "neural_mi[viz]"')
+
+    @pytest.mark.parametrize('method, module, package', [
+        ('pca', 'sklearn', 'scikit-learn'), ('umap', 'umap', 'umap-learn')])
+    def test_the_animation(self, monkeypatch, method, module, package):
+        for name in (module, f'{module}.decomposition'):
+            monkeypatch.setitem(sys.modules, name, None)
+        with pytest.raises(ImportError) as error:
+            _fit_reducer([np.zeros((20, 4))], 2, method)
+        assert str(error.value) == (f'{method.upper()} requires {package}. Install it with: '
+                                    f'pip install "neural_mi[viz]"')
+
+
 class TestEstimatePlotConservativeEpoch:
 
     @staticmethod
@@ -191,7 +218,7 @@ class TestEstimatePlotConservativeEpoch:
                 for rid in range(3)]
         ax = rf.make_results('estimate', rows).plot(show=False)
         labels = {t.get_text() for t in ax.get_legend().get_texts()}
-        assert {'run 0', 'run 1', 'run 2'} <= labels
+        assert {'repeat 0', 'repeat 1', 'repeat 2'} <= labels
         plt.close('all')
 
 
@@ -499,8 +526,8 @@ class TestRigorousReliabilityAnnotation:
                         gammas=range(1, 5))
         ax = r.plot(show=False)
         joined = '\n'.join(t.get_text() for t in ax.texts)
-        assert 'run 0: extrapolation reliable' in joined
-        assert 'run 1: extrapolation unreliable' in joined
+        assert 'repeat 0: extrapolation reliable' in joined
+        assert 'repeat 1: extrapolation unreliable' in joined
         plt.close('all')
 
     def test_show_false_is_forwarded_to_the_bias_correction_plotter(self):

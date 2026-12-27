@@ -661,7 +661,7 @@ def directionality_index(te_xy: float, estimate_reverse: float) -> float:
 def combine_results(kind: QuantityKind, results: Dict[str, List[Dict[str, Any]]], *,
                     warn: bool = False) -> Dict[str, Any]:
     """The repeats of ``kind`` combined from the task results of its terms
-    (:func:`neural_mi.analysis.estimate.estimates`), by the
+    (:func:`neural_mi.analysis.estimate.estimate_steps`), by the
     rule of :func:`neural_mi.analysis.quantity.combine_terms`. With ``warn`` it warns about the terms that
     failed or learned nothing."""
     return combine_terms([(term.label, term.key, results.get(term.key) or [], term.sign) for term in kind.terms],

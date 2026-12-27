@@ -101,8 +101,8 @@ def run_precision_analysis(
         The precision threshold is the smallest *tau* at which MI falls below
         ``threshold_fraction × baseline_MI``.  Each value must be in (0, 1].
         If a list is provided, thresholds are computed for all ratios and
-        returned in the ``coding_precision_by_threshold`` dict; the first ratio is
-        used as the primary result reported in ``details['coding_precision']``.
+        returned in the ``coding_precision_by_threshold`` dict.
+        ``details['coding_precision']`` and ``details['threshold_mi']`` report the values of the largest ratio.
 
     Returns
     -------
@@ -114,11 +114,11 @@ def run_precision_analysis(
         - ``'details'`` : dict containing:
 
           - ``'baseline_mi'``: MI at zero corruption (float, nats).
-          - ``'coding_precision'``: the primary estimated precision threshold
-            (float), or ``None`` if MI never dropped below the threshold
-            (check with ``is None``, not ``np.isnan``).
+          - ``'coding_precision'``: the smallest *tau* at which the MI falls below the
+            largest ratio of ``threshold_fraction`` (float), or ``None`` if the MI never
+            fell below it (check with ``is None``, not ``np.isnan``).
           - ``'threshold_fraction'``: the value of ``threshold_fraction`` (scalar or list).
-          - ``'threshold_mi'``: MI value at the primary threshold (float, nats).
+          - ``'threshold_mi'``: the largest ratio times the baseline MI (float, nats).
           - ``'coding_precision_by_threshold'``: dict mapping each ratio to its
             ``{'coding_precision', 'threshold_mi'}`` result (``coding_precision``
             is ``None`` per-ratio under the same not-found condition).
@@ -255,15 +255,15 @@ def run_precision_analysis(
             'threshold_mi': threshold_value_i,
         }
 
-    # The first ratio is the primary one, reported on its own as well.
-    primary_ratio = ratio_list[0]
-    coding_precision = coding_precision_by_threshold[primary_ratio]['coding_precision']
-    threshold_mi = coding_precision_by_threshold[primary_ratio]['threshold_mi']
+    # The result reports the values of the largest ratio, the first of the list, on their own as well.
+    largest_ratio = ratio_list[0]
+    coding_precision = coding_precision_by_threshold[largest_ratio]['coding_precision']
+    threshold_mi = coding_precision_by_threshold[largest_ratio]['threshold_mi']
     if coding_precision is None:
-        logger.info(f"coding_precision(): the MI stays above {primary_ratio*100:.0f}% of its value on the clean data "
+        logger.info(f"coding_precision(): the MI stays above {largest_ratio*100:.0f}% of its value on the clean data "
                     f"at every corruption level.")
     else:
-        logger.info(f"coding_precision(): the MI falls below {primary_ratio*100:.0f}% of its value on the clean data "
+        logger.info(f"coding_precision(): the MI falls below {largest_ratio*100:.0f}% of its value on the clean data "
                     f"at the corruption level {coding_precision:g}.")
 
     return {
@@ -273,7 +273,7 @@ def run_precision_analysis(
             'baseline_mi': baseline_mi,
             'coding_precision': coding_precision,
             'threshold_fraction': threshold_fraction,        # original input (scalar or list)
-            'threshold_mi': threshold_mi,        # primary threshold value
+            'threshold_mi': threshold_mi,        # of the largest ratio
             'coding_precision_by_threshold': coding_precision_by_threshold,  # full multi-threshold dict
             'corruption_method': corruption_method,
             'corrupted_signal': corrupted_signal,

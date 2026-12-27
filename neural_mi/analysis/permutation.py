@@ -85,7 +85,7 @@ def check_circular_room(plan: RowPlan, min_shift: float, unit: str = 'samples') 
 
 def _circular_offset(length: float, integer: bool, min_shift: float) -> float:
     """A random offset in ``[m, length - m]``, with ``m`` the share ``min_shift`` of `length`
-    (``run(min_shift_fraction=...)``): offsets closer to zero, in either direction, are excluded. A whole offset
+    (``Permutation(min_shift_fraction=...)``): offsets closer to zero, in either direction, are excluded. A whole offset
     comes from :func:`circular_room`. The call checks the room before any work (:func:`check_circular_room`)."""
     if integer:
         lo, hi = circular_room(int(length), min_shift)

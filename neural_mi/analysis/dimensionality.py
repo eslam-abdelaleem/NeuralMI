@@ -43,7 +43,8 @@ from neural_mi.data.plan import TermRows
 from neural_mi.data.rows import PAIR
 from neural_mi.data.rows import row_geometry
 from neural_mi.training.split import check_training_rows, split_rows
-from neural_mi.results import next_smaller_fitted, reported_dimension
+from neural_mi.results import next_smaller_fitted
+from neural_mi.visualize.plot import reported_dimension
 
 # How the function chooses the sizes that it fits when the call leaves embedding_dims and reference_dim to it
 # (reference/THEORY.md). The default grid ends at GRID_REACH times the participation ratio of the reference fit,
@@ -564,10 +565,10 @@ def dimensionality_steps(
     info : dict
         The reading and how it was reached: ``dimension_at_most`` (the median
         over splits), ``dimension_at_most_std``, ``dimension_at_most_per_split``,
-        ``plateau`` (per split, nats), ``embedding_dims`` (every value fitted),
-        ``reference_dim``, ``participation_ratio_singular``, ``participation_ratio_eig``, ``plateau_fraction`` (the value of ``plateau_fraction``),
-        ``n_restarts`` and ``has_stopped_early`` (whether the grid of any split
-        stopped before its last value).
+        ``plateau_mi`` (per split, nats), ``embedding_dims`` (every value fitted),
+        ``reference_dim``, ``participation_ratio_singular``, ``participation_ratio_eig``,
+        ``plateau_fraction``, ``n_restarts`` and ``has_stopped_early`` (whether the
+        grid of any split stopped before its last value).
     """
     params = dict(settings)
     user_set = set(user_set_keys)

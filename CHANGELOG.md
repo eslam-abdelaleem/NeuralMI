@@ -12,7 +12,7 @@ NeuralMI estimates mutual information and the quantities built from it in neural
 
 ### Quantities and measurements
 
-Each quantity has a function that returns a `Results` object. Every quantity is the conditional mutual information $I(A;B \mid C)$ under its own choice of inputs and time offsets ([THEORY.md](reference/THEORY.md)).
+Each quantity has a function that returns a `Results` object. Every quantity except interaction information is the conditional mutual information $I(A;B \mid C)$ under its own choice of inputs and time offsets. Interaction information is the difference of two of them ([THEORY.md](reference/THEORY.md#interaction-information)).
 
 - `active_information_storage` and `predictive_information` take one signal.
 - `mi`, `cross_predictive_information`, `mi_rate`, `instantaneous_exchange`, `directed_information_rate` and `transfer_entropy` take two.
@@ -64,6 +64,17 @@ Everything below is the detailed change record kept on the development branch.
 It is not part of the release notes.
 
 ## [Unreleased]
+
+### Fixed: the library warns about a device that a call does not read, writes each text of the results in one place, removes code that no call reaches and describes what it does in its docstrings and pages (F-92)
+
+- The step repairs the faults R19, R48 to R51, R61 to R63, R75, R111 to R116, R119 to R121, R171, R174, R190, R206 and R207 of the audit before the release. No estimate changes.
+- A call whose estimators train no network warns that `device` has no effect (R19).
+- The title of the figure of `dimensionality()` says "no reported dimension" or "at most 1 embedding dimension carries 95% of the MI", as the log and the summary do (R206). The default of `plateau_fraction` and two texts of the messages stand in one place (R49).
+- Every refusal without scikit-learn or umap-learn gives the line `pip install "neural_mi[viz]"` (R50).
+- The legends of the figures say "repeat 0" in place of "run 0" (R51).
+- The figure `'axis_curve'`, the key `signed` of `result.view` and the function `estimates` of `neural_mi/analysis/estimate.py` are gone, because no call of the library reached them (R48 and R61).
+- The docstrings, the pages, the README and the third tutorial describe what the library does (R50, R61 to R63, R75, R111 to R116, R119 to R121, R171, R174, R190 and R207). Interaction information is the one quantity that is the difference of two conditional mutual informations. The table of the estimators has a row for `'tuba'` and `'nwj'` with measured values.
+- The whole suite passes with 5480 tests and 2 skipped.
 
 ### Fixed: a message counts the rows, windows, samples and spikes that the call has, names them in the unit of the call and gives the reason that applies (F-88)
 

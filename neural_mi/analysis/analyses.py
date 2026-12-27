@@ -204,7 +204,6 @@ def view_of(analysis: str, kind: Optional[QuantityKind] = None, rigorous: Option
         'quantity': {'name': kind.name, 'symbol': kind.symbol, 'title': kind.title},
         'terms': [[key, label] for key, label in kind.components],
         'axis': axis,
-        'signed': kind.signed,
         'extrapolates': extrapolates,
         'own_figure': spec.own_figure,
         'draws_per_config': spec.draws_per_config,

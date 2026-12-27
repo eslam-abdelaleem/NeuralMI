@@ -4,8 +4,9 @@
 Every analysis runs the same pipeline: expand the configurations, axis values and
 repeats; train each network; combine the networks of a repeat into one value;
 aggregate the repeats. This module holds the two ends of that pipeline that do
-not depend on the analysis: enumerating configurations from a ``sweep_grid``, and
-assembling repeat rows into a :class:`~neural_mi.results.Results`.
+not depend on the analysis: collecting the values that each network reports about itself,
+and assembling repeat rows into a :class:`~neural_mi.results.Results`. ``analysis/grid.py`` expands a
+``sweep_grid`` into its configurations.
 
 A repeat row is a plain dict carrying ``config_id``, the grid keys of its
 configuration, the axis keys of the analysis (such as ``corruption_level`` of ``coding_precision()``), a
@@ -227,22 +228,19 @@ def _warn_zero_repeats(zero_groups: List[Tuple[int, int]]) -> None:
     all_zero = sum(1 for z, n in zero_groups if z == n)
     reading = (f"{all_zero} row(s) had no repeat that produced a value and report 0. "
                if all_zero else "")
+    advice = ("A repeat that produced nothing among clearly positive ones is most likely a failed run. When every "
+              "repeat is near zero, the quantity itself may be near zero. result.repeats keeps every repeat.")
     if len(zero_groups) == 1:
         warnings.warn(
             f"{n_zero_repeats} of {n_all} repeats produced nothing (reported as 0) and are left out of "
-            f"estimate_mean and estimate_std. {reading}A repeat that produced nothing among clearly positive "
-            f"ones is most likely a failed run. When every repeat is near zero, the quantity "
-            f"itself may be near zero. result.repeats keeps every repeat.",
+            f"estimate_mean and estimate_std. {reading}{advice}",
             UserWarning, stacklevel=user_stacklevel(),
         )
     else:
         warnings.warn(
             f"{len(zero_groups)} rows of dataframe hold {n_zero_repeats} of their {n_all} repeats that "
             f"produced nothing (reported as 0). Those repeats are left out of estimate_mean and "
-            f"estimate_std. n_zero_repeats counts them in each row. {reading}A repeat that produced "
-            f"nothing among clearly positive ones is most likely a failed run. When every "
-            f"repeat is near zero, the quantity itself may be near zero. result.repeats keeps "
-            f"every repeat.",
+            f"estimate_std. n_zero_repeats counts them in each row. {reading}{advice}",
             UserWarning, stacklevel=user_stacklevel(),
         )
 

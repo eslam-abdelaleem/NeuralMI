@@ -1,6 +1,6 @@
 """The modifiers apply wherever they have a meaning.
 
-Every analysis makes its estimates through one function (``estimate.estimates``). The rigorous correction, the
+Every analysis makes its estimates through one function (``estimate.estimate_steps``). The rigorous correction, the
 grid and a quantity of several terms therefore reach the lag and the pairs as they reach a single estimate.
 A lag moves X against Y and W, and a pair keeps W whole.
 """

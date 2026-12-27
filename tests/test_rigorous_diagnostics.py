@@ -750,8 +750,8 @@ def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypat
     ctx = {'rigorous': rigorous_settings({'n_chunks': range(1, 6), 'min_fit_points': 3})}
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        produced = estimate.estimates([estimate.Part(_rows_plan(), {})], QUANTITIES['mi'], None, ctx,
-                                   to_bits=False, n_workers=1)
+        steps = estimate.estimate_steps([estimate.Part(_rows_plan(), {})], QUANTITIES['mi'], None, ctx, to_bits=False)
+        produced = runner.drive([steps], n_workers=1)[0]
     table = produced['details'][0]['trainings']
     marked = table[table['left_out']]
     assert sorted(zip(marked['n_chunks'], marked['chunk_id'])) == [(2, 0), (3, 1)]

@@ -944,7 +944,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         list((named_streams or {}).items()) or [('x', x_data), ('y', y_data), ('w', w_data)])
         if isinstance(signal, tuple(SIGNALS.values())))
     warn_ineffective_settings(analysis, model, training, output, split, estimator, several_terms=several,
-                               evaluation=evaluation, windowed=windowed, grid=grid, records=records)
+                               evaluation=evaluation, windowed=windowed, grid=grid, records=records, device=device)
     check_estimator_options(estimator, grid)
     # The estimator of the group and every estimator of a grid: each configuration computes what a separate call
     # with its settings computes, and such a call refuses an estimator that trains no network.

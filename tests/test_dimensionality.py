@@ -11,6 +11,7 @@ import warnings
 
 import matplotlib
 matplotlib.use('Agg')
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import torch
@@ -241,7 +242,8 @@ class TestTheNextSmallerValue:
         result = make_results('dimensionality', [{'config_id': 0, 'channel_split_id': 0, 'embedding_dim': 14, 'repeat_id': 0,
                                                   'estimate': 1.0}], axis_keys=('channel_split_id', 'embedding_dim'),
                               details={0: {'dimension_at_most': 14, 'embedding_dims': [1, 2, 3, 5, 7, 10, 14, 21, 64],
-                                           'reference_dim': 64, 'participation_ratio_singular': 15.0}})
+                                           'plateau_fraction': 0.95, 'reference_dim': 64,
+                                           'participation_ratio_singular': 15.0}})
         assert '  The next smaller embedding_dim that was fitted is 10.' in _summary_dimensionality(result, 'bits', 1)
 
     @pytest.mark.parametrize('reading, fitted, below', [
@@ -259,21 +261,22 @@ def _summary_of_a_reading(reading, n_configs=1, spread=None):
     rows = [{'config_id': cid, 'hidden_dim': 8 * (cid + 1), 'channel_split_id': 0, 'embedding_dim': 2, 'repeat_id': 0,
              'estimate': 1.0} for cid in range(n_configs)]
     entry = {'dimension_at_most': reading, 'dimension_at_most_std': spread, 'embedding_dims': [1, 2, 3],
-             'reference_dim': 3, 'participation_ratio_singular': 2.0}
+             'plateau_fraction': 0.95, 'reference_dim': 3, 'participation_ratio_singular': 2.0}
     result = make_results('dimensionality', rows, config_keys=('hidden_dim',) if n_configs > 1 else (),
                           axis_keys=('channel_split_id', 'embedding_dim'), details={cid: dict(entry) for cid in range(n_configs)})
     return [line for line in _summary_dimensionality(result, 'bits', n_configs) if 'Participation' not in line]
 
 
 class TestTheTextsOfTheReportedDimension:
-    """The line of the log and the summary write the reported dimension with one text (results.reported_dimension):
-    a count of one in the singular, and the words of the warning for a result without a reported dimension."""
+    """The line of the log, the summary and the title of the figure write the reported dimension with one text
+    (visualize.plot.reported_dimension): a count of one in the singular, and the words of the warning for a result
+    without a reported dimension."""
 
     @pytest.mark.parametrize('reading, text', [(None, 'no reported dimension'), (1, 'at most 1 embedding dimension'),
                                                (3, 'at most 3 embedding dimensions'),
                                                (2.5, 'at most 2.5 embedding dimensions')])
     def test_the_text_of_a_reading(self, reading, text):
-        from neural_mi.results import reported_dimension
+        from neural_mi.visualize.plot import reported_dimension
         assert reported_dimension(reading) == text
 
     @pytest.mark.parametrize('curve, line', [
@@ -297,6 +300,23 @@ class TestTheTextsOfTheReportedDimension:
     ])
     def test_the_line_of_the_summary(self, reading, spread, line):
         assert _summary_of_a_reading(reading, spread=spread) == [line]
+
+    @pytest.mark.parametrize('reading, title', [
+        (None, 'no reported dimension'),
+        (1, 'at most 1 embedding dimension carries 95% of the MI'),
+        (3, 'at most 3 embedding dimensions carry 95% of the MI'),
+    ])
+    def test_the_title_of_the_figure(self, reading, title):
+        from tests.results_factory import make_results
+        rows = [{'config_id': 0, 'channel_split_id': 0, 'embedding_dim': k, 'repeat_id': 0, 'estimate': 1.0,
+                 'mi_running_max': 1.0} for k in (1, 2, 3)]
+        entry = {'dimension_at_most': reading, 'dimension_at_most_per_split': {0: reading}, 'plateau_mi': {0: 1.0},
+                 'embedding_dims': [1, 2, 3], 'plateau_fraction': 0.95, 'reference_dim': 3,
+                 'participation_ratio_singular': 2.0}
+        ax = make_results('dimensionality', rows, axis_keys=('channel_split_id', 'embedding_dim'),
+                          details={0: entry}).plot(show=False)
+        assert ax.get_title() == title
+        plt.close('all')
 
     def test_the_summary_names_each_configuration(self):
         assert _summary_of_a_reading(None, n_configs=2) == ['  No reported dimension  (configuration 0)',

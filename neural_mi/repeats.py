@@ -1,12 +1,13 @@
 """Repeated messages.
 
 One call can raise the same warning many times: every chunk of a rigorous ladder or every worker of a grid
-hits the same condition. Within a call the first message of each kind is shown when it happens, later ones
+hits the same condition. Within a call the first warning of each kind is shown when it happens, later ones
 whose first sentence differs only in its numbers are counted, and the call ends with one line per kind giving
-how often it was raised. In IPython and Jupyter the count runs over every call of a cell and the line comes
-when the cell ends. grouped_warnings() does the same over a block of a script. Only messages raised during a
-NeuralMI call are grouped. A worker process keeps its warnings and log messages and hands them back with its
-result, and they are raised again in the calling process at the caller's line.
+how often it was raised. A log message at the warning level or above is counted in the same way. A line of the
+log at the info or the debug level is shown each time. In IPython and Jupyter the count runs over every call of
+a cell and the line comes when the cell ends. grouped_warnings() does the same over a block of a script. Only
+messages raised during a NeuralMI call are grouped. A worker process keeps its warnings and log messages and
+hands them back with its result, and they are raised again in the calling process at the caller's line.
 """
 import logging
 import re as _re
@@ -54,6 +55,8 @@ class _Repeats:
 
 
 class _RepeatFilter(logging.Filter):
+    """Count the log messages at the warning level and above. Every line at a lower level passes."""
+
     def __init__(self, repeats: _Repeats):
         super().__init__()
         self.repeats = repeats
@@ -99,7 +102,8 @@ def _summarise(repeats: _Repeats, scope: str) -> None:
 
 @_contextmanager
 def collect_repeats():
-    """Show each kind of warning and log message once per call and count the rest.
+    """Show each kind of warning, and each kind of log message at the warning level or above, once per call and
+    count the rest.
 
     Inside a notebook cell or a :func:`grouped_warnings` block the count is
     shared with the other calls there and reported when that scope ends.
@@ -170,13 +174,14 @@ def groups_repeats(fn):
 def grouped_warnings():
     """Show each kind of NeuralMI warning once across several calls.
 
-    Every call of a function of the library inside the block shares one
-    count. Each kind of warning or log message is shown the first time it comes
-    up, later ones whose first sentence differs only in its numbers are counted,
-    exact repeats included, and the block
-    ends with one line per kind giving the count. Messages raised outside a
-    NeuralMI call are left alone. Notebook cells are grouped this way without
-    it. It is meant for loops in scripts::
+    Every call of a function of the library inside the block shares one count.
+    Each kind of warning is shown the first time that it comes up. Later ones
+    whose first sentence differs only in its numbers are counted, and so are
+    exact repeats. The block ends with one line per kind that gives the count.
+    A log message at the warning level or above is counted in the same way. A
+    line of the log at the info or the debug level is shown each time. Messages
+    raised outside a NeuralMI call are left alone. Notebook cells are grouped
+    this way without it. It is meant for loops in scripts::
 
         with nmi.grouped_warnings():
             for seed in range(10):

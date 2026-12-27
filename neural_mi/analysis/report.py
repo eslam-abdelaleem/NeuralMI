@@ -125,7 +125,7 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
 
 
 def _one(unit: str) -> str:
-    """The word ``unit`` (``'samples'``, ``'windows'`` or ``'rows'``) for one of them."""
+    """The word ``unit`` (``'windows'`` or ``'rows'``) for one of them."""
     return unit[:-1] if unit.endswith('s') else unit
 
 
@@ -134,7 +134,7 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
                       encoder_scales: Optional[Dict[str, bool]] = None, dropped: Optional[str] = None, *,
                       advise_rigorous: bool) -> None:
     """The warning for a small dataset, whether the caller passed arrays or the
-    library windowed the data (``unit`` is 'samples' or 'windows'): too few rows
+    library windowed the data (``unit`` is 'windows' or 'rows'): too few rows
     in all. The rows' part of the data check (:func:`report_rows`) is reported
     here, where their count is known. It says when fewer rows are held out than
     one training batch, which is not a warning of its own: it costs the curve
@@ -200,16 +200,16 @@ def say_offsets(plan, user_set_keys, trains: bool) -> None:
                         f"number of its periods, so the rows stay paired. Training(use_random_window_offset=False) "
                         f"keeps them in place.")
         return
+    still = (f"No time inside one step of {step:g} but 0 is a whole number of the periods of every signal that the "
+             f"call reads by its samples, so the rows do not move.")
+    if trains:
+        still += (" An interpolation reads a signal at any time, as in nmi.Continuous(data, "
+                  "interpolation_method='linear'), and lets the rows move.")
     if 'use_random_window_offset' in user_set_keys:
-        lets_move = (" An interpolation reads a signal at any time, as in nmi.Continuous(data, "
-                     "interpolation_method='linear'), and lets the rows move.") if trains else ""
-        warnings.warn(f"Training(use_random_window_offset=True) has no effect here. No time inside one step of "
-                      f"{step:g} but 0 is a whole number of the periods of every signal that the call reads by its "
-                      f"samples, so the rows do not move.{lets_move}", UserWarning, stacklevel=user_stacklevel())
+        warnings.warn("Training(use_random_window_offset=True) has no effect here. " + still, UserWarning,
+                      stacklevel=user_stacklevel())
     elif trains:
-        logger.info(f"No time inside one step of {step:g} but 0 is a whole number of the periods of every signal that "
-                    f"the call reads by its samples, so the rows do not move. An interpolation reads a signal at any "
-                    f"time, as in nmi.Continuous(data, interpolation_method='linear'), and lets the rows move.")
+        logger.info(still)
 
 
 def warn_if_shift_windows_dead(settings: dict, shifts: bool, user_set_keys: set, offsets: bool = False) -> None:

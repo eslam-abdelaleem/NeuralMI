@@ -871,14 +871,17 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
                                output: Optional[Output] = None, split: Optional[Split] = None,
                                estimator: Optional[Estimator] = None, several_terms: bool = False,
                                evaluation: Optional[Evaluation] = None, windowed: bool = False,
-                               grid: Optional[dict] = None, records: Optional[Dict[str, Any]] = None) -> None:
-    """Warn about Model, Training, Output and Split settings that this call would ignore, and about a setting of a
-    group, of the estimator or of the record of a signal that a key of ``grid`` also sets.
+                               grid: Optional[dict] = None, records: Optional[Dict[str, Any]] = None,
+                               device: Any = None) -> None:
+    """Warn about Model, Training, Output and Split settings that this call would ignore, about a setting of a
+    group, of the estimator or of the record of a signal that a key of ``grid`` also sets, and about ``device`` where
+    no estimator of the call trains a network.
 
     A setting counts when the caller wrote it, also at its default value. With a grid over a setting of a group or
     over the estimator, a setting has no effect when no configuration of the grid reads it
     (:func:`_configurations`). The warning then gives the reason of the first configuration. ``windowed`` says that
     a window of the call cuts its rows. ``records`` holds the record of each signal by the name of its stream.
+    ``device`` is the argument of the call, None when the call does not write it.
     """
     fixed = {Model: model, Training: training, Output: output, Evaluation: evaluation, Split: split}
     if any(key == 'estimator' or key in {f.name for f in fields(cls)} for key in grid or {} for cls in fixed):
@@ -904,6 +907,13 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
         groups = _unread_settings(analysis, model, training, output, split, estimator, several_terms=several_terms,
                                   evaluation=evaluation, windowed=windowed)
     groups += _fixed_beside_the_grid(grid, (model, training, evaluation, output, split), estimator, records)
+    # The device is the device of the networks, so a call whose estimators train none does not read it.
+    estimators = list(dict.fromkeys(getattr(value, 'name', value) for value in (
+        (grid or {}).get('estimator') or [(estimator and estimator.name) or default_of('estimator')])))
+    if device is not None and not any(trains_network(name) for name in estimators):
+        written = listed_as([f"Estimator('{name}')" for name in estimators])
+        groups.append((['device'], f"device=... ({written} {'trains' if len(estimators) == 1 else 'train'} no "
+                                   f"network)"))
     if groups:
         warnings.warn(
             f"These settings have no effect in this call and are ignored: "

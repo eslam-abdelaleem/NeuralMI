@@ -14,14 +14,6 @@ matrix.
 
 Each pair is one estimate of the quantity of the call (neural_mi/analysis/estimate.py, ``estimate_steps``), plain or
 with the rigorous correction. :func:`pair_plans` gives the plan of every pair.
-
-.. note::
-   Each channel pair here trains a full neural MI estimator. For
-   single-time-bin channels (no temporal structure within the window) this is
-   more expensive and higher-variance than a classical (e.g. correlation- or
-   histogram-based) estimator would be. Left as-is since neural estimation is
-   what generalizes across modalities; consider a classical estimator instead
-   if you know your channels are single-time-bin and need speed.
 """
 from collections import OrderedDict
 from dataclasses import replace

@@ -4,7 +4,7 @@
 The correction estimates a quantity on smaller and smaller chunks of the rows. At each value of gamma the rows
 are cut into gamma chunks. The estimate of the quantity on one chunk is a rung. The rungs of one configuration
 and repeat form its ladder. :func:`ladder_tasks` builds the rungs of every configuration and repeat of a grid,
-and :func:`neural_mi.analysis.estimate.estimates` trains them in one list. :func:`fit_ladder` fits the rungs of
+and :func:`neural_mi.analysis.estimate.estimate_steps` trains them in one list. :func:`fit_ladder` fits the rungs of
 one ladder as a line in gamma and extrapolates the line to gamma = 0, the limit of infinite data. Each network reports its ``train_mi`` (its
 value on the training rows at the epoch that its held-out curve chose), as in every other analysis.
 """
@@ -426,20 +426,17 @@ def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
 
 def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int], warn_ceiling_fraction_above: float,
                                    where: str = 'Fit for this call: ', log_n_ceiling: bool = True) -> Dict[str, Any]:
-    """Per-gamma diagnostics the extrapolation currently has no visibility into.
+    """The spread and the ceiling of the rungs at each gamma. The test of the extrapolation reads neither of them.
 
-    Both are blind spots for the same underlying reason: ``_find_linear_region``
-    only looks at curvature (|a2/a1|) in gamma, and both non-stationarity and
-    ceiling saturation are approximately *smooth* in gamma. They inflate or
-    suppress every rung's train_mi by a similar amount without bending the
-    fitted line, so a real problem can sail through that check untouched.
+    ``_find_linear_region`` tests the curvature of the estimates in gamma (``|a2| / SE(a2)``). Two faults change
+    the ``train_mi`` of every rung by a similar amount: a recording that changes over time, and estimates near their
+    ceiling. The fitted line then hardly bends, so the test passes.
 
     Spread : the std of train_mi across the ``gamma`` independently-trained
         chunks at each gamma level. With contiguous (temporal) chunking,
-        large spread at high gamma means different segments of the recording
-        give different answers. That is non-stationarity showing up for free, and
-        the only diagnostic the library has for it. gamma=1 has a single chunk, so its spread is always 0.0/NaN
-        (not a real signal, just nothing to compare).
+        large spread at high gamma means that different segments of the recording
+        give different values. This is the only diagnostic of the library for a recording
+        that changes over time. gamma=1 has a single chunk, so its spread is 0.
 
     Ceiling / saturation : each chunk has its own train_eval_rows and
         therefore its own ceiling; the deepest gammas have the smallest
@@ -633,7 +630,7 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
 
     Each ladder is ``(values of the grid, chunking mode, rungs, place of its configuration)``. Each rung is
     ``(gamma, chunk, index of its
-    first training)``. The estimates of a call fit them (:func:`neural_mi.analysis.estimate.estimates`).
+    first training)``. The estimates of a call fit them (:func:`neural_mi.analysis.estimate.estimate_steps`).
     """
     several = len(kind.terms) > 1
     configs, repeat_ids = split_grid(grid)

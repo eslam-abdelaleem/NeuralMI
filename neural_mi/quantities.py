@@ -894,7 +894,8 @@ def coding_precision(x: Signal, y: Signal, *, window_size: Window = None, step_s
         The noise draws at each level under ``'noise'``.
     threshold_fraction : float or list, default=0.9
         The coding precision is the smallest level at which the MI falls below this fraction of the MI at full
-        precision. A list gives one threshold for each value.
+        precision. A list gives one threshold for each value, in ``result.get('coding_precision_by_threshold')``.
+        ``result.get('coding_precision')`` then gives the threshold of the largest fraction.
 
     Returns
     -------

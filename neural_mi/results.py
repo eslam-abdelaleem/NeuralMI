@@ -31,7 +31,7 @@ from neural_mi.visualize.animate import animate_training
 from neural_mi.visualize.figures import (FIGURES, OVERLAYS, cells_without_estimate, finite, fit_errors, scalar,
                                          unreliable_reasons)
 from neural_mi.visualize.plot import (closed_on_error, n_values, plot_sweep_bar, plot_sweep_curve,
-                                      plot_sweep_heatmap, read_figsize, value_text)
+                                      plot_sweep_heatmap, read_figsize, reported_dimension, value_text)
 
 # The figures over the swept keys that plot(kind=...) takes.
 _KIND = {'type': str, 'choices': ('line', 'heatmap', 'bar')}
@@ -83,26 +83,15 @@ def next_smaller_fitted(reading, fitted) -> Optional[int]:
     return max(below)
 
 
-def reported_dimension(reading) -> str:
-    """The reading of dimensionality() in a message: "at most 3 embedding dimensions", in the number that the reading
-    asks for, or "no reported dimension" for a result whose splits all have none."""
-    if reading is None:
-        return "no reported dimension"
-    return f"at most {reading} embedding dimension" + ("" if reading == 1 else "s")
-
-
 def _summary_dimensionality(result: 'Results', units: str, n_cfg: int) -> List[str]:
     lines = []
     for cid in result.config_ids:
         entry = result.details.get(cid, {})
         reading = entry.get('dimension_at_most')
         spread = entry.get('dimension_at_most_std')
-        spread = f" ± {spread:.1f} over splits" if spread is not None else ""
-        line = f"  {reported_dimension(reading).capitalize()}"
-        if reading is not None:
-            share = f"{entry.get('plateau_fraction', 0.95):.0%}"
-            line += f" {'carries' if reading == 1 else 'carry'} {share} of the MI{spread}"
-        lines.append(line + (f"  (configuration {cid})" if n_cfg > 1 else ""))
+        spread = f" ± {spread:.1f} over splits" if spread is not None and reading is not None else ""
+        text = reported_dimension(reading, entry.get('plateau_fraction'))
+        lines.append(f"  {text[0].upper()}{text[1:]}{spread}" + (f"  (configuration {cid})" if n_cfg > 1 else ""))
         below = next_smaller_fitted(reading, entry.get('embedding_dims'))
         if below is not None:
             lines.append(f"  The next smaller embedding_dim that was fitted is {below}.")

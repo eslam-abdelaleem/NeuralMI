@@ -114,7 +114,7 @@ def _draw_training(result: 'Results', ax, panel):
     for i, (_, rep) in enumerate(runs.iterrows()):
         history = list(rep['test_mi_history'])
         colour = colours[i % len(colours)]
-        label = 'Test MI' if len(runs) == 1 else f"run {rep[index_col]}"
+        label = 'Test MI' if len(runs) == 1 else f"repeat {rep[index_col]}"
         ax.plot(range(len(history)), history, color=colour, linewidth=1.5, label=label)
         if len(runs) == 1:
             train_history = rep.get('train_mi_history')
@@ -151,17 +151,6 @@ def fit_errors(result: 'Results', frame) -> bool:
     return result._is_rigorous() and 'estimate_error' in frame and frame['estimate_error'].notna().any()
 
 
-def _draw_axis_curve(result: 'Results', ax, panel):
-    """The MI along the axis of the analysis, as a curve over a swept key. With the rigorous correction the error bars are
-    the half-widths of the fits when each value of the axis has one repeat, and the spread of the repeats
-    otherwise."""
-    frame = result.dataframe[result.dataframe['config_id'] == panel.cid]
-    _plot.plot_sweep_curve(frame, param_col=panel.view['axis'][0],
-                           std_col='estimate_error' if fit_errors(result, frame) else 'estimate_std',
-                           units=panel.units, ax=ax, show=panel.show, **panel.kwargs)
-    return ax, True
-
-
 def _draw_extrapolation(result: 'Results', ax, panel):
     """Each repeat's ladder and the fit that extrapolates it."""
     runs, entry, colours, units = panel.repeats, panel.entry, panel.colours, panel.units
@@ -173,13 +162,13 @@ def _draw_extrapolation(result: 'Results', ax, panel):
     for i, (_, rep) in enumerate(runs.iterrows()):
         rid = rep.get('repeat_id', 0)
         ladder, fit = _ladder_and_fit(trainings, rep)
-        label = None if len(runs) == 1 else f"run {rid}"
+        label = None if len(runs) == 1 else f"repeat {rid}"
         _plot.plot_rigorous_fit(ladder, fit, units=units, ax=ax, show=False,
                                  label=label,
                                  color=None if len(runs) == 1 else colours[i % len(colours)],
                                  title=panel.kwargs.get('title'))
         reliable = fit.get('is_reliable')
-        prefix = '' if len(runs) == 1 else f"run {rid}: "
+        prefix = '' if len(runs) == 1 else f"repeat {rid}: "
         if reliable is False:
             lines.append(f"⚠ {prefix}extrapolation unreliable{_rigorous_unreliable_reason(fit)}")
         elif reliable is True:
@@ -443,7 +432,6 @@ def _overlay_curves(results_list, labels, ax, colours, units, kwargs) -> None:
 # The figure of one configuration of each name that a view gives (Results.view['figure']).
 FIGURES = {
     'training': _draw_training,
-    'axis_curve': _draw_axis_curve,
     'extrapolation': _draw_extrapolation,
     'components': _draw_components,
     'directions': _draw_directions,

@@ -1,4 +1,5 @@
-"""A call shows each kind of warning or log message once and counts the repeats.
+"""A call shows each kind of warning once and counts the repeats. It counts a log message at the warning level or
+above in the same way and shows every line of the log at a lower level.
 
 The count comes through the channel of the message it counts: a warning of the
 same category for a warning, a log line at the same level for a log message.
@@ -120,6 +121,16 @@ def test_a_repeated_log_message_is_shown_once_and_counted_at_its_level(caplog):
     records = [(r.levelno, r.getMessage()) for r in caplog.records]
     assert records == [(logging.ERROR, 'rung 1 failed'),
                        (logging.ERROR, "'rung 1 failed' was raised 3 times in this call and shown once.")]
+
+
+@pytest.mark.parametrize('level', [logging.DEBUG, logging.INFO])
+def test_a_line_of_the_log_below_the_warning_level_is_shown_each_time(caplog, level):
+    """Pins what stays: the log says what the library does, and nmi.set_verbosity alone sets how much of it is shown."""
+    with caplog.at_level(level, logger='neural_mi'):
+        with collect_repeats():
+            for n in (1, 2, 2):
+                logger.log(level, f"rung {n} starts")
+    assert [r.getMessage() for r in caplog.records] == ['rung 1 starts', 'rung 2 starts', 'rung 2 starts']
 
 
 def test_a_nested_call_leaves_the_counting_to_the_outer_one(caplog):
