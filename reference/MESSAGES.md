@@ -215,7 +215,7 @@ Whether a property of a signal needs attention depends on the estimator of the c
 
 **`bin_size=... in ... is longer than ...`** A window shorter than the bin of a spike record holds one bin as wide as the window, so the spikes are counted in narrower bins than the record asks for. In a function over time the window is the shortest time step of the signals. A `window_size` of at least the `bin_size` keeps the bins of the record.
 
-**`Model(...='...') received 4-D input`** The warning names the encoder with the setting of its side, `encoder` or `encoder_y`. The encoder of X also embeds the third signal of a quantity of three signals, so an image as that signal gives the warning with `encoder`. The encoder flattens the spatial axes. Use `cnn2d` or a network of torchvision, such as `resnet18`, for image-shaped input.
+**`Model(...='...') received 4-D input`** The warning names the encoder with the setting of its side, `encoder` or `encoder_y`. The encoder of X also embeds the third signal of a quantity of three signals, so an image as that signal gives the warning with `encoder`. The encoder flattens the spatial axes, so it reads the `H*W` values of each channel as one window. Use `cnn2d` or a network of torchvision, such as `resnet18`, for image-shaped input.
 
 **`The images are ...x.... The encoder resizes them to ...x... by bilinear interpolation before the network ... of torchvision reads them`** A network of torchvision as the encoder reads images of 224 by 224 pixels. Images of another size are resized on every forward pass. The warning is raised once. The interpolation adds no detail to a small image. With `use_pretrained_weights=True`, the message therefore adds that the pretrained features of very small images can be of lower quality.
 
@@ -253,7 +253,7 @@ Whether a property of a signal needs attention depends on the estimator of the c
 
 **`... gives a first half with ... and a second half with ...`** The two halves of a split by `channel_split_method` or by `first_side_channels` differ in size. `Model(use_shared_encoder=True)` needs halves of one width, so it is turned off for the run. This is a warning when you set `use_shared_encoder` yourself. When the library turns off the default of the function, it logs the message at the info level instead.
 
-**`... was set for dimensionality(). Its two sides are two halves of the same recording`** An encoder setting for Y (`encoder_y`, `custom_encoder_y`, `hidden_dim_y`, `n_layers_y` or `embedding_dim_y`) was given in a call without a signal `y`. The run proceeds, but an encoder that differs between the halves makes the curve hard to interpret.
+**`... was set for dimensionality(). Its two sides are two halves of the same recording`** An encoder setting for Y (`encoder_y`, `custom_encoder_y`, `hidden_dim_y`, `n_layers_y` or `embedding_dim_y`) was given in a call without a signal `y`, in `Model` or in a grid. Each half then has an encoder of its own. The run proceeds, but an encoder that differs between the halves makes the curve hard to interpret.
 
 ---
 

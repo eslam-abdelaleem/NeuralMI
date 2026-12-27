@@ -278,13 +278,20 @@ def _read_by_the_parts(parts) -> Dict[str, Any]:
     list varies holds its values. A key that no part records stays out."""
     record = {}
     for key in _ROW_RECORD:
-        values = []
-        for _, result in parts:
-            if key in result.settings and result.settings[key] not in values:
-                values.append(result.settings[key])
+        values = [result.settings[key] for _, result in parts if key in result.settings]
         if values:
-            record[key] = values[0] if len(values) == 1 else values
+            record[key] = _each_once(values)
     return record
+
+
+def _each_once(values: List[Any]) -> Any:
+    """The value of a setting in the record of a call whose parts or configurations read ``values``: the value that
+    all of them read, or the list of each value once in their order."""
+    different = []
+    for value in values:
+        if value not in different:
+            different.append(value)
+    return different[0] if len(different) == 1 else different
 
 
 def _equalized(records, cut: bool = True):
@@ -1424,6 +1431,20 @@ def _as_list(value):
     return list(value) if isinstance(value, (range, np.ndarray)) else value
 
 
+def _set_by_the_analysis(call: Call) -> Dict[str, Any]:
+    """The settings that the analysis of the call sets itself where the caller left them unset (``Analysis.overrides``),
+    for the record of the call. Such a setting can depend on a key of the grid, as the shared encoder of
+    ``dimensionality()`` depends on ``hidden_dim_y``. The record then contains the values of all configurations
+    (:func:`_each_once`)."""
+    overrides, has_y = ANALYSES[call.analysis].overrides, call.data('y') is not None
+    if overrides is None:
+        return {}
+    each = [overrides(params, call.set_by_caller, has_y)
+            for params in grid_settings(call.settings, call.grid, tuple(call.grid))]
+    return {name: _each_once([own[name] for own in each])
+            for name in overrides(call.settings, call.set_by_caller, has_y)}
+
+
 def _params_of(call: Call) -> Dict[str, Any]:
     """The settings recorded on the result, the record of what the call ran. ``function`` names the function of the
     call, and with it the quantity. ``signals`` holds the signals under the arguments that took them. Every resolved
@@ -1433,7 +1454,8 @@ def _params_of(call: Call) -> Dict[str, Any]:
     offsets, records the values of the parameters of its quantity. A setting that a grid varies holds the values of
     the grid in the order of the call (:func:`_with_grid`). The keys of a task that start with an underscore stay
     with the task."""
-    settings = {name: value for name, value in call.settings.items() if not name.startswith('_')}
+    settings = {name: value for name, value in {**call.settings, **_set_by_the_analysis(call)}.items()
+                if not name.startswith('_')}
     params = {'function': call.function,
               'signals': call.signals,
               **settings,

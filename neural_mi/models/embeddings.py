@@ -152,8 +152,8 @@ class BaseEncoder(nn.Module):
     class receives every ``Model`` setting its ``__init__`` names.
 
     Six more class attributes say what the library may assume about the class.
-    ``image_input`` is true for a class that reads an image ``(N, C, H, W)``, and ``needs_image`` is true for a
-    class that reads nothing else.
+    ``image_input`` is true for a class that reads images ``(N, C, H, W)`` without a warning, and ``needs_image`` is
+    true for a class that reads nothing else.
     ``needs_time_axis`` is true for a class that a call refuses on rows without
     a time axis, as the recurrent networks are. A class that reads such rows as
     windows of one sample leaves it false. ``hidden_dim_list`` is
@@ -465,16 +465,31 @@ class CNN1D(_Convolutional):
         return self.final_layers(self.conv_layers(x))
 
 
+class _WindowEncoder(BaseEncoder):
+    """What the encoders of sequences and of sets share (:class:`GRU`, :class:`LSTM`, :class:`LRUEncoder`,
+    :class:`TCN`, :class:`Transformer` and :class:`DeepSets`). Each embeds windows ``(N, C, W)`` in ``_embed``. An image
+    ``(N, C, H, W)`` reaches ``_embed`` as windows ``(N, C, H*W)``. A call warns about such rows
+    (:func:`neural_mi.analysis.task._check_image_rows`)."""
+    input_style = 'channels'
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """The embedding of the rows ``x``. The pixels of each channel of an image are one window."""
+        return self._embed(x.flatten(2) if x.ndim == 4 else x)
+
+    def _embed(self, x: torch.Tensor) -> torch.Tensor:
+        """The embedding, ``(N, embedding_dim)``, of the windows ``x`` of shape ``(N, C, W)``."""
+        raise NotImplementedError
+
+
 def _recurrent_reads(cls, setting: str, n_layers: Optional[int] = None) -> bool:
     """A recurrent network applies dropout between stacked layers only, so one layer has none."""
     return setting in cls.settings and (setting != 'dropout' or n_layers is None or n_layers > 1)
 
 
-class _Recurrent(BaseEncoder):
+class _Recurrent(_WindowEncoder):
     """A recurrent embedding network for sequential data. A stack of recurrent layers of the kind ``cell`` reads
     the window, and the output layer maps the last hidden state to the embedding. ``GRU`` and ``LSTM`` are its two
     registered names (``cell`` 'gru' and 'lstm')."""
-    input_style = 'channels'
     settings = frozenset({'use_bidirectional', 'dropout', 'norm_layer', 'use_bias'})
     needs_time_axis = True
     hidden_dim_list = False
@@ -514,7 +529,7 @@ class _Recurrent(BaseEncoder):
         self.norm = _norm_or_identity(norm_layer, hidden_dim * num_directions, use_bias)
         self.output_layer = nn.Linear(hidden_dim * num_directions, embedding_dim, bias=use_bias)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def _embed(self, x: torch.Tensor) -> torch.Tensor:
         # The layers expect (batch, seq, features), but our data is (batch, features, seq)
         layers = getattr(self, self.cell)
         _, h_n = layers(x.permute(0, 2, 1))
@@ -615,7 +630,7 @@ class LRUBlock(nn.Module):
         return x + self.out_proj(z)
 
 
-class LRUEncoder(BaseEncoder):
+class LRUEncoder(_WindowEncoder):
     """A Linear Recurrent Unit (LRU) embedding network for sequential data.
 
     A state-space alternative to GRU/LSTM: a stack of :class:`LRUBlock`s
@@ -623,7 +638,6 @@ class LRUEncoder(BaseEncoder):
     over a linear input/output projection, temporally mean-pooled to a
     fixed-size embedding.
     """
-    input_style = 'channels'
     settings = frozenset({'dropout', 'norm_layer', 'use_bias'})
     hidden_dim_list = False
 
@@ -659,7 +673,7 @@ class LRUEncoder(BaseEncoder):
         """The output projection, which gives the embedding."""
         return self.out_proj
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def _embed(self, x: torch.Tensor) -> torch.Tensor:
         x = x.transpose(1, 2)
         x = self.in_proj(x)
         for block in self.blocks:
@@ -668,9 +682,8 @@ class LRUEncoder(BaseEncoder):
         return self.out_proj(self.norm(x))
 
 
-class TCN(BaseEncoder):
+class TCN(_WindowEncoder):
     """A Temporal Convolutional Network (TCN) for sequential data."""
-    input_style = 'channels'
     settings = frozenset({'kernel_size', 'dropout', 'norm_layer', 'use_bias', 'activation'})
     hidden_dim_list = True
 
@@ -755,16 +768,15 @@ class TCN(BaseEncoder):
         self.network = nn.Sequential(*layers)
         self.output_layer = nn.Linear(num_channels[-1], embedding_dim, bias=use_bias)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def _embed(self, x: torch.Tensor) -> torch.Tensor:
         out = self.network(x)
         # Take the last time step's output for the embedding
         return self.output_layer(out[:, :, -1])
 
         
-class Transformer(BaseEncoder):
+class Transformer(_WindowEncoder):
     """A Transformer Encoder model for sequential data."""
     zero_preserving = False   # the positional encoding is an additive, input-independent term
-    input_style = 'channels'
     settings = frozenset({'n_heads', 'dropout', 'norm_layer', 'use_bias', 'activation'})
     hidden_dim_list = False
 
@@ -836,7 +848,7 @@ class Transformer(BaseEncoder):
         self.output_layer = nn.Linear(hidden_dim, embedding_dim, bias=use_bias)
         xavier(self)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def _embed(self, x: torch.Tensor) -> torch.Tensor:
         x = x.permute(0, 2, 1) # (batch, seq, features)
         x = self.input_proj(x) * math.sqrt(self.model_dim)
         x = self.pos_encoder(x.permute(1, 0, 2)).permute(1, 0, 2) # Apply positional encoding
@@ -846,7 +858,7 @@ class Transformer(BaseEncoder):
 
 
 
-class DeepSets(BaseEncoder):
+class DeepSets(_WindowEncoder):
     """Permutation-invariant encoder for spike windows.
 
     A spike window is a *set* of times, not an ordered vector. The flattened
@@ -900,7 +912,6 @@ class DeepSets(BaseEncoder):
         The padding sentinel to mask out, matching the value the spike
         processor used. Defaults to 0.0.
     """
-    input_style = 'channels'
     hidden_dim_list = False
     settings = frozenset({'norm_layer', 'use_bias', 'activation'})
 
@@ -931,7 +942,7 @@ class DeepSets(BaseEncoder):
         """The last layer of ``rho``, which gives the embedding."""
         return self.rho[-1]
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def _embed(self, x: torch.Tensor) -> torch.Tensor:
         # x: (batch, n_neurons, max_slots)
         mask = (x != self.padding_value).to(x.dtype).unsqueeze(-1)
         h = self.phi(x.unsqueeze(-1))          # (batch, neurons, slots, width)

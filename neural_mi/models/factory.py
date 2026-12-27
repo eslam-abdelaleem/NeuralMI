@@ -6,7 +6,7 @@ that the build reads, so that a saved network is rebuilt as it was trained.
 """
 import inspect
 import warnings
-from typing import Any, Dict, Mapping, NamedTuple, Optional, Tuple
+from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Tuple
 
 import torch.nn as nn
 
@@ -244,6 +244,17 @@ def side_encoders(settings: Dict[str, Any]) -> Dict[str, SideEncoder]:
     return {'x': x, 'y': y or x}
 
 
+# The settings that ask for a second encoder, one for Y beside the encoder of X: the encoder of Y and its sizes.
+SECOND_ENCODER_SETTINGS = ('encoder_y', 'custom_encoder_y', 'hidden_dim_y', 'n_layers_y', 'embedding_dim_y')
+
+
+def second_encoder_settings(settings: Dict[str, Any]) -> List[str]:
+    """The settings of :data:`SECOND_ENCODER_SETTINGS` that ``settings`` set, in the order of that list. A setting is
+    unset where its value is None. One encoder for both sides (``use_shared_encoder``) cannot serve a call that sets
+    one of them."""
+    return [name for name in SECOND_ENCODER_SETTINGS if settings.get(name) is not None]
+
+
 def library_encoders(settings: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
     """The encoder of the library that embeds each side of the critic of ``settings``, as ``{side: (setting,
     encoder)}`` for the sides ``'x'`` and ``'y'``. ``setting`` is the setting that names the encoder of the side.
@@ -463,9 +474,7 @@ def _library_critic(critic: str, settings: Dict[str, Any],
                                    else spec_x['use_pretrained_weights']),
         'freeze_encoder': bool(settings.get('freeze_encoder_y')) if _own_y else spec_x['freeze_encoder'],
     }
-    _Y_KEYS = ('encoder_y', 'custom_encoder_y', 'hidden_dim_y',
-               'n_layers_y', 'embedding_dim_y')
-    _given_y = [k for k in _Y_KEYS if settings.get(k) is not None]
+    _given_y = second_encoder_settings(settings)
 
     use_shared_encoder = setting(settings, 'use_shared_encoder')
     if _given_y:

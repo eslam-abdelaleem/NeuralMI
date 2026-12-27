@@ -35,7 +35,7 @@ from neural_mi.places import setting_place, wrong_value
 from neural_mi.data.arrays import (float_tensor, plain_numbers, refuse_no_rows,
                                    refuse_values_that_are_no_numbers)
 from neural_mi.devices import check_device, get_device
-from neural_mi.models.factory import build_critic, check_model_settings
+from neural_mi.models.factory import build_critic, check_model_settings, library_encoders
 
 
 MODEL_EXTENSION = '.pt'
@@ -323,10 +323,14 @@ def extract_embeddings(
 
     # Rows with other channels than the rows of the training stop here. Some networks return values for them. The
     # scaling of the input repeats a row of one channel for every channel of the training. An encoder that flattens
-    # its rows reads the values of other channels in the place of its own.
+    # its rows reads the values of other channels in the place of its own. The MLP is the only encoder of the library
+    # that reads rows of more than four axes. The LRU returns values for one such row.
     sizes = {side: (bp.get(f'n_channels_{side}'), bp.get(f'input_dim_{side}')) for side in ('x', 'y')}
-    given = list(zip(x_t, *sizes['x'])) if pair else [(x_t, *sizes['x'])]
-    for rows, channels, values in given + [(y_t, *sizes['y'])]:
+    encoders = {side: name for side, (_, name) in library_encoders(bp).items()}
+    given = [('x', *part) for part in (zip(x_t, *sizes['x']) if pair else [(x_t, *sizes['x'])])]
+    for side, rows, channels, values in given + [('y', y_t, *sizes['y'])]:
+        if rows.ndim > 4 and encoders.get(side, 'mlp') != 'mlp':
+            raise another_form()
         if isinstance(channels, int) and isinstance(values, int) and not _has_trained_channels(rows, channels, values):
             raise another_form()
 

@@ -1,5 +1,6 @@
 # tests/test_cnn2d.py
-"""Tests for CNN2D encoder and 4-D input handling throughout the library."""
+"""Tests for CNN2D encoder and for rows of four axes or more throughout the library."""
+import re
 import warnings
 import numpy as np
 import pytest
@@ -640,6 +641,251 @@ class TestTheEncoderOfEachSide:
         with pytest.raises(ValueError, match=r"dimensionality\(channel_split_method='diagonal'\) needs H of 2 or more "
                                              r"in the shape \(N, C, H, W\). `x` has H=1."):
             nmi.dimensionality(image, channel_split_method='diagonal', show_progress=False)
+
+
+def _call(x, y, given=None, output=None, **model):
+    """The result of mi(), or of conditional_mi() with a third signal, on a small network, and the texts of the
+    warnings of the call."""
+    import neural_mi as nmi
+    function, third = (nmi.mi, {}) if given is None else (nmi.conditional_mi, {'given': given})
+    model = nmi.Model(**{'hidden_dim': 8, 'n_layers': 1, 'embedding_dim': 2, **model})
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result = function(x, y, **third, model=model, training=nmi.Training(max_epochs=2, batch_size=32), output=output,
+                          seed=0, device='cpu', show_progress=False)
+    return result, [str(w.message) for w in caught]
+
+
+def _numbers(result):
+    """Everything that a result records about its networks, as text, so that two results compare value by value."""
+    return result.repeats.astype(str).to_dict('list')
+
+
+def _as_windows(rows):
+    """The values of each channel of the rows on one axis, for rows of four axes or more."""
+    return rows.reshape(len(rows), rows.shape[1], -1) if rows.ndim > 3 else rows
+
+
+class TestAnImageAsWindows:
+    """The encoders of sequences and of sets read an image (N, C, H, W) as windows (N, C, H*W) with a warning. The
+    numbers are those of the same call on ``image.reshape(N, C, H * W)``."""
+
+    ENCODERS = ('gru', 'lstm', 'tcn', 'transformer', 'lru', 'deepsets')
+    IMAGE = np.random.default_rng(4).normal(size=(96, 2, 3, 4)).astype(np.float32)
+    OTHER = np.random.default_rng(5).normal(size=(96, 2, 4, 3)).astype(np.float32)
+    WINDOWS = np.random.default_rng(6).normal(size=(96, 2, 5)).astype(np.float32)
+
+    @pytest.mark.parametrize('encoder, place', [
+        (encoder, place) for encoder in ENCODERS for place in ('x', 'y', 'given', 'x and y')
+        if encoder not in ('gru', 'lstm') or 'x' not in place])
+    def test_the_numbers_are_those_of_the_windows_in_every_place(self, encoder, place):
+        """A call gives the warning about the first image. It counts the warning about a second one."""
+        signals = {'x': self.WINDOWS, 'y': self.OTHER.reshape(96, 3, 8)}
+        signals.update({'x': self.IMAGE, 'y': self.OTHER} if place == 'x and y' else {place: self.IMAGE})
+        image, said = _call(**signals, encoder=encoder)
+        windows, silent = _call(**{name: _as_windows(rows) for name, rows in signals.items()}, encoder=encoder)
+        assert _numbers(image) == _numbers(windows)
+        about = [[text for text in texts if 'received 4-D input' in text and 'shown once' not in text]
+                 for texts in (said, silent)]
+        own = 'encoder_y' if place == 'y' else 'encoder'
+        assert about == [[f"Model(encoder='{encoder}') received 4-D input of shape (96, 2, 3, 4). The encoder flattens "
+                          f"the spatial axes H and W. Model({own}='cnn2d') keeps them for data with a spatial "
+                          f"structure."], []]
+
+    @pytest.mark.parametrize('encoder', ['gru', 'lstm'])
+    def test_a_recurrent_encoder_refuses_the_image_of_the_side_that_names_it(self, encoder):
+        reason = "needs rows with a time axis. The call takes the rows of `{side}` as given, so they have none."
+        with pytest.raises(ValueError, match=rf"^Model\(encoder='{encoder}'\) {reason.format(side='x')}"):
+            _call(self.IMAGE, self.WINDOWS, encoder=encoder)
+        with pytest.raises(ValueError, match=rf"^Model\(encoder_y='{encoder}'\) {reason.format(side='y')}"):
+            _call(self.WINDOWS, self.IMAGE, encoder_y=encoder)
+
+    @pytest.mark.parametrize('settings', [
+        {'use_input_scaling': False, 'use_bias': False}, {'critic': 'hybrid', 'use_spectral_norm': False},
+        {'use_shared_encoder': True}, {'freeze_encoder': True}, {'use_variational': True}, {'use_decoder': True}],
+        ids=lambda settings: '-'.join(settings))
+    @pytest.mark.parametrize('encoder', ENCODERS)
+    def test_every_part_of_a_network_reads_the_image_as_windows(self, encoder, settings):
+        image, _ = _call(self.WINDOWS, self.IMAGE, encoder=encoder, **settings)
+        windows, _ = _call(self.WINDOWS, _as_windows(self.IMAGE), encoder=encoder, **settings)
+        assert _numbers(image) == _numbers(windows)
+
+    @pytest.mark.parametrize('encoder', ENCODERS)
+    def test_the_returned_embeddings_and_a_saved_network_are_those_of_the_windows(self, encoder, tmp_path):
+        import neural_mi as nmi
+        path = str(tmp_path / 'net.pt')
+        image, _ = _call(self.WINDOWS, self.IMAGE, encoder=encoder,
+                         output=nmi.Output(return_embeddings=True, save_best_model_path=path))
+        windows, _ = _call(self.WINDOWS, _as_windows(self.IMAGE), encoder=encoder,
+                           output=nmi.Output(return_embeddings=True))
+        for side in ('embeddings_x', 'embeddings_y'):
+            assert np.array_equal(image.get(side), windows.get(side))
+        extracted = nmi.extract_embeddings(path, self.WINDOWS, self.IMAGE)
+        assert np.allclose(extracted[1], image.get('embeddings_y'), atol=1e-6)
+
+
+class _AsItIs(torch.nn.Module):
+    """A class of the caller that keeps the sizes that it is built with and the shape of the rows that reach it."""
+    seen = []
+
+    def __init__(self, input_dim, embedding_dim, window_size, **settings):
+        super().__init__()
+        self.net = torch.nn.Linear(input_dim, embedding_dim)
+        self.sizes = (input_dim, window_size)
+
+    def forward(self, x):
+        self.seen.append((self.sizes, tuple(x.shape[1:])))
+        return self.net(x.flatten(1))
+
+
+class TestRowsOfMoreThanFourAxes:
+    """The MLP and the concat critic read each row of more than four axes as one flat vector, and the scaling of the
+    input reads the channels of the second axis. The numbers are those of the same call on the windows
+    ``x.reshape(len(x), x.shape[1], -1)``. Every other encoder of the library refuses such rows. An encoder of the
+    caller gets them as they are."""
+
+    X = np.random.default_rng(7).normal(size=(96, 2, 2, 3, 2)).astype(np.float32)
+    Y = np.random.default_rng(8).normal(size=(96, 1, 2, 2, 3)).astype(np.float32)
+    W = np.random.default_rng(9).normal(size=(96, 2, 2, 1, 3)).astype(np.float32)
+    SIX = np.random.default_rng(10).normal(size=(96, 1, 2, 2, 1, 3)).astype(np.float32)
+    ROWS = np.random.default_rng(11).normal(size=(96, 3)).astype(np.float32)
+    WINDOWS = np.random.default_rng(12).normal(size=(96, 2, 5)).astype(np.float32)
+    IMAGE = np.random.default_rng(13).normal(size=(96, 2, 3, 4)).astype(np.float32)
+
+    @staticmethod
+    def _both(*signals, given=None, **model):
+        """The numbers of a call on the rows and of the call on the windows."""
+        third = [{} if given is None else {'given': how(given)} for how in (lambda rows: rows, _as_windows)]
+        return (_numbers(_call(*signals, **third[0], **model)[0]),
+                _numbers(_call(*map(_as_windows, signals), **third[1], **model)[0]))
+
+    @pytest.mark.parametrize('scaling', [True, False])
+    @pytest.mark.parametrize('critic', ['separable', 'hybrid', 'concat'])
+    def test_the_numbers_are_those_of_the_windows_in_every_place(self, critic, scaling):
+        for x, y, w in ((self.X, self.ROWS, None), (self.ROWS, self.Y, None), (self.SIX, self.WINDOWS, None),
+                        (self.ROWS, self.ROWS[:, :2], self.W), (self.X, self.Y, self.W)):
+            rows, windows = self._both(x, y, given=w, critic=critic, use_input_scaling=scaling)
+            assert rows == windows, [part.shape for part in (x, y, w) if part is not None]
+
+    @pytest.mark.parametrize('settings', [
+        {'use_shared_encoder': True}, {'freeze_encoder': True}, {'use_variational': True}, {'n_layers': 0},
+        {'use_decoder': True}, {'use_decoder': True, 'decoder_output_activation_x': 'softmax',
+                                'decoder_output_activation_y': 'softmax'}], ids=lambda settings: '-'.join(settings))
+    def test_every_part_of_a_network_of_mlps_reads_such_rows(self, settings):
+        rows, windows = self._both(self.X, self.X[::-1].copy(), **settings)
+        assert rows == windows
+        if 'use_shared_encoder' not in settings:   # A difference has no shared encoder.
+            rows, windows = self._both(self.X, self.Y, given=self.W, **settings)
+            assert rows == windows
+
+    def test_the_returned_embeddings_and_a_saved_network_are_those_of_the_windows(self, tmp_path):
+        """A saved network reads the rows in both forms. Rows with another number of values are refused."""
+        import neural_mi as nmi
+        paths = [str(tmp_path / name) for name in ('rows.pt', 'windows.pt')]
+        found = [_call(x, y, output=nmi.Output(return_embeddings=True, save_best_model_path=path))[0]
+                 for x, y, path in zip((self.X, _as_windows(self.X)), (self.Y, _as_windows(self.Y)), paths)]
+        returned = [found[0].get(side) for side in ('embeddings_x', 'embeddings_y')]
+        assert all(np.array_equal(a, found[1].get(side)) for a, side in zip(returned, ('embeddings_x', 'embeddings_y')))
+        for path in paths:
+            for x, y in ((self.X, self.Y), (_as_windows(self.X), _as_windows(self.Y)), (self.X, _as_windows(self.Y))):
+                extracted = nmi.extract_embeddings(path, x, y)
+                assert all(np.allclose(a, b, atol=1e-6) for a, b in zip(extracted, returned))
+            for x in (self.X[:, :, :, :2], self.X.reshape(96, 1, 2, 2, 6)):
+                with pytest.raises(nmi.DataShapeError, match="trained on rows of X with 2 channels of 12 values and"):
+                    nmi.extract_embeddings(path, x, self.Y)
+
+    @pytest.mark.parametrize('encoder', ['cnn', 'gru', 'lstm', 'tcn', 'transformer', 'lru', 'deepsets'])
+    def test_an_encoder_of_windows_refuses_such_rows_with_the_shapes_that_it_reads(self, encoder):
+        """The message names the signal by its argument, the setting of its side and the way out."""
+        reads = r"windows of shape \(samples, channels, window\)" + (
+            '' if encoder == 'cnn' else r" and images of shape \(samples, channels, height, width\)")
+        for x, y, w, model, name, shape, own in (
+                (self.X, self.ROWS, None, {'encoder_y': 'mlp'}, 'x', (96, 2, 2, 3, 2), 'encoder'),
+                (self.WINDOWS, self.Y, None, {}, 'y', (96, 1, 2, 2, 3), 'encoder_y'),
+                (self.WINDOWS, self.ROWS, self.W, {'encoder_y': 'mlp'}, 'given', (96, 2, 2, 1, 3), 'encoder')):
+            if name == 'x' and encoder in ('gru', 'lstm'):
+                match = rf"^Model\(encoder='{encoder}'\) needs rows with a time axis."
+            else:
+                match = (rf"Model\(encoder='{encoder}'\) reads {reads}. The rows of `{name}` have the shape "
+                         rf"{re.escape(str(shape))}. Model\({own}='mlp'\) reads the values of each row as one flat "
+                         rf"row.$")
+            with pytest.raises(ValueError, match=match):
+                _call(x, y, given=w, encoder=encoder, **model)
+
+    @pytest.mark.parametrize('encoder', ['cnn2d', 'resnet18'])
+    def test_an_encoder_of_images_refuses_such_rows(self, encoder):
+        if encoder == 'resnet18':
+            pytest.importorskip('torchvision')
+        for x, y, w, model, name in ((self.X, self.ROWS, None, {'encoder_y': 'mlp'}, 'x'),
+                                     (self.IMAGE, self.Y, None, {}, 'y'),
+                                     (self.IMAGE, self.ROWS, self.W, {'encoder_y': 'mlp'}, 'given')):
+            shape = re.escape(str({'x': x, 'y': y, 'given': w}[name].shape))
+            match = (rf"^Model\(encoder='{encoder}'\) reads images, rows of shape \(samples, channels, height, "
+                     rf"width\). The rows of `{name}` are of the shape {shape}")
+            with pytest.raises(ValueError, match=match):
+                _call(x, y, given=w, encoder=encoder, **model)
+
+    def test_an_encoder_of_the_caller_gets_the_rows_as_they_are(self):
+        """The class gets the number of the values of a row and those of one channel, and the rows with their axes. The
+        channels of the second axis are scaled."""
+        _AsItIs.seen.clear()
+        result, _ = _call(self.X, self.Y, custom_encoder=_AsItIs, use_decoder=True)
+        assert set(_AsItIs.seen) == {((24, 12), (2, 2, 3, 2)), ((12, 12), (1, 2, 2, 3))}
+        assert np.isfinite(result.estimate) and np.isfinite(result.get('decoder_recon_loss'))
+        # The estimate does not depend on the units of a channel, because each channel is divided by its own scale.
+        units = np.array([3.0, 0.2], dtype=np.float32).reshape(1, 2, 1, 1, 1)
+        other, _ = _call(self.X * units, self.Y, custom_encoder=_AsItIs, use_decoder=True)
+        assert other.get('test_mi') == pytest.approx(result.get('test_mi'), rel=1e-3)
+
+    def test_a_critic_of_the_caller_gets_the_rows_as_they_are(self):
+        seen = []
+
+        def recipe(input_dim_x, input_dim_y, n_channels_x, window_size_x):
+            seen.append((input_dim_x, input_dim_y, n_channels_x, window_size_x))
+            return _Scores(input_dim_x, input_dim_y)
+        result, _ = _call(self.X, self.Y, custom_critic=recipe)
+        assert np.isfinite(result.get('test_mi')) and seen == [(24, 12, 2, 12)]
+
+    def test_the_transforms_and_the_augmentations_act_on_the_axes_of_the_rows(self):
+        """A transform of Preprocessing reads the channels of the second axis. An augmentation gets the rows with
+        their axes, and the augmentations of images are skipped with a warning."""
+        import neural_mi as nmi
+        shapes = []
+
+        def custom(batch):
+            shapes.append(tuple(batch.shape[1:]))
+            return batch
+        run = lambda **settings: nmi.mi(self.X, self.ROWS, model=nmi.Model(hidden_dim=8, n_layers=1, embedding_dim=2),
+                                        seed=0, device='cpu', show_progress=False, **settings)
+        with pytest.warns(UserWarning, match="The rows have 5 axes, so the spatial augmentations are skipped"):
+            result = run(training=nmi.Training(max_epochs=1, batch_size=32, augmentation_params_x={
+                'random_flip_vertical': True, 'channel_dropout': True, 'gaussian_noise': True, 'custom': custom}))
+        assert np.isfinite(result.get('test_mi')) and set(shapes) == {(2, 2, 3, 2)}
+        for transform in ('std', 'copula', 'zca'):
+            result = run(training=nmi.Training(max_epochs=1, batch_size=32),
+                         preprocessing=nmi.Preprocessing(channel_transform=transform))
+            assert np.isfinite(result.get('test_mi'))
+
+    def test_dimensionality_reads_two_signals_of_such_rows_and_splits_the_channels_of_one(self):
+        import neural_mi as nmi
+        run = lambda *signals: nmi.dimensionality(
+            *signals, reference_dim=2, embedding_dims=[1], n_restarts=1, seed=0, device='cpu', show_progress=False,
+            model=nmi.Model(hidden_dim=8, n_layers=1), training=nmi.Training(max_epochs=2, batch_size=32))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            assert _numbers(run(self.X, self.Y)) == _numbers(run(_as_windows(self.X), _as_windows(self.Y)))
+            assert _numbers(run(self.X)) == _numbers(run(_as_windows(self.X)))
+        with pytest.raises(ValueError, match=r"needs at least 2 channels. `x` has the shape \(96, 1, 2, 2, 3\)"):
+            run(self.Y)
+
+    @pytest.mark.parametrize('estimator', ['ksg', 'gaussian'])
+    def test_an_estimator_without_a_network_reads_each_row_as_one_flat_vector(self, estimator):
+        import neural_mi as nmi
+        x, y = self.X[:, :, :, :1, :1], self.Y[:, :, :1]
+        run = lambda *signals: nmi.mi(*signals, estimator=nmi.Estimator(estimator), show_progress=False, seed=0)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            assert run(x, y).estimate == run(x.reshape(96, -1), y.reshape(96, -1)).estimate
 
 
 class TestAnEncoderOfImagesInAFunctionOverTime:

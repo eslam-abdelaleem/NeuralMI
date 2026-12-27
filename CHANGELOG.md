@@ -65,6 +65,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: an encoder of windows reads an image as windows, the MLP and the concat critic read rows of more than four axes, and a setting of the second half gives each half of `dimensionality(x)` an encoder of its own (F-103)
+
+- The step repairs R142, R151 and R189.
+- `Model(encoder=...)` with `'deepsets'`, `'lru'`, `'tcn'` or `'transformer'` runs on an image. The encoder reads the `H*W` values of each channel as one window, as the warning says. The call stopped with an error of torch before.
+- `Model(encoder='mlp')` and `Model(critic='concat')` run on rows of more than four axes. The estimate is that of the windows `x.reshape(len(x), x.shape[1], -1)`. Every other encoder of the library refuses such rows with a message that names the shapes that it reads.
+- `nmi.dimensionality(x, model=nmi.Model(hidden_dim_y=16))` runs for any number of channels. A setting of the second half gives each half an encoder of its own, with a warning. The settings are `encoder_y`, `custom_encoder_y`, `hidden_dim_y`, `n_layers_y` and `embedding_dim_y`. The call stopped when the two halves had the same number of channels.
+- `result.settings['use_shared_encoder']` of `dimensionality(x)` contains the value of each configuration of a grid, as in `[True, False]`.
+
 ### Fixed: spike times below 0 run, a cap that drops no spike gives no warning, KSG runs on rows that never vary, time stamps with jitter draw the offsets of exact ones and the rigorous correction leaves out a chunk with too few rows (F-102)
 
 - The step repairs R5, R12, R146, R205, R234 and R253.

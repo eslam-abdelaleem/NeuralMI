@@ -212,18 +212,27 @@ def _dataset(task: Task, device):
 
 
 def _check_image_rows(side: str, name: str, encoder, shape: Tuple[int, ...], stream: Optional[str] = None) -> None:
-    """Check rows of four axes (N, C, H, W) against the encoder of the library that embeds them. ``side`` is the
-    side of the critic that the encoder embeds, ``'x'`` or ``'y'``, and ``name`` is the setting that names the
+    """Check rows of four axes (N, C, H, W) or more against the encoder of the library that embeds them. ``side`` is
+    the side of the critic that the encoder embeds, ``'x'`` or ``'y'``, and ``name`` is the setting that names the
     encoder. ``stream`` is the stream of the call that gives the rows, the side itself when None. The encoder of X
     also embeds the third signal of a quantity of three signals, so the message names the signal of the rows.
 
-    An encoder whose class has image_input reads such rows. One that reads its input as a rectangle of known axes
-    (needs_rectangular_input) and no image cannot guess them, so it refuses the rows. Any other encoder expects
-    3-D input and warns, because it fails at its first batch.
+    An encoder whose class has image_input reads rows of four axes. One that reads its input as a rectangle of known
+    axes (needs_rectangular_input) and no image cannot guess them, so it refuses the rows. Any other encoder reads the
+    H*W values of each channel as one window (models.embeddings._WindowEncoder), so the call warns and runs. The MLP
+    reads rows of more than four axes as flat vectors. Every other encoder refuses them.
     """
     cls = encoder_class(str(encoder))
     own = 'encoder' if side == 'x' else 'encoder_y'
     stream = side if stream is None else stream
+    if cls is not None and len(shape) > 4 and encoder != 'mlp':
+        windows = "windows of shape (samples, channels, window)"
+        images = "images of shape (samples, channels, height, width)"
+        reads = images if cls.needs_image else windows if cls.needs_rectangular_input else f"{windows} and {images}"
+        raise ValueError(
+            f"Model({name}='{encoder}') reads {reads}. The rows of {signal_name(stream)} have the shape {shape}. "
+            f"Model({own}='mlp') reads the values of each row as one flat row."
+        )
     if cls is not None and cls.needs_rectangular_input and not cls.image_input:
         raise ValueError(
             f"Model({name}='{encoder}') reads no images. The rows of {signal_name(stream)} have the shape {shape}. "
@@ -240,16 +249,15 @@ def _check_image_rows(side: str, name: str, encoder, shape: Tuple[int, ...], str
 
 
 def _flat_size(rows) -> int:
-    """The number of the values of one row: the channels times the values of a channel, and the channels times the
-    height times the width of an image."""
-    return rows.shape[1] * rows.shape[2] * (rows.shape[3] if rows.ndim == 4 else 1)
+    """The number of the values of one row, over all its axes."""
+    return rows.shape[1:].numel()
 
 
 def _input_sizes(dataset, settings: Dict[str, Any], roles: Roles = PAIR) -> Dict[str, Any]:
     """The sizes of the inputs of the network: the channels and the flat size of each side (:func:`_flat_size`), and
     the height and the width of an image. The critic and its saved file read them beside the settings.
 
-    The rows of four axes of each signal are checked against the encoder of the library that embeds them
+    The rows of four axes or more of each signal are checked against the encoder of the library that embeds them
     (:func:`_check_image_rows`). ``roles`` names the streams of the call that the term reads as X and as Y, so that
     a message names the signal of the rows. The encoder of X embeds every part of X.
     """
@@ -257,7 +265,7 @@ def _input_sizes(dataset, settings: Dict[str, Any], roles: Roles = PAIR) -> Dict
     encoders = library_encoders(settings)
 
     def check(side: str, stream: str, rows) -> None:
-        if rows.ndim == 4 and side in encoders:
+        if rows.ndim >= 4 and side in encoders:
             _check_image_rows(side, *encoders[side], tuple(rows.shape), stream=stream)
 
     if isinstance(dataset.x_data, tuple):

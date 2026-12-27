@@ -223,6 +223,10 @@ class TestADecoderOnImages:
         # broadcast in torch, and the loss would then compare each image with the reconstruction of every row.
         line = torch.arange(4.0).reshape(4, 1, 1, 1).expand(4, 1, 1, 8)
         assert Trainer._decoder_loss(line.flatten(2), line, 'linear').item() == 0.0
+        # A row of more than four axes against the values of each channel on one axis.
+        row = torch.randn(4, 2, 3, 1, 5)
+        assert Trainer._decoder_loss(row.reshape(4, 2, 15) + 1.0, row, 'linear').item() == pytest.approx(1.0)
+        assert Trainer._decoder_loss(row.reshape(4, 2, 15), row, 'linear').item() == 0.0
         one_hot = torch.nn.functional.one_hot(torch.randint(0, 2, (4, 3, 5)), 2).permute(0, 3, 1, 2).float()
         uniform = torch.full((4, 2, 15), 0.5)
         assert Trainer._decoder_loss(uniform, one_hot, 'softmax').item() == pytest.approx(np.log(2))

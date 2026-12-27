@@ -163,7 +163,7 @@ Every seed comes from three things (`neural_mi/seeds.py`): the call's `seed`, th
 
 ### Tensors are three-dimensional
 
-Inside the library, every stream is `(n_samples, n_channels, window)`. Unwindowed 2-D input gains a trailing axis of 1. Image-like 4-D input passes through unchanged.
+Inside the library, every stream is `(n_samples, n_channels, window)`. Unwindowed 2-D input gains a trailing axis of 1. Image-like 4-D input and rows of more than four axes pass through unchanged. The second axis of such rows has the channels. The MLP and the concat critic flatten each row.
 
 ### Blocked splits
 
@@ -228,7 +228,7 @@ The options of an estimator are the arguments of its function. Each option is a 
 
 ### An encoder
 
-An encoder is a subclass of `BaseEncoder` (`neural_mi/models/embeddings.py`) that maps its input to an array of shape `(batch, embedding_dim)`. Declare in its `settings` the `Model` settings that it reads, each a keyword of its `__init__`. Set the class attributes that describe it: `input_style`, `zero_preserving`, `image_input`, `needs_image`, `needs_time_axis`, `hidden_dim_list`, `needs_rectangular_input` and `has_pretrained_weights`. An encoder that `Model(freeze_encoder=True)` should freeze only in part names that part in a property `frozen_part`. Register the class under its name in `ENCODERS` at the end of the module. `check_encoders` and `MODEL_SETTINGS` read the table. `models.factory.library_encoders` gives the encoder of the library that embeds each side of the critic of a call. The checks of the rows of each side read it (`engine._prepare` and `analysis.task._input_sizes`). If the encoder has a decoder of its own, register the decoder in `DECODERS` at the end of `neural_mi/models/decoders.py`. The decoder names the settings that it reads in `reads`. Add any new setting to `BASE_PARAMS_SCHEMA` and give it a `default_of` default.
+An encoder is a subclass of `BaseEncoder` (`neural_mi/models/embeddings.py`) that maps its input to an array of shape `(batch, embedding_dim)`. Declare in its `settings` the `Model` settings that it reads, each a keyword of its `__init__`. Set the class attributes that describe it: `input_style`, `zero_preserving`, `image_input`, `needs_image`, `needs_time_axis`, `hidden_dim_list`, `needs_rectangular_input` and `has_pretrained_weights`. An encoder that `Model(freeze_encoder=True)` should freeze only in part names that part in a property `frozen_part`. An encoder of windows subclasses `_WindowEncoder` and embeds the windows in `_embed`. An image `(N, C, H, W)` then reaches it as windows `(N, C, H*W)`. Register the class under its name in `ENCODERS` at the end of the module. `check_encoders` and `MODEL_SETTINGS` read the table. `models.factory.library_encoders` gives the encoder of the library that embeds each side of the critic of a call. The checks of the rows of each side read it (`engine._prepare` and `analysis.task._input_sizes`). If the encoder has a decoder of its own, register the decoder in `DECODERS` at the end of `neural_mi/models/decoders.py`. The decoder names the settings that it reads in `reads`. Add any new setting to `BASE_PARAMS_SCHEMA` and give it a `default_of` default.
 
 ### A critic
 

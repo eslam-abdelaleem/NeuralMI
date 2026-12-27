@@ -486,15 +486,35 @@ def test_rows_with_other_channels_than_the_rows_of_the_training_are_refused(tmp_
             nmi.extract_embeddings(path, other_x, other_y)
 
 
-@pytest.mark.parametrize('scaling, rows', [(True, (5, 3, 2, 3)), (False, (5, 18))])
-def test_a_row_that_stops_an_encoder_in_torch_stops_the_call_with_the_form_of_both(tmp_path, scaling, rows):
+@pytest.mark.parametrize('encoder, scaling, rows', [('mlp', True, (5, 3, 7)), ('lru', False, (5, 18))])
+def test_a_row_that_stops_an_encoder_in_torch_stops_the_call_with_the_form_of_both(tmp_path, encoder, scaling, rows):
     """An encoder stops in torch on rows that it cannot read, with an error about their sizes or about their axes.
-    The LRU reads one row of the first shape and stops on five. It stops on the second shape with an IndexError.
-    Each of them stops the call with the message of the library."""
-    path = _network_of_windows(tmp_path, 'lru', scaling)
+    The MLP stops on windows of 7 values with a RuntimeError, because it was trained on windows of 6. The LRU stops
+    on flat rows with an IndexError. Each of them stops the call with the message of the library."""
+    path = _network_of_windows(tmp_path, encoder, scaling)
     with pytest.raises(nmi.DataShapeError, match="cannot read rows of the shapes .* It was trained on rows of X with "
                                                  "3 channels of 6 values"):
-        nmi.extract_embeddings(path, torch.randn(5, 3, 6).reshape(rows), torch.randn(5, 2, 6))
+        nmi.extract_embeddings(path, torch.randn(rows), torch.randn(5, 2, 6))
+
+
+@pytest.mark.parametrize('encoder', ['cnn', 'gru', 'tcn', 'transformer', 'lru', 'deepsets'])
+def test_a_network_with_an_encoder_of_windows_refuses_rows_of_more_than_four_axes(tmp_path, encoder):
+    """The call refuses one such row as it refuses five. The LRU returns an array of another form for one row of the
+    first shape, and DeepSets reads rows of the second shape as windows of 6 values."""
+    path = _network_of_windows(tmp_path, encoder, True)
+    for n_rows in (1, 5):
+        for shape in ((3, 1, 2, 3), (3, 6, 1, 1)):
+            with pytest.raises(nmi.DataShapeError, match="cannot read rows of the shapes .* It was trained on rows of "
+                                                         "X with 3 channels of 6 values"):
+                nmi.extract_embeddings(path, torch.randn(n_rows, *shape), torch.randn(n_rows, 2, 6))
+
+
+def test_an_encoder_of_sequences_reads_an_image_as_the_windows_of_its_training(tmp_path):
+    """The network was trained on windows of 6 values. An image of 2 by 3 pixels has 6 values for each channel."""
+    path = _network_of_windows(tmp_path, 'lru', True)
+    windows, rows_y = torch.randn(5, 3, 6), torch.randn(5, 2, 6)
+    found, expected = (nmi.extract_embeddings(path, x, rows_y)[0] for x in (windows.reshape(5, 3, 2, 3), windows))
+    assert np.array_equal(found, expected)
 
 
 def test_rows_of_one_axis_are_refused_with_the_form_of_the_training(tmp_path):

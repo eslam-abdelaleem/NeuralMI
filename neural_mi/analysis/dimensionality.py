@@ -24,7 +24,7 @@ import torch
 
 from neural_mi.analysis.assemble import convert_record, embedding_values, network_estimate, network_values
 from neural_mi.analysis.estimate import produced, grid_tasks, pair_plan, stream_records
-from neural_mi.analysis.grid import merge_grid_values, split_grid
+from neural_mi.analysis.grid import grid_settings, merge_grid_values, split_grid
 from neural_mi.units import units_of
 from neural_mi.defaults import setting
 from neural_mi.estimators import has_log_n_ceiling
@@ -36,7 +36,8 @@ from neural_mi.messages import logger, signal_name, user_stacklevel, warn_ignore
 from neural_mi.places import listed_as, wrong_value
 from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import encoder_class
-from neural_mi.models.factory import image_decoders, library_encoders
+from neural_mi.models.factory import (SECOND_ENCODER_SETTINGS, image_decoders, library_encoders,
+                                      second_encoder_settings)
 from neural_mi.training.epochs import held_out_falls_short
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import ensure_cpu
@@ -480,8 +481,8 @@ def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dic
     if 'patience' not in user_set:
         out['patience'] = 50
     if 'use_shared_encoder' not in user_set:
-        # Two halves of one recording can share an encoder; X and Y need not.
-        out['use_shared_encoder'] = not has_y
+        # Two halves of one recording share an encoder unless a setting asks for a second one. X and Y share none.
+        out['use_shared_encoder'] = not has_y and not second_encoder_settings(params)
     return out
 
 
@@ -844,18 +845,18 @@ def check_dimensionality_settings(call) -> None:
     # an encoder of its own, as in mi().
     if call.data('y') is not None:
         return
-    _bp = call.settings
-    _y_side = [k for k in ('encoder_y', 'custom_encoder_y',
-                           'hidden_dim_y', 'n_layers_y', 'embedding_dim_y')
-               if _bp.get(k) is not None]
-    if _y_side:
-        warnings.warn(
-            f"Model({_y_side[0]}=...) was set for dimensionality(). Its two "
-            f"sides are two halves of the same recording. An encoder that differs "
-            f"between the halves makes the curve hard to interpret. Leave the settings of the second half "
-            f"unset unless you mean the halves to be encoded differently.",
-            UserWarning, stacklevel=user_stacklevel()
-        )
+    # The settings of the call are read first and then those of every configuration of its grid. The call warns once.
+    for params in (call.settings, *grid_settings(call.settings, call.grid, SECOND_ENCODER_SETTINGS)):
+        given = second_encoder_settings(params)
+        if given:
+            warnings.warn(
+                f"Model({given[0]}=...) was set for dimensionality(). Its two "
+                f"sides are two halves of the same recording. An encoder that differs "
+                f"between the halves makes the curve hard to interpret. Leave the settings of the second half "
+                f"unset unless you mean the halves to be encoded differently.",
+                UserWarning, stacklevel=user_stacklevel()
+            )
+            return
 
 
 # ---------------------------------------------------------------------------

@@ -780,3 +780,98 @@ class TestARestartThatFailed:
                                         seed=0)
         found = result.details[0]['embeddings_at_reported_dim'][0]
         assert found['embeddings_x'][0, 0] == order.index(1.0)
+
+
+class _OwnEncoder(torch.nn.Module):
+    """An encoder of the caller, one linear layer on the flat row."""
+
+    def __init__(self, input_dim, hidden_dim, embedding_dim, n_layers):
+        super().__init__()
+        self.net = torch.nn.Linear(input_dim, embedding_dim)
+
+    def forward(self, x):
+        return self.net(x.flatten(1))
+
+
+class TestASettingOfTheSecondHalf:
+    """Without ``y`` the two halves of X share one encoder by default. A setting that asks for a second encoder gives
+    each half an encoder of its own, whether the halves have one width (4 channels) or two (3 channels)."""
+
+    OF_THE_SECOND_HALF = {'encoder_y': 'mlp', 'custom_encoder_y': _OwnEncoder, 'hidden_dim_y': 16, 'n_layers_y': 2,
+                          'embedding_dim_y': 3}
+
+    @staticmethod
+    def _call(n_channels, grid=None, **model):
+        """The result and the warnings about the two halves of a call on ``n_channels`` channels."""
+        x = _data()[0][:200, :n_channels]
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = nmi.dimensionality(
+                x, model=nmi.Model(**{'hidden_dim': 8, 'n_layers': 1, **model}), sweep_grid=grid, n_restarts=1,
+                reference_dim=2, embedding_dims=[1], channel_split_method='spatial', seed=0, device='cpu',
+                training=nmi.Training(max_epochs=2, batch_size=64), show_progress=False)
+        return result, [str(w.message) for w in caught if 'two halves of the same recording' in str(w.message)]
+
+    @staticmethod
+    def _recorded(value):
+        """The form of a setting in the record of a call. The record names a class by its module and its name."""
+        return f'{__name__}.{value.__name__}' if isinstance(value, type) else value
+
+    @staticmethod
+    def _numbers(result, config_id=0):
+        """The two values of every network of one configuration, in the order of the networks."""
+        rows = result.repeats[result.repeats['config_id'] == config_id]
+        return rows[['test_mi', 'train_mi']].to_numpy().tolist()
+
+    def test_the_settings_are_those_that_the_critic_refuses_beside_a_shared_encoder(self):
+        from neural_mi.models.factory import SECOND_ENCODER_SETTINGS, build_critic
+        assert set(SECOND_ENCODER_SETTINGS) == set(self.OF_THE_SECOND_HALF)
+        sizes = dict(input_dim_x=2, input_dim_y=2, n_channels_x=2, n_channels_y=2, use_shared_encoder=True)
+        for name, value in self.OF_THE_SECOND_HALF.items():
+            with pytest.raises(ValueError, match=rf"Model\({name}=...\) was set with Model\(use_shared_encoder=True\)"):
+                build_critic('hybrid', {**sizes, name: value})
+
+    @pytest.mark.parametrize('n_channels', [3, 4])
+    @pytest.mark.parametrize('name', list(OF_THE_SECOND_HALF))
+    def test_the_call_runs_with_an_encoder_for_each_half_and_says_so(self, name, n_channels):
+        value = self.OF_THE_SECOND_HALF[name]
+        result, [message] = self._call(n_channels, **{name: value})
+        assert message.startswith(f'Model({name}=...) was set for dimensionality().')
+        assert result.settings['use_shared_encoder'] is False
+        assert result.settings[name] == self._recorded(value)
+        # The networks are those of a call that asks for two encoders.
+        asked, _ = self._call(n_channels, **{name: value, 'use_shared_encoder': False})
+        assert self._numbers(result) == self._numbers(asked)
+
+    @pytest.mark.parametrize('name', list(OF_THE_SECOND_HALF))
+    def test_a_shared_encoder_that_the_caller_asks_for_is_refused_beside_it(self, name):
+        with pytest.raises(ValueError, match=rf"Model\({name}=...\) was set with Model\(use_shared_encoder=True\)"):
+            self._call(4, **{name: self.OF_THE_SECOND_HALF[name], 'use_shared_encoder': True})
+
+    def test_the_halves_share_one_encoder_without_such_a_setting(self):
+        default, said = self._call(4)
+        shared, _ = self._call(4, use_shared_encoder=True)
+        separate, _ = self._call(4, use_shared_encoder=False)
+        assert said == [] and default.settings['use_shared_encoder'] is True
+        assert self._numbers(default) == self._numbers(shared) != self._numbers(separate)
+
+    @pytest.mark.parametrize('n_channels', [3, 4])
+    @pytest.mark.parametrize('name, values, shared', [
+        ('hidden_dim_y', [8, 16], False), ('hidden_dim_y', [None, 16], [True, False]),
+        ('hidden_dim_y', [16, None], [False, True]), ('hidden_dim_y', [None], True),
+        ('n_layers_y', [None, 0], [True, False]), ('encoder_y', ['mlp', None], [False, True]),
+        ('custom_encoder_y', [None, _OwnEncoder], [True, False])])
+    def test_each_configuration_of_a_grid_is_the_call_with_its_value(self, name, values, shared, n_channels):
+        result, said = self._call(n_channels, grid={name: values})
+        assert result.settings['use_shared_encoder'] == shared
+        assert result.settings[name] == [self._recorded(value) for value in values]
+        assert [message.split(' was set')[0] for message in said] == [f'Model({name}=...)'] * (shared is not True)
+        for config_id, value in enumerate(values):
+            alone, _ = self._call(n_channels, **({} if value is None else {name: value}))
+            assert self._numbers(result, config_id) == self._numbers(alone), value
+
+    def test_the_two_signals_of_a_call_with_y_keep_their_two_encoders(self):
+        x, y = _data()
+        settings = dict(SMALL, model=nmi.Model(hidden_dim=16, hidden_dim_y=8), seed=0)
+        result = nmi.dimensionality(x[:200], y[:200], **settings)
+        assert result.settings['use_shared_encoder'] is False
