@@ -21,7 +21,7 @@ class TestNamedVariables:
 
     def test_no_names_leaves_params_clean(self):
         """Omitting names does not add spurious keys to result.settings."""
-        x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
+        x, y, _ = nmi.generators.generate_correlated_gaussians(N, n_channels=2, mi=0.5)
         r = nmi.mi(x, y, model=_MODEL, training=_training(), n_workers=1)
         assert 'channel_names_x' not in r.settings
 

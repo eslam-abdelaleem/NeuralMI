@@ -115,7 +115,7 @@ def build(record):
                     def estimate():
                         out = nmi.mi(Xv(), make(), window_size=0.01, lag=lag, estimator=nmi.Estimator('gaussian'), **QUIET)
                         row = out.dataframe.iloc[0]
-                        n = out.details[int(row['config_id'])].get('n_samples')
+                        n = out.details[int(row['config_id'])].get('n_rows')
                         return f"{n} rows, {float(row['estimate_mean']):.5f}"
                     one(record, f"mi at a lag | {kind} | {second} | lag {lag:g}", estimate)
         # functions over time and pairs on continuous signals
@@ -153,7 +153,7 @@ def build(record):
         def estimate():
             out = nmi.mi(x[:, None], y[:, None], window_size=1, lag=lag, estimator=nmi.Estimator('gaussian'), **QUIET)
             row = out.dataframe.iloc[0]
-            return f"{out.details[int(row['config_id'])].get('n_samples')} rows, {float(row['estimate_mean']):.5f}"
+            return f"{out.details[int(row['config_id'])].get('n_rows')} rows, {float(row['estimate_mean']):.5f}"
         one(record, f"mi at a lag | plain arrays | lag {lag}", estimate)
 
 

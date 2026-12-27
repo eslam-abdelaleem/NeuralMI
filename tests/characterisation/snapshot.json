@@ -8279,7 +8279,7 @@
     ]
    },
    "details": {
-    "0.n_samples": 898,
+    "0.n_rows": 898,
     "0.trainings.device": [
      "cpu",
      "cpu"
@@ -11104,7 +11104,7 @@
     ]
    },
    "details": {
-    "0.n_samples": 898,
+    "0.n_rows": 898,
     "0.trainings.band_first_epoch": [
      0,
      0
@@ -12893,7 +12893,7 @@
     ]
    },
    "details": {
-    "0.n_samples": 897,
+    "0.n_rows": 897,
     "0.trainings.band_first_epoch": [
      0,
      0
@@ -16838,7 +16838,7 @@
     ]
    },
    "details": {
-    "0.n_samples": 897,
+    "0.n_rows": 897,
     "0.trainings.band_first_epoch": [
      0,
      0
@@ -17077,7 +17077,7 @@
     ]
    },
    "details": {
-    "0.n_samples": 448,
+    "0.n_rows": 448,
     "0.trainings.band_first_epoch": [
      0,
      0,

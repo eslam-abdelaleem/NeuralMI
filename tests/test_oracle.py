@@ -29,7 +29,7 @@ def _past(name, k=K):
 
 @pytest.fixture(scope='module')
 def oracle():
-    return LatentGaussian.shared(dims={'x': 4, 'y': 4, 'w': 4}, latent_dim=2, phi=0.9, seed=0)
+    return LatentGaussian.shared(n_channels={'x': 4, 'y': 4, 'w': 4}, latent_dim=2, phi=0.9, seed=0)
 
 
 class TestOracleIdentities:
@@ -120,7 +120,7 @@ class TestOracleSampling:
         assert np.abs(empirical - exact).max() < 0.05
 
     def test_convenience_returns_data_and_oracle(self):
-        data, o = generate_shared_latent_gaussian(n_samples=300, dims={'x': 3, 'y': 3}, seed=2)
+        data, o = generate_shared_latent_gaussian(n_samples=300, n_channels={'x': 3, 'y': 3}, seed=2)
         assert data['x'].shape == (300, 3)
         assert isinstance(o, LatentGaussian)
         assert o.exact([('x', 0)], [('y', 0)]) > 0
@@ -138,7 +138,7 @@ class TestOracleSampling:
 
     def test_convenience_appends_latents_when_asked(self):
         data, o, latent = generate_shared_latent_gaussian(
-            n_samples=300, dims={'x': 3, 'y': 3}, latent_dim=2, seed=2, return_latents=True)
+            n_samples=300, n_channels={'x': 3, 'y': 3}, latent_dim=2, seed=2, return_latents=True)
         assert data['x'].shape == (300, 3)
         assert latent.shape == (300, 2)
         assert isinstance(o, LatentGaussian)
@@ -148,7 +148,7 @@ class TestOracleSNR:
 
     def test_snr_matches_the_covariance_it_summarises(self, oracle):
         snr = oracle.snr('x')
-        assert snr.shape == (oracle.dim('x'),)
+        assert snr.shape == (oracle.n_channels['x'],)
         signal = np.diag(oracle.proj['x'] @ oracle.Sigma_Z @ oracle.proj['x'].T)
         assert np.allclose(snr, signal / oracle.noise['x'] ** 2)
 
@@ -159,7 +159,7 @@ class TestOracleSNR:
         assert np.allclose(empirical, oracle.snr('x'), rtol=0.1)
 
     def test_snr_is_infinite_without_observation_noise(self):
-        o = LatentGaussian.shared(dims={'x': 3, 'y': 3}, noise=0.0)
+        o = LatentGaussian.shared(n_channels={'x': 3, 'y': 3}, noise=0.0)
         assert np.all(np.isinf(o.snr('x')))
 
     def test_snr_rejects_an_unknown_process(self, oracle):
@@ -182,13 +182,13 @@ class TestOracleErrors:
             LatentGaussian.shared(phi=1.0)
 
     def test_single_process_has_no_default_pair(self):
-        o = LatentGaussian.shared(dims={'x': 4})
+        o = LatentGaussian.shared(n_channels={'x': 4})
         with pytest.raises(ValueError, match="single process"):
             o.block_mi(5)
 
     def test_noise_dict_must_cover_every_process(self):
         with pytest.raises(ValueError, match="missing entries"):
-            LatentGaussian.shared(dims={'x': 4, 'y': 4}, noise={'x': 1.0})
+            LatentGaussian.shared(n_channels={'x': 4, 'y': 4}, noise={'x': 1.0})
 
 
 def _directed():
@@ -348,14 +348,14 @@ class TestChannelsWithoutObservationNoise:
     @pytest.mark.parametrize('noise', [0.0, 1e-12])
     @pytest.mark.parametrize('n_channels', [3, 8])
     def test_combinations_of_one_another_are_refused(self, n_channels, noise):
-        o = LatentGaussian.shared(dims={'x': n_channels, 'y': n_channels}, noise=noise)
+        o = LatentGaussian.shared(n_channels={'x': n_channels, 'y': n_channels}, noise=noise)
         for call in (lambda: o.exact([('x', 0)], [('y', 0)]), lambda: o.exact(_past('x', 3), [('y', 0)]),
                      lambda: o.storage_transfer('y', 'x'), o.mi_rate, lambda: o.block_mi(2)):
             _refused(call, "channels without observation noise, or with noise far below their signal, are combinations "
                            "of one another", np.linalg.LinAlgError)
 
     def test_one_channel_of_each_process_has_the_value_of_its_correlation(self):
-        o = LatentGaussian.shared(dims={'x': 1, 'y': 1}, latent_dim=2, noise=0.0)
+        o = LatentGaussian.shared(n_channels={'x': 1, 'y': 1}, latent_dim=2, noise=0.0)
         (p,), (q,) = o.proj['x'], o.proj['y']
         expected = -0.5 * np.log2(1 - (p @ q) ** 2 / (p @ p) / (q @ q))
         assert o.exact([('x', 0)], [('y', 0)]) == pytest.approx(expected)
@@ -401,8 +401,8 @@ class TestTheValuesOfTheArguments:
     def test_a_model_without_a_meaning_is_refused_by_name(self, arguments, message):
         _refused(lambda: LatentGaussian(**{'Phi': np.eye(2) / 2, 'proj': {'x': np.eye(2)}, **arguments}), message)
 
-    @pytest.mark.parametrize('name, value', [('dims', {'x': 2.5}), ('dims', [2, 2]), ('latent_dim', 0), ('phi', np.nan),
-                                             ('coupling', np.inf), ('seed', -1)])
+    @pytest.mark.parametrize('name, value', [('n_channels', {'x': 2.5}), ('n_channels', [2, 2]), ('latent_dim', 0),
+                                             ('phi', np.nan), ('coupling', np.inf), ('seed', -1)])
     def test_an_argument_of_shared_without_a_meaning_is_refused_by_name(self, name, value):
         _refused(lambda: LatentGaussian.shared(**{name: value}), f"LatentGaussian.shared({name}=...)")
 
@@ -414,7 +414,7 @@ class TestTheValuesOfTheArguments:
             assert LatentGaussian.shared(noise=-1.0).exact([('x', 0)], [('y', 0)]) == value
             assert LatentGaussian.shared(phi=0.0, seed=None).tau == 0.0
             assert oracle.exact([(-1, 0)], [('x', 0)]) == oracle.exact([(11, 0)], [('x', 0)])
-            assert LatentGaussian.shared(dims={'x': 0, 'y': 2}).exact([('x', 0)], [('y', 0)]) == 0.0
+            assert LatentGaussian.shared(n_channels={'x': 0, 'y': 2}).exact([('x', 0)], [('y', 0)]) == 0.0
             assert [side.shape for side in oracle.sample(0).values()] == [(0, 4)] * 3
 
     def test_a_whole_float_is_a_whole_number(self, oracle):
@@ -548,7 +548,7 @@ class TestBuilderEndToEnd:
 
     def test_spec_built_arrays_estimate_a_positive_quantity(self):
         import neural_mi as nmi
-        o = LatentGaussian.shared(dims={'x': 3, 'y': 3}, latent_dim=2, phi=0.9, seed=0)
+        o = LatentGaussian.shared(n_channels={'x': 3, 'y': 3}, latent_dim=2, phi=0.9, seed=0)
         data = o.sample(n_samples=4000, seed=0)
         k = 8
         spec = {'A': [('x', s) for s in range(-k, 0)], 'B': [('x', 0)]}

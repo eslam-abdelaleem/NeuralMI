@@ -75,9 +75,9 @@ class QuantityKind:
     the rows of a quantity at chosen times from its parameters. ``reverse`` names the kind that measures the
     other direction. ``figure`` and ``summary`` name the figure and the summary of an estimate of the quantity
     when it trains several terms (``Results.view``). ``signals`` gives the names under which the function of the
-    quantity takes the streams X, Y and W, so that a message uses the words of the call. ``reports_n_samples`` says
+    quantity takes the streams X, Y and W, so that a message uses the words of the call. ``reports_n_rows`` says
     that a result without the rigorous correction gives the rows that every term trains on
-    (``details[config_id]['n_samples']``).
+    (``details[config_id]['n_rows']``).
     """
     name: str
     label: str
@@ -95,7 +95,7 @@ class QuantityKind:
     figure: str = 'components'
     summary: Optional[str] = None
     signals: Tuple[str, str, str] = ('x', 'y', 'w')
-    reports_n_samples: bool = False
+    reports_n_rows: bool = False
 
     def streams_read(self) -> set:
         """The streams of a plan that the terms of the kind read: ``'x'``, ``'y'`` and ``'w'``."""
@@ -295,7 +295,7 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
                  parameters={'history_window': _window(1), 'future_window': _window(1, 1), **_STRIDE,
                              'both_directions': {'type': bool, 'default': False}},
                  offsets=te_spec, reverse='transfer_entropy_reverse', figure='directions', summary='directions',
-                 signals=_DIRECTED, reports_n_samples=True),
+                 signals=_DIRECTED, reports_n_rows=True),
     # The other direction of transfer entropy, from Y to X, on the offsets with the roles of X and Y swapped.
     QuantityKind('transfer_entropy_reverse', 'TE(target→source)',
                  (Term('mi_both_pasts_source_future', 1, ('x', 'w'), label='yx_past;x_future'),

@@ -279,7 +279,7 @@ _TRAINING_SPLIT = Training(max_epochs=2, learning_rate=1e-4, batch_size=32, pati
 @pytest.fixture
 def iid_3d_data():
     """Pre-processed 3D IID Gaussian data: (n_samples, 1, channels)."""
-    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=100, dim=2, mi=1.0, use_torch=True)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=100, n_channels=2, mi=1.0, use_torch=True)
     return x.unsqueeze(1), y.unsqueeze(1)
 
 

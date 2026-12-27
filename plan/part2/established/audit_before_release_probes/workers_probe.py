@@ -11,7 +11,7 @@ import neural_mi as nmi
 
 def main():
     warnings.simplefilter('ignore')
-    x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=2000, latent_dim=20, observed_dim=5000, mi=4.0, seed=7)
+    x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=2000, latent_dim=20, n_channels=5000, mi=4.0, seed=7)
     x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
     print("threads of torch in this process:", torch.get_num_threads(), flush=True)
     for n_workers in (1, 2, 4):

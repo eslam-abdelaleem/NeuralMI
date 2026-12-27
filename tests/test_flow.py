@@ -60,7 +60,7 @@ def past(name, K=2):
 
 @pytest.fixture(scope='module')
 def gauss():
-    data, oracle = generate_shared_latent_gaussian(n_samples=3000, dims={'x': 1, 'y': 1, 'w': 1}, seed=1)
+    data, oracle = generate_shared_latent_gaussian(n_samples=3000, n_channels={'x': 1, 'y': 1, 'w': 1}, seed=1)
     x, y, w = (np.asarray(data[k], dtype=np.float32) for k in ('x', 'y', 'w'))
     return x, y, w, oracle
 
@@ -191,7 +191,7 @@ def test_transfer_entropy_terms_equal_custom_quantity_terms(short):
 
 
 def test_lag_sign_when_y_follows_x_by_three_rows():
-    out = generate_lagged_pair(n_samples=4000, lag=3, dim=1)
+    out = generate_lagged_pair(n_samples=4000, lag=3, n_channels=1)
     xl, yl = (np.asarray(a, dtype=np.float32) for a in out[:2])
     lags = list(range(-5, 6))
     r = nmi.mi(xl, yl, lag=lags, **KSG)

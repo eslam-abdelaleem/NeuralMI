@@ -65,6 +65,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one name for the reduction of embeddings, for the width of a generated signal and for the rows of a transfer entropy (F-106)
+
+- The step repairs the findings 16 and 17 of the scan of the audit and R64. No number changes. No earlier name stays as an alias.
+- `plot_embeddings` takes `reduction_method` and `n_components` in place of `method` and `dim`. `animate_training` and `result.animate()` take `reduction_method` in place of `reduction`.
+- `mi_to_rho`, `generate_correlated_gaussians`, `generate_lagged_pair`, `generate_nonlinear_from_latent`, `generate_shared_latent_gaussian` and `LatentGaussian.shared` take the width of a signal as `n_channels`. It was `dim`, `observed_dim` or `dims` before. The attribute `dims` of `LatentGaussian` is `n_channels`. The method `dim(name)` is gone, because `n_channels[name]` gives the same number.
+- `details[config_id]['n_rows']` gives the number of rows of a transfer entropy. The key was `n_samples` before.
+- The warning about a small chunk of the rigorous correction counts rows.
+
 ### Fixed: every fit of `dimensionality(x)` reads the windows of the whole recording, its lagged split counts samples, every result reports its windows, and the pairs of channels take two signals of different forms (F-105)
 
 - The step repairs R54 and R256 to R262.

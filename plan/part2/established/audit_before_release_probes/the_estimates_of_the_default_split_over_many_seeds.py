@@ -60,10 +60,10 @@ def _estimate(job):
     warnings.simplefilter('ignore')
     import neural_mi as nmi
     if kind == KINDS[0]:
-        x, y, exact = nmi.generators.generate_correlated_gaussians(n_samples=2000, dim=3, mi=2.0, seed=0)
+        x, y, exact = nmi.generators.generate_correlated_gaussians(n_samples=2000, n_channels=3, mi=2.0, seed=0)
         result = nmi.mi(x, y, seed=seed, **QUICK)
     elif kind == KINDS[1]:
-        model = nmi.generators.LatentGaussian.shared(dims={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
+        model = nmi.generators.LatentGaussian.shared(n_channels={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
         s, exact = model.sample(4000, seed=0), model.block_mi(5)
         result = nmi.mi(nmi.Continuous(s['x']), nmi.Continuous(s['y']), window_size=5, seed=seed, **QUICK)
     elif kind == KINDS[2]:

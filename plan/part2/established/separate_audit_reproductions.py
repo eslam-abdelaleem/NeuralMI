@@ -129,7 +129,7 @@ def rows_of(out):
         elif trainings is not None:
             counts.append(int(trainings['train_eval_rows'].max()))
         else:
-            counts.append(entry.get('n_samples'))
+            counts.append(entry.get('n_rows'))
     return counts
 
 

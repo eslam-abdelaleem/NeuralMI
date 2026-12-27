@@ -49,15 +49,15 @@ from neural_mi.models.io import MODEL_LABELS
 # Shuffles
 # ---------------------------------------------------------------------------
 
-def circular_room(length: int, min_shift: float) -> Tuple[int, int]:
+def circular_room(length: int, min_shift_fraction: float) -> Tuple[int, int]:
     """The smallest and the largest whole shift that a circular shuffle of ``length`` samples draws: from the share
-    ``min_shift`` of the samples to one minus it, at least 1 and at most ``length - 1``. The range is empty when the
-    first is larger than the second."""
-    lo, hi = min_shift * length, (1.0 - min_shift) * length
+    ``min_shift_fraction`` of the samples to one minus it, at least 1 and at most ``length - 1``. The range is empty
+    when the first is larger than the second."""
+    lo, hi = min_shift_fraction * length, (1.0 - min_shift_fraction) * length
     return max(1, int(math.ceil(lo))), min(int(length) - 1, int(math.floor(hi)))
 
 
-def check_circular_room(plan: RowPlan, min_shift: float, unit: str = 'samples') -> None:
+def check_circular_room(plan: RowPlan, min_shift_fraction: float, unit: str = 'samples') -> None:
     """Refuse a circular shuffle whose X leaves no whole shift between its two bounds (:func:`circular_room`). Every
     trial would then run the observed call again. A spike population moves by a time. A time always lies between
     the bounds, so a spike population has room. ``plan`` is the plan whose X a trial moves: the plan of the call, or
@@ -70,31 +70,31 @@ def check_circular_room(plan: RowPlan, min_shift: float, unit: str = 'samples') 
         return
     data = stream.data
     n = data.shape[0] if hasattr(data, 'shape') else len(data)
-    lo, hi = circular_room(n, min_shift)
+    lo, hi = circular_room(n, min_shift_fraction)
     if hi >= lo:
         # Rows that a stride thins and that move each epoch are in the plan at every step (RowPlan(phases=...)).
         thinned = f" The estimate reads one in {plan.phases} of these {unit}." if plan.phases > 1 else ""
-        logger.info(f"Permutation(min_shift_fraction={min_shift:g}) shifts the {n} {unit} of {signal_name('x')} by "
-                    f"{lo} to {hi} {unit}.{thinned}")
+        logger.info(f"Permutation(min_shift_fraction={min_shift_fraction:g}) shifts the {n} {unit} of "
+                    f"{signal_name('x')} by {lo} to {hi} {unit}.{thinned}")
     if hi < lo:
         raise InsufficientDataError(
-            f"Permutation(min_shift_fraction={min_shift:g}) leaves no circular shift of the {n} {unit} of "
-            f"{signal_name('x')}. A shift is drawn from {min_shift:g} to {1.0 - min_shift:g} of the {unit}, here "
-            f"from {lo} to {hi} {unit}. No whole number of {unit} lies in that range. A smaller "
+            f"Permutation(min_shift_fraction={min_shift_fraction:g}) leaves no circular shift of the {n} {unit} of "
+            f"{signal_name('x')}. A shift is drawn from {min_shift_fraction:g} to {1.0 - min_shift_fraction:g} of the "
+            f"{unit}, here from {lo} to {hi} {unit}. No whole number of {unit} lies in that range. A smaller "
             f"Permutation(min_shift_fraction=...) leaves room for a shift.")
 
 
-def _circular_offset(length: float, integer: bool, min_shift: float) -> float:
-    """A random offset in ``[m, length - m]``, with ``m`` the share ``min_shift`` of `length`
+def _circular_offset(length: float, integer: bool, min_shift_fraction: float) -> float:
+    """A random offset in ``[m, length - m]``, with ``m`` the share ``min_shift_fraction`` of `length`
     (``Permutation(min_shift_fraction=...)``): offsets closer to zero, in either direction, are excluded. A whole offset
     comes from :func:`circular_room`. The call checks the room before any work (:func:`check_circular_room`)."""
     if integer:
-        lo, hi = circular_room(int(length), min_shift)
+        lo, hi = circular_room(int(length), min_shift_fraction)
         return int(np.random.randint(lo, hi + 1))
-    return float(np.random.uniform(min_shift * length, (1.0 - min_shift) * length))
+    return float(np.random.uniform(min_shift_fraction * length, (1.0 - min_shift_fraction) * length))
 
 
-def _circular_shift_spike_population(spikes: list, t_start: float, t_end: float, min_shift: float) -> list:
+def _circular_shift_spike_population(spikes: list, t_start: float, t_end: float, min_shift_fraction: float) -> list:
     """Shift every neuron's spike train by one shared random offset, wrapping
     at the recording boundary.
 
@@ -102,7 +102,7 @@ def _circular_shift_spike_population(spikes: list, t_start: float, t_end: float,
     as synchrony, and breaks only its alignment with the other streams.
     """
     duration = t_end - t_start
-    delta = _circular_offset(duration, integer=False, min_shift=min_shift)
+    delta = _circular_offset(duration, integer=False, min_shift_fraction=min_shift_fraction)
     shifted = []
     for st in spikes:
         st = np.asarray(st, dtype=float)
@@ -184,7 +184,7 @@ def _reorder_rows(x: Any, order: np.ndarray) -> Any:
     return np.asarray(x)[order]
 
 
-def shift_x(plan: RowPlan, settings: Dict[str, Any], shuffle_method: str, *, min_shift: float) -> RowPlan:
+def shift_x(plan: RowPlan, settings: Dict[str, Any], shuffle_method: str, *, min_shift_fraction: float) -> RowPlan:
     """A plan with X shifted once, drawn from numpy's global generator. The plan is the plan of the call, or the plan
     of one pair of a quantity that builds the rows of its pairs by offset (:func:`_trial`).
 
@@ -195,11 +195,11 @@ def shift_x(plan: RowPlan, settings: Dict[str, Any], shuffle_method: str, *, min
     # the same rows as every other.
     stream = plan.streams['x']
     return plan.replace('x', _move_stream(stream.data, stream.params if stream.processor is not None else {},
-                                          shuffle_method, min_shift, lambda: _window_rows(plan, settings),
+                                          shuffle_method, min_shift_fraction, lambda: _window_rows(plan, settings),
                                           spikes=stream.processor == 'spike'))
 
 
-def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_shift: float,
+def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_shift_fraction: float,
                  block_rows, spikes: bool) -> Any:
     """The data of one stream moved: a spike population in time, anything else along its first (time or
     sample) axis. ``settings`` are the settings of the record of the stream, as its processor reads them, or empty
@@ -213,7 +213,7 @@ def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_s
         if shuffle_method == 'block':
             block = settings.get('window_size') or (t_end - t_start) / 10.0
             return _block_shuffle_spike_population(data, t_start, t_end, block)
-        return _circular_shift_spike_population(data, t_start, t_end, min_shift)
+        return _circular_shift_spike_population(data, t_start, t_end, min_shift_fraction)
     n = data.shape[0] if hasattr(data, 'shape') else len(data)
     if shuffle_method == 'block':
         rows = block_rows()
@@ -221,7 +221,7 @@ def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_s
         order = np.concatenate([np.arange(s, min(s + rows, n))
                                 for s in starts[np.random.permutation(len(starts))]])
         return _reorder_rows(data, order)
-    return _roll_rows(data, _circular_offset(n, integer=True, min_shift=min_shift))
+    return _roll_rows(data, _circular_offset(n, integer=True, min_shift_fraction=min_shift_fraction))
 
 
 # ---------------------------------------------------------------------------
@@ -249,16 +249,16 @@ def moved_by_trial(plan: RowPlan, settings: Dict[str, Any], trial: Tuple[int, st
     """The plan with X moved once as a permutation trial moves it (:func:`shift_x`). ``trial`` gives the seed of the
     draw of the trial, its shuffle and the smallest share of a circular shift. The draw starts from the seed, so two
     plans of as many rows move alike in one trial."""
-    seed, shuffle_method, min_shift = trial
+    seed, shuffle_method, min_shift_fraction = trial
     np.random.seed(seed)
-    return shift_x(plan, settings, shuffle_method, min_shift=min_shift)
+    return shift_x(plan, settings, shuffle_method, min_shift_fraction=min_shift_fraction)
 
 
 def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
     """One permutation trial: the producer of the analysis on the data with X moved. Module-level, so that it can run
     in a worker process."""
-    produce, analysis, plan, settings, grid, ctx, to_bits, seed, shuffle_method, min_shift = args
-    trial = (seed, shuffle_method, min_shift)
+    produce, analysis, plan, settings, grid, ctx, to_bits, seed, shuffle_method, min_shift_fraction = args
+    trial = (seed, shuffle_method, min_shift_fraction)
     np.random.seed(seed)
     if 'offsets' in ctx:
         # The plan of the pairs of a quantity that builds its rows by offset contains the series, and each pair

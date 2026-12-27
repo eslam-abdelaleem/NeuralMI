@@ -221,7 +221,7 @@ result.dataframe[['estimate_reverse_mean', 'directionality_index_mean']]
 
 Transfer entropy from the source X to the target Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past}; Y_{fut})$ for histories of `history_window` rows and a future made of Y's next `future_window` rows. The value changes when the two signals change places, so the call names them `source` and `target`. Its components are the columns `mi_both_pasts_target_future` and `mi_target_past_target_future`. `both_directions=True` also estimates the direction from Y to X and the directionality index $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) / (|\mathrm{TE}_{X \to Y}| + |\mathrm{TE}_{Y \to X}|)$. The reverse direction is `estimate_reverse`, with components `mi_both_pasts_source_future` and `mi_source_past_source_future` and its own `error_amplification_reverse`. A repeat that comes out negative is reported as 0 and keeps the measured value in `estimate_raw` (`estimate_reverse_raw` for the reverse direction). `n_failed_repeats` counts the repeats without a value from X to Y, and `n_failed_repeats_reverse` counts those without a value of `estimate_reverse`, such as a repeat whose reverse network failed to train. With `rigorous=True` each direction has its own ladder, and the reverse direction reports `estimate_reverse` with `estimate_reverse_error` and `is_reliable_reverse`. Transfer entropy measures predictive information flow, so a large value in one direction is no evidence of a causal influence in that direction ([THEORY.md](THEORY.md#temporal-information-quantities)).
 
-`conditional_transfer_entropy(source=x, target=y, given=w, history_window=...)` is the same quantity given a third signal W. It also conditions both components on the history of W. Without the rigorous correction, `details[config_id]['n_samples']` gives the number of history windows that were built.
+`conditional_transfer_entropy(source=x, target=y, given=w, history_window=...)` is the same quantity given a third signal W. It also conditions both components on the history of W. Without the rigorous correction, `details[config_id]['n_rows']` gives the number of rows that every component reads.
 
 The library builds the histories row by row from input series of shape `(n_samples, n_channels)`. Records of signals are first put on one grid whose rows are one time step wide and cover time without gaps ([One grid for every signal](#one-grid-for-every-signal)). The step of a record is the `bin_size` of spikes and one sample of a continuous signal. Categorical signals use the last axis of their rows for their categories, so they are refused.
 
@@ -552,9 +552,9 @@ built.n_windows_retained, built.retained_window_fraction
 ```python
 from neural_mi import generators
 
-x, y, exact = generators.generate_correlated_gaussians(n_samples=5000, dim=4, mi=1.5)     # mi in bits
+x, y, exact = generators.generate_correlated_gaussians(n_samples=5000, n_channels=4, mi=1.5)     # mi in bits
 x, y, exact = generators.generate_nonlinear_from_latent(n_samples=5000, latent_dim=2,
-                                                        observed_dim=8, mi=1.0)
+                                                        n_channels=8, mi=1.0)
 x, y, exact = generators.generate_categorical_pair(n_samples=5000, n_categories=3,
                                                    agreement=0.9)
 x, y, exact = generators.generate_xor_pair(n_samples=5000, noise=0.05)
@@ -563,7 +563,7 @@ x, y, exact = generators.generate_spike_pair(n_windows=4000, window_size=1.0,
                                              coding='timing')
 x, y, exact = generators.generate_windowed_oscillatory(n_windows=4000)
 x, y, exact = generators.generate_windowed_multichannel(n_windows=4000, n_channels=8)
-rho = generators.mi_to_rho(dim=4, mi=1.5)
+rho = generators.mi_to_rho(n_channels=4, mi=1.5)
 ```
 
 The information in `generate_xor_pair` is purely synergistic. Each input alone carries no information about Y, but the two together determine it. `exact` approaches 1 bit as `noise` goes to zero. `generate_lagged_pair` puts the dependence at a known lag, so `mi(x, y, lag=[...])` should peak at `lag` and approach `exact` there. `generate_spike_pair` puts the information in the spike count under `coding='count'` and in the position of a burst under `coding='timing'`. Under timing coding, the count is drawn independently.
@@ -582,7 +582,7 @@ With shifting on, a window spans two independent draws and can carry more inform
 ```python
 from neural_mi.generators import LatentGaussian
 
-oracle = LatentGaussian.shared(dims={'x': 8, 'y': 8, 'w': 8}, latent_dim=2, phi=0.9)
+oracle = LatentGaussian.shared(n_channels={'x': 8, 'y': 8, 'w': 8}, latent_dim=2, phi=0.9)
 data = oracle.sample(n_samples=20000, seed=0)                # {'x': (20000, 8), 'y': ..., 'w': ...}
 
 past = lambda v, k=25: [(v, s) for s in range(-k, 0)]

@@ -44,7 +44,8 @@ _RECORDED_BY = {
                  "the spectrum of the embeddings"),
     'embeddings': ('embedding_history_x', "Output(track_embeddings=512) (or any positive value)", "embeddings"),
 }
-REDUCTIONS = ('pca', 'umap', 'none')
+# The reductions that animate(reduction_method=...) takes.
+_REDUCTION_METHOD = {'type': str, 'choices': ('pca', 'umap', 'none')}
 
 
 # ---------------------------------------------------------------------------
@@ -58,7 +59,7 @@ def animate_training(
     output_path: Optional[str] = None,
     show: bool = True,
     n_components: int = 2,
-    reduction: str = 'pca',
+    reduction_method: str = 'pca',
     embedding_labels: Optional[Union[np.ndarray, Dict[str, np.ndarray]]] = None,
     config_id: Optional[int] = None,
     repeat_id=None,
@@ -113,7 +114,7 @@ def animate_training(
     n_components : {2, 3}, optional
         Dimensionality for the embedding scatter plots.  Defaults to 2.
         It cannot exceed the embedding dimension of the network.
-    reduction : {'pca', 'umap', 'none'}, optional
+    reduction_method : {'pca', 'umap', 'none'}, optional
         Dimensionality-reduction method for embedding panels.  ``'none'``
         plots the first ``n_components`` dimensions directly.  Defaults to
         ``'pca'``. Embeddings of ``n_components`` dimensions are drawn as
@@ -163,14 +164,14 @@ def animate_training(
     >>> # With embedding labels
     >>> anim = result.animate(
     ...     embedding_labels={'class': class_labels},
-    ...     reduction='umap',
+    ...     reduction_method='umap',
     ... )
     """
     if isinstance(fps, bool) or not isinstance(fps, (int, float)) or not fps > 0:
         raise ValueError(f"animate(fps=...) must be a number above 0. It is {fps!r}.")
     if n_components not in (2, 3):
         raise ValueError(wrong_value("animate(n_components=...)", n_components, "2 or 3"))
-    check_value("animate(reduction=...)", {'type': str, 'choices': REDUCTIONS}, reduction)
+    check_value("animate(reduction_method=...)", _REDUCTION_METHOD, reduction_method)
     if panels is not None:
         panels = [panels] if isinstance(panels, str) else list(panels)
         for name in panels:
@@ -242,10 +243,10 @@ def animate_training(
                 raise ValueError(f"animate(embedding_labels=...){of} holds {n_labels} labels. The animation draws the "
                                  f"first {n_tracked} rows of the data, so it needs a label for each of them.")
             embedding_labels[name] = labels[:n_tracked]
-        reducer, _reduced_x = _fit_reducer(embed_history_x, n_components, reduction)
+        reducer, _reduced_x = _fit_reducer(embed_history_x, n_components, reduction_method)
         # The axes carry the name of the reduction that was applied. Embeddings that are drawn as they are have
         # the embedding dimensions as their axes.
-        method_label = reduction.upper() if reducer is not None else ''
+        method_label = reduction_method.upper() if reducer is not None else ''
 
     # ---- determine column layout ----
     n_embed_label_keys = len(embedding_labels) if embedding_labels else 1
@@ -521,7 +522,7 @@ def _auto_panels(details: dict) -> List[str]:
 def _fit_reducer(
     embed_history: List[np.ndarray],
     n_components: int,
-    reduction: str,
+    reduction_method: str,
 ):
     """Fit a reducer on all frames' embeddings and return per-frame projections.
 
@@ -535,13 +536,13 @@ def _fit_reducer(
     reduced_per_frame : list of (n_tracked, n_components) arrays
     """
     embedding_dim = embed_history[0].shape[1]
-    if embedding_dim <= n_components or reduction == 'none':
+    if embedding_dim <= n_components or reduction_method == 'none':
         return None, [z[:, :n_components] for z in embed_history]
 
     all_embeds = np.concatenate(embed_history, axis=0)  # (n_frames * n_tracked, embedding_dim)
 
     usable = np.isfinite(all_embeds).all(axis=1)
-    reducer = reduction_class(reduction)(n_components=n_components)
+    reducer = reduction_class(reduction_method)(n_components=n_components)
     all_reduced = np.full((len(all_embeds), n_components), np.nan, dtype=all_embeds.dtype)
     if usable.any():
         all_reduced[usable] = reducer.fit_transform(all_embeds[usable])

@@ -154,18 +154,21 @@ class TestAChoiceOfAFigureHasTheOneFormOfAWrongValue:
         assert _refusal(lambda: two_keys.plot(kind='Heatmap', show=False)) == (
             "plot(kind=...) must be one of 'line', 'heatmap' or 'bar'. It is 'Heatmap'. Did you mean 'heatmap'?")
 
-    def test_method(self):
-        assert _refusal(lambda: plot_embeddings(X, method='pac', show=False)) == (
-            "plot_embeddings(method=...) must be one of 'auto', 'none', 'pca', 'tsne' or 'umap'. It is 'pac'.")
+    def test_the_reduction_of_embeddings(self):
+        assert _refusal(lambda: plot_embeddings(X, reduction_method='pac', show=False)) == (
+            "plot_embeddings(reduction_method=...) must be one of 'auto', 'none', 'pca', 'tsne' or 'umap'. It is "
+            "'pac'.")
+        assert _refusal(lambda: plot_embeddings(X, n_components=4, show=False)) == (
+            "plot_embeddings(n_components=...) must be 2 or 3. It is 4.")
 
-    def test_reduction(self):
+    def test_the_reduction_of_an_animation(self):
         result = nmi.mi(X, Y, **NETWORK)
-        assert _refusal(lambda: animate_training(result, reduction='pac', show=False)) == (
-            "animate(reduction=...) must be one of 'pca', 'umap' or 'none'. It is 'pac'.")
+        assert _refusal(lambda: animate_training(result, reduction_method='pac', show=False)) == (
+            "animate(reduction_method=...) must be one of 'pca', 'umap' or 'none'. It is 'pac'.")
 
-    @pytest.mark.parametrize('method', ['auto', 'none', 'pca'])
-    def test_a_method_that_exists_draws(self, method):
-        assert plot_embeddings(X, method=method, show=False).collections
+    @pytest.mark.parametrize('reduction_method', ['auto', 'none', 'pca'])
+    def test_a_reduction_that_exists_draws(self, reduction_method):
+        assert plot_embeddings(X, reduction_method=reduction_method, show=False).collections
 
 
 class TestBestGivesTheReasonOfItsResult:

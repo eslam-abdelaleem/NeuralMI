@@ -18,6 +18,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
+from neural_mi import generators, visualize
 from neural_mi.data.processors.continuous import sinc
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -73,6 +74,7 @@ EARLIER.update({
     'variable_names_y': 'channel_names_y', 'plot_bias_correction_fit': 'plot_rigorous_fit',
     'embedding_net_x': 'encoder', 'embedding_net_y': 'encoder_y', 'embedding_net': 'network', 'output_units': 'units',
     'raw_results_df': 'trainings', 'corrected_result': 'fit', 'summary_df': 'dataframe',
+    'observed_dim': 'n_channels', 'dims': 'n_channels', 'reduction': 'reduction_method',
 })
 
 
@@ -178,9 +180,35 @@ def test_the_messages_say_signal_for_what_a_caller_passes():
     lambda net: nmi.models.HybridCritic(embedding_net_x=net, decision_head=net),
     lambda net: nmi.models.ConcatCritic(embedding_net=net),
     lambda net: sinc(None, None, None, half_window_x=1),
+    lambda net: generators.mi_to_rho(dim=2, mi=1.0),
+    lambda net: generators.generate_correlated_gaussians(10, dim=2, mi=1.0),
+    lambda net: generators.generate_lagged_pair(10, dim=2),
+    lambda net: generators.generate_nonlinear_from_latent(10, 2, observed_dim=3, mi=1.0),
+    lambda net: generators.generate_shared_latent_gaussian(10, dims={'x': 2, 'y': 2}),
+    lambda net: generators.LatentGaussian.shared(dims={'x': 2, 'y': 2}),
 ], ids=['bias', 'embedding_net_x', 'embedding_net_y', 'embedding_net_x of hybrid', 'embedding_net',
-        'sinc half_window_x'])
+        'sinc half_window_x', 'mi_to_rho dim', 'generate_correlated_gaussians dim', 'generate_lagged_pair dim',
+        'generate_nonlinear_from_latent observed_dim', 'generate_shared_latent_gaussian dims', 'shared dims'])
 def test_an_argument_of_a_class_or_function_is_not_accepted_under_its_earlier_name(build):
     """A renamed argument keeps no alias."""
     with pytest.raises(TypeError, match='unexpected keyword argument|missing .* required'):
         build(torch.nn.Linear(4, 4))
+
+
+@pytest.mark.parametrize('function', [visualize.plot_embeddings, visualize.animate_training], ids=lambda f: f.__name__)
+def test_the_two_figures_of_embeddings_name_the_reduction_and_its_dimensions_alike(function):
+    """A setting has one name everywhere."""
+    parameters = inspect.signature(function).parameters
+    assert {'reduction_method', 'n_components'} <= set(parameters)
+    assert not {'method', 'reduction', 'dim'} & set(parameters)
+
+
+def test_every_generator_names_the_width_of_a_signal_alike():
+    widths = {name: [argument for argument in inspect.signature(getattr(generators, name)).parameters
+                     if argument in ('n_channels', 'dim', 'dims', 'observed_dim')]
+              for name in generators.__all__ if name != 'LatentGaussian'}
+    widths['LatentGaussian.shared'] = list(inspect.signature(generators.LatentGaussian.shared).parameters)[:1]
+    # The two functions of a table of probabilities take levels, and the pair of the exclusive or has fixed channels.
+    without = {'symmetric_joint_pmf', 'pmf_mi_bits', 'generate_xor_pair'}
+    assert {name for name, found in widths.items() if not found} == without
+    assert {argument for found in widths.values() for argument in found} == {'n_channels'}

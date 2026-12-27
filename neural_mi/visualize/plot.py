@@ -19,10 +19,10 @@ from matplotlib.ticker import MaxNLocator
 from typing import Optional, Dict, Any, List, Sequence, Tuple
 from neural_mi.defaults import default_of
 from neural_mi.messages import logger as _logger, user_stacklevel
-from neural_mi.places import Place, check_value, listed_as, name_error
+from neural_mi.places import Place, check_value, listed_as, name_error, wrong_value
 
-# The reductions that plot_embeddings(method=...) takes.
-_METHOD = {'type': str, 'choices': ('auto', 'none', 'pca', 'tsne', 'umap')}
+# The reductions that plot_embeddings(reduction_method=...) takes.
+_REDUCTION_METHOD = {'type': str, 'choices': ('auto', 'none', 'pca', 'tsne', 'umap')}
 
 
 def _heatmap(ax, values, *, xticklabels, yticklabels, annot=True, fmt='.3f', cmap='viridis', mask=None,
@@ -95,17 +95,18 @@ def reported_dimension(reading: Optional[float], plateau_fraction: Optional[floa
     return f"{text} {'carries' if reading == 1 else 'carry'} {plateau_fraction:.0%} of the MI"
 
 
-# The reductions of embeddings by their names in plot_embeddings(method=...) and in animate(reduction=...). Each entry
-# gives the name in a message, the package, the module and the class. The extra `viz` installs both packages.
+# The reductions of embeddings by their names in plot_embeddings(reduction_method=...) and in
+# animate(reduction_method=...). Each entry gives the name in a message, the package, the module and the class. The
+# extra `viz` installs both packages.
 _REDUCTIONS = {'pca': ('PCA', 'scikit-learn', 'sklearn.decomposition', 'PCA'),
                'tsne': ('t-SNE', 'scikit-learn', 'sklearn.manifold', 'TSNE'),
                'umap': ('UMAP', 'umap-learn', 'umap', 'UMAP')}
 
 
-def reduction_class(method: str) -> type:
-    """The class that reduces embeddings by ``method``. A call without the package of the class stops with the line that
-    installs the extra."""
-    name, package, module, cls = _REDUCTIONS[method]
+def reduction_class(reduction_method: str) -> type:
+    """The class that reduces embeddings by ``reduction_method``. A call without the package of the class stops with the
+    line that installs the extra."""
+    name, package, module, cls = _REDUCTIONS[reduction_method]
     try:
         return getattr(importlib.import_module(module), cls)
     except ImportError:
@@ -647,8 +648,8 @@ def plot_rigorous_fit(trainings: pd.DataFrame, fit: Dict[str, Any],
 def plot_embeddings(
     z: np.ndarray,
     color: Optional[np.ndarray] = None,
-    method: str = 'auto',
-    dim: int = 2,
+    reduction_method: str = 'auto',
+    n_components: int = 2,
     title: Optional[str] = None,
     ax: Optional[plt.Axes] = None,
     show: bool = True,
@@ -664,33 +665,34 @@ def plot_embeddings(
         Length-n array of values used for colouring points.  Continuous arrays
         produce a colour map; integer / string arrays produce a discrete palette
         with a legend.  Defaults to None (uniform colour).
-    method : {'auto', 'none', 'pca', 'tsne', 'umap'}, default='auto'
+    reduction_method : {'auto', 'none', 'pca', 'tsne', 'umap'}, default='auto'
         Dimensionality-reduction method applied before plotting:
 
-        - ``'none'``: use the first ``dim`` dimensions directly (requires
-          ``embedding_dim >= dim``).
+        - ``'none'``: use the first ``n_components`` dimensions directly (requires
+          ``embedding_dim >= n_components``).
         - ``'pca'``: PCA of scikit-learn.
         - ``'tsne'``: t-SNE of scikit-learn.
         - ``'umap'``: UMAP of umap-learn.
-        - ``'auto'``: uses ``'none'`` if ``embedding_dim <= dim``, else tries
+        - ``'auto'``: uses ``'none'`` if ``embedding_dim <= n_components``, else tries
           ``'umap'``, falls back to ``'pca'``.
 
         ``pip install "neural_mi[viz]"`` installs scikit-learn and umap-learn.
-    dim : {2, 3}, default=2
-        Output dimensionality: 2 → 2-D scatter, 3 → 3-D scatter.
+    n_components : {2, 3}, default=2
+        Number of dimensions of the figure: 2 → 2-D scatter, 3 → 3-D scatter.
     title : str, optional
         Plot title.  Defaults to None.
     ax : plt.Axes, optional
-        Axes to plot on.  Created automatically if None.  For dim=3 the axes
-        must be a 3-D axes (``projection='3d'``).
+        Axes to plot on.  Created automatically if None.  For ``n_components=3``
+        the axes must be a 3-D axes (``projection='3d'``).
     show : bool, optional
         Whether to call ``plt.show()`` at the end.  Set to ``False`` when
         composing the axes into a larger figure.  Defaults to True.
     **kwargs
-        With ``method='tsne'`` the keywords ``perplexity``, ``learning_rate``, ``random_state``, ``init`` and the
-        number of iterations go to t-SNE. The number of iterations has the name that the installed scikit-learn
-        gives it, ``max_iter`` or ``n_iter``. With ``method='umap'`` the keywords ``n_neighbors``, ``min_dist``,
-        ``metric`` and ``random_state`` go to UMAP. Every other keyword goes to ``ax.scatter``.
+        With ``reduction_method='tsne'`` the keywords ``perplexity``, ``learning_rate``, ``random_state``, ``init``
+        and the number of iterations go to t-SNE. The number of iterations has the name that the installed
+        scikit-learn gives it, ``max_iter`` or ``n_iter``. With ``reduction_method='umap'`` the keywords
+        ``n_neighbors``, ``min_dist``, ``metric`` and ``random_state`` go to UMAP. Every other keyword goes to
+        ``ax.scatter``.
 
     Returns
     -------
@@ -700,7 +702,7 @@ def plot_embeddings(
     Examples
     --------
     >>> zx, zy = nmi.extract_embeddings('model.pt', x_test, y_test)
-    >>> ax = nmi.visualize.plot_embeddings(zx, color=labels, method='pca')
+    >>> ax = nmi.visualize.plot_embeddings(zx, color=labels, reduction_method='pca')
     """
 
     z = np.asarray(z)
@@ -709,29 +711,29 @@ def plot_embeddings(
                          f"shape {z.shape}.")
     embedding_dim = z.shape[1]
 
-    if dim not in (2, 3):
-        raise ValueError(f"plot_embeddings(dim=...) must be 2 or 3. It is {dim!r}.")
+    if n_components not in (2, 3):
+        raise ValueError(wrong_value("plot_embeddings(n_components=...)", n_components, "2 or 3"))
 
-    # --- Resolve method ---
-    check_value("plot_embeddings(method=...)", _METHOD, method)
-    if method == 'auto':
-        if embedding_dim <= dim:
-            method = 'none'
+    # --- Resolve the reduction ---
+    check_value("plot_embeddings(reduction_method=...)", _REDUCTION_METHOD, reduction_method)
+    if reduction_method == 'auto':
+        if embedding_dim <= n_components:
+            reduction_method = 'none'
         else:
             # The search finds the package without importing it. The branch of 'umap' below imports it.
-            method = 'umap' if importlib.util.find_spec('umap') is not None else 'pca'
+            reduction_method = 'umap' if importlib.util.find_spec('umap') is not None else 'pca'
 
     # --- Apply dimensionality reduction ---
-    if method == 'none':
-        if embedding_dim < dim:
+    if reduction_method == 'none':
+        if embedding_dim < n_components:
             raise ValueError(
-                f"plot_embeddings(method='none') draws the first {dim} embedding dimensions, but z has only "
-                f"{embedding_dim}."
+                f"plot_embeddings(reduction_method='none') draws the first {n_components} embedding dimensions, but "
+                f"z has only {embedding_dim}."
             )
-        z_plot = z[:, :dim]
-    elif method == 'pca':
-        z_plot = reduction_class('pca')(n_components=dim).fit_transform(z)
-    elif method == 'tsne':
+        z_plot = z[:, :n_components]
+    elif reduction_method == 'pca':
+        z_plot = reduction_class('pca')(n_components=n_components).fit_transform(z)
+    elif reduction_method == 'tsne':
         TSNE = reduction_class('tsne')
         # The settings of t-SNE go to t-SNE and every other keyword to ax.scatter. scikit-learn names the number of
         # iterations n_iter before its version 1.5 and max_iter from its version 1.7 on. The versions between them
@@ -741,20 +743,17 @@ def plot_embeddings(
         for name in ('perplexity', 'learning_rate', 'max_iter', 'n_iter', 'random_state', 'init'):
             if name in kwargs and name not in taken:
                 other = 'max_iter' if name == 'n_iter' else 'n_iter'
-                raise TypeError(f"plot_embeddings(method='tsne') takes no `{name}`, because the t-SNE of the "
-                                f"installed scikit-learn has none. It takes the number of iterations as `{other}`.")
+                raise TypeError(f"plot_embeddings(reduction_method='tsne') takes no `{name}`, because the t-SNE of "
+                                f"the installed scikit-learn has none. It takes the number of iterations as `{other}`.")
             if name in kwargs:
                 settings[name] = kwargs.pop(name)
-        z_plot = TSNE(n_components=dim, **settings).fit_transform(z)
+        z_plot = TSNE(n_components=n_components, **settings).fit_transform(z)
     else:
-        reducer = reduction_class('umap')(n_components=dim, **{k: v for k, v in kwargs.items()
-                                                               if k in ('n_neighbors', 'min_dist',
-                                                                        'metric', 'random_state')})
-        z_plot = reducer.fit_transform(z)
-        for _k in ('n_neighbors', 'min_dist', 'metric', 'random_state'):
-            kwargs.pop(_k, None)
+        settings = {name: kwargs.pop(name) for name in ('n_neighbors', 'min_dist', 'metric', 'random_state')
+                    if name in kwargs}
+        z_plot = reduction_class('umap')(n_components=n_components, **settings).fit_transform(z)
 
-    _logger.debug(f"plot_embeddings: {method} → {z_plot.shape}")
+    _logger.debug(f"plot_embeddings: {reduction_method} → {z_plot.shape}")
 
     # --- Resolve colour ---
     if color is None:
@@ -786,7 +785,7 @@ def plot_embeddings(
     # --- Create axes ---
     created_fig = ax is None
     if ax is None:
-        if dim == 3:
+        if n_components == 3:
             fig = plt.figure(figsize=(8, 6))
             ax = fig.add_subplot(111, projection='3d')
         else:
@@ -795,8 +794,8 @@ def plot_embeddings(
     # --- Plot ---
     # The axes carry the name of the reduction. Without one they are the embedding dimensions, under the labels
     # that the animation of a training gives them (visualize.animate).
-    axis_label = 'Dim ' if method == 'none' else f'{method.upper()}-'
-    if dim == 2:
+    axis_label = 'Dim ' if reduction_method == 'none' else f'{reduction_method.upper()}-'
+    if n_components == 2:
         sc = ax.scatter(z_plot[:, 0], z_plot[:, 1], **scatter_kwargs)
         ax.set_xlabel(f'{axis_label}1')
         ax.set_ylabel(f'{axis_label}2')

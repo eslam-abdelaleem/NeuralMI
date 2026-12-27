@@ -93,7 +93,7 @@ m = nmi.mi(x, y, training=t, seed=0, device='cpu', output=nmi.Output(track_embed
 res, ws = warned(lambda: m.animate(show=False, panels=['mi', 'spectrm', 'spectral_metrics', 'spectrum']))
 print("   panels=['mi', 'spectrm', 'spectral_metrics', 'spectrum']: axes", None if res is None else [ax.get_title() for ax in res._fig.axes], "| warnings:", [w[:120] for w in ws]); plt.close('all')
 m2 = nmi.mi(x, y, training=t, seed=0, device='cpu', output=nmi.Output(track_embeddings=True), model=nmi.Model(embedding_dim=2), **Q)
-attempt("embedding_dim=2, reduction='pac': label of the x axis", lambda: m2.animate(show=False, panels=['embeddings'], reduction='pac')._fig.axes[0].get_xlabel()); plt.close('all')
+attempt("embedding_dim=2, reduction='pac': label of the x axis", lambda: m2.animate(show=False, panels=['embeddings'], reduction_method='pac')._fig.axes[0].get_xlabel()); plt.close('all')
 attempt("plot_embeddings on 2 columns: label of the x axis", lambda: nmi.visualize.plot_embeddings(x[:, :2], show=False).get_xlabel()); plt.close('all')
 attempt("animate(n_components=4)", lambda: m.animate(show=False, panels=['embeddings'], n_components=4) is not None); plt.close('all')
 x7 = rng.standard_normal((700, 3)); y7 = x7 + rng.standard_normal((700, 3))
@@ -102,7 +102,7 @@ attempt("animate(embedding_labels=one label for each of the 700 rows)", lambda: 
 
 print("E16. plot_embeddings(method='tsne') with the number of iterations")
 for kw in ({'max_iter': 300}, {'n_iter': 300}):
-    attempt(str(kw), lambda: nmi.visualize.plot_embeddings(rng.standard_normal((60, 5)), method='tsne', show=False, **kw) is not None); plt.close('all')
+    attempt(str(kw), lambda: nmi.visualize.plot_embeddings(rng.standard_normal((60, 5)), reduction_method='tsne', show=False, **kw) is not None); plt.close('all')
 
 print("E17, E20, E21. summary()")
 buf = io.StringIO()

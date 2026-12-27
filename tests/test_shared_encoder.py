@@ -86,7 +86,7 @@ def test_the_hybrid_critic_shares_one_encoder():
 
 def test_run_shared_encoder_shortcut():
     """Model(use_shared_encoder=True) should build a siamese critic without error."""
-    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=200, dim=4, mi=0.5)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=200, n_channels=4, mi=0.5)
     results = nmi.mi(
         x, y, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_shared_encoder=True), training=_TRAINING,
         n_workers=1)

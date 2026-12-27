@@ -64,7 +64,7 @@ class TestLagRecoversKnownLag:
 
     def _profile(self, **run_kwargs):
         x, y, exact = nmi.generators.generate_lagged_pair(
-            n_samples=4000, lag=self.TRUE_LAG, dim=1, seed=0)
+            n_samples=4000, lag=self.TRUE_LAG, n_channels=1, seed=0)
         results = nmi.mi(
             np.asarray(x, dtype='float32'), np.asarray(y, dtype='float32'), lag=range(0, 41, 10),
             model=Model(embedding_dim=16, hidden_dim=64),

@@ -180,7 +180,7 @@ class TestAMissingPackageOfTheExtraViz:
         for name in (module, f'{module}.decomposition', f'{module}.manifold'):
             monkeypatch.setitem(sys.modules, name, None)
         with pytest.raises(ImportError) as error:
-            plot_embeddings(np.zeros((20, 4)), method=method, show=False)
+            plot_embeddings(np.zeros((20, 4)), reduction_method=method, show=False)
         assert str(error.value).endswith(f'requires {package}. Install it with: pip install "neural_mi[viz]"')
 
     @pytest.mark.parametrize('method, module, package', [
@@ -1283,14 +1283,14 @@ class TestTheSettingsOfTSNE:
         z = np.random.default_rng(0).normal(size=(60, 5))
         with patch.object(TSNE, 'fit_transform', autospec=True,
                           side_effect=lambda self, data: np.zeros((len(data), 2)) + getattr(self, taken)) as fit:
-            ax = plot_embeddings(z, method='tsne', show=False, perplexity=10, **{taken: 300})
+            ax = plot_embeddings(z, reduction_method='tsne', show=False, perplexity=10, **{taken: 300})
         fit.assert_called_once()
         assert ax.collections[0].get_offsets()[0, 0] == 300
         # scikit-learn 1.5 and 1.6 take both names. Every other version takes one, and the other name is refused.
         if other not in inspect.signature(TSNE).parameters:
             with pytest.raises(TypeError,
                                match=rf"takes no `{other}`.* It takes the number of iterations as `{taken}`"):
-                plot_embeddings(z, method='tsne', show=False, **{other: 300})
+                plot_embeddings(z, reduction_method='tsne', show=False, **{other: 300})
         plt.close('all')
 
 

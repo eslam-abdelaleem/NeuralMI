@@ -68,7 +68,7 @@ import neural_mi as nmi
 from neural_mi import Split
 
 x, y, exact = nmi.generators.generate_correlated_gaussians(
-    n_samples=2000, dim=5, mi=2.0, seed=0)
+    n_samples=2000, n_channels=5, mi=2.0, seed=0)
 
 result = nmi.mi(
     x, y,

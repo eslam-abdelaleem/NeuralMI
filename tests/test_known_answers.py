@@ -74,7 +74,7 @@ def test_the_rate_of_a_smooth_process_after_whitening():
 def test_an_estimate_does_not_depend_on_the_units_with_channel_preprocessing():
     """Without a transform the same data read 2 bits at unit scale and about 0 at a thousand times it or a
     thousandth of it."""
-    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=2000, dim=3, mi=2.0, seed=0)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=2000, n_channels=3, mi=2.0, seed=0)
     x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
     values = [_quiet(nmi.mi, x * scale, y * scale, preprocessing=nmi.Preprocessing(channel_transform='std'),
                      split=nmi.Split(split_method='random'), seed=0).estimate
@@ -107,7 +107,7 @@ class TestAWThatStartsLate:
         """The same grid route on continuous streams, where KSG reads exactly: X and W are the same rows, so
         the joint term's conditional estimate given W has nothing to add. (KSG cannot read this case on
         spike windows, whose empty slots tie, and warns there.)"""
-        g = LatentGaussian.shared(dims={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
+        g = LatentGaussian.shared(n_channels={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
         data = g.sample(12000, seed=0)
         t = np.arange(12000) / 100.0
         late = t >= 40.0
@@ -122,7 +122,7 @@ class TestAWThatStartsLate:
 
 class TestAWWindowUnlikeX:
     """I(X[-4..0]; Y[0] | W[-9..-1]) on a Gaussian with an exact answer: W's window is not X's."""
-    _model = LatentGaussian.shared(dims={'x': 2, 'y': 2, 'w': 1}, latent_dim=2, phi=0.7, coupling=2.0, seed=0)
+    _model = LatentGaussian.shared(n_channels={'x': 2, 'y': 2, 'w': 1}, latent_dim=2, phi=0.7, coupling=2.0, seed=0)
     _spec = {'A': [('x', s) for s in range(-4, 1)], 'B': [('y', 0)], 'C': [('w', s) for s in range(-9, 0)]}
 
     @pytest.mark.slow
@@ -136,7 +136,7 @@ def test_a_step_longer_than_the_window_reads_the_exact_block_mi():
     """Windows of 5 samples every 8, shifted each epoch. X and Y move by the same amount in every epoch, also where
     the step is longer than the window, so the networks train on pairs that belong together. The process is
     stationary, so the block MI is the same at every placement."""
-    g = LatentGaussian.shared(dims={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
+    g = LatentGaussian.shared(n_channels={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
     data = g.sample(3000 * 8, seed=0)
     r = _quiet(nmi.mi, data['x'], data['y'], window_size=5, step_size=8, seed=0)
     exact = g.block_mi(5)
@@ -152,7 +152,7 @@ def test_a_ladder_of_chunks_too_small_to_resolve_is_not_reliable():
     rows, where no curve can resolve: its top, at most log(n) nats on n rows, stays within 3 standard errors,
     sqrt(2 log(n) / n), of zero. Those rungs read noise. A line through every rung would extrapolate far below
     the exact value and pass as reliable. Without them too few values of gamma are left."""
-    x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=400, latent_dim=10, observed_dim=500,
+    x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=400, latent_dim=10, n_channels=500,
                                                          mi=4.0, seed=0)
     r = _quiet(nmi.mi, x, y, rigorous=True, split=nmi.Split(split_method='random'), seed=0)
     fit = r.repeats.iloc[0]

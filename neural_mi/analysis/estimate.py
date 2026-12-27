@@ -549,10 +549,10 @@ def produce_estimates(plan, settings, grid, *, ctx, to_bits):
     (:func:`prepare_offsets`)."""
     part = Part(plan, settings, {}, ctx.get('reverse'))
     produced = yield from estimate_steps([part], ctx['quantity'], grid, ctx, to_bits=to_bits)
-    if ctx['quantity'].reports_n_samples and ctx.get('rigorous') is None:
+    if ctx['quantity'].reports_n_rows and ctx.get('rigorous') is None:
         # The histories that every term of transfer entropy trains on.
         for entry in produced['details'].values():
-            entry['n_samples'] = kept_rows(len(part.plan), part.params)
+            entry['n_rows'] = kept_rows(len(part.plan), part.params)
     return produced
 
 

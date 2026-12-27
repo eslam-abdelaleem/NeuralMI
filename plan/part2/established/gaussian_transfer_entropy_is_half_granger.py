@@ -9,7 +9,7 @@ import numpy as np
 from neural_mi.estimators.gaussian import gaussian_cmi
 from neural_mi.generators.oracle import LatentGaussian
 
-g = LatentGaussian.shared(dims={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
+g = LatentGaussian.shared(n_channels={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
 d = g.sample(100000, seed=0)
 x, y, H = d['x'], d['y'], 2
 T = len(y)

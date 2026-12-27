@@ -249,7 +249,7 @@ def rows_of(result, cid):
         return int(repeats['train_eval_rows'].max())
     if trainings is not None and 'train_eval_rows' in trainings.columns:
         return int(trainings['train_eval_rows'].max())
-    return entry.get('n_samples')
+    return entry.get('n_rows')
 
 
 def returned(result, cid):

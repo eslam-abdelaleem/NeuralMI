@@ -249,7 +249,7 @@ class LatentGaussian:
 
     Attributes
     ----------
-    dims : dict of str to int
+    n_channels : dict of str to int
         Channels of each process.
     names : tuple of str
         Process names, in order.
@@ -264,7 +264,7 @@ class LatentGaussian:
     Examples
     --------
     >>> from neural_mi.generators import LatentGaussian
-    >>> oracle = LatentGaussian.shared(dims={'x': 8, 'y': 8}, latent_dim=2, phi=0.9)
+    >>> oracle = LatentGaussian.shared(n_channels={'x': 8, 'y': 8}, latent_dim=2, phi=0.9)
     >>> ais = oracle.exact(A=[('x', s) for s in range(-10, 0)], B=[('x', 0)])
     >>> samples = oracle.sample(n_samples=20000, seed=0)
     >>> samples['x'].shape
@@ -288,20 +288,20 @@ class LatentGaussian:
         self.proj = OrderedDict((v, _computed(
             f"LatentGaussian(proj=...) for {v!r}", m, f"a matrix of finite numbers of shape (n_channels, {self.d})",
             lambda: _matrix(m, self.d))) for v, m in proj.items())
-        self.dims = OrderedDict((v, m.shape[0]) for v, m in self.proj.items())
-        self.names = tuple(self.dims)
+        self.n_channels = OrderedDict((v, m.shape[0]) for v, m in self.proj.items())
+        self.names = tuple(self.n_channels)
         if isinstance(noise, Mapping):
-            missing = set(self.dims) - set(noise)
+            missing = set(self.names) - set(noise)
             if missing:
                 raise ValueError(f"noise dict is missing entries for {sorted(missing)}.")
             place = Place("LatentGaussian(noise=...) has no process `{name}`.", self.names,
                           f"The processes are {listed_as([repr(v) for v in self.names])}.")
             for v in noise:
-                if v not in self.dims:
+                if v not in self.names:
                     raise name_error(place, v)
-            self.noise = {v: noise[v] for v in self.dims}
+            self.noise = {v: noise[v] for v in self.names}
         else:
-            self.noise = {v: noise for v in self.dims}
+            self.noise = {v: noise for v in self.names}
         self.Sigma_Z = solve_discrete_lyapunov(self.Phi, self.Q)
 
         # Every process stacked into one set of channels, for channel-level specs and the infinite past.
@@ -309,8 +309,9 @@ class LatentGaussian:
         self._r = np.concatenate([_computed(
             f"LatentGaussian(noise=...) for {v!r}", self.noise[v],
             f"a number with a finite square or an array of such numbers of shape ({n},)",
-            lambda: np.broadcast_to(np.asarray(self.noise[v], dtype=float) ** 2, (n,))) for v, n in self.dims.items()])
-        bounds = np.cumsum([0, *self.dims.values()])
+            lambda: np.broadcast_to(np.asarray(self.noise[v], dtype=float) ** 2, (n,)))
+            for v, n in self.n_channels.items()])
+        bounds = np.cumsum([0, *self.n_channels.values()])
         self._index = {v: np.arange(lo, hi) for v, lo, hi in zip(self.names, bounds[:-1], bounds[1:])}
         for v, channels in self._index.items():
             # A whole number names a channel, so a process can have it as its name only where the two are the same.
@@ -318,14 +319,14 @@ class LatentGaussian:
                 check_value("The name of a process", {'type': str, 'reason': "A whole number names a channel."}, v)
 
     @classmethod
-    def shared(cls, dims: Optional[Dict[str, int]] = None, latent_dim: int = 2, phi: float = 0.9,
+    def shared(cls, n_channels: Optional[Dict[str, int]] = None, latent_dim: int = 2, phi: float = 0.9,
                noise=1.0, coupling: float = 1.0, seed: Optional[int] = 0) -> 'LatentGaussian':
         """Processes sharing one latent of ``latent_dim`` independent AR(1) components with memory ``phi``.
 
         Parameters
         ----------
-        dims : dict of str to int, optional
-            Observed dimensionality of each process, keyed by name. Defaults to
+        n_channels : dict of str to int, optional
+            Number of channels of each process, keyed by name. Defaults to
             ``{'x': 8, 'y': 8}``. Add a third entry (conventionally ``'w'``) for
             interaction information or conditional transfer entropy. Both need a
             third process to be defined at all.
@@ -346,35 +347,25 @@ class LatentGaussian:
             Seeds the projection matrices. Defaults to 0. None draws fresh randomness.
         """
         name = 'LatentGaussian.shared'
-        if dims is None:
-            dims = {'x': 8, 'y': 8}
-        if not isinstance(dims, Mapping):
-            raise TypeError(wrong_value(f"{name}(dims=...)", dims, "a dictionary of whole numbers"))
-        if not dims:
-            raise ValueError("dims must name at least one process.")
-        dims = {v: _value(f"{name}(dims=...) for {v!r}", _COUNT, n) for v, n in dims.items()}
+        if n_channels is None:
+            n_channels = {'x': 8, 'y': 8}
+        if not isinstance(n_channels, Mapping):
+            raise TypeError(wrong_value(f"{name}(n_channels=...)", n_channels, "a dictionary of whole numbers"))
+        if not n_channels:
+            raise ValueError("n_channels must name at least one process.")
+        n_channels = {v: _value(f"{name}(n_channels=...) for {v!r}", _COUNT, n) for v, n in n_channels.items()}
         latent_dim, phi = _checked(name, latent_dim=(latent_dim, _AT_LEAST_ONE), phi=(phi, _NUMBER))
         if not 0.0 <= phi < 1.0:
             raise ValueError(f"phi must lie in [0, 1) for a stationary latent, got {phi}.")
         rng = _stream(name, seed)
         proj = {v: _computed(f"{name}(coupling=...)", coupling, "a finite number", lambda: (
             _number(coupling) * rng.normal(size=(n, latent_dim)) / np.sqrt(latent_dim)).reshape(n, latent_dim))
-            for v, n in dims.items()}
+            for v, n in n_channels.items()}
         return cls(phi * np.eye(latent_dim), proj, noise)
 
     # ------------------------------------------------------------------
     # covariance machinery
     # ------------------------------------------------------------------
-    def dim(self, name: str) -> int:
-        """Observed dimensionality of one process."""
-        try:
-            return self.dims[name]
-        except KeyError:
-            raise KeyError(
-                f"Unknown process {name!r}. This oracle defines {list(self.dims)}. "
-                f"Pass more processes to the constructor to add one."
-            ) from None
-
     def snr(self, name: str) -> np.ndarray:
         """Per-channel signal-to-noise ratio of one process.
 
@@ -398,7 +389,9 @@ class LatentGaussian:
     def _channels(self, process) -> np.ndarray:
         """The stacked channels of a process name or of channel indices. A negative index counts from the end."""
         if isinstance(process, str):
-            self.dim(process)
+            if process not in self._index:
+                raise KeyError(f"Unknown process {process!r}. This oracle defines {list(self.names)}. "
+                               f"Pass more processes to the constructor to add one.")
             return self._index[process]
         n = len(self._r)
         entry = {'type': int, 'min': -n, 'max': n - 1, 'reason': f"The processes stack {n} channels."}
@@ -656,13 +649,13 @@ class LatentGaussian:
         latent = latent[burn:]
         observed = {v: (latent @ self.proj[v].T
                         + np.asarray(self.noise[v], dtype=float) * rng.normal(size=(n_samples, n)))
-                    for v, n in self.dims.items()}
+                    for v, n in self.n_channels.items()}
         if return_latents:
             return observed, latent
         return observed
 
 
-def generate_shared_latent_gaussian(n_samples: int = 20000, dims: Optional[Dict[str, int]] = None,
+def generate_shared_latent_gaussian(n_samples: int = 20000, n_channels: Optional[Dict[str, int]] = None,
                                     latent_dim: int = 2, phi: float = 0.9, noise=1.0,
                                     coupling: float = 1.0, seed: Optional[int] = 0,
                                     return_latents: bool = False):
@@ -691,7 +684,7 @@ def generate_shared_latent_gaussian(n_samples: int = 20000, dims: Optional[Dict[
         ``return_latents=True`` the shared latent follows as a third element,
         of shape ``(n_samples, latent_dim)``.
     """
-    oracle = LatentGaussian.shared(dims=dims, latent_dim=latent_dim, phi=phi, noise=noise,
+    oracle = LatentGaussian.shared(n_channels=n_channels, latent_dim=latent_dim, phi=phi, noise=noise,
                                    coupling=coupling, seed=seed)
     if return_latents:
         data, latent = oracle.sample(n_samples, seed=seed, return_latents=True)
@@ -708,8 +701,8 @@ def generate_shared_latent_gaussian(n_samples: int = 20000, dims: Optional[Dict[
 # latent MI they were built from.
 # ---------------------------------------------------------------------------
 
-def mi_to_rho(dim: int, mi: float) -> float:
-    """Calculates the correlation coefficient `rho` for a given MI and dimension.
+def mi_to_rho(n_channels: int, mi: float) -> float:
+    """Calculates the correlation coefficient `rho` for a given MI and number of channels.
 
     This function is used for generating correlated Gaussian variables with a
     pre-defined mutual information. The formula is derived from the analytical
@@ -717,8 +710,8 @@ def mi_to_rho(dim: int, mi: float) -> float:
 
     Parameters
     ----------
-    dim : int
-        The dimension of the Gaussian variables.
+    n_channels : int
+        The number of channels of each Gaussian variable.
     mi : float
         The desired mutual information in bits.
 
@@ -727,16 +720,16 @@ def mi_to_rho(dim: int, mi: float) -> float:
     float
         The corresponding correlation coefficient `rho`.
     """
-    for name, value, entry in (('dim', dim, {**_POSITIVE, 'infinite': True}), ('mi', mi, _INFORMATION)):
+    for name, value, entry in (('n_channels', n_channels, {**_POSITIVE, 'infinite': True}), ('mi', mi, _INFORMATION)):
         for number in value.ravel().tolist() if isinstance(value, (np.ndarray, torch.Tensor)) else [value]:
             check_value(f"mi_to_rho({name}=...)", entry, number)
     # Convert MI from bits to nats for the formula
     mi_nats = mi * LN2
-    return np.sqrt(1 - np.exp(-2.0 / dim * mi_nats))
+    return np.sqrt(1 - np.exp(-2.0 / n_channels * mi_nats))
 
 
 def generate_correlated_gaussians(
-    n_samples: int, dim: int, mi: float, use_torch: bool = False, seed: Optional[int] = 0
+    n_samples: int, n_channels: int, mi: float, use_torch: bool = False, seed: Optional[int] = 0
 ) -> Tuple[Any, Any, float]:
     """Two correlated multivariate Gaussian datasets, with their exact mutual information.
 
@@ -747,8 +740,8 @@ def generate_correlated_gaussians(
     ----------
     n_samples : int
         The number of samples to generate.
-    dim : int
-        The number of dimensions for each variable.
+    n_channels : int
+        The number of channels of each dataset.
     mi : float
         The ground truth mutual information in bits.
     use_torch : bool, optional
@@ -758,22 +751,23 @@ def generate_correlated_gaussians(
 
     Returns
     -------
-    x : array of shape (n_samples, dim)
-    y : array of shape (n_samples, dim)
+    x : array of shape (n_samples, n_channels)
+    y : array of shape (n_samples, n_channels)
     exact_mi : float
         The mutual information ``I(X; Y)`` in bits, the argument ``mi``.
     """
     name = 'generate_correlated_gaussians'
-    n_samples, dim, mi = _checked(name, n_samples=(n_samples, _COUNT), dim=(dim, _AT_LEAST_ONE), mi=(mi, _INFORMATION))
-    rho = mi_to_rho(dim, mi)
-    mean = np.zeros(2 * dim)
-    cov = np.eye(2 * dim)
-    cov[dim:, :dim] = np.eye(dim) * rho
-    cov[:dim, dim:] = np.eye(dim) * rho
+    n_samples, n_channels, mi = _checked(
+        name, n_samples=(n_samples, _COUNT), n_channels=(n_channels, _AT_LEAST_ONE), mi=(mi, _INFORMATION))
+    rho = mi_to_rho(n_channels, mi)
+    mean = np.zeros(2 * n_channels)
+    cov = np.eye(2 * n_channels)
+    cov[n_channels:, :n_channels] = np.eye(n_channels) * rho
+    cov[:n_channels, n_channels:] = np.eye(n_channels) * rho
     
     data = _stream(name, seed).multivariate_normal(mean, cov, size=n_samples)
-    x = data[:, :dim]
-    y = data[:, dim:]
+    x = data[:, :n_channels]
+    y = data[:, n_channels:]
     
     if use_torch:
         return torch.from_numpy(x).float(), torch.from_numpy(y).float(), float(mi)
@@ -977,7 +971,7 @@ def generate_windowed_multichannel(
 
 
 def generate_nonlinear_from_latent(
-    n_samples: int, latent_dim: int, observed_dim: int, mi: float,
+    n_samples: int, latent_dim: int, n_channels: int, mi: float,
     hidden_dim: int = 64, use_torch: bool = False, return_latents: bool = False,
     seed: Optional[int] = 0
 ) -> tuple:
@@ -993,8 +987,8 @@ def generate_nonlinear_from_latent(
         The number of samples to generate.
     latent_dim : int
         The dimensionality of each latent.
-    observed_dim : int
-        The dimensionality of the observed variables `x` and `y`.
+    n_channels : int
+        The number of channels of each of the observed variables `x` and `y`.
     mi : float
         The ground truth MI between the latent variables Z_x and Z_y in bits.
     hidden_dim : int, optional
@@ -1009,8 +1003,8 @@ def generate_nonlinear_from_latent(
 
     Returns
     -------
-    x : array of shape (n_samples, observed_dim)
-    y : array of shape (n_samples, observed_dim)
+    x : array of shape (n_samples, n_channels)
+    y : array of shape (n_samples, n_channels)
     exact_mi : float
         The mutual information of the two latents in bits, the argument ``mi``. X and Y are functions of the
         latents, so ``I(X; Y)`` cannot exceed it.
@@ -1018,9 +1012,9 @@ def generate_nonlinear_from_latent(
         The two latents, after ``exact_mi``, only with ``return_latents=True``.
     """
     # torch seeds the two MLPs with a whole number of 64 bits.
-    n_samples, latent_dim, observed_dim, mi, hidden_dim, seed = _checked(
+    n_samples, latent_dim, n_channels, mi, hidden_dim, seed = _checked(
         'generate_nonlinear_from_latent', n_samples=(n_samples, _COUNT), latent_dim=(latent_dim, _AT_LEAST_ONE),
-        observed_dim=(observed_dim, _COUNT), mi=(mi, _INFORMATION), hidden_dim=(hidden_dim, _COUNT),
+        n_channels=(n_channels, _COUNT), mi=(mi, _INFORMATION), hidden_dim=(hidden_dim, _COUNT),
         seed=(seed, {**_SEED, 'max': 2 ** 64 - 1}))
     z_x, z_y, _ = generate_correlated_gaussians(n_samples, latent_dim, mi, use_torch=True, seed=seed)
 
@@ -1031,11 +1025,11 @@ def generate_nonlinear_from_latent(
     with _torch_seed(seed):
         mlp_x = torch.nn.Sequential(
             torch.nn.Linear(latent_dim, hidden_dim, **like), torch.nn.Softplus(),
-            torch.nn.Linear(hidden_dim, observed_dim, **like)
+            torch.nn.Linear(hidden_dim, n_channels, **like)
         )
         mlp_y = torch.nn.Sequential(
             torch.nn.Linear(latent_dim, hidden_dim, **like), torch.nn.Softplus(),
-            torch.nn.Linear(hidden_dim, observed_dim, **like)
+            torch.nn.Linear(hidden_dim, n_channels, **like)
         )
 
     with torch.no_grad():
@@ -1411,7 +1405,7 @@ def generate_categorical_pair(n_samples: int, n_channels: int = 1,
     return x, y, exact_mi
 
 
-def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, dim: int = 1,
+def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, n_channels: int = 1,
                          phi: float = 0.95, noise: float = 0.5,
                          coupling: float = 3.0, seed: Optional[int] = 0):
     """A pair whose dependence sits at a known lag, with exact MI at that lag.
@@ -1427,7 +1421,7 @@ def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, dim: int = 1,
         Series length. Defaults to 5000.
     lag : int, optional
         Samples by which Y trails X, so the peak sits at ``+lag``. Defaults to 30.
-    dim : int, optional
+    n_channels : int, optional
         Channels per signal. Defaults to 1.
     phi : float, optional
         Latent autocorrelation. It sets how broad the lag peak is. Defaults
@@ -1443,7 +1437,7 @@ def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, dim: int = 1,
 
     Returns
     -------
-    x, y : np.ndarray of shape (n_samples, dim), float32
+    x, y : np.ndarray of shape (n_samples, n_channels), float32
     exact_mi : float
         ``I`` in bits at the peak, i.e. between ``x[t]`` and ``y[t + lag]``.
         Y trails X by ``lag`` samples, so the dependence sits at ``x[t - lag]``
@@ -1456,11 +1450,11 @@ def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, dim: int = 1,
     >>> x.shape, round(mi, 3)
     ((4000, 1), 0.969)
     """
-    n_samples, lag, dim = _checked('generate_lagged_pair', n_samples=(n_samples, _COUNT), lag=(lag, _WHOLE),
-                                   dim=(dim, _COUNT))
+    n_samples, lag, n_channels = _checked('generate_lagged_pair', n_samples=(n_samples, _COUNT), lag=(lag, _WHOLE),
+                                          n_channels=(n_channels, _COUNT))
     if lag < 0:
         raise ValueError(f"lag must be non-negative, got {lag}.")
-    oracle = LatentGaussian.shared(dims={'x': dim, 'y': dim}, latent_dim=1, phi=phi,
+    oracle = LatentGaussian.shared(n_channels={'x': n_channels, 'y': n_channels}, latent_dim=1, phi=phi,
                                    noise=noise, coupling=coupling, seed=seed)
     sample = oracle.sample(n_samples + lag, seed=seed)
     # Taking X from later in the series makes Y trail it, so the cross-lag peak

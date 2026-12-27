@@ -80,7 +80,7 @@ class TestTransferEntropy:
             source=x, target=y, history_window=H, model=_MODEL, training=_TRAINING, n_workers=1)
         assert 'mi_both_pasts_target_future_mean' in results.dataframe.columns
         assert 'mi_target_past_target_future_mean' in results.dataframe.columns
-        assert results.get('n_samples') > 0
+        assert results.get('n_rows') > 0
 
     def test_te_estimate_equals_difference(self):
         """TE is the difference of its components, reported as 0 when that comes

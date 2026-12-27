@@ -271,7 +271,7 @@ def part3():
     print(f"{'width':>6}{'d':>7} | {'tree':>7}{'tree':>7}{'pairs':>7}{'pairs':>7} | {'same':>5}")
     print(f"{'':>6}{'':>7} | {THREADS:>7}{every:>7}{THREADS:>7}{every:>7} |")
     for width in (50, 250, 500, 1000, 2500, 5000):
-        x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=4000, latent_dim=20, observed_dim=width,
+        x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=4000, latent_dim=20, n_channels=width,
                                                              mi=4.0, seed=0)
         rng = np.random.default_rng(0)
         spaces = [ksg.prepare(a, True, rng) for a in (x, y)]

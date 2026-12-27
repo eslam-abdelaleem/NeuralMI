@@ -85,7 +85,7 @@ A run holds out part of the data to judge the training. The samples here are ind
 ```python
 torch.manual_seed(0)
 
-latent_dim, observed_dim, n_samples = 10, 500, 2000
+latent_dim, n_channels, n_samples = 10, 500, 2000
 true_mi_bits = 4.0
 
 # The latent pair: each dimension correlated with its partner and nothing else
@@ -94,8 +94,8 @@ z_x = torch.randn(n_samples, latent_dim)
 z_y = rho * z_x + (1 - rho ** 2) ** 0.5 * torch.randn(n_samples, latent_dim)
 
 # One fixed random network per half carries the latent into 500 channels
-map_x = nn.Sequential(nn.Linear(latent_dim, 64), nn.Softplus(), nn.Linear(64, observed_dim))
-map_y = nn.Sequential(nn.Linear(latent_dim, 64), nn.Softplus(), nn.Linear(64, observed_dim))
+map_x = nn.Sequential(nn.Linear(latent_dim, 64), nn.Softplus(), nn.Linear(64, n_channels))
+map_y = nn.Sequential(nn.Linear(latent_dim, 64), nn.Softplus(), nn.Linear(64, n_channels))
 with torch.no_grad():
     x_data, y_data = map_x(z_x), map_y(z_y)
 
@@ -111,8 +111,8 @@ Each epoch passes every minibatch of the training partition through the three co
 ```python
 embedding_dim, batch_size, max_epochs = 32, 128, 200
 
-g_net = create_embedding_net(observed_dim, embedding_dim)
-h_net = create_embedding_net(observed_dim, embedding_dim)
+g_net = create_embedding_net(n_channels, embedding_dim)
+h_net = create_embedding_net(n_channels, embedding_dim)
 params = list(g_net.parameters()) + list(h_net.parameters())
 optimizer = torch.optim.Adam(params, lr=1e-3)
 

@@ -314,11 +314,11 @@ one = nmi.mi(X, Y, **NET)
 for kind in ('pie', 'Line', 3):
     line(f"plot(kind={kind!r})", lambda: drawn(results['one key'], kind=kind))
 for method in ('pac', 'PCA', None):
-    line(f"plot_embeddings(method={method!r})", lambda: len(plot_embeddings(X, method=method, show=False).collections))
+    line(f"plot_embeddings(method={method!r})", lambda: len(plot_embeddings(X, reduction_method=method, show=False).collections))
 for method in ('auto', 'none', 'pca'):
-    line(f"plot_embeddings(method={method!r})", lambda: len(plot_embeddings(X, method=method, show=False).collections))
+    line(f"plot_embeddings(method={method!r})", lambda: len(plot_embeddings(X, reduction_method=method, show=False).collections))
 for reduction in ('pac', None, 'pca', 'none'):
-    line(f"animate(reduction={reduction!r})", lambda: type(one.animate(reduction=reduction, show=False)).__name__)
+    line(f"animate(reduction={reduction!r})", lambda: type(one.animate(reduction_method=reduction, show=False)).__name__)
 
 print("PART 4. result.best (R138)")
 

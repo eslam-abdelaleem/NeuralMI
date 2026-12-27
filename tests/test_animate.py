@@ -101,21 +101,21 @@ class TestFitReducer:
     def test_no_reduction_when_embedding_dim_le_n_components(self):
         # embedding_dim=2, n_components=2 — no reduction needed
         history = [np.random.randn(10, 2) for _ in range(3)]
-        reducer, reduced = _fit_reducer(history, n_components=2, reduction='pca')
+        reducer, reduced = _fit_reducer(history, n_components=2, reduction_method='pca')
         assert reducer is None
         assert len(reduced) == 3
         assert reduced[0].shape == (10, 2)
 
     def test_reduction_none_returns_first_n_components(self):
         history = [np.random.randn(10, 8) for _ in range(3)]
-        reducer, reduced = _fit_reducer(history, n_components=2, reduction='none')
+        reducer, reduced = _fit_reducer(history, n_components=2, reduction_method='none')
         assert reducer is None
         assert reduced[0].shape == (10, 2)
 
     def test_pca_reduction_shape(self):
         pytest.importorskip('sklearn')
         history = [np.random.randn(30, 8).astype(np.float32) for _ in range(4)]
-        reducer, reduced = _fit_reducer(history, n_components=2, reduction='pca')
+        reducer, reduced = _fit_reducer(history, n_components=2, reduction_method='pca')
         assert reducer is not None
         assert len(reduced) == 4
         assert all(r.shape == (30, 2) for r in reduced)
@@ -126,13 +126,13 @@ class TestFitReducer:
         pytest.importorskip('sklearn')
         stacked = np.random.default_rng(0).normal(size=(120, 8)).astype(np.float32)
         stacked[list(rows), 3] = np.nan
-        _, reduced = _fit_reducer(list(stacked.reshape(4, 30, 8)), n_components=2, reduction='pca')
+        _, reduced = _fit_reducer(list(stacked.reshape(4, 30, 8)), n_components=2, reduction_method='pca')
         points = np.concatenate(reduced)
         finite = np.isfinite(stacked).all(axis=1)
         assert points.shape == (120, 2) and points.dtype == np.float32
         assert np.isnan(points[~finite]).all()
         if finite.any():
-            _, [alone] = _fit_reducer([stacked[finite]], n_components=2, reduction='pca')
+            _, [alone] = _fit_reducer([stacked[finite]], n_components=2, reduction_method='pca')
             np.testing.assert_array_equal(points[finite], alone)
 
 
@@ -248,7 +248,7 @@ class TestAnimateEmbeddings:
             panels=['mi', 'embeddings'],
             embedding_labels=labels,
             show=False,
-            reduction='pca',
+            reduction_method='pca',
         )
         assert isinstance(anim, manim.FuncAnimation)
         plt.close('all')
@@ -259,7 +259,7 @@ class TestAnimateEmbeddings:
         result = _make_result(n_tracked=20, embedding_dim=8)
         labels = np.array(['a', 'b'] * 10)
         anim = animate_training(result, panels=['embeddings'], embedding_labels=labels,
-                                show=False, reduction='pca')
+                                show=False, reduction_method='pca')
         axes = anim._fig.axes
         assert len(axes) == 1
         assert axes[0].get_legend() is not None
@@ -272,7 +272,7 @@ class TestAnimateEmbeddings:
         result = _make_result(n_tracked=20, embedding_dim=8)
         labels = np.linspace(0.0, 1.0, 20)
         anim = animate_training(result, panels=['embeddings'], embedding_labels=labels,
-                                show=False, reduction='pca')
+                                show=False, reduction_method='pca')
         axes = anim._fig.axes
         assert len(axes) == 2
         assert axes[0].get_legend() is None
@@ -284,7 +284,7 @@ class TestAnimateEmbeddings:
         result = _make_result(n_tracked=20, embedding_dim=8)
         with patch('neural_mi.visualize.animate._fit_reducer',
                    wraps=_fit_reducer) as fit:
-            animate_training(result, panels=['embeddings'], show=False, reduction='pca')
+            animate_training(result, panels=['embeddings'], show=False, reduction_method='pca')
         assert fit.call_count == 1
         plt.close('all')
 
@@ -301,7 +301,7 @@ class TestAnimateEmbeddings:
             panels=['mi', 'embeddings'],
             embedding_labels=labels,
             show=False,
-            reduction='pca',
+            reduction_method='pca',
         )
         assert isinstance(anim, manim.FuncAnimation)
         plt.close('all')
@@ -332,7 +332,7 @@ class TestAnimateEmbeddings:
             panels=['embeddings'],
             n_components=3,
             show=False,
-            reduction='pca',
+            reduction_method='pca',
         )
         assert isinstance(anim, manim.FuncAnimation)
         plt.close('all')
@@ -359,7 +359,7 @@ class TestAnimateEmbeddings:
             result,
             panels=['mi', 'embeddings'],
             n_components=2,
-            reduction='none',
+            reduction_method='none',
             show=False,
         )
         assert isinstance(anim, manim.FuncAnimation)
@@ -649,15 +649,16 @@ class TestAnimateChecksItsArguments:
                              ids=['no reduction is applied', 'a reduction is applied', 'no embedding panel'])
     def test_a_reduction_that_does_not_exist_is_refused_in_every_call(self, embedding_dim, panels):
         with pytest.raises(ValueError, match="It is 'pac'"):
-            animate_training(_make_result(embedding_dim=embedding_dim), panels=panels, reduction='pac', show=False)
+            animate_training(_make_result(embedding_dim=embedding_dim), panels=panels, reduction_method='pac',
+                             show=False)
         assert not plt.get_fignums()
 
-    @pytest.mark.parametrize('embedding_dim, reduction, label', [(2, 'pca', 'Dim 1'), (8, 'none', 'Dim 1'),
-                                                                 (8, 'pca', 'PCA-1')])
-    def test_the_axes_name_the_reduction_that_was_applied(self, embedding_dim, reduction, label):
+    @pytest.mark.parametrize('embedding_dim, reduction_method, label', [(2, 'pca', 'Dim 1'), (8, 'none', 'Dim 1'),
+                                                                        (8, 'pca', 'PCA-1')])
+    def test_the_axes_name_the_reduction_that_was_applied(self, embedding_dim, reduction_method, label):
         pytest.importorskip('sklearn')
         anim, _ = _said(lambda: animate_training(_make_result(embedding_dim=embedding_dim), panels=['embeddings'],
-                                                 reduction=reduction, show=False))
+                                                 reduction_method=reduction_method, show=False))
         assert anim._fig.axes[0].get_xlabel() == label
         plt.close('all')
 
@@ -725,8 +726,8 @@ def test_plot_embeddings_names_the_axes_of_embeddings_without_a_reduction():
     points = np.random.default_rng(0).normal(size=(30, 3))
     ax = plot_embeddings(points[:, :2], show=False)
     assert (ax.get_xlabel(), ax.get_ylabel()) == ('Dim 1', 'Dim 2')
-    ax = plot_embeddings(points, method='none', dim=3, show=False)
+    ax = plot_embeddings(points, reduction_method='none', n_components=3, show=False)
     assert (ax.get_xlabel(), ax.get_ylabel(), ax.get_zlabel()) == ('Dim 1', 'Dim 2', 'Dim 3')
-    ax = plot_embeddings(points, method='pca', show=False)
+    ax = plot_embeddings(points, reduction_method='pca', show=False)
     assert (ax.get_xlabel(), ax.get_ylabel()) == ('PCA-1', 'PCA-2')
     plt.close('all')

@@ -23,10 +23,10 @@ def share_the_threads(n_workers):
 def one_dataset(task):
     """NeuralMI on its defaults and KSG averaged over k = 5 and 10, in bits, on one dataset. The network trains on
     the CPU, as every worker of a pool does."""
-    n_samples, seed, latent_dim, observed_dim, mi = task
+    n_samples, seed, latent_dim, n_channels, mi = task
     warnings.filterwarnings('ignore')
     x, y, _ = nmi.generators.generate_nonlinear_from_latent(
-        n_samples=n_samples, latent_dim=latent_dim, observed_dim=observed_dim, mi=mi, seed=seed)
+        n_samples=n_samples, latent_dim=latent_dim, n_channels=n_channels, mi=mi, seed=seed)
     x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
     neural = nmi.mi(x, y, split=nmi.Split(split_method='random'), seed=seed, show_progress=False,
                     device='cpu').estimate

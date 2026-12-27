@@ -427,7 +427,7 @@ def part_3():
         run(f"LatentGaussian(..., Q={label}).exact([('x', -1)], [('y', 0)])",
             lambda: oracle(Q=Q).exact([('x', -1)], [('y', 0)]), numbers)
     run("LatentGaussian(..., noise=nan).mi_rate()", lambda: oracle(noise=nan).mi_rate(), numbers)
-    run("LatentGaussian(..., noise={'x': 1, 'y': 1, 'q': 1}).dims", lambda: oracle(noise={'x': 1, 'y': 1, 'q': 1}).dims,
+    run("LatentGaussian(..., noise={'x': 1, 'y': 1, 'q': 1}).dims", lambda: oracle(noise={'x': 1, 'y': 1, 'q': 1}).n_channels,
         lambda dims: str(dict(dims)))
     run("LatentGaussian.shared(noise=0.0).exact([('x', 0)], [('y', 0)])",
         lambda: LatentGaussian.shared(noise=0.0).exact([('x', 0)], [('y', 0)]), numbers)

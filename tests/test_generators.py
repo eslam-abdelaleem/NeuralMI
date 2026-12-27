@@ -208,12 +208,12 @@ class TestLaggedPair:
 
     def test_reported_mi_is_the_value_at_the_peak(self):
         x, y, mi = generate_lagged_pair(n_samples=2000, lag=15, seed=0)
-        ref = LatentGaussian.shared(dims={'x': 1, 'y': 1}, latent_dim=1, phi=0.95,
+        ref = LatentGaussian.shared(n_channels={'x': 1, 'y': 1}, latent_dim=1, phi=0.95,
                                    noise=0.5, coupling=3.0, seed=0)
         assert mi == pytest.approx(ref.exact(A=[('x', 0)], B=[('y', 0)]))
 
     def test_shapes_and_dtype(self):
-        x, y, _ = generate_lagged_pair(n_samples=500, lag=10, dim=3, seed=0)
+        x, y, _ = generate_lagged_pair(n_samples=500, lag=10, n_channels=3, seed=0)
         assert x.shape == y.shape == (500, 3)
         assert x.dtype == np.float32
 
@@ -224,12 +224,12 @@ class TestLaggedPair:
 
 class TestGaussianGenerators:
     def test_correlated_gaussians_shape_and_type(self):
-        x, y, _ = generate_correlated_gaussians(n_samples=100, dim=5, mi=2.0, use_torch=True)
+        x, y, _ = generate_correlated_gaussians(n_samples=100, n_channels=5, mi=2.0, use_torch=True)
         assert x.shape == (100, 5) and y.shape == (100, 5)
         assert isinstance(x, torch.Tensor)
 
     def test_correlated_gaussians_numpy(self):
-        x, y, _ = generate_correlated_gaussians(n_samples=100, dim=5, mi=2.0, use_torch=False)
+        x, y, _ = generate_correlated_gaussians(n_samples=100, n_channels=5, mi=2.0, use_torch=False)
         assert isinstance(x, np.ndarray) and x.shape == (100, 5)
 
     def test_mi_to_rho_round_trips(self):
@@ -315,7 +315,7 @@ def test_a_generator_of_a_pair_returns_numpy_rows_and_the_exact_mi(name):
 
 
 def test_the_generator_of_the_oracle_returns_the_data_and_the_oracle():
-    data, oracle = nmi.generators.generate_shared_latent_gaussian(n_samples=1000, dims={'x': 2, 'y': 2})
+    data, oracle = nmi.generators.generate_shared_latent_gaussian(n_samples=1000, n_channels={'x': 2, 'y': 2})
     assert set(data) == {'x', 'y'} and isinstance(oracle, nmi.generators.LatentGaussian)
 
 
@@ -400,7 +400,7 @@ class TestTheExactValue:
     def test_the_lagged_pair_at_every_noise(self, noise):
         """The two channels read one latent. The test evaluates their information with 60 digits."""
         exact = generate_lagged_pair(20, lag=2, noise=noise)[2]
-        proj = LatentGaussian.shared(dims={'x': 1, 'y': 1}, latent_dim=1, coupling=3.0).proj
+        proj = LatentGaussian.shared(n_channels={'x': 1, 'y': 1}, latent_dim=1, coupling=3.0).proj
         with localcontext() as context:
             context.prec = 60
             x, y = (Decimal(float(proj[v][0, 0])) ** 2 / (1 - Decimal(0.95) ** 2) for v in 'xy')
@@ -408,10 +408,10 @@ class TestTheExactValue:
             expected = float(((x + r) * (y + r) / (r * (x + y + r))).ln() / Decimal(2).ln() / 2)
         assert exact == pytest.approx(expected, abs=1e-6)
 
-    @pytest.mark.parametrize('dim', [1, 3])
-    def test_the_lagged_pair_without_noise(self, dim):
+    @pytest.mark.parametrize('n_channels', [1, 3])
+    def test_the_lagged_pair_without_noise(self, n_channels):
         """The two signals are functions of one latent, so their information is infinite."""
-        x, y, exact = generate_lagged_pair(20, lag=2, dim=dim, noise=0.0)
+        x, y, exact = generate_lagged_pair(20, lag=2, n_channels=n_channels, noise=0.0)
         assert exact == np.inf
         assert np.linalg.matrix_rank(np.c_[x[:-2], y[2:]], tol=1e-4) == 1
 
@@ -422,10 +422,10 @@ class TestTheExactValue:
 
 # A small call of each generator of a pair.
 _CALLS = {
-    generate_correlated_gaussians: dict(n_samples=10, dim=2, mi=1.0),
+    generate_correlated_gaussians: dict(n_samples=10, n_channels=2, mi=1.0),
     generate_windowed_oscillatory: dict(n_windows=3, window_size=16),
     generate_windowed_multichannel: dict(n_windows=3, n_channels=2, window_size=16),
-    generate_nonlinear_from_latent: dict(n_samples=5, latent_dim=2, observed_dim=3, mi=1.0),
+    generate_nonlinear_from_latent: dict(n_samples=5, latent_dim=2, n_channels=3, mi=1.0),
     generate_spike_pair: dict(n_windows=10),
     generate_xor_pair: dict(n_samples=10),
     generate_categorical_pair: dict(n_samples=40, stay_probability=0.5),
@@ -450,7 +450,7 @@ class TestTheValuesOfTheArguments:
 
     @pytest.mark.parametrize('function, name, value, others', [
         (generate_correlated_gaussians, 'mi', -1.0, {}), (generate_correlated_gaussians, 'mi', np.nan, {}),
-        (generate_correlated_gaussians, 'dim', 0, {}), (generate_correlated_gaussians, 'n_samples', -1, {}),
+        (generate_correlated_gaussians, 'n_channels', 0, {}), (generate_correlated_gaussians, 'n_samples', -1, {}),
         (generate_correlated_gaussians, 'n_samples', 2.5, {}), (generate_correlated_gaussians, 'seed', -1, {}),
         (generate_correlated_gaussians, 'seed', [-1], {}),
         (generate_windowed_oscillatory, 'latent_mi', -1, {}), (generate_windowed_oscillatory, 'snr', 0, {}),
@@ -463,7 +463,7 @@ class TestTheValuesOfTheArguments:
         (generate_windowed_multichannel, 'f_max_hz', '40', {}),
         (generate_windowed_multichannel, 'n_channels', -1, {}),
         (generate_nonlinear_from_latent, 'mi', -1.0, {}), (generate_nonlinear_from_latent, 'latent_dim', 0, {}),
-        (generate_nonlinear_from_latent, 'observed_dim', -1, {}),
+        (generate_nonlinear_from_latent, 'n_channels', -1, {}),
         (generate_nonlinear_from_latent, 'hidden_dim', 2.5, {}),
         (generate_nonlinear_from_latent, 'seed', 2 ** 64, {}),
         (generate_spike_pair, 'window_size', 0, {}), (generate_spike_pair, 'window_size', np.nan, {}),
@@ -478,8 +478,8 @@ class TestTheValuesOfTheArguments:
         (generate_categorical_pair, 'n_categories', 0, {}), (generate_categorical_pair, 'n_channels', 2.5, {}),
         (generate_categorical_pair, 'agreement', np.nan, {}), (generate_categorical_pair, 'stay_probability', 2, {}),
         (generate_lagged_pair, 'n_samples', -1, {}), (generate_lagged_pair, 'lag', 2.5, {}),
-        (generate_lagged_pair, 'dim', -1, {}),
-        (mi_to_rho, 'mi', -1, dict(dim=1)), (mi_to_rho, 'dim', 0, dict(mi=1)),
+        (generate_lagged_pair, 'n_channels', -1, {}),
+        (mi_to_rho, 'mi', -1, dict(n_channels=1)), (mi_to_rho, 'n_channels', 0, dict(mi=1)),
         (symmetric_joint_pmf, 'n_levels', 2.5, dict(rho=0.5)), (symmetric_joint_pmf, 'rho', np.nan, dict(n_levels=3)),
         (pmf_mi_bits, 'p', [[1.0, 1.0], [1.0, 1.0]], {}), (pmf_mi_bits, 'p', [[np.nan, 0.5], [0.5, 0.0]], {}),
         (pmf_mi_bits, 'p', [0.5, 0.5], {}),
@@ -515,7 +515,7 @@ class TestTheValuesOfTheArguments:
 
     @pytest.mark.parametrize('function, name, value', [
         (generate_correlated_gaussians, 'n_samples', 10.0), (generate_correlated_gaussians, 'mi', np.array([1.0])),
-        (generate_correlated_gaussians, 'dim', torch.tensor(2)), (generate_correlated_gaussians, 'seed', 0.0),
+        (generate_correlated_gaussians, 'n_channels', torch.tensor(2)), (generate_correlated_gaussians, 'seed', 0.0),
         (generate_windowed_oscillatory, 'sample_rate', torch.tensor(512.0)), (generate_lagged_pair, 'lag', 2.0),
         (generate_xor_pair, 'noise', np.array([0.1]))], ids=_name)
     def test_a_whole_float_and_an_array_of_one_number_are_the_number(self, function, name, value):

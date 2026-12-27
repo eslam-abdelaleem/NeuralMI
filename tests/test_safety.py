@@ -44,7 +44,7 @@ def test_transfer_entropy_rejects_rows_built_already():
 
 def test_transfer_entropy_accepts_2d_data():
     """2-D input to transfer_entropy() should proceed (not raise a shape error)."""
-    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=100, dim=3, mi=0.5)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=100, n_channels=3, mi=0.5)
     try:
         nmi.transfer_entropy(source=x, target=y, history_window=2, model=_MODEL, training=_TRAINING, n_workers=1)
     except ValueError as e:
@@ -76,7 +76,7 @@ def test_defaults_schema_beta_is_1024():
 
 def test_train_subset_size_clamp_emits_warning():
     """train_eval_rows larger than available samples must emit a warning."""
-    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=100, dim=2, mi=0.5)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=100, n_channels=2, mi=0.5)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
@@ -165,7 +165,7 @@ def test_nan_streak_raises_training_error(streak):
 def test_single_nan_epoch_does_not_raise():
     """A single NaN epoch (e.g. via very short training) must NOT raise immediately."""
     # Smoke-test: a real model trained for a very short time shouldn't trip the guard
-    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=200, dim=2, mi=0.5)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=200, n_channels=2, mi=0.5)
     try:
         nmi.mi(x, y, model=_MODEL, training=_TRAINING, n_workers=1)
     except TrainingError as e:
@@ -184,7 +184,7 @@ def test_a_sweep_keeps_the_configurations_that_trained_when_one_fails(monkeypatc
         return real(self, dataset, settings)
 
     monkeypatch.setattr(Trainer, 'train', train)
-    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=300, dim=2, mi=0.5)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=300, n_channels=2, mi=0.5)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         result = nmi.mi(x, y, sweep_grid={'hidden_dim': [8, 16, 32]}, model=Model(embedding_dim=4, n_layers=1),
@@ -606,7 +606,7 @@ def test_every_failed_network_of_a_call_is_named(monkeypatch):
         return real(self, dataset, settings)
 
     monkeypatch.setattr(Trainer, 'train', train)
-    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=300, dim=2, mi=0.5)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=300, n_channels=2, mi=0.5)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nmi.mi(x, y, sweep_grid={'hidden_dim': [8, 16, 32]}, model=Model(embedding_dim=4, n_layers=1),
@@ -628,7 +628,7 @@ def test_a_failed_network_is_named_by_the_values_of_a_preparation_grid(monkeypat
         return real(self, dataset, settings)
 
     monkeypatch.setattr(Trainer, 'train', train)
-    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=300, dim=2, mi=0.5)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=300, n_channels=2, mi=0.5)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nmi.mi(x, y, sweep_grid={'lag': [0, 1, 2]}, model=_MODEL, training=_TRAINING, n_workers=1,

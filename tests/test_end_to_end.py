@@ -19,7 +19,7 @@ NATS = Output(units='nats')
 def gaussian_data():
     """Generate pre-processed 3D correlated Gaussian data."""
     x_data, y_data, _ = nmi.generators.generate_correlated_gaussians(
-        n_samples=200, dim=5, mi=2.0
+        n_samples=200, n_channels=5, mi=2.0
     )
     # Shape: (n_samples, n_features, n_channels)
     x_data_3d = x_data.reshape(200, 1, 5)
@@ -30,7 +30,7 @@ def gaussian_data():
 def raw_gaussian_data():
     """Generate raw 2D correlated Gaussian data."""
     x_data, y_data, _ = nmi.generators.generate_correlated_gaussians(
-        n_samples=500, dim=5, mi=2.0
+        n_samples=500, n_channels=5, mi=2.0
     )
     # The call expects (time, channels) for continuous data.
     return x_data, y_data
@@ -426,7 +426,7 @@ class TestEqualizeRowsCountsTheRowsOfEveryKindOfCall:
             elif trainings is not None:
                 counts.append(int(trainings['train_eval_rows'].max()))
             else:
-                counts.append(result.details[cid].get('n_samples'))
+                counts.append(result.details[cid].get('n_rows'))
         return counts
 
     @pytest.mark.parametrize('equalize', [False, True])
@@ -473,7 +473,7 @@ class TestAFunctionOverTimeReadsItsStepFromTheGrid:
 
     @staticmethod
     def _rows(result):
-        return [int(result.details[cid].get('n_samples') or 0) for cid in sorted(result.details)]
+        return [int(result.details[cid].get('n_rows') or 0) for cid in sorted(result.details)]
 
     @pytest.mark.parametrize('in_the_records', [True, False])
     def test_a_grid_over_bin_size_gives_the_rows_and_the_estimate_of_one_call_for_each_value(self, in_the_records):

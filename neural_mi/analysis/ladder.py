@@ -710,8 +710,8 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
         line = rows_to_fill_a_batch(setting(params, 'batch_size'), float(setting(params, 'train_fraction')))
     if smallest < line:
         warnings.warn(
-            f"gamma={gamma}: the smallest data subset has {smallest} "
-            f"samples. Below about {line} the held-out partition "
+            f"gamma={gamma}: the smallest chunk has {smallest} "
+            f"rows. Below about {line} rows the held-out partition "
             f"of a chunk cannot fill one evaluation batch "
             f"(Training(batch_size={setting(params, 'batch_size')}), "
             f"Split(train_fraction={setting(params, 'train_fraction')})). "

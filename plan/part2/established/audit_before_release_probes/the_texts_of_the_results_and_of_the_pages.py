@@ -171,8 +171,8 @@ print("PART 2. A missing package of the extra viz (R50)")
 Z = np.zeros((20, 4))
 for name in ('sklearn', 'sklearn.decomposition', 'umap'):
     sys.modules[name] = None
-call("plot_embeddings(method='pca')", lambda: nmi.visualize.plot_embeddings(Z, method='pca', show=False), '', str)
-call("plot_embeddings(method='umap')", lambda: nmi.visualize.plot_embeddings(Z, method='umap', show=False), '', str)
+call("plot_embeddings(method='pca')", lambda: nmi.visualize.plot_embeddings(Z, reduction_method='pca', show=False), '', str)
+call("plot_embeddings(method='umap')", lambda: nmi.visualize.plot_embeddings(Z, reduction_method='umap', show=False), '', str)
 call("animation, pca", lambda: _fit_reducer([Z], 2, 'pca'), '', str)
 call("animation, umap", lambda: _fit_reducer([Z], 2, 'umap'), '', str)
 for name in ('sklearn', 'sklearn.decomposition', 'umap'):

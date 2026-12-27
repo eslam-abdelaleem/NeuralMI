@@ -33,7 +33,7 @@ def _quantity(name, x, y, w, **kwargs):
 
 
 def _pair(mi=1.0):
-    return nmi.generators.generate_correlated_gaussians(N, dim=2, mi=mi)[:2]
+    return nmi.generators.generate_correlated_gaussians(N, n_channels=2, mi=mi)[:2]
 
 
 class TestPermutationTest:
@@ -460,7 +460,7 @@ class TestTheNullMovesX:
         x = torch.arange(n, dtype=torch.float32)[:, None, None]
         for seed in range(40):
             np.random.seed(seed)
-            shifted = shift_x(plan_of(x, x), {}, 'circular', min_shift=MIN_SHIFT).streams['x'].data
+            shifted = shift_x(plan_of(x, x), {}, 'circular', min_shift_fraction=MIN_SHIFT).streams['x'].data
             offset = int(shifted[0, 0, 0].item())       # row 0 now holds row (n - k) % n
             k = (n - offset) % n
             assert MIN_SHIFT * n <= k <= (1 - MIN_SHIFT) * n, (n, k)
@@ -472,14 +472,15 @@ class TestTheNullMovesX:
         x = torch.arange(n, dtype=torch.float32)[:, None, None]
         for seed in range(40):
             np.random.seed(seed)
-            offset = int(shift_x(plan_of(x, x), {}, 'circular', min_shift=0.3).streams['x'].data[0, 0, 0].item())
+            shifted = shift_x(plan_of(x, x), {}, 'circular', min_shift_fraction=0.3).streams['x'].data
+            offset = int(shifted[0, 0, 0].item())
             assert 0.3 * n <= (n - offset) % n <= 0.7 * n
 
     def test_a_raw_series_rolls_its_samples(self):
         from neural_mi.analysis.permutation import shift_x
         x = np.arange(50, dtype=float)[:, None]
         np.random.seed(0)
-        shifted = shift_x(plan_of(x, x), {}, 'circular', min_shift=MIN_SHIFT).streams['x'].data
+        shifted = shift_x(plan_of(x, x), {}, 'circular', min_shift_fraction=MIN_SHIFT).streams['x'].data
         assert sorted(shifted[:, 0]) == sorted(x[:, 0])
         assert np.all(np.diff(np.concatenate([shifted[:, 0], shifted[:1, 0]])) % 50 == 1)
 
@@ -503,7 +504,7 @@ class TestTheNullMovesX:
         # A raw series that its processor windows later is a stream of a plan, with its window in its record.
         record = resolve_stream(x, None, 'continuous', {'window_size': 5})
         plan = RowPlan(OrderedDict(x=record, y=record))
-        shuffled = shift_x(plan, {}, 'block', min_shift=MIN_SHIFT).streams['x'].data[:, 0]
+        shuffled = shift_x(plan, {}, 'block', min_shift_fraction=MIN_SHIFT).streams['x'].data[:, 0]
         blocks = shuffled.reshape(8, 5)
         assert all(np.all(np.diff(b) == 1) and b[0] % 5 == 0 for b in blocks)
         assert not np.array_equal(shuffled, x[:, 0])
@@ -512,7 +513,7 @@ class TestTheNullMovesX:
         from neural_mi.analysis.permutation import shift_x
         x = torch.arange(30, dtype=torch.float32).reshape(10, 1, 3)
         np.random.seed(1)
-        shuffled = shift_x(plan_of(x, x), {}, 'block', min_shift=MIN_SHIFT).streams['x'].data
+        shuffled = shift_x(plan_of(x, x), {}, 'block', min_shift_fraction=MIN_SHIFT).streams['x'].data
         assert sorted(shuffled[:, 0, 0].tolist()) == sorted(x[:, 0, 0].tolist())
         assert torch.equal(shuffled[:, 0, 1] - shuffled[:, 0, 0], torch.ones(10))
 

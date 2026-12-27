@@ -428,9 +428,9 @@ print("\nR43. The iterations of t-SNE in plot_embeddings")
 points = rng.standard_normal((120, 6))
 for name in ('max_iter', 'n_iter'):
     print(f"  plot_embeddings(z, method='tsne', {name}=300):", outcome(
-        lambda: nmi.visualize.plot_embeddings(points, method='tsne', show=False, **{name: 300}) and None))
+        lambda: nmi.visualize.plot_embeddings(points, reduction_method='tsne', show=False, **{name: 300}) and None))
 print("  plot_embeddings(z, method='tsne', perplexity=10):", outcome(
-    lambda: nmi.visualize.plot_embeddings(points, method='tsne', show=False, perplexity=10) and None))
+    lambda: nmi.visualize.plot_embeddings(points, reduction_method='tsne', show=False, perplexity=10) and None))
 
 
 print("\nR42. animate() and the labels of plot_embeddings()")
@@ -458,11 +458,11 @@ for count in (512, N, 700, 300):
         lambda: panels_of(tracked.animate(show=False, embedding_labels=np.arange(count) % 3))))
 for reduction in ('pca', 'pac'):
     print(f"  animate(reduction={reduction!r}) with Model(embedding_dim=2):", outcome(
-        lambda: panels_of(two_dims.animate(show=False, reduction=reduction))))
+        lambda: panels_of(two_dims.animate(show=False, reduction_method=reduction))))
 print("  animate(reduction='pac') with the default embedding_dim:", outcome(
-    lambda: panels_of(tracked.animate(show=False, reduction='pac'))))
+    lambda: panels_of(tracked.animate(show=False, reduction_method='pac'))))
 print("  animate(panels=['mi'], reduction='pac'):", outcome(
-    lambda: panels_of(tracked.animate(show=False, panels=['mi'], reduction='pac'))))
+    lambda: panels_of(tracked.animate(show=False, panels=['mi'], reduction_method='pac'))))
 print("  plot_embeddings(<2 columns>): x label", outcome(
     lambda: repr(nmi.visualize.plot_embeddings(points[:, :2], show=False).get_xlabel())))
 print("  this machine has ffmpeg:", matplotlib.animation.writers.is_available('ffmpeg'))
