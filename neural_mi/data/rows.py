@@ -126,15 +126,22 @@ def describe_rows(identity: Dict[str, Any]) -> str:
 @dataclass(frozen=True)
 class Roles:
     """Which of a plan's streams a term reads as X and as Y. Two X streams travel as the pair
-    ``(rest of X, conditioning set)``, the joint term's X of a difference."""
+    ``(rest of X, conditioning set)``, the joint term's X of a difference. ``halves`` names the channels that X and Y
+    read when both read one stream, as the two halves of X of ``dimensionality(x)`` do. The two halves then have the
+    same rows."""
     x: Tuple[str, ...] = ('x',)
     y: str = 'y'
+    halves: Optional[Tuple[Tuple[int, ...], Tuple[int, ...]]] = None
 
 
 PAIR = Roles()
 
 
 def pack(windows, roles: Roles):
-    """A term's ``(x, y)`` from the rows by stream name: one X stream as it is, two as a pair."""
+    """A term's ``(x, y)`` from the rows by stream name: one X stream as it is, two as a pair, and the channels of each
+    half where the two sides divide one stream."""
+    if roles.halves is not None:
+        first, second = roles.halves
+        return windows[roles.x[0]][:, list(first)], windows[roles.y][:, list(second)]
     parts = tuple(windows[name] for name in roles.x)
     return (parts[0] if len(parts) == 1 else parts), windows[roles.y]

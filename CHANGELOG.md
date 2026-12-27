@@ -65,6 +65,17 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: every fit of `dimensionality(x)` reads the windows of the whole recording, its lagged split counts samples, every result reports its windows, and the pairs of channels take two signals of different forms (F-105)
+
+- The step repairs R54 and R256 to R262.
+- `dimensionality(x)` runs on a recording of spike times and on labels whose channels have different numbers of categories in the default setting. The call stopped before, because each half cut windows of its own. The two halves are channels of the rows of the whole recording.
+- `temporal_lag` of the lagged split counts samples whether the windows move at each epoch or stay. With `Training(use_random_window_offset=False)` it counted windows before, so the estimate of such a call changes. The lagged split of spike times stops in both settings, because spike times have no samples.
+- `first_side_channels` counts every neuron of the recording beside `nmi.Spikes(drop_bursty_neurons=True)`. A bursty neuron is in neither half. With windows that stay the list counted the neurons that were left before.
+- Under `equalize_rows=True` each value of a list reports the windows of its whole recording. It reported `None` and a share of 1 before. The pairs of channels, `dimensionality()` and `coding_precision()` report their windows as well.
+- `equalize_rows=True` counts the reverse direction of a transfer entropy, so both directions of every value have the same number of rows.
+- `pairwise=True` pairs the channels of a continuous signal or of labels with spike trains in the default setting. The call stopped before.
+- The windows of the pairs of spike trains do not change. The entry R263 of the record of the audit describes an open point about them.
+
 ### Fixed: the figure of a result draws the units that `plot(units=...)` names, an entry of the matrix without an estimate stays empty, a `None` of a grid stays `None` in the tables, and a worker shows no bar of its trainings (F-104)
 
 - The step repairs R35, R45, R183, R185 and R255.

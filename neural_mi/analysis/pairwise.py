@@ -102,23 +102,17 @@ def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Op
     ``i != j`` is estimated.
     """
     x_data, y_data = x.data, (y.data if y is not None else None)
-    if not (isinstance(x_data, list) or (hasattr(x_data, 'ndim') and x_data.ndim in (2, 3))):
+    for name, data in (('x', x_data), ('y', y_data)):
+        if data is None or isinstance(data, list) or getattr(data, 'ndim', 0) in (2, 3):
+            continue
         raise ValueError(
-            f"pairwise=True needs the signal {signal_name('x')} as an array of shape (samples, channels), as rows "
+            f"pairwise=True needs the signal {signal_name(name)} as an array of shape (samples, channels), as rows "
             "of shape (samples, channels, window) or as a list with one array of spike times for each neuron. "
-            f"It is a {type(x_data).__name__}"
-            + (f" of shape {tuple(x_data.shape)}." if hasattr(x_data, 'shape') else ".")
+            f"It is a {type(data).__name__}"
+            + (f" of shape {tuple(data.shape)}." if hasattr(data, 'shape') else ".")
         )
     cross = y_data is not None and not one_signal
     if cross:
-        same_kind = (isinstance(x_data, list) and isinstance(y_data, list)) or (
-            hasattr(x_data, 'ndim') and hasattr(y_data, 'ndim') and x_data.ndim == y_data.ndim)
-        if not same_kind:
-            raise ValueError(
-                "pairwise=True pairs each channel of the first signal with each channel of the second, so the two "
-                "signals must have one form: both arrays of shape (samples, channels), both rows of shape (samples, "
-                "channels, window) or both lists with one array of spike times for each neuron."
-            )
         shape = (n_channels(x_data), n_channels(y_data))
         check_pairs(pairs, shape, cross, one_signal)
         if pairs is None:
@@ -193,8 +187,8 @@ def _plan_of_a_pair(series, pair: Tuple[int, int], cross: bool, kind, params: Di
     reverse = (offsets_plan(streams, QUANTITIES[kind.reverse], parameters, params, pair_kinds, missing=missing,
                             reach=reach, lags=lags)[0] if ctx.get('both_directions') else None)
     if cap is not None:
-        plan = plan.cut(np.arange(cap)) if len(plan) > cap else plan
-        reverse = reverse.cut(np.arange(cap)) if reverse is not None and len(reverse) > cap else reverse
+        plan = plan.first(cap)
+        reverse = reverse.first(cap) if reverse is not None else None
     if ctx.get(TRIAL_KEY) is not None:
         # A permutation trial moves the rows of X that the estimator reads, as it moves them for the call of the two
         # channels as two signals. The rows of Y and of W stay, so the null reads the rows of the observed value.
@@ -260,6 +254,9 @@ def produce_pairwise(plan, settings, grid, *, ctx, to_bits):
         x_record, y_record, w_record = stream_records(plan)
         plans, shape, cross = pair_plans(x_record, y_record, settings, ctx.get('pairs'), w=w_record,
                                          one_signal=bool(ctx.get('one_signal')))
+        if plan.route == 'rows':
+            # The windows of the call stay at every epoch, so each pair reads the rows that the call built once.
+            plans = [(i, j, pair.with_windows_of(plan)) for i, j, pair in plans]
         reverses = {}
     parts = [Part(plan, with_model_labels(settings, **{first: i, second: j}), {first: i, second: j},
                   reverses.get((i, j))) for i, j, plan in plans]

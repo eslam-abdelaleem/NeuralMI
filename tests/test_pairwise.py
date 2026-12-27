@@ -217,6 +217,44 @@ def test_a_lag_moves_the_first_channel_of_each_pair_of_one_recording_against_the
     assert by_pair[(strong, 0, 1)] > 1.0 and by_pair[(1 - strong, 0, 1)] < 0.05
 
 
+# 1500 samples at 5 per second, a spike train of the same 300 seconds and rows with and without a window.
+_VALUES, _NOISE = np.random.default_rng(0).normal(size=(2, 1500, 2))
+_TRAIN = np.sort(np.random.default_rng(1).uniform(0, 300, 600))
+_ROWS = np.random.default_rng(2).normal(size=(200, 2, 4))
+_FORMS = {
+    'samples and spike times': (lambda c: nmi.Continuous(_VALUES[:, c], sample_rate=5.0),
+                                lambda c: nmi.Spikes([_TRAIN])),
+    'spike times and samples': (lambda c: nmi.Spikes([_TRAIN]),
+                                lambda c: nmi.Continuous(_VALUES[:, c], sample_rate=5.0)),
+    'labels and spikes in bins': (lambda c: nmi.Categorical((_NOISE[:, c] > 0).astype(int), sample_rate=5.0),
+                                  lambda c: nmi.Spikes([_TRAIN], bin_size=0.2)),
+    'rows of windows and rows': (lambda c: _ROWS[:, c], lambda c: _ROWS[:, [0], 0]),
+    'rows and rows of windows': (lambda c: _ROWS[:, [0], 0], lambda c: _ROWS[:, c]),
+}
+
+
+@pytest.mark.parametrize('moves', [True, False], ids=['windows that move', 'windows that stay'])
+@pytest.mark.parametrize('forms', _FORMS)
+def test_the_two_signals_of_the_pairs_can_have_different_forms(forms, moves):
+    """One signal has two channels and the other one has a single channel. Each pair is the call of its two channels."""
+    x, y = _FORMS[forms]
+    settings = dict(estimator=nmi.Estimator('ksg'), seed=0, show_progress=False)
+    if 'rows' not in forms:
+        settings.update(window_size=0.8, training=Training(use_random_window_offset=moves))
+    pairs = nmi.mi(x([0, 1]), y([0, 1]), pairwise=True, **settings).dataframe
+    of_x = 'channel_x' if pairs['channel_x'].nunique() == 2 else 'channel_y'
+    assert sorted(pairs[of_x]) == [0, 1]
+    for channel, estimate in zip(pairs[of_x], pairs['estimate_mean']):
+        assert estimate == pytest.approx(nmi.mi(x([channel]), y([channel]), **settings).estimate, abs=1e-12)
+
+
+@pytest.mark.parametrize('images', ['x', 'y'])
+def test_an_image_has_no_pairs_of_channels(images):
+    signals = {'x': _ROWS[..., 0], 'y': _ROWS[..., 0], images: np.zeros((200, 2, 4, 4))}
+    with pytest.raises(ValueError, match=f'pairwise=True needs the signal `{images}` as an array of shape'):
+        nmi.mi(**signals, pairwise=True, estimator=nmi.Estimator('ksg'), show_progress=False)
+
+
 def test_one_signal_without_pairwise_is_refused():
     with pytest.raises(TypeError, match=r"mi\(\) needs a second signal `y`\. With one signal, pairwise=True "
                                         r"estimates every pair of its channels\."):

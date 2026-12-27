@@ -180,7 +180,8 @@ def test_coding_precision_returns_results_with_dataframe_and_estimate(mock_preci
             'threshold_mi': 1.8,
             'corruption_method': 'rounding',
             'corrupted_signal': 'x'
-        }
+        },
+        'windows': {'retained_window_fraction': 1.0, 'n_windows_built': None, 'n_windows_retained': None},
     }
 
     result = nmi.coding_precision(
@@ -393,8 +394,11 @@ def test_equalize_rows_gives_every_point_of_a_window_grid_the_same_rows():
         warnings.simplefilter('ignore')
         whole = nmi.mi(x, y, sweep_grid={'window_size': [2, 8]}, **fast)
         cut = nmi.mi(x, y, sweep_grid={'window_size': [2, 8]}, equalize_rows=True, **fast)
-    assert whole.repeats['n_windows_built'].tolist() == [199, 49]
-    assert cut.repeats['n_windows_built'].tolist() == [49, 49]
+    rows = {name: (result.repeats['train_eval_rows'] + result.repeats['test_eval_rows']).tolist()
+            for name, result in (('whole', whole), ('cut', cut))}
+    assert rows['whole'][0] > rows['whole'][1] and rows['cut'] == [rows['whole'][1]] * 2
+    # The windows of each point are those of the whole recording.
+    assert whole.repeats['n_windows_built'].tolist() == cut.repeats['n_windows_built'].tolist() == [199, 49]
     assert cut.repeats['estimate'].iloc[1] == pytest.approx(whole.repeats['estimate'].iloc[1], rel=1e-9)
 
 

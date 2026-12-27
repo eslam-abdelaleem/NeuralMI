@@ -13,8 +13,7 @@ import torch
 import neural_mi as nmi
 import neural_mi.analysis.task as task
 from neural_mi import Model, Rigorous, Split, Training
-from neural_mi.analysis.dimensionality import _data_halves
-from tests.plan_factory import plan_of
+from tests.plan_factory import halves_of, plan_of
 from neural_mi.analysis.ladder import _Chunker
 from neural_mi.data.corruption import corrupt
 from neural_mi.seeds import network_seed, repeat_seed
@@ -156,8 +155,7 @@ def test_dimensionality_splits_its_channels_by_split_whatever_else_drew_first():
     x = torch.randn(50, 8)
 
     def orders():
-        halves = _data_halves(x, {'seed': 3}, 'random', 3)
-        return [a[0].tolist() for a, _, _ in halves]
+        return [a[0, :, 0].tolist() for a, _, _ in halves_of(x, {'seed': 3}, n_channel_splits=3)]
 
     np.random.seed(0)
     first = orders()

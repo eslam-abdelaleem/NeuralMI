@@ -21,7 +21,7 @@ from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.models.io import with_model_labels
 from neural_mi.units import mi_report_units, units_of
 from neural_mi.analysis.runner import Batch, run_tasks
-from neural_mi.data.plan import RowPlan, TermRows
+from neural_mi.data.plan import RowPlan, TermRows, retention_record
 from neural_mi.data.rows import PAIR
 from neural_mi.data.corruption import corrupt
 from neural_mi.seeds import network_seed
@@ -124,6 +124,8 @@ def run_precision_analysis(
           - ``'coding_precision_by_threshold'``: dict mapping each ratio to its
             ``{'coding_precision', 'threshold_mi'}`` result (``coding_precision``
             is ``None`` per-ratio under the same not-found condition).
+        - ``'windows'`` : dict with the share of the windows that the rows of the baseline keep and the counts
+          behind it (:func:`neural_mi.data.plan.retention_record`).
     """
     # 1. Train the baseline at full precision. It goes through the same task as
     # every other analysis, so every Model, Training and Split setting applies to it,
@@ -131,15 +133,15 @@ def run_precision_analysis(
     logger.info("coding_precision(): training the network on the clean data.")
     # The settings arrive resolved, as for every analysis.
     params = dict(settings)
-    # The rows of the plan are built here when they do not shift. Rows that shift stay unbuilt, and the
-    # record of the training run keeps the rows at offset 0 for the corruption below (TrainingRun.x).
-    plan = plan if plan.shift else plan.materialize()
+    # The record of the training run keeps the rows at offset 0 for the corruption below (TrainingRun.x).
     [baseline_results] = run_tasks([make_task(TermRows(plan, PAIR), params, keep_trained=True)])
+    # Every evaluation reads the rows of the baseline, so each of its rows in the result gives their windows.
+    windows = {key: baseline_results[key] for key in retention_record(None)}
     if TRAINED_KEY not in baseline_results:
         # The baseline network failed to train. The training task warned with the cause. The configuration
         # has no curve, so its values are NaN, as for any network that failed, and the call goes on.
-        return _without_baseline(corruption_levels, threshold_fraction, corruption_method, corrupted_signal,
-                                 baseline_results.get('training_error'))
+        return {**_without_baseline(corruption_levels, threshold_fraction, corruption_method, corrupted_signal,
+                                    baseline_results.get('training_error')), 'windows': windows}
     run = baseline_results.pop(TRAINED_KEY)
     trainer = run.trainer
     device = trainer.device
@@ -271,6 +273,7 @@ def run_precision_analysis(
     return {
         'samples': samples,
         'dataframe': df,
+        'windows': windows,
         'details': {
             'baseline_mi': baseline_mi,
             'coding_precision': coding_precision,
@@ -349,7 +352,7 @@ def _precision_rows(out, cid, values, to_bits) -> List[Dict[str, Any]]:
         floor_at_zero(row, 'estimate')
         if 'noise_sample' in record:
             row['noise_sample'] = record['noise_sample']
-        rows.append(row)
+        rows.append({**row, **out['windows']})
     return rows
 
 

@@ -11,7 +11,7 @@ import numpy as np
 
 from neural_mi.data.grid import WindowManager, resolve_step_size
 from neural_mi.data.plan import PAIR, RowPlan, Stream, TermRows
-from neural_mi.data.rows import PHASES_KEY, row_geometry
+from neural_mi.data.rows import PHASES_KEY, pack, row_geometry
 from neural_mi.data.shifters import attach
 
 
@@ -26,6 +26,18 @@ def plan_of(x, y=None, params=None, *, w=None):
 def rows_of(x, y, params=None):
     """The rows of a task on ``x`` and ``y`` (:class:`neural_mi.data.plan.TermRows`)."""
     return TermRows(plan_of(x, y, params), PAIR)
+
+
+def halves_of(x, params=None, channel_split_method='random', n_channel_splits=1, temporal_lag=1,
+              first_side_channels=None, **chosen):
+    """The two views of every split of ``dimensionality(x)`` as its fits read them from the rows of the call, and the
+    parameters that fit them (analysis.dimensionality)."""
+    from neural_mi.analysis.dimensionality import _views, lagged_streams
+    own = dict(channel_split_method=channel_split_method, temporal_lag=temporal_lag,
+               first_side_channels=first_side_channels)
+    plan = RowPlan(lagged_streams(OrderedDict(x=Stream(x)), own))
+    views = _views(plan, dict(params or {}), channel_split_method, n_channel_splits, first_side_channels, **chosen)
+    return [(*pack(rows.plan.rows()['windows'], rows.roles), fitted) for rows, fitted in views]
 
 
 def windowed(dataset, window_size, t_start, t_end, step_size=None):

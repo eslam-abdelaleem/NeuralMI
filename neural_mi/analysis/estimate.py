@@ -626,10 +626,10 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     # Every point of a grid keeps as many rows as the point with the fewest (equalize_rows): its first ones. The
     # count, the data check and the small-sample warning read the rows that are kept.
     cap = params.get(ROWS_AT_MOST_KEY)
-    if cap is not None and len(plan) > cap:
-        plan = plan.cut(np.arange(cap))
+    if cap is not None:
+        plan = plan.first(cap)
         if ctx.get('reverse') is not None:
-            ctx['reverse'] = ctx['reverse'].cut(np.arange(min(cap, len(ctx['reverse']))))
+            ctx['reverse'] = ctx['reverse'].first(cap)
     report_offset_rows(plan, kind, params, call, series, kinds)
     return plan, ctx
 

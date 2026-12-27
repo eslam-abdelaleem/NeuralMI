@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from neural_mi.analysis.dimensionality import (CRITIC as DIMENSIONALITY_CRITIC, SPLIT_METHODS, prepare_dimensionality,
-                                               produce_dimensionality, networks_per_estimate,
+                                               produce_dimensionality, networks_per_estimate, lagged_streams,
                                                check_dimensionality_settings, analysis_defaults)
 from neural_mi.analysis.estimate import produce_estimates
 from neural_mi.analysis.grid import split_grid
@@ -78,6 +78,9 @@ class Analysis:
     # It estimates pairs of channels. Without Y the pairs are channels of X, so a lag moves the first channel of each
     # pair against the second through a copy of X (engine._run_preparation_grid).
     pairs_of_channels: bool = False
+    # The streams that its rows read, from those of the call and its own settings. The lagged split of dimensionality()
+    # reads X beside the samples of X temporal_lag later. Without it the rows read the streams of the call.
+    streams: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], Mapping[str, Any]]] = None
     # The networks that one estimate trains and whether that number is exact, from the resolved settings of the
     # analysis, whether the call has a signal Y and the channels of X (networks_of). Without it an estimate trains
     # one network for each term of the quantity.
@@ -143,7 +146,7 @@ ANALYSES: Dict[str, Analysis] = {
                            overrides=analysis_defaults, prepare=prepare_dimensionality,
                            check=check_dimensionality_settings, figure='dimensionality',
                            summary='dimensionality', own_figure=True, draws_per_config=True,
-                           axis_is_networks=True, networks=networks_per_estimate,
+                           axis_is_networks=True, streams=lagged_streams, networks=networks_per_estimate,
                            several_terms='it reads the embeddings of one critic', rigorous=_NO_LADDER,
                            permutation=_NO_NULL, repeats='its restarts are its repeats (n_restarts=...)'),
     'coding_precision': Analysis(produce_precision, function='coding_precision', axis=('corruption_level',),

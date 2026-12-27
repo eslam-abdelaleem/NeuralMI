@@ -7,6 +7,7 @@ import logging
 import re
 import warnings
 from collections import OrderedDict
+from functools import partial
 
 import numpy as np
 import pytest
@@ -348,3 +349,140 @@ def test_every_pair_of_a_quantity_over_time_reads_the_rows_of_the_first(monkeypa
     pairs = {pair for pair, _, _ in built}
     assert pairs == {(i, j) for i in range(3) for j in range(2)}
     assert len({(rows, retention) for _, rows, retention in built}) == 1 and built[0][1] < 425
+
+
+# One sample at each of the times 0 to 499 and 700 to 1199. A window that reaches into the pause is dropped.
+PAUSED = np.concatenate([np.arange(500.0), np.arange(700.0, 1200.0)])
+DIRECT = dict(estimator=nmi.Estimator('ksg'), seed=0, show_progress=False, verbose=False)
+NETWORKS = dict(model=nmi.Model(hidden_dim=8, n_layers=1, embedding_dim=2),
+                training=nmi.Training(max_epochs=1, batch_size=64), seed=0, device='cpu', show_progress=False,
+                verbose=False)
+
+
+def _noise(n_channels, seed, stamps=PAUSED):
+    values = np.random.default_rng(seed).standard_normal((len(stamps), n_channels))
+    return nmi.Continuous(values, timestamps=stamps)
+
+
+def _windows_and_rows(call):
+    """The windows built and kept, and the rows of the estimate, of every repeat of the result of ``call``. A quantity
+    of several terms gives them for each of its networks."""
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = call()
+    tables = ([result.repeats] if 'n_windows_built' in result.repeats
+              else [entry['trainings'] for entry in result.details.values()])
+    rows = [row for table in tables for row in table.to_dict(orient='records')]
+    for row in rows:
+        assert row['retained_window_fraction'] == pytest.approx(row['n_windows_retained'] / row['n_windows_built'])
+    return ([(row['n_windows_built'], row['n_windows_retained']) for row in rows],
+            [row['train_eval_rows'] + (row['test_eval_rows'] if 'model' in call.keywords else 0) for row in rows
+             if 'train_eval_rows' in row])
+
+
+class TestTheWindowsOfAValueThatEqualizeRowsCuts:
+    """With ``equalize_rows=True`` every value of a list keeps as many rows as the value with the fewest. The result of
+    a value still reports the windows of its whole recording: how many the grid has and how many of them it keeps. The
+    expected counts follow from the times of the samples."""
+
+    @pytest.mark.parametrize('call, windows, rows', [
+        # The grid has one window for each step of the 1200 steps. The 200 windows of one step in the pause are dropped.
+        (partial(nmi.mi, _noise(1, 1), _noise(1, 2), window_size=[1, 40], **DIRECT), [(1200, 1000), (29, 23)], 23),
+        # The windows of a network move at each epoch, so each network cuts them itself.
+        (partial(nmi.mi, _noise(1, 1), _noise(1, 2), window_size=[4, 40], **NETWORKS), [(299, 249), (29, 23)], 23),
+        # Streams that are cut by sample number drop no window.
+        (partial(nmi.mi, _noise(2, 1).data, _noise(2, 2).data, window_size=[2, 8], **DIRECT),
+         [(499, 499), (124, 124)], 124),
+        # At lag 20 the windows of Y reach the pause four windows earlier.
+        (partial(nmi.mi, _noise(1, 1), _noise(1, 2), window_size=5, lag=[0, 20], **DIRECT),
+         [(239, 199), (235, 191)], 191),
+        # A row of a quantity over time reads its history as well.
+        (partial(nmi.active_information_storage, _noise(1, 1), history_window=[1, 40], **DIRECT),
+         [(1199, 998), (1160, 920)], 920),
+        (partial(nmi.transfer_entropy, _noise(2, 1), pairwise=True, history_window=[1, 40], **DIRECT),
+         [(1199, 998)] * 2 + [(1160, 920)] * 2, 920),
+        (partial(nmi.dimensionality, _noise(3, 1), window_size=[4, 40], n_channel_splits=1, embedding_dims=[1],
+                 reference_dim=2, n_restarts=1, **NETWORKS), [(299, 249)] * 2 + [(29, 23)] * 2, 23),
+    ], ids=['windows', 'windows that move', 'windows by sample number', 'lags', 'histories', 'pairs over time',
+            'dimensionality'])
+    def test_each_value_reports_the_windows_of_its_recording(self, call, windows, rows):
+        whole, _ = _windows_and_rows(call)
+        cut, rows_read = _windows_and_rows(partial(call, equalize_rows=True))
+        assert whole == cut == windows
+        assert set(rows_read) == {rows}
+
+    def test_each_direction_of_transfer_entropy_reports_its_own_windows(self):
+        """Only the source has a pause. The rows of the forward direction read the source up to the step before the
+        future, so one row more is left than in the reverse direction. Every direction of every value then keeps the
+        920 rows of the reverse direction at the longest history."""
+        call = partial(nmi.transfer_entropy, source=_noise(1, 1), target=_noise(1, 2, np.arange(1200.0)),
+                       history_window=[1, 40], both_directions=True, **DIRECT)
+        whole, _ = _windows_and_rows(call)
+        cut, rows = _windows_and_rows(partial(call, equalize_rows=True))
+        assert whole == cut == [(1199, 999)] * 2 + [(1199, 998)] * 2 + [(1160, 921)] * 2 + [(1160, 920)] * 2
+        assert set(rows) == {920}
+
+    @pytest.mark.parametrize('settings, windows, of_the_rungs', [
+        (dict(window_size=[1, 10], **DIRECT), [(1200, 1000), (119, 99)], None),
+        # A stream cut by sample number counts the windows of each chunk.
+        (dict(window_size=[2, 8], **NETWORKS), [(499, 499), (124, 124)], [124, 62, 62]),
+    ], ids=['built once', 'that move'])
+    def test_a_fit_reports_the_whole_recording_and_a_rung_its_own_chunk(self, settings, windows, of_the_rungs):
+        signals = (_noise(1, 1), _noise(1, 2))
+        if of_the_rungs is not None:
+            signals = tuple(signal.data for signal in signals)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.mi(*signals, rigorous=nmi.Rigorous(n_chunks=[1, 2]), equalize_rows=True, **settings)
+        assert list(zip(result.repeats['n_windows_built'], result.repeats['n_windows_retained'])) == windows
+        rungs = result.details[0]['trainings']['n_windows_retained']
+        assert rungs.isna().all() if of_the_rungs is None else rungs.tolist() == of_the_rungs
+
+
+class TestEveryResultReportsItsWindows:
+    """The counts of the windows describe the rows of the estimate whether the windows move at each epoch or stay. The
+    recording has 300 windows of 4 steps. The 50 windows in the pause are dropped. A call whose windows move keeps one
+    step free at its end, so its recording has one window less."""
+
+    THREE, ONE = _noise(3, 1), _noise(1, 2)
+    CALLS = {
+        'mi': partial(nmi.mi, THREE, ONE, **NETWORKS),
+        'conditional_mi': partial(nmi.conditional_mi, THREE, ONE, given=_noise(1, 3), **NETWORKS),
+        'pairs of two signals': partial(nmi.mi, THREE, ONE, pairwise=True, **NETWORKS),
+        'pairs of one recording': partial(nmi.mi, THREE, pairwise=True, **NETWORKS),
+        'dimensionality of two signals': partial(nmi.dimensionality, THREE, ONE, embedding_dims=[1], reference_dim=2,
+                                                 n_restarts=1, **NETWORKS),
+        'dimensionality of one recording': partial(nmi.dimensionality, THREE, embedding_dims=[1], reference_dim=2,
+                                                   n_restarts=1, **NETWORKS),
+        'coding_precision': partial(nmi.coding_precision, THREE, ONE, corruption_levels=[0.1, 1.0], **NETWORKS),
+    }
+
+    @pytest.mark.parametrize('moves', [True, False], ids=['windows that move', 'windows that stay'])
+    @pytest.mark.parametrize('name', CALLS)
+    def test_of_a_recording_with_a_pause(self, name, moves):
+        training = nmi.Training(max_epochs=1, batch_size=64, use_random_window_offset=moves)
+        windows, _ = _windows_and_rows(partial(self.CALLS[name], window_size=4, training=training))
+        assert set(windows) == {(299, 249) if moves else (300, 250)}
+
+    def test_the_fits_of_the_pairs(self):
+        """A pair whose windows stay reads the windows of the recording. Each chunk of its ladder is a part of them."""
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.mi(self.THREE, pairwise=[(0, 1), (1, 2)], window_size=4,
+                            rigorous=nmi.Rigorous(n_chunks=[1, 2]),
+                            training=nmi.Training(use_random_window_offset=False), **DIRECT)
+        assert list(zip(result.repeats['n_windows_built'], result.repeats['n_windows_retained'])) == [(300, 250)] * 2
+
+    @pytest.mark.parametrize('function, own', [
+        (nmi.mi, dict(pairwise=True, **NETWORKS)),
+        (nmi.dimensionality, dict(embedding_dims=[1], reference_dim=2, n_restarts=1, **NETWORKS)),
+        (nmi.coding_precision, dict(corruption_levels=[0.1], **NETWORKS)),
+    ], ids=['mi', 'dimensionality', 'coding_precision'])
+    def test_rows_built_already_have_no_windows(self, function, own):
+        """The library cut no window, so the counts are empty and the share is 1."""
+        rows = np.random.default_rng(3).standard_normal((200, 3, 4))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            table = function(*((rows, rows) if function is nmi.coding_precision else (rows,)), **own).repeats
+        assert table['n_windows_built'].isna().all() and table['n_windows_retained'].isna().all()
+        assert (table['retained_window_fraction'] == 1.0).all()

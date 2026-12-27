@@ -502,6 +502,7 @@ class RowPlan:
         self._retention = None
         self._drop = None
         self._filled = []
+        self._widths = None
         self._rows = None
         windowed = OrderedDict((name, s.params) for name, s in self.streams.items() if s.processor is not None)
         refuse_mixed_streams(set(self.streams) - set(windowed), list(windowed))
@@ -665,6 +666,10 @@ class RowPlan:
         if self._rows is None:
             self._rows = {'rows': self._rows_given, 'unfold': self._rows_unfold,
                           'grid': self._rows_grid}[self.route]()
+            if self._retention is not None:
+                # The windows that the rows come from. The plan does not cut them itself (record_drops, materialize)
+                # or cuts only the first of them (first).
+                self._rows.update(retention=self._retention, drop=self._drop)
         return self._rows
 
     def __getstate__(self):
@@ -752,7 +757,7 @@ class RowPlan:
                                   for name, w in windows.items())
             n = kept
         return {'windows': windows, 'times': np.arange(n, dtype=float), 'origin': None, 'spans': {},
-                'retention': self._retention, 'drop': self._drop, 'filled': self._filled, 'shifter': None,
+                'retention': None, 'drop': None, 'filled': self._filled, 'widths': self._widths, 'shifter': None,
                 'lags': OrderedDict((name, float(lag)) for name, lag in lags.items())}
 
     def _rows_unfold(self) -> Dict[str, Any]:
@@ -1014,15 +1019,25 @@ class RowPlan:
         self._filled = [d.filled for d in drops if d.filled is not None]
 
     def materialize(self) -> 'RowPlan':
-        """The same rows, built once: a plan whose streams hold their rows at offset 0."""
+        """The same rows, built once: a plan whose streams hold their rows at offset 0. A plan whose rows move at each
+        epoch is returned as it is, because each training cuts its windows anew. So is a plan of rows built already."""
+        if self.shift or self.route == 'rows':
+            return self
         rows = self.rows()
         streams = OrderedDict(
             (name, Stream(window, None, None, {}))
             for name, window in rows['windows'].items())
         plan = RowPlan(streams, identity=self.identity(), row_geometry=self.geometry(), phases=self.phases,
                        kinds=self.kinds)
-        plan._retention, plan._drop = rows['retention'], rows.get('drop')
-        return plan
+        plan._widths = rows.get('widths')
+        return plan.with_windows_of(self)
+
+    def with_windows_of(self, plan: 'RowPlan') -> 'RowPlan':
+        """This plan with the record of the windows that ``plan`` built and dropped. A plan of the rows of ``plan``, of
+        its first rows or of some of its channels reports these windows."""
+        rows = plan.rows()
+        self._retention, self._drop = rows['retention'], rows.get('drop')
+        return self
 
     def cut(self, rows) -> 'RowPlan':
         """The plan of the rows at indices ``rows``: a chunk of a rigorous ladder. Rows built already
@@ -1071,6 +1086,14 @@ class RowPlan:
                                                           clocks.get(name)), width=widths.get(name)))
                               for name, s in self.streams.items())
         return RowPlan(streams, shift=self.shift, times=times)
+
+    def first(self, most: int) -> 'RowPlan':
+        """The plan of the first ``most`` rows, as ``equalize_rows=True`` cuts a point of a grid (engine._equalized).
+        A plan without more rows is returned as it is. The first rows keep the record of the windows that the whole
+        plan built and dropped, because the cut leaves out rows that the data give."""
+        if len(self) <= most:
+            return self
+        return self.cut(np.arange(most)).with_windows_of(self)
 
     def replace(self, name: str, data) -> 'RowPlan':
         """The plan with one stream's data replaced and the grid kept: a permutation trial's moved X."""

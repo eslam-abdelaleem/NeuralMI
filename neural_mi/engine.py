@@ -756,11 +756,12 @@ def run(
     test = Permutation() if permutation is True else (permutation or None)
     # Every message of the call names a signal by the argument that took it, from its first check on. One
     # recording that holds the pairs of its channels is the argument x of every function. Under a lag the call reads
-    # a copy of it as Y (pairs_of_one_signal), and a message names that copy `x` as well. A function with a third
-    # signal gives its signals by name in place of ``x_data`` (_call_quantity).
+    # a copy of it as Y (pairs_of_one_signal), and a message names that copy `x` as well. So it does for the two halves
+    # of one recording in dimensionality(). A function with a third signal gives its signals by name in place of
+    # ``x_data`` (_call_quantity).
     words = _words_of(_quantity)
     second = x_data.get('y') if isinstance(x_data, Mapping) else y_data
-    if second is None and pairwise:
+    if second is None and (pairwise or _function == 'dimensionality'):
         words = {**words, 'x': 'x', 'y': 'x'}
     with call_verbosity(verbose), collect_repeats(), one_call(), signal_words(words):
         call = resolve_call(
@@ -1300,7 +1301,10 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         lag_of = {name: (call.streams[name].lag if name in call.streams else 0.0) for name in ('y', 'w')}
         given = OrderedDict([('x', Stream(x_data))] + ([('w', Stream(w_data, lag=lag_of['w']))] if reads_w_rows else [])
                             + ([('y', Stream(y_data, lag=lag_of['y']))] if y_data is not None else []))
-        plan = stream_plan(streams if windowed else given, settings)
+        planned = streams if windowed else given
+        if spec.streams is not None:
+            planned = spec.streams(planned, call.analysis_settings)
+        plan = stream_plan(planned, settings)
         # The windows move while a network trains. A call whose estimators train none reads them at their places.
         trains = direct is None
         # The rows move only where an offset other than 0 keeps every stream paired (data.plan.RowPlan.offsets).
@@ -1310,8 +1314,8 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             report.say_offsets(plan, call.set_by_caller, trains)
         # Every point of a grid keeps as many rows as the point with the fewest (equalize_rows): its first ones.
         cap = settings.get(ROWS_AT_MOST_KEY)
-        if cap is not None and len(plan) > cap:
-            plan = plan.cut(np.arange(cap))
+        if cap is not None:
+            plan = plan.first(cap)
         if rows_only:
             return len(plan)
         # The rows at offset 0, built here for the count and the data check. Rows that do not shift are kept,
@@ -1328,8 +1332,7 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         say_unread_samples(plan, moves=trains)
         # The lag that each signal read (data.plan.RowPlan), recorded beside the lag of the call.
         _record_lags(call, settings, plan.rows().get('lags'))
-        if not shifts and plan.route != 'rows':
-            plan = plan.materialize()
+        plan = plan.materialize()
         built = plan.rows()
         if plan.geometry() is not None:
             record_rows(settings, plan.geometry())
@@ -1364,7 +1367,9 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             # The pairs say once for the call which rows they drop and whether few rows reach the estimator.
             of_a_pair = report_pair_rows(plan, kind, settings, of_pairs, call)
         if rows_only:
-            return len(plan)
+            # The reverse direction of transfer entropy reads rows of its own.
+            reverse = built_ctx.get('reverse')
+            return len(plan) if reverse is None else min(len(plan), len(reverse))
         ctx.update(built_ctx)
     if spec.prepare is not None:
         ctx.update(spec.prepare(call))

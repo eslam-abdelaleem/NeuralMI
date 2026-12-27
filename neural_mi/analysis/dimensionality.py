@@ -16,6 +16,7 @@ judged against. See ``THEORY.md``.
 """
 import math
 import warnings
+from collections import OrderedDict
 from dataclasses import replace
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
@@ -23,7 +24,7 @@ import numpy as np
 import torch
 
 from neural_mi.analysis.assemble import convert_record, embedding_values, network_estimate, network_values
-from neural_mi.analysis.estimate import produced, grid_tasks, pair_plan, stream_records
+from neural_mi.analysis.estimate import produced, grid_tasks, pair_plan
 from neural_mi.analysis.grid import grid_settings, merge_grid_values, split_grid
 from neural_mi.units import units_of
 from neural_mi.defaults import setting
@@ -40,10 +41,8 @@ from neural_mi.models.factory import (SECOND_ENCODER_SETTINGS, image_decoders, l
                                       second_encoder_settings)
 from neural_mi.training.epochs import held_out_falls_short
 from neural_mi.units import mi_report_units
-from neural_mi.data.arrays import ensure_cpu
-from neural_mi.data.plan import TermRows
-from neural_mi.data.rows import PAIR
-from neural_mi.data.rows import row_geometry
+from neural_mi.data.plan import RowPlan, Stream, TermRows
+from neural_mi.data.rows import PAIR, Roles, row_geometry
 from neural_mi.training.split import check_training_rows, split_rows
 from neural_mi.results import next_smaller_fitted
 from neural_mi.visualize.plot import reported_dimension
@@ -171,116 +170,144 @@ def _distinct_orders(n_channels: int, n_channel_splits: int, seed, splits_chosen
     return orders
 
 
-def _take(data, channels):
-    """The channels ``channels`` of X: the spike trains of a list of neurons, or axis 1 of an array."""
+def _described(data, channels: Optional[Sequence[int]] = None) -> str:
+    """The size of X, or of the channels ``channels`` of X, in a message."""
     if isinstance(data, list):
-        return [data[int(i)] for i in channels]
-    return data[:, channels, ...]
+        n = len(data if channels is None else channels)
+        return f"{n} spike {'train' if n == 1 else 'trains'}"
+    shape = tuple(data.shape)
+    return f"the shape {shape if channels is None else (shape[0], len(channels), *shape[2:])}"
 
 
-def _described(data) -> str:
-    """The size of X or of a half of X in a message."""
-    return f"{len(data)} spike trains" if isinstance(data, list) else f"the shape {tuple(data.shape)}"
+def lagged_streams(streams: Mapping[str, Stream], own: Mapping[str, Any]) -> Mapping[str, Stream]:
+    """The streams that the rows of dimensionality() read, from the streams ``streams`` of the call and the settings
+    ``own`` of the analysis (``Analysis.streams``).
+
+    ``channel_split_method='lagged'`` pairs each sample of X with the sample ``temporal_lag`` samples later, so the
+    call then has a stream Y of these later samples. Both streams keep the clock of the earlier samples. A row of a
+    time therefore pairs the samples of X at that time with the later ones. Every other call reads its own streams.
+    """
+    x = streams['x']
+    if 'y' in streams or own['channel_split_method'] != 'lagged' or own['first_side_channels'] is not None:
+        return streams
+    # The call checked the type and the minimum of the lag (ANALYSES). Its length against the samples is checked here.
+    lag = own['temporal_lag']
+    if isinstance(x.data, list):
+        raise ValueError(f"dimensionality(channel_split_method='lagged') pairs each sample of {signal_name('x')} with "
+                         f"a later sample. Spike times have no samples, so the lagged split needs a continuous signal "
+                         f"or rows built already.")
+    if lag >= len(x.data):
+        raise InsufficientDataError(wrong_value(
+            "dimensionality(temporal_lag=...)", lag,
+            f"shorter than the {len(x.data)} samples of {signal_name('x')}, so that the lagged split keeps a pair "
+            f"of samples"))
+    earlier, later = x.data[:-lag, ...], x.data[lag:, ...]
+    logger.info(f"The lagged split at dimensionality(temporal_lag={lag}) gives {earlier.shape[0]} pairs of samples.")
+    clock = None if x.time is None else x.time[:-lag]
+    return OrderedDict(x=replace(x, data=earlier, time=clock), y=replace(x, data=later, time=clock))
 
 
-def _halves(x, params: Dict[str, Any], channel_split_method: str, n_channel_splits: int,
-            first_side_channels: Optional[Sequence[int]] = None, temporal_lag: Optional[int] = None,
-            shared_chosen: bool = False, splits_chosen: bool = False) -> List[Tuple[Any, Any, Dict[str, Any]]]:
-    """The two halves of X for each split as records of the stream X (:class:`neural_mi.data.plan.Stream`), with
-    the parameters that fit them (:func:`_data_halves`). A half keeps the clock, the processor and the settings of
-    X. The lagged split pairs each sample of X with the sample temporal_lag samples later, so both halves keep the
-    times of the first half, and the row of a time pairs the sample of X at that time with the later sample."""
-    pairs = _data_halves(x.data, params, channel_split_method, n_channel_splits, first_side_channels, temporal_lag,
-                         shared_chosen, splits_chosen)
-    lagged = channel_split_method == 'lagged' and first_side_channels is None
-    clock = x.time[:-temporal_lag] if lagged and x.time is not None else x.time
-    return [(replace(x, data=a, time=clock), replace(x, data=b, time=clock), p) for a, b, p in pairs]
+def _views(plan: RowPlan, params: Dict[str, Any], channel_split_method: str, n_channel_splits: int,
+           first_side_channels: Optional[Sequence[int]] = None, shared_chosen: bool = False,
+           splits_chosen: bool = False) -> List[Tuple[TermRows, Dict[str, Any]]]:
+    """The two views that the fits of each split compare, as rows of the plan ``plan`` of the call, and the parameters
+    that fit them.
 
-
-def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: str, n_channel_splits: int,
-                 first_side_channels: Optional[Sequence[int]] = None, temporal_lag: Optional[int] = None,
-                 shared_chosen: bool = False,
-                 splits_chosen: bool = False) -> List[Tuple[torch.Tensor, torch.Tensor, Dict[str, Any]]]:
-    """The two halves of the data of X for each split, with the parameters that fit them.
+    A plan with a stream Y gives one pair of views, X and Y: the two signals of the call, or X and its later samples
+    (:func:`lagged_streams`). An image split gives the two parts of each image. Any other split divides the channels of
+    X. Its two halves are channels of the same rows, so every fit of the call reads the windows of the whole signal,
+    and the choices that the library fits to X (its categories, its spike slots and its bursty neurons) are those of
+    the whole signal.
 
     A list of ``first_side_channels`` gives one split: those channels against the other ones. Otherwise only
-    ``'random'`` draws a new channel assignment per split, and no two of its splits divide the channels the same
-    way. Every other method has one fixed assignment and so gives one split. ``shared_chosen`` and
-    ``splits_chosen`` are whether the user set ``use_shared_encoder`` and ``n_channel_splits``, as opposed to the
-    defaults of the function. X is an array or a list of spike trains, one for each neuron. A half of a list is a
-    list of its neurons.
+    ``'random'`` draws a new channel assignment per split, and no two of its splits divide the channels the same way.
+    Every other method has one fixed assignment and so gives one split. ``shared_chosen`` and ``splits_chosen`` are
+    whether the user set ``use_shared_encoder`` and ``n_channel_splits``, as opposed to the defaults of the function.
     """
-    spikes = isinstance(x_data, list)
-    n_channels = len(x_data) if spikes else x_data.shape[1]
-
-    def width(part):
-        return len(part) if isinstance(part, list) else int(np.prod(part.shape[1:]))
-
-    def unequal(a, b, by):
-        # Halves of different sizes cannot share one encoder. Turning off a shared
-        # encoder the user asked for warns; turning off the default of the function only logs.
-        if setting(params, 'use_shared_encoder') and width(a) != width(b):
-            text = (f"{by} gives a first half with {_described(a)} and a second half with {_described(b)}. "
-                    f"Model(use_shared_encoder=True) needs halves of one width and is turned off for this run.")
-            if shared_chosen:
-                warnings.warn(text, UserWarning, stacklevel=user_stacklevel())
-            else:
-                logger.info(text)
-            return {**params, 'use_shared_encoder': False}
-        return params
-
+    if 'y' in plan.streams:
+        return [(TermRows(plan, PAIR), params)]
+    if first_side_channels is None and channel_split_method not in ('random', 'spatial'):
+        first, second = _image_halves(plan.rows()['windows']['x'], params, channel_split_method)
+        equal = _shared_or_not(params, first.shape[1:] == second.shape[1:], _described(first), _described(second),
+                               f"dimensionality(channel_split_method='{channel_split_method}')", shared_chosen)
+        return [(TermRows(pair_plan(Stream(first), Stream(second), params), PAIR), equal)]
+    x_data, rows = plan.streams['x'].data, plan.rows()
+    # The rows leave out the bursty neurons of a spike signal (nmi.Spikes(drop_bursty_neurons=True)). `places` gives
+    # the channel of X that each channel of the rows is.
+    left_out = set((rows.get('widths') or {}).get('x', {}).get('left_out', ()))
+    n_given = rows['windows']['x'].shape[1] + len(left_out)
+    places = [channel for channel in range(n_given) if channel not in left_out]
     if first_side_channels is not None:
-        first = list(first_side_channels)
-        if not all(isinstance(i, (int, np.integer)) and not isinstance(i, bool) and 0 <= i < n_channels
-                   for i in first) or len(set(first)) != len(first):
-            raise ValueError(wrong_value("dimensionality(first_side_channels=...)", first,
-                                         f"a list of different channel indices from 0 to {n_channels - 1}"))
-        if not first:
-            raise ValueError("dimensionality(first_side_channels=...) is empty, so the first half has no channel.")
-        second = sorted(set(range(n_channels)) - set(first))
-        if not second:
-            raise ValueError("dimensionality(first_side_channels=...) holds every channel, so the second half has no "
-                             "channel.")
-        x_a, x_b = _take(x_data, first), _take(x_data, second)
-        return [(x_a, x_b, unequal(x_a, x_b, f"first_side_channels={first}"))]
+        divisions = [_named_halves(list(first_side_channels), n_given, places)]
+        by = f"first_side_channels={list(first_side_channels)}"
+    else:
+        by = f"dimensionality(channel_split_method='{channel_split_method}')"
+        if len(places) < 2:
+            raise ValueError(f"{by} needs at least 2 channels. {signal_name('x')} has {_described(x_data)}"
+                             + (f", and nmi.Spikes(drop_bursty_neurons=True) leaves out {len(left_out)} of them."
+                                if left_out else "."))
+        half = len(places) // 2
+        orders = (_distinct_orders(len(places), n_channel_splits, setting(params, 'seed'), splits_chosen)
+                  if channel_split_method == 'random' else [np.arange(len(places))])
+        divisions = [(order[:half], order[half:]) for order in orders]
+    views = []
+    for first, second in divisions:
+        halves = tuple(int(i) for i in first), tuple(int(i) for i in second)
+        fitted = _shared_or_not(params, len(first) == len(second), _described(x_data, first),
+                                _described(x_data, second), by, shared_chosen)
+        views.append((TermRows(plan, Roles(x=('x',), y='x', halves=halves)), fitted))
+    return views
 
+
+def _shared_or_not(params: Dict[str, Any], equal: bool, first: str, second: str, by: str,
+                   shared_chosen: bool) -> Dict[str, Any]:
+    """The parameters that fit two halves. Halves of different sizes (``equal``) cannot share one encoder. Turning
+    off a shared encoder that the user asked for warns. Turning off the default of the function only logs. ``first``
+    and ``second`` give the sizes of the halves in the message, and ``by`` the setting that made them."""
+    if equal or not setting(params, 'use_shared_encoder'):
+        return params
+    text = (f"{by} gives a first half with {first} and a second half with {second}. "
+            f"Model(use_shared_encoder=True) needs halves of one width and is turned off for this run.")
+    if shared_chosen:
+        warnings.warn(text, UserWarning, stacklevel=user_stacklevel())
+    else:
+        logger.info(text)
+    return {**params, 'use_shared_encoder': False}
+
+
+def _named_halves(named: List[Any], n_channels: int, places: List[int]) -> Tuple[List[int], List[int]]:
+    """The two halves of ``first_side_channels``, as channels of the rows: the channels ``named`` of the
+    ``n_channels`` channels of X against the other ones. ``places`` gives the channel of X that each channel of the
+    rows is. A channel that the rows leave out is in neither half."""
+    if not all(isinstance(i, (int, np.integer)) and not isinstance(i, bool) and 0 <= i < n_channels
+               for i in named) or len(set(named)) != len(named):
+        raise ValueError(wrong_value("dimensionality(first_side_channels=...)", named,
+                                     f"a list of different channel indices from 0 to {n_channels - 1}"))
+    if not named:
+        raise ValueError("dimensionality(first_side_channels=...) is empty, so the first half has no channel.")
+    if len(named) == n_channels:
+        raise ValueError("dimensionality(first_side_channels=...) holds every channel, so the second half has no "
+                         "channel.")
+    first = [places.index(i) for i in named if i in places]
+    second = [place for place, i in enumerate(places) if i not in named]
+    for half, name in ((first, 'first'), (second, 'second')):
+        if not half:
+            raise ValueError(f"nmi.Spikes(drop_bursty_neurons=True) leaves out every neuron of the {name} half of "
+                             f"dimensionality(first_side_channels={named}), so this half has no neuron.")
+    return first, second
+
+
+def _image_halves(images: torch.Tensor, params: Dict[str, Any],
+                  channel_split_method: str) -> Tuple[torch.Tensor, torch.Tensor]:
+    """The two parts of each image of ``images``, rows of shape (N, C, H, W), that an image split compares."""
     by = f"dimensionality(channel_split_method='{channel_split_method}')"
-    if channel_split_method == 'lagged':
-        # The call checked the type and the minimum of the lag (ANALYSES). Its length against the samples is checked here.
-        lag = temporal_lag
-        if spikes:
-            raise ValueError(f"{by} pairs each sample of {signal_name('x')} with a later sample. Spike times have no "
-                             "samples, so the lagged split needs a continuous signal or rows built already.")
-        if lag >= len(x_data):
-            raise InsufficientDataError(wrong_value(
-                "dimensionality(temporal_lag=...)", lag,
-                f"shorter than the {len(x_data)} samples of {signal_name('x')}, so that the lagged split keeps a pair "
-                f"of samples"))
-        x_a, x_b = x_data[:-lag, ...], x_data[lag:, ...]
-        logger.info(f"The lagged split at dimensionality(temporal_lag={lag}) gives {x_a.shape[0]} pairs of "
-                    f"samples.")
-        return [(x_a, x_b, params)]
-
-    if channel_split_method in ('random', 'spatial'):
-        if n_channels < 2:
-            raise ValueError(f"{by} needs at least 2 channels. {signal_name('x')} has {_described(x_data)}.")
-        half = n_channels // 2
-        orders = (_distinct_orders(n_channels, n_channel_splits, setting(params, 'seed'), splits_chosen)
-                  if channel_split_method == 'random' else [np.arange(n_channels)])
-        out = []
-        for order in orders:
-            x_a, x_b = _take(x_data, order[:half]), _take(x_data, order[half:])
-            out.append((x_a, x_b, unequal(x_a, x_b, by)))
-        return out
-
-    # The image splits.
-    if spikes or x_data.ndim != 4:
+    if images.ndim != 4:
         raise ValueError(
-            f"{by} splits images and needs rows of shape (N, C, H, W). {signal_name('x')} has "
-            f"{_described(x_data)}. For other rows, dimensionality(channel_split_method='random') or 'spatial' "
+            f"{by} splits images and needs rows of shape (N, C, H, W). The rows of {signal_name('x')} have "
+            f"{_described(images)}. For other rows, dimensionality(channel_split_method='random') or 'spatial' "
             f"splits the channels instead."
         )
-    H, W = x_data.shape[2], x_data.shape[3]
+    H, W = images.shape[2], images.shape[3]
     # A split along H needs two rows of pixels, and so does a split into two triangles: an image one pixel high
     # has no pixel below its diagonal.
     if channel_split_method in ('horizontal', 'row_interleaved', 'diagonal', 'antidiagonal') and H < 2:
@@ -288,32 +315,31 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
     if channel_split_method in ('vertical', 'column_interleaved') and W < 2:
         raise ValueError(f"{by} needs W of 2 or more in the shape (N, C, H, W). {signal_name('x')} has W={W}.")
     if channel_split_method == 'horizontal':
-        x_a, x_b = x_data[:, :, :H // 2, :], x_data[:, :, H // 2:, :]
-    elif channel_split_method == 'vertical':
-        x_a, x_b = x_data[:, :, :, :W // 2], x_data[:, :, :, W // 2:]
-    elif channel_split_method == 'row_interleaved':
-        x_a, x_b = x_data[:, :, 0::2, :], x_data[:, :, 1::2, :]
-    elif channel_split_method == 'column_interleaved':
-        x_a, x_b = x_data[:, :, :, 0::2], x_data[:, :, :, 1::2]
-    else:  # diagonal or antidiagonal: triangular pixel masks
-        triangles = (f"{by} splits each image into two triangles of pixels. A triangle has no rectangular shape "
-                     f"(N, C, H, W), but")
-        for name, encoder in library_encoders(params).values():
-            if getattr(encoder_class(encoder), 'needs_rectangular_input', False):
-                raise ValueError(f"{triangles} Model({name}='{encoder}') needs one. Model({name}='mlp') reads the "
-                                 f"triangles.")
-        for name, encoder in image_decoders(params).values():
-            raise ValueError(f"{triangles} the decoder of Model({name}='{encoder}') needs one. The decoder of "
-                             f"Model({name}='mlp') rebuilds the triangles.")
-        rows = torch.arange(H, device=x_data.device).unsqueeze(1)
-        cols = torch.arange(W, device=x_data.device).unsqueeze(0)
-        if channel_split_method == 'diagonal':
-            mask_a, mask_b = (rows <= cols).reshape(-1), (rows > cols).reshape(-1)
-        else:
-            mask_a, mask_b = (rows + cols <= W - 1).reshape(-1), (rows + cols > W - 1).reshape(-1)
-        flat = x_data.reshape(x_data.shape[0], x_data.shape[1], -1)
-        x_a, x_b = flat[:, :, mask_a], flat[:, :, mask_b]
-    return [(x_a, x_b, unequal(x_a, x_b, by))]
+        return images[:, :, :H // 2, :], images[:, :, H // 2:, :]
+    if channel_split_method == 'vertical':
+        return images[:, :, :, :W // 2], images[:, :, :, W // 2:]
+    if channel_split_method == 'row_interleaved':
+        return images[:, :, 0::2, :], images[:, :, 1::2, :]
+    if channel_split_method == 'column_interleaved':
+        return images[:, :, :, 0::2], images[:, :, :, 1::2]
+    # diagonal or antidiagonal: triangular pixel masks
+    triangles = (f"{by} splits each image into two triangles of pixels. A triangle has no rectangular shape "
+                 f"(N, C, H, W), but")
+    for name, encoder in library_encoders(params).values():
+        if getattr(encoder_class(encoder), 'needs_rectangular_input', False):
+            raise ValueError(f"{triangles} Model({name}='{encoder}') needs one. Model({name}='mlp') reads the "
+                             f"triangles.")
+    for name, encoder in image_decoders(params).values():
+        raise ValueError(f"{triangles} the decoder of Model({name}='{encoder}') needs one. The decoder of "
+                         f"Model({name}='mlp') rebuilds the triangles.")
+    rows = torch.arange(H, device=images.device).unsqueeze(1)
+    cols = torch.arange(W, device=images.device).unsqueeze(0)
+    if channel_split_method == 'diagonal':
+        mask_a, mask_b = (rows <= cols).reshape(-1), (rows > cols).reshape(-1)
+    else:
+        mask_a, mask_b = (rows + cols <= W - 1).reshape(-1), (rows + cols > W - 1).reshape(-1)
+    flat = images.reshape(images.shape[0], images.shape[1], -1)
+    return flat[:, :, mask_a], flat[:, :, mask_b]
 
 
 # ---------------------------------------------------------------------------
@@ -351,21 +377,20 @@ def _default_grid(pr: float) -> List[int]:
 # Fitting
 # ---------------------------------------------------------------------------
 
-def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n_restarts: int):
-    """Train ``n_restarts`` networks at every k of every view, all in one batch of tasks
-    (:class:`neural_mi.analysis.runner.Batch`), and return their results. Each view is the plan of its pair
-    (:func:`neural_mi.analysis.estimate.pair_plan`): rows built already, or raw streams that each task windows."""
+def _fit(views: List[Tuple[int, TermRows, Dict[str, Any]]], ks: Sequence[int], n_restarts: int):
+    """Train ``n_restarts`` networks at every k of every split, all in one batch of tasks
+    (:class:`neural_mi.analysis.runner.Batch`), and return their results. ``views`` gives for each split its number,
+    the rows of its two views and the parameters that fit them (:func:`_views`)."""
     tasks = []
-    for channel_split_id, x_a, x_b, params in views:
+    for channel_split_id, rows, params in views:
         labelled = with_model_labels(params, channel_split_id=channel_split_id)
-        rows = TermRows(pair_plan(x_a, x_b, labelled), PAIR)
         grid = {'embedding_dim': list(ks), 'repeat_id': list(range(n_restarts))}
         for task in grid_tasks(rows, labelled, grid):
             # A restart is a repeat (its repeat_id), and each split and k is a role
             # of its own, so every fit draws independently (neural_mi/seeds.py).
             tasks.append(replace(task, settings={**task.settings, 'channel_split_id': channel_split_id},
                                  role=f"split{channel_split_id}dim{task.settings['embedding_dim']}"))
-    return (yield Batch(tasks, None, "Dimensionality", setting(views[0][3], 'show_progress')))
+    return (yield Batch(tasks, None, "Dimensionality", setting(views[0][2], 'show_progress')))
 
 
 def _has_a_value(fit: Dict[str, Any]) -> bool:
@@ -487,10 +512,10 @@ def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dic
 
 
 def dimensionality_steps(
-    x_data: torch.Tensor,
+    plan: RowPlan,
     settings: Dict[str, Any],
-    y_data: Optional[torch.Tensor] = None,
     *,
+    has_y: bool,
     embedding_dims: Union[Sequence[int], str, None],
     n_restarts: int,
     plateau_fraction: float,
@@ -513,13 +538,13 @@ def dimensionality_steps(
 
     Parameters
     ----------
-    x_data : torch.Tensor
-        X. Without ``y_data`` it is split into two halves by ``channel_split_method`` or
-        ``first_side_channels``.
+    plan : RowPlan
+        The plan of the rows of the call. Every fit reads these rows (:func:`_views`). Without a signal Y,
+        ``channel_split_method`` or ``first_side_channels`` splits X into two views.
     settings : dict
         The trainer's settings. ``embedding_dim`` is set by the analysis.
-    y_data : torch.Tensor, optional
-        Y. When given, the two views are X and Y.
+    has_y : bool
+        Whether the call has a signal Y. The two views are then X and Y.
     embedding_dims : sequence of int or 'auto'
         The values of ``embedding_dim`` to fit. ``'auto'`` (or None) chooses the grid from the reference fit
         (:data:`GRID_REACH` and the constants after it), and each split stops once consecutive values confirm its
@@ -532,12 +557,12 @@ def dimensionality_steps(
         The embedding dimension of the large reference fit. ``'auto'`` (or None) is 64, fitted again larger when
         its participation ratio comes close to that (:data:`REFERENCE_FILL` and :data:`REFIT_REACH`).
     channel_split_method : str
-        How X is split when ``y_data`` is not given.
+        How X is split without a signal Y.
     n_channel_splits : int, optional
         Random channel splits of X (5 by default). Only ``'random'`` draws more than one. No two of its splits
         divide the channels the same way.
     temporal_lag : int
-        The lag of ``channel_split_method='lagged'``.
+        The lag of ``channel_split_method='lagged'``, in samples (:func:`lagged_streams`).
     first_side_channels : sequence of int, optional
         The channels of the first side, which select the split in place of ``channel_split_method``.
     confirm_steps : int
@@ -579,9 +604,9 @@ def dimensionality_steps(
             f"The function defaults to Model(critic={CRITIC!r}).",
             UserWarning, stacklevel=user_stacklevel(),
         )
-    params.update(analysis_defaults(params, user_set, y_data is not None))
+    params.update(analysis_defaults(params, user_set, has_y))
 
-    if y_data is not None and n_channel_splits is not None:
+    if has_y and n_channel_splits is not None:
         raise ValueError(
             "dimensionality(n_channel_splits=...) counts the random splits of the channels of `x` and applies "
             "without `y`. With `y` every fit compares `x` and `y`. dimensionality(n_restarts=...) sets the repeats."
@@ -589,12 +614,12 @@ def dimensionality_steps(
     # The other settings of the split of the channels are not read with `y`, and the call says so for each one that
     # the caller wrote.
     unread = [name for name in ('channel_split_method', 'temporal_lag', 'first_side_channels')
-              if y_data is not None and name in user_set]
+              if has_y and name in user_set]
     if unread:
         warn_ignored_settings(f"{listed_as([f'dimensionality({name}=...)' for name in unread])} (with `y` every fit "
                               f"compares `x` and `y` and splits no channels)")
     # The lag belongs to the lagged split. Another split does not read it, and the call says so.
-    if y_data is None and 'temporal_lag' in user_set and channel_split_method != 'lagged':
+    if not has_y and 'temporal_lag' in user_set and channel_split_method != 'lagged':
         warn_ignored_settings("dimensionality(temporal_lag=...) (dimensionality(channel_split_method='lagged') only)")
     if first_side_channels is not None and channel_split_method != 'random':
         raise ValueError(
@@ -605,37 +630,26 @@ def dimensionality_steps(
     fixed = (f"dimensionality(first_side_channels={list(first_side_channels)})" if first_side_channels is not None
              else f"dimensionality(channel_split_method='{channel_split_method}')"
              if channel_split_method != 'random' else None)
-    if y_data is None and fixed is not None and n_channel_splits not in (None, 1):
+    if not has_y and fixed is not None and n_channel_splits not in (None, 1):
         raise ValueError(
             f"{fixed} splits `x` the same way every time. dimensionality(n_channel_splits={n_channel_splits}) "
             f"would repeat one split. dimensionality(n_restarts=...) gives repeats, and "
             f"dimensionality(channel_split_method='random') gives several divisions of the channels."
         )
 
-    # The two views of every split.
-    if y_data is not None:
-        pairs = [(x_data, y_data, params)]
-    else:
-        pairs = _halves(x_data, params, channel_split_method, n_channel_splits or N_CHANNEL_SPLITS,
-                        first_side_channels, temporal_lag,
-                        'use_shared_encoder' in user_set,
-                        splits_chosen=n_channel_splits is not None)
-    # One held-out set for every fit of the call.
-    first_a, first_b, _ = pairs[0]
-    # The rows of the plan of the first view: the rows given, or those that each fit windows from raw streams.
-    first = pair_plan(first_a, first_b if y_data is not None else None, params)
-    train_idx, test_idx = _get_or_create_shared_split(params, len(first),
-                                                      first.rows().get('shifter') if first.shift else None)
-    n = len(first)
-    lagged = (f" dimensionality(temporal_lag={temporal_lag}) leaves {n} {'pair' if n == 1 else 'pairs'} of samples."
-              if channel_split_method == 'lagged' and y_data is None else '')
+    # The two views of every split, and one held-out set for every fit of the call.
+    pairs = _views(plan, params, channel_split_method, n_channel_splits or N_CHANNEL_SPLITS, first_side_channels,
+                   'use_shared_encoder' in user_set, splits_chosen=n_channel_splits is not None)
+    n = len(plan)
+    train_idx, test_idx = _get_or_create_shared_split(params, n, plan.rows().get('shifter') if plan.shift else None)
+    lagged = (f" dimensionality(temporal_lag={temporal_lag}) leaves {n} {'row' if n == 1 else 'rows'}."
+              if channel_split_method == 'lagged' and not has_y else '')
     check_training_rows(len(train_idx), n, setting(params, 'train_fraction'), lagged)
     if len(test_idx) == 0:
         raise InsufficientDataError(f"The fits of dimensionality() read {n} {'row' if n == 1 else 'rows'}, too few to "
                                     f"hold out rows and to train on the others.{lagged}")
-    views = [(i, replace(a, data=ensure_cpu(a.data)), replace(b, data=ensure_cpu(b.data)),
-              {**p, 'train_indices': train_idx, 'test_indices': test_idx})
-             for i, (a, b, p) in enumerate(pairs)]
+    views = [(i, rows, {**p, 'train_indices': train_idx, 'test_indices': test_idx})
+             for i, (rows, p) in enumerate(pairs)]
     split_ids = [v[0] for v in views]
     logger.info(f"Dimensionality: {len(views)} {'split' if len(views) == 1 else 'splits'}, {n_restarts} "
                 f"{'restart' if n_restarts == 1 else 'restarts'} for each embedding_dim.")
@@ -871,7 +885,6 @@ def produce_dimensionality(plan, settings, grid, *, ctx, to_bits):
     the best restart (``best_restart_mi``) and the curve (``mi_running_max``), the running
     maximum of the best restarts over increasing dimension.
     """
-    x, y, _ = stream_records(plan)
     dim_kwargs, user_set = ctx['dim_kwargs'], set(ctx['user_set_keys'])
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'repeat_id']
@@ -879,8 +892,8 @@ def produce_dimensionality(plan, settings, grid, *, ctx, to_bits):
     rows, details = [], {}
     for cid, cfg in enumerate(configs):
         params = merge_grid_values(settings, cfg)
-        fits, info = yield from dimensionality_steps(x, params, y_data=y, user_set_keys=user_set | set(cfg),
-                                                     **dim_kwargs)
+        fits, info = yield from dimensionality_steps(plan, params, has_y=ctx['has_y'],
+                                                     user_set_keys=user_set | set(cfg), **dim_kwargs)
         best = {s: _best(fits, s) for s in {f['channel_split_id'] for f in fits}}
         curves = {s: _curve(b) for s, b in best.items()}
         entry = dict(info, plateau_mi={s: v * scale for s, v in info['plateau_mi'].items()})
@@ -930,5 +943,6 @@ def networks_per_estimate(settings: Mapping[str, Any], has_y: bool, n_channels: 
 
 
 def prepare_dimensionality(call) -> Dict[str, Any]:
-    return {'dim_kwargs': dict(call.analysis_settings), 'user_set_keys': call.set_by_caller}
+    return {'dim_kwargs': dict(call.analysis_settings), 'user_set_keys': call.set_by_caller,
+            'has_y': call.data('y') is not None}
 

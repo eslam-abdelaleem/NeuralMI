@@ -14891,7 +14891,10 @@
      "config_id",
      "corruption_level",
      "estimate",
-     "estimate_raw"
+     "estimate_raw",
+     "n_windows_built",
+     "n_windows_retained",
+     "retained_window_fraction"
     ]
    },
    "details": {
@@ -14965,6 +14968,21 @@
      0.00910063395305638,
      0.009223085600470702,
      0.009127463246590979
+    ],
+    "repeats.n_windows_built": [
+     null,
+     null,
+     null
+    ],
+    "repeats.n_windows_retained": [
+     null,
+     null,
+     null
+    ],
+    "repeats.retained_window_fraction": [
+     1.0,
+     1.0,
+     1.0
     ]
    }
   },
@@ -14986,7 +15004,10 @@
      "corruption_level",
      "embedding_dim",
      "estimate",
-     "estimate_raw"
+     "estimate_raw",
+     "n_windows_built",
+     "n_windows_retained",
+     "retained_window_fraction"
     ]
    },
    "details": {
@@ -15092,6 +15113,24 @@
      0.009223085600470702,
      0.014592383960407587,
      0.014502265051355476
+    ],
+    "repeats.n_windows_built": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "repeats.n_windows_retained": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "repeats.retained_window_fraction": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
     ]
    }
   },

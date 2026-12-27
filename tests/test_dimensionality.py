@@ -18,20 +18,22 @@ import torch
 
 import neural_mi as nmi
 from neural_mi.analysis import dimensionality as dim
-from neural_mi.analysis.dimensionality import dimensionality_steps
+from neural_mi.analysis.dimensionality import dimensionality_steps, lagged_streams
 from neural_mi.analysis.analyses import analysis_settings
+from neural_mi.analysis.estimate import stream_plan
 from neural_mi.analysis.runner import drive
 from neural_mi.data.plan import Stream
+from tests.plan_factory import halves_of
 
 
 def run_dimensionality_analysis(x, params, y_data=None, user_set_keys=None, **given):
-    """The analysis with its settings resolved from ``given``, as a call resolves them. A call hands
-    the analysis the records of its streams (data.plan.Stream), so raw rows become records without a processor."""
-    def record(data):
-        return data if data is None or isinstance(data, Stream) else Stream(data)
-    steps = dimensionality_steps(record(x), params, record(y_data),
-                                 user_set_keys=set(params) if user_set_keys is None else user_set_keys,
-                                 **analysis_settings('dimensionality', given))
+    """The analysis with its settings resolved from ``given``, as a call resolves them. A call hands the analysis the
+    plan of its streams (data.plan.RowPlan), so raw rows become records without a processor."""
+    own = analysis_settings('dimensionality', given)
+    streams = {name: data if isinstance(data, Stream) else Stream(data)
+               for name, data in (('x', x), ('y', y_data)) if data is not None}
+    steps = dimensionality_steps(stream_plan(lagged_streams(streams, own), params), params, has_y=y_data is not None,
+                                 user_set_keys=set(params) if user_set_keys is None else user_set_keys, **own)
     return drive([steps], n_workers=1)[0]
 from neural_mi.analysis.analyses import ANALYSES
 
@@ -56,7 +58,7 @@ class FakeFits:
         self.calls.append(list(ks))
         self.splits.append([v[0] for v in views])
         out = []
-        for channel_split_id, _x, _y, params in views:
+        for channel_split_id, _rows, params in views:
             self.params.append(params)
             for k in ks:
                 for r in range(n_restarts):
@@ -548,46 +550,47 @@ class TestSettings:
 
 class TestHalves:
     def test_random_draws_one_assignment_per_split(self):
-        halves = dim._data_halves(torch.randn(50, 8), {}, 'random', 4)
-        assert len(halves) == 4 and all(a.shape == (50, 4) and b.shape == (50, 4) for a, b, _ in halves)
+        halves = halves_of(torch.randn(50, 8), n_channel_splits=4)
+        assert len(halves) == 4 and all(a.shape == (50, 4, 1) and b.shape == (50, 4, 1) for a, b, _ in halves)
 
     def test_random_splits_divide_the_channels_differently(self, caplog):
         """Four channels divide into only three pairs of halves, so five splits become three distinct
         ones: quietly for the default count, with a warning for a count you chose."""
         x = torch.arange(4.).repeat(10, 1)
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            halves = dim._data_halves(x, {}, 'random', 5)
-        pairs = {frozenset((frozenset(a[0].tolist()), frozenset(b[0].tolist()))) for a, b, _ in halves}
+            halves = halves_of(x, n_channel_splits=5)
+        pairs = {frozenset((frozenset(a[0, :, 0].tolist()), frozenset(b[0, :, 0].tolist()))) for a, b, _ in halves}
         assert len(halves) == len(pairs) == 3 and 'only 3 different pairs' in caplog.text
         with pytest.warns(UserWarning, match='only 3 different pairs'):
-            dim._data_halves(x, {}, 'random', 5, splits_chosen=True)
+            halves_of(x, n_channel_splits=5, splits_chosen=True)
 
     def test_spatial_splits_at_the_midpoint_once(self):
         x = torch.arange(24.).reshape(3, 8)
-        [(a, b, _)] = dim._data_halves(x, {}, 'spatial', 5)
-        assert torch.equal(a, x[:, :4]) and torch.equal(b, x[:, 4:])
+        [(a, b, _)] = halves_of(x, channel_split_method='spatial', n_channel_splits=5)
+        assert torch.equal(a[..., 0], x[:, :4]) and torch.equal(b[..., 0], x[:, 4:])
 
     def test_lagged_pairs_x_with_itself_later(self):
         x = torch.arange(10.).reshape(10, 1).repeat(1, 2)
-        [(a, b, _)] = dim._data_halves(x, {}, 'lagged', 1, temporal_lag=2)
-        assert torch.equal(a, x[:-2]) and torch.equal(b, x[2:])
+        [(a, b, _)] = halves_of(x, channel_split_method='lagged', temporal_lag=2)
+        assert torch.equal(a[..., 0], x[:-2]) and torch.equal(b[..., 0], x[2:])
 
     @pytest.mark.parametrize('shape', [(20, 6), (20, 6, 3)])
     def test_first_side_channels_take_the_named_channels_and_the_rest(self, shape):
         x = torch.randn(*shape)
-        [(a, b, _)] = dim._data_halves(x, {}, 'random', 1, first_side_channels=[0, 2, 4])
-        assert torch.equal(a, x[:, [0, 2, 4], ...]) and torch.equal(b, x[:, [1, 3, 5], ...])
+        [(a, b, _)] = halves_of(x, first_side_channels=[0, 2, 4])
+        rows = x if x.ndim == 3 else x[..., None]
+        assert torch.equal(a, rows[:, [0, 2, 4]]) and torch.equal(b, rows[:, [1, 3, 5]])
 
     def test_unequal_halves_turn_off_a_shared_encoder_the_user_chose_with_a_warning(self):
         with pytest.warns(UserWarning, match='gives a first half with'):
-            [(_, _, params)] = dim._data_halves(torch.randn(20, 5), {'use_shared_encoder': True}, 'random', 1,
-                                           first_side_channels=[0, 1], shared_chosen=True)
+            [(_, _, params)] = halves_of(torch.randn(20, 5), {'use_shared_encoder': True}, first_side_channels=[0, 1],
+                                         shared_chosen=True)
         assert params['use_shared_encoder'] is False
 
     def test_unequal_halves_turn_off_the_shared_encoder_of_the_analysis_quietly(self, caplog, recwarn):
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            [(_, _, params)] = dim._data_halves(torch.randn(20, 5), {'use_shared_encoder': True}, 'spatial', 1,
-                                           shared_chosen=False)
+            [(_, _, params)] = halves_of(torch.randn(20, 5), {'use_shared_encoder': True}, 'spatial',
+                                         shared_chosen=False)
         assert params['use_shared_encoder'] is False
         assert 'gives a first half with' in caplog.text and not recwarn
 
@@ -595,23 +598,23 @@ class TestHalves:
         ([0, 9], 'must be a list of different channel indices from 0 to 3'), ([0, 1, 2, 3], 'holds every channel'), ([], 'is empty')])
     def test_bad_first_side_channels_are_refused(self, indices, match):
         with pytest.raises(ValueError, match=match):
-            dim._data_halves(torch.randn(20, 4), {}, 'random', 1, first_side_channels=indices)
+            halves_of(torch.randn(20, 4), first_side_channels=indices)
 
     def test_image_splits_need_four_dimensional_input(self):
         with pytest.raises(ValueError, match='splits images and needs rows of shape'):
-            dim._data_halves(torch.randn(20, 4), {}, 'horizontal', 1)
+            halves_of(torch.randn(20, 4), channel_split_method='horizontal')
 
     @pytest.mark.parametrize('method, a_shape, b_shape', [
         ('horizontal', (5, 1, 2, 4), (5, 1, 2, 4)), ('vertical', (5, 1, 4, 2), (5, 1, 4, 2)),
         ('row_interleaved', (5, 1, 2, 4), (5, 1, 2, 4)), ('column_interleaved', (5, 1, 4, 2), (5, 1, 4, 2)),
         ('diagonal', (5, 1, 10), (5, 1, 6)), ('antidiagonal', (5, 1, 10), (5, 1, 6))])
     def test_image_splits_cut_the_picture(self, method, a_shape, b_shape):
-        [(a, b, _)] = dim._data_halves(torch.randn(5, 1, 4, 4), {}, method, 1)
+        [(a, b, _)] = halves_of(torch.randn(5, 1, 4, 4), channel_split_method=method)
         assert tuple(a.shape) == a_shape and tuple(b.shape) == b_shape
 
     def test_triangular_splits_refuse_a_convolutional_encoder(self):
         with pytest.raises(ValueError, match='triangles of pixels'):
-            dim._data_halves(torch.randn(5, 1, 4, 4), {'encoder': 'cnn2d'}, 'diagonal', 1)
+            halves_of(torch.randn(5, 1, 4, 4), {'encoder': 'cnn2d'}, 'diagonal')
 
 
 # ---------------------------------------------------------------------------

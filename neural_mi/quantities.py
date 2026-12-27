@@ -821,10 +821,12 @@ def dimensionality(x: Signal, y: Optional[Signal] = None, *, window_size: Window
         No two of its divisions are the same, so a few channels can give fewer of them. A call with ``y`` refuses
         it.
     temporal_lag : int, default=1
-        The lag of ``channel_split_method='lagged'``, in samples.
+        The lag of ``channel_split_method='lagged'``. It counts samples with a window and without one. For rows built
+        already it counts rows.
     first_side_channels : list of int, optional
         The channels of the first view. The second view gets the other channels. A list selects this division of
-        the channels in place of ``channel_split_method``.
+        the channels in place of ``channel_split_method``. A neuron that ``drop_bursty_neurons=True`` leaves out keeps
+        its number and is in neither view.
     confirm_steps : int, default=3
         The sizes in a row that must reach the threshold. They stop the default grid of a split, and the call warns
         when fewer of them confirm a reading.
