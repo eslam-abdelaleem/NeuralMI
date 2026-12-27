@@ -108,6 +108,12 @@ def function_name(value) -> str:
     return f"{getattr(value, '__module__', '?')}.{getattr(value, '__qualname__', repr(value))}"
 
 
+def as_written(value) -> str:
+    """The value of a setting in a message that repeats the call, as in ``Model(custom_encoder=MyEncoder)``: a function
+    or a class by its name, and every other value as Python writes it."""
+    return getattr(value, '__name__', repr(value))
+
+
 # The library's logger. It shows warnings and errors until nmi.set_verbosity() asks for more.
 logger = setup_logger(level=logging.WARNING)
 

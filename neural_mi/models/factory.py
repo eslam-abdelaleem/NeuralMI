@@ -12,7 +12,7 @@ import torch.nn as nn
 
 from neural_mi.defaults import (BASE_PARAMS_SCHEMA, NO_NORM_LAYER, default_of, norm_layer_of, processor_setting, setting,
                                 setting_of_y)
-from neural_mi.messages import logger, user_stacklevel
+from neural_mi.messages import as_written, logger, user_stacklevel
 from neural_mi.places import check_value, listed_as, setting_place
 from neural_mi.models.critics import (CRITICS, BaseCritic, ConcatCritic, HybridCritic, SeparableCritic,
                                       embeds_each_side)
@@ -178,7 +178,7 @@ def _custom_critic(recipe, params: Dict[str, Any]) -> nn.Module:
                 and name not in kwargs]
     if required:
         raise TypeError(
-            f"Model(custom_critic={getattr(recipe, '__name__', recipe)}) requires "
+            f"Model(custom_critic={as_written(recipe)}) requires "
             f"{listed_as([repr(name) for name in required])}, but the library does not pass "
             f"{'it' if len(required) == 1 else 'them'}. The recipe can name any of "
             f"{', '.join(CRITIC_SIZES + CRITIC_SETTINGS)}."

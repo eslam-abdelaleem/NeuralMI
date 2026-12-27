@@ -16,10 +16,10 @@ import torch
 
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, no_signal, record_without_window,
                                  refuse_no_axis, refuse_no_data, refuse_spike_times, refuse_step_without_window,
-                                 refuse_string, report_dropped, resolve_streams, say_unread_samples,
-                                 signal_entry, warn_filled, warn_labels_off_clock, warn_long_bins,
-                                 warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
-                                 warn_unread_record_settings, window_without_signal)
+                                 refuse_string, refuse_uneven_parts, report_dropped, resolve_streams,
+                                 say_unread_samples, signal_entry, warn_filled, warn_first_interval,
+                                 warn_labels_off_clock, warn_long_bins, warn_spikes_at_window_start,
+                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
 from neural_mi.data.arrays import placed
 from neural_mi.data.check import refuse_values_that_are_not_finite
 from neural_mi.defaults import default_of
@@ -185,11 +185,14 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
     for name, signal in signals.items():
         entry = signal_entry(signal, window, where=f"nmi.{type(signal).__name__}() of {signal_name(name)}")
         if entry is None:
-            # A tuple of tensors is the pair of the rows of a joint term (_width). Any other tuple is no signal.
+            # A tuple of tensors is the pair of the rows of a joint term (_width). The two parts can have different
+            # numbers of channels. Any other tuple is no signal.
             if isinstance(signal, tuple) and not (signal and all(torch.is_tensor(part) for part in signal)):
                 raise no_signal(signal_name(name), signal)
             refuse_no_axis(name, signal)
             refuse_spike_times(name, signal)
+            if not isinstance(signal, tuple):
+                refuse_uneven_parts(name, signal)
             entry = (signal, None, None, None)
         elif 'window_size' not in window:
             raise record_without_window(signal_name(name), signal, 'create_dataset')
@@ -215,7 +218,7 @@ def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_dev
     value of the caller (:class:`neural_mi.data.plan.RowPlan`). ``over_time`` says that the rows are the grid of a
     quantity over time. The quantity cuts its rows from this grid and warns about the filled values of those rows
     (:func:`neural_mi.analysis.estimate.report_offset_rows`). The engine warns about the settings of its records that
-    no part of the call reads."""
+    no part of the call reads and about the first interval of their time stamps."""
     records = all(isinstance(entry, Stream) for entry in entries.values())
     if len(entries) > 1:
         check_clocks(OrderedDict((name, (s.data, s.time, s.processor, s.params)) for name, s in entries.items())
@@ -224,6 +227,9 @@ def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_dev
     refuse_values_that_are_not_finite(streams)
     plan = RowPlan(streams, shift=shift, keep_every_window=keep_every_window,
                    in_single_precision=in_single_precision)
+    if not over_time:
+        # A wrong time stamp can leave a call without a row, so this warning comes before the rows are built.
+        warn_first_interval([plan])
     prepared = PreparedRows(plan, device=device, dataset_device=dataset_device)
     report_dropped(plan.rows())
     if not over_time:

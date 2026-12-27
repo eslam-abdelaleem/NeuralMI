@@ -42,7 +42,8 @@ from typing import Any, Dict
 
 from neural_mi.defaults import AUGMENTATION_DEFAULTS, AUGMENTATION_SETTINGS
 from neural_mi.messages import user_stacklevel
-from neural_mi.places import Place, check_value, listed_as, name_error, setting_place, wrong_value
+from neural_mi.places import (Place, check_value, listed_as, name_error, register_augmentation, setting_place,
+                              wrong_value)
 
 # All keys that require 4-D input
 _SPATIAL_KEYS = frozenset({
@@ -58,6 +59,9 @@ _NON_SPATIAL_KEYS = frozenset({
 # The full vocabulary. A call refuses any other key before any work (check_augmentations), because skipping a typo
 # would disable the augmentation that the call asked for.
 _VALID_KEYS = _SPATIAL_KEYS | _NON_SPATIAL_KEYS
+# The rule on a name that a place does not have reads the augmentations and their settings.
+for _name in (*AUGMENTATION_DEFAULTS, 'custom'):
+    register_augmentation(_name, tuple(AUGMENTATION_DEFAULTS.get(_name, ())))
 
 
 def check_augmentations(setting: str, params) -> None:
@@ -65,11 +69,10 @@ def check_augmentations(setting: str, params) -> None:
     of an augmentation other than True or a dict of its settings and a value of a setting that the augmentation cannot
     use, before any work. ``setting`` is the setting of the call that holds ``params``, such as
     ``augmentation_params_x``. The custom augmentation takes a function or a list of functions. An unknown name gets
-    the message of the rule on a name (``places.name_error``). The message about a setting names the augmentations
-    that have it. A value of a setting takes the one check of its entry
-    (``defaults.AUGMENTATION_SETTINGS``). The range of the area of an erased rectangle and the range of a scale are
-    pairs whose first value is no larger than the second. A blur with a kernel of an even size runs with a kernel
-    one larger (:func:`_gaussian_blur`), and the check warns that it does."""
+    the message of the rule on a name (``places.name_error``). So does a setting that the augmentation does not have.
+    A value of a setting takes the one check of its entry (``defaults.AUGMENTATION_SETTINGS``). The range of the area of
+    an erased rectangle and the range of a scale are pairs whose first value is no larger than the second. A blur with a
+    kernel of an even size runs with a kernel one larger (:func:`_gaussian_blur`), and the check warns that it does."""
     where = setting_place(setting)
     names = Place(f"{where} has no augmentation `{{name}}`.", tuple(sorted(_VALID_KEYS)),
                   "reference/USING.md lists the augmentations.")
@@ -89,11 +92,7 @@ def check_augmentations(setting: str, params) -> None:
                          tuple(AUGMENTATION_DEFAULTS[key]), "reference/USING.md lists the settings of each augmentation.")
         for name, item in value.items():
             if name not in AUGMENTATION_DEFAULTS[key]:
-                takers = [other for other, own in AUGMENTATION_DEFAULTS.items() if name in own]
-                told = (f"It is a setting of the augmentation{'' if len(takers) == 1 else 's'} "
-                        f"{listed_as([repr(taker) for taker in takers])}, as in {_place(where, takers[0], name)}."
-                        if takers else '')
-                raise name_error(settings, name, told)
+                raise name_error(settings, name)
             check_value(_place(where, key, name), AUGMENTATION_SETTINGS[key][name], item)
         if key == 'random_erase' and 'scale' in value and (len(value['scale']) != 2
                                                            or value['scale'][0] > value['scale'][1]):

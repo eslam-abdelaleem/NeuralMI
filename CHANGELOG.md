@@ -65,6 +65,18 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the library refuses a grid over a setting of a record that no configuration reads, reads the pauses of a signal that has time stamps and a sample rate, says where it has the names of the augmentations and of the transforms and gives its own reason for each signal that it cannot read (F-96)
+
+- The step repairs the faults R215 to R220 and R229. They are about settings, names and signals that a call does not read.
+- A `sweep_grid` over a setting of a record that no configuration reads stops with the reason. An example is `gap_factor` for signals without time stamps. Such a grid had returned one estimate under several labels.
+- The common warning about the settings that a record gives and a call does not read names `drop_empty_windows=True` in a function over time. It had a warning of its own.
+- A signal with time stamps and a `sample_rate` is read with its `gap_factor` when the factor is below 1.5. The windows that cross a longer pause are dropped. In the measured case `create_dataset` keeps 78 of 79 windows. It had kept all 79.
+- The warning about an irregular first interval of the time stamps comes for a signal with a `sample_rate` too. It comes once for each signal of a call and gives the period that the windows read.
+- The refusal of a name says where the library has it when the name is an augmentation, a setting of an augmentation or an argument of a transform.
+- A message writes a function of the caller by its name. It had written the address of the function in the memory.
+- `build_offset_arrays` refuses signals without names with the text of `custom_quantity`. A list of parts with different shapes is refused with the shapes of two of its parts.
+- A list of text labels gets the answer of the array of these labels. A call says that the labels are no numbers. `create_dataset` cuts their windows. Both had called the list a list of arrays of different lengths.
+
 ### Fixed: the library describes no network in a call that trains none, warns there about the properties of a signal that change the estimate and names each threshold that a call does not read (F-95)
 
 - The step repairs six faults of the messages of a call with KSG or the Gaussian estimator (R223 to R228). No estimate changes.

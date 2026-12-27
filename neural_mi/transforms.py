@@ -24,6 +24,7 @@ one value in every row, for an estimator that divides by the spread of a column.
 quantities that a time transform leaves unchanged.
 """
 import copy
+import inspect
 import math
 import warnings
 from collections import OrderedDict
@@ -38,7 +39,7 @@ from neural_mi.config import SIGNALS
 from neural_mi.data.arrays import as_array
 from neural_mi.data.processors import builds_its_rows
 from neural_mi.messages import signal_name, user_stacklevel
-from neural_mi.places import check_value, listed_as, read_as, wrong_value
+from neural_mi.places import check_value, listed_as, read_as, register_transform, wrong_value
 
 # The public names of the module: the transforms. The helpers that other modules import are no public names.
 __all__ = ['Transform', 'Standardize', 'ZCA', 'PCA', 'Copula', 'ARWhitening']
@@ -329,6 +330,10 @@ class ARWhitening(Transform):
 
 CHANNEL_TRANSFORMS = {'std': Standardize, 'zca': ZCA, 'pca': PCA, 'copula': Copula}
 TIME_TRANSFORMS = {'ar': ARWhitening}
+# The rule on a name that a place does not have reads the arguments of the transforms (neural_mi/places.py).
+for _setting, _table in (('channel_transform', CHANNEL_TRANSFORMS), ('time_transform', TIME_TRANSFORMS)):
+    for _transform in _table.values():
+        register_transform(_transform.__name__, tuple(inspect.signature(_transform).parameters), _setting)
 
 
 def _resolve(value, table: Dict[str, type], domain: str) -> Optional[Transform]:

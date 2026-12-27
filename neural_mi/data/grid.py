@@ -410,7 +410,7 @@ def stream_period(proc_params, timestamps):
     cannot serve it.
 
     ``sample_rate`` states the period outright, as long as the time stamps of
-    the stream, when it has them, miss no sample. Time stamps state it too,
+    the stream, when it has them, contain no hole and miss no sample. Time stamps state it too,
     as long as the clock is regular: this route indexes a raw array by sample
     number and converts a window size into a sample count once, up front, so a
     clock with a gap in it has no single period that holds across the
@@ -425,9 +425,11 @@ def stream_period(proc_params, timestamps):
         return period
     steps = np.diff(stamps)
     if rate:
-        # The stamps of a stream with a rate decide its route too. A missing sample sends it to the grid in time,
-        # whatever gap_factor allows, because only the grid counts the windows that reach across one.
-        return None if np.any(steps > (ONE_MISSING + PAUSE_TOLERANCE) * period) else period
+        # The stamps of a stream with a rate decide its route too. A hole sends it to the grid in time, because only
+        # the grid drops the windows that reach across one. So does a missing sample that gap_factor lets a window
+        # reach across, because only the grid counts these windows. Labels have no gap_factor.
+        longest = min(ONE_MISSING, (proc_params or {}).get('gap_factor') or ONE_MISSING)
+        return None if np.any(steps > (longest + PAUSE_TOLERANCE) * period) else period
     if period <= 0 or not np.all(np.abs(steps - period) <= PAUSE_TOLERANCE * period):
         return None
     return period

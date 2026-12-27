@@ -198,6 +198,19 @@ def test_a_stream_with_a_sample_rate_and_a_missing_sample_takes_the_grid_route()
     assert stream_period({'window_size': 0.1, 'sample_rate': 100.0}, np.arange(2000) / 100.0) == 0.01
 
 
+@pytest.mark.parametrize('rate', [None, 100.0], ids=['time stamps', 'time stamps and a sample_rate'])
+@pytest.mark.parametrize('gap, across', [(1.2, 0), (None, 1), (6.0, 1)])
+def test_a_pause_above_gap_factor_is_a_hole_with_and_without_a_sample_rate(rate, gap, across):
+    """``reference/PARAMETERS.md`` says of ``gap_factor`` "A pause between two samples longer than this many periods is
+    a hole. No reading crosses a hole." The recording has one pause of 1.4 periods after its sample 202."""
+    numbers = np.arange(400.0)
+    record = nmi.Continuous(numbers[:, None], timestamps=numbers / 100 + 0.004 * (numbers > 202), sample_rate=rate,
+                            gap_factor=gap)
+    rows = create_dataset(record, window_size=0.05).x_data[:, 0, :].numpy()
+    assert _consecutive(rows) and len(rows) == 78 + across
+    assert np.sum((rows[:, 0] <= 202) & (rows[:, -1] > 202)) == across
+
+
 def test_the_edges_of_a_stretch_follow_the_rule_of_its_inside():
     """A stream 0.49 periods late puts each start 0.51 periods after a sample. Inside a stretch the start reads
     that sample, the earlier one within a twentieth of a period of the middle. The last sample before a hole is

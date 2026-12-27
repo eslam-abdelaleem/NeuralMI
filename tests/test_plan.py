@@ -163,13 +163,20 @@ def _drop_warnings(call):
     return [str(w.message) for w in caught if 'drop_empty_windows' in str(w.message)]
 
 
+def _not_read(signal):
+    return (f"Settings of nmi.Spikes() of the signal `{signal}` given but not used: drop_empty_windows. "
+            f"drop_empty_windows leaves out the windows without a spike. A function over time keeps every bin of a "
+            f"spike signal, because dropping a bin would put two distant bins next to each other and change what an "
+            f"offset means. Remove it from the record.")
+
+
 def test_drop_empty_windows_has_no_effect_on_rows_built_by_offset():
     rng = np.random.default_rng(0)
     spikes = [np.sort(rng.uniform(0, 100, 400))]
     caught = _drop_warnings(lambda: nmi.active_information_storage(
         nmi.Spikes(spikes, bin_size=0.1, drop_empty_windows=True), history_window=2,
         estimator=nmi.Estimator('ksg'), show_progress=False))
-    assert len(caught) == 1 and caught[0].startswith("drop_empty_windows=True in nmi.Spikes() of `x` has no effect here")
+    assert caught == [_not_read('x')]
 
 
 def test_a_quantity_over_time_says_nothing_about_drop_empty_windows_that_the_call_did_not_set():
@@ -183,7 +190,7 @@ def test_a_quantity_over_time_says_nothing_about_drop_empty_windows_that_the_cal
     caught = _drop_warnings(lambda: nmi.transfer_entropy(
         source=nmi.Spikes(source, bin_size=0.1), target=nmi.Spikes(target, bin_size=0.1, drop_empty_windows=True),
         history_window=2, estimator=gaussian, show_progress=False))
-    assert len(caught) == 1 and "nmi.Spikes() of `target`" in caught[0]
+    assert caught == [_not_read('target')]
 
 
 @pytest.mark.parametrize('window, step', [(1, None), (5, 5), (7, 3), (7, None), (10, None)])

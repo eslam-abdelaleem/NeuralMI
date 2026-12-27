@@ -27,6 +27,7 @@ from dataclasses import dataclass, fields
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from neural_mi.defaults import default_of
+from neural_mi.messages import as_written
 from neural_mi.places import ESTIMATOR_OPTIONS, class_place, estimator_place, name_error, register_class
 
 __all__ = [
@@ -335,18 +336,19 @@ def _signal(kind: str):
 
 
 def _shown(value: Any) -> str:
-    """A setting of a record as the record prints it: a long sequence of values by its length."""
+    """A setting of a record as the record prints it: a long sequence of values by its length and a function by its
+    name."""
     if hasattr(value, '__len__') and not isinstance(value, str) and len(value) > 6:
         return f"<{len(value)} values>"
-    return repr(value)
+    return as_written(value)
 
 
-def _shape(data: Any) -> Optional[tuple]:
-    """The shape of the data of a record. A list has the shape of the array of its values. A list whose parts have
+def shape_of(data: Any) -> Optional[tuple]:
+    """The shape of the data of a signal. A list has the shape of the array of its values. A list whose parts have
     different shapes has none."""
     if not isinstance(data, (list, tuple)):
         return tuple(getattr(data, 'shape', ()))
-    shapes = {_shape(part) for part in data} or {()}
+    shapes = {shape_of(part) for part in data} or {()}
     shape = shapes.pop()
     return None if shapes or shape is None else (len(data), *shape)
 
@@ -360,7 +362,7 @@ class _Signal:
                 if f.name not in ('data', 'timestamps', 'channel_names') and getattr(self, f.name) is not None}
 
     def _size(self) -> str:
-        shape = _shape(self.data)
+        shape = shape_of(self.data)
         if shape is not None and len(shape) == 2:
             return (f"{shape[0]} {'sample' if shape[0] == 1 else 'samples'} × {shape[1]} "
                     f"{'channel' if shape[1] == 1 else 'channels'}")

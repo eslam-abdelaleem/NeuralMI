@@ -556,7 +556,6 @@ _CUSTOM_SPLIT = Split(train_indices=np.arange(0, 300), test_indices=np.arange(31
 def test_custom_split_is_refused_where_rows_are_not_the_ones_passed(case):
     """Rigorous chunks, lag shifts, transfer histories and windows are rows the
     library builds, so indices into the caller's rows would split the wrong rows."""
-    from neural_mi import Rigorous
     x, y, w = _custom_split_data()
     calls = {
         'rigorous': lambda **kw: nmi.mi(x, y, rigorous=Rigorous(n_chunks=range(1, 3)), **kw),

@@ -3,7 +3,8 @@
 
 A setting counts when the caller writes it, also at its default value. A group and a record hold only the settings that
 the caller wrote, and the public function passes on which of its own settings the caller wrote. Each test below writes
-one setting where the call does not read it, and the same setting where the call reads it.
+one setting where the call does not read it, and the same setting where the call reads it. A grid over a setting that no
+configuration reads is refused, for a setting of a group and for a setting of a record.
 """
 import random
 import warnings
@@ -14,7 +15,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
-from neural_mi import validation
+from neural_mi import engine, validation
 
 KSG = dict(estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
 FAST = dict(training=nmi.Training(max_epochs=1), model=nmi.Model(hidden_dim=8, embedding_dim=2), show_progress=False,
@@ -47,8 +48,8 @@ class TestTheRecordOfAContinuousSignal:
 
     @pytest.mark.parametrize('stamps, reason', [
         ({'sample_rate': 10}, "The signal has no time stamps."),
-        ({'timestamps': T}, "The call cuts the windows by sample number, because the time stamps of every signal lie "
-                            "on one regular clock."),
+        ({'timestamps': T}, "The signal has time stamps on a regular clock, so the call cuts the windows by sample "
+                            "number."),
     ])
     def test_a_gap_factor_where_the_call_reads_no_pause(self, stamps, reason):
         said = _said(lambda: nmi.mi(nmi.Continuous(X, gap_factor=2.5, **stamps), nmi.Continuous(Y, **stamps),
@@ -304,6 +305,131 @@ class TestAKeyOfTheGridThatNoConfigurationReads:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             assert len(call().dataframe) == rows
+
+
+SIGNS = (X[:, :1] > 0).astype(int)
+TRAINS = [np.sort(np.random.default_rng(k).uniform(0, 40, 400)) for k in (1, 2)]
+T_PAUSE = T + 0.3 * (np.arange(400) >= 200)          # one pause of 4 periods
+PAUSES = {'gap_factor': [1.5, 5.5]}
+HOLE = "gap_factor sets which pause between two time stamps is a hole."
+FIRST = "warn_period_deviation_above compares the first interval between two time stamps with the median interval."
+NO_STAMPS = "The signals `x` and `y` have no time stamps."
+ON_A_CLOCK = ("The signals `x` and `y` have time stamps on a regular clock, so the call cuts the windows by sample "
+              "number.")
+
+
+def _of_two(**settings):
+    return nmi.Continuous(X, **settings), nmi.Continuous(Y, **settings)
+
+
+class TestASettingOfARecordInAGrid:
+    """``reference/USING.md`` says that the grid refuses "a setting that nothing in the call reads". The refusal of a
+    setting of a record gives the reason that the warning about the same setting gives."""
+
+    @pytest.mark.parametrize('signals, window, grid, reason', [
+        (_of_two(), 1, PAUSES, f"{HOLE} {NO_STAMPS}"),
+        (_of_two(sample_rate=10), 0.5, PAUSES, f"{HOLE} {NO_STAMPS}"),
+        (_of_two(timestamps=T), 0.5, PAUSES, f"{HOLE} {ON_A_CLOCK}"),
+        (_of_two(timestamps=T, sample_rate=10), 0.5, PAUSES, f"{HOLE} {ON_A_CLOCK}"),
+        ((nmi.Continuous(X, timestamps=T), nmi.Continuous(Y, sample_rate=10)), 0.5, PAUSES,
+         f"{HOLE} The signal `x` has time stamps on a regular clock, so the call cuts the windows by sample number. "
+         f"The signal `y` has no time stamps."),
+        (_of_two(), 1, {'warn_period_deviation_above': [0.05, 0.5]}, f"{FIRST} {NO_STAMPS}"),
+        (_of_two(timestamps=T), 0.5, {'warn_period_deviation_above': [0.05, 0.5]}, f"{FIRST} {ON_A_CLOCK}"),
+        (_of_two(timestamps=T_PAUSE), 0.5, {'warn_bridged_fraction_above': [0.5, 0.9]},
+         "warn_bridged_fraction_above counts the values that an interpolation fills. The signals `x` and `y` have no "
+         "interpolation_method."),
+        ((nmi.Categorical(SIGNS), nmi.Continuous(Y)), 4, {'min_coverage_fraction': [0.5, 1.0]},
+         "min_coverage_fraction sets the share of the slots of a window that must hold a label. The call cuts the "
+         "windows by sample number, so every slot holds a label."),
+        ((nmi.Categorical(SIGNS), nmi.Continuous(Y)), 4, {'warn_encoding_width_above': [10, 100]},
+         "warn_encoding_width_above counts the columns of a window under encoding_method='full_trajectory'. The signal "
+         "`x` has another encoding_method."),
+        ((nmi.Spikes(TRAINS), nmi.Continuous(Y, sample_rate=10)), 0.5, {'convert_counts_to_rates': [False, True]},
+         "convert_counts_to_rates is read only with bin_size. Without bin_size a window holds the spike times and bins "
+         "nothing."),
+        *(((nmi.Spikes(TRAINS, bin_size=0.1), nmi.Continuous(Y, sample_rate=10)), 0.5, {key: values},
+           f"{key} is read only without bin_size, where each window holds the spike times. With bin_size a window "
+           f"holds the counts of its bins, so nmi.Spikes() does not read it.")
+          for key, values in (('max_spikes_per_window', [5, 50]), ('padding_value', [0.0, -1.0]),
+                              ('drop_bursty_neurons', [False, True]), ('burst_factor', [2.0, 9.0]),
+                              ('warn_window_start_spike_fraction_above', [0.1, 0.9]),
+                              ('start_pad_fraction', [0.0, 0.2]))),
+    ], ids=['no time stamps', 'a rate', 'a regular clock', 'a regular clock with a rate', 'a clock and a rate',
+            'the first interval without time stamps', 'the first interval of a regular clock', 'no interpolation',
+            'the share of the labels', 'a narrow encoding', 'rates of spike times', 'the size of a window of counts',
+            'the padding of counts', 'the bursts of counts', 'the burst factor of counts', 'the first spike of counts',
+            'the start of a window of counts'])
+    def test_the_key_is_refused_with_the_reason(self, signals, window, grid, reason):
+        key, = grid
+        with pytest.raises(ValueError) as error:
+            nmi.mi(*signals, window_size=window, sweep_grid=grid, **KSG)
+        assert str(error.value) == (f"sweep_grid varies `{key}`, but nothing in this call reads it. {reason} Every "
+                                    f"configuration would give the same result. Remove `{key}` from the grid.")
+
+    def test_the_silent_bins_of_a_function_over_time(self):
+        source, target = nmi.Spikes(TRAINS, bin_size=0.1), nmi.Spikes(TRAINS[:1], bin_size=0.1)
+        with pytest.raises(ValueError) as error:
+            nmi.transfer_entropy(source=source, target=target, history_window=1,
+                                 sweep_grid={'drop_empty_windows': [False, True]}, **KSG)
+        assert str(error.value) == (
+            "sweep_grid varies `drop_empty_windows`, but nothing in this call reads it. drop_empty_windows leaves out "
+            "the windows without a spike. A function over time keeps every bin of a spike signal, because dropping a "
+            "bin would put two distant bins next to each other and change what an offset means. Every configuration "
+            "would give the same result. Remove `drop_empty_windows` from the grid.")
+
+    @pytest.mark.parametrize('call', [
+        lambda x, y, w, grid: nmi.mi(x, y, window_size=5, sweep_grid=grid, **FAST),
+        lambda x, y, w, grid: nmi.mi(x, pairwise=True, window_size=5, sweep_grid=grid, **KSG),
+        lambda x, y, w, grid: nmi.mi(x, y, window_size=5, rigorous=True, sweep_grid=grid, **KSG),
+        lambda x, y, w, grid: nmi.mi(x, y, window_size=5, sweep_grid={**grid, 'lag': [0, 5]}, **KSG),
+        lambda x, y, w, grid: nmi.mi(x, y, sweep_grid={**grid, 'window_size': [4, 5]}, **KSG),
+        lambda x, y, w, grid: nmi.mi(x, y, window_size=5, sweep_grid={'learning_rate': [1e-4, 1e-3], **grid}, **FAST),
+        lambda x, y, w, grid: nmi.conditional_mi(x, y, given=w, window_size=5, sweep_grid=grid, **KSG),
+        lambda x, y, w, grid: nmi.interaction_information(x, y, w, window_size=5, sweep_grid=grid, **KSG),
+        lambda x, y, w, grid: nmi.transfer_entropy(source=x, target=y, history_window=2, sweep_grid=grid, **KSG),
+        lambda x, y, w, grid: nmi.active_information_storage(x, history_window=2, sweep_grid=grid, **KSG),
+        lambda x, y, w, grid: nmi.mi_rate(x, y, half_window_x=1, history_window=2, sweep_grid=grid, **KSG),
+        lambda x, y, w, grid: nmi.custom_quantity({'x': x, 'y': y}, {'A': [('x', -1)], 'B': [('y', 0)]},
+                                                  sweep_grid=grid, **KSG),
+        lambda x, y, w, grid: nmi.dimensionality(x, window_size=5, sweep_grid=grid, **FAST),
+        lambda x, y, w, grid: nmi.coding_precision(x, y, corruption_levels=[0.1], window_size=5, sweep_grid=grid,
+                                                   **FAST),
+    ], ids=['a network', 'pairs', 'rigorous', 'a list of lags', 'a list of windows', 'a second key',
+            'conditional_mi', 'interaction_information', 'transfer_entropy', 'active_information_storage', 'mi_rate',
+            'custom_quantity', 'dimensionality', 'coding_precision'])
+    def test_every_function_refuses_the_key_before_any_work(self, call, monkeypatch):
+        monkeypatch.setattr(engine, '_prepare', lambda *_: pytest.fail("The call prepared its rows."))
+        with pytest.raises(ValueError, match="sweep_grid varies `gap_factor`, but nothing in this call reads it"):
+            call(nmi.Continuous(X), nmi.Continuous(Y), nmi.Continuous(X[:, :1]), PAUSES)
+
+    @pytest.mark.parametrize('make, window, grid', [
+        (lambda **s: _of_two(timestamps=T_PAUSE, **s), 0.5, PAUSES),
+        (lambda **s: (nmi.Continuous(X, timestamps=T_PAUSE, **s), nmi.Continuous(Y, sample_rate=10, **s)), 0.5, PAUSES),
+        (lambda **s: _of_two(timestamps=T_PAUSE, gap_factor=5.5, **s), 0.5,
+         {'interpolation_method': [None, 'linear'], 'warn_bridged_fraction_above': [0.5, 0.9]}),
+        (lambda **s: (nmi.Spikes(TRAINS, **s), nmi.Continuous(Y, sample_rate=10)), 0.5,
+         {'max_spikes_per_window': [1, 50]}),
+        (lambda **s: (nmi.Spikes(TRAINS, **s), nmi.Spikes(TRAINS[:1], **{**s, 'bin_size': 0.1})), 0.5,
+         {'padding_value': [0.0, -1.0]}),
+        (lambda **s: (nmi.Spikes(TRAINS, bin_size=0.1, **s), nmi.Continuous(Y, sample_rate=10)), 0.5,
+         {'convert_counts_to_rates': [False, True]}),
+        (lambda **s: (nmi.Spikes(TRAINS, **s), nmi.Continuous(Y, sample_rate=10)), 0.1,
+         {'drop_empty_windows': [False, True]}),
+        (lambda **s: (nmi.Categorical(SIGNS, timestamps=T_PAUSE, **s), nmi.Continuous(Y, sample_rate=10)), 0.5,
+         {'min_coverage_fraction': [0.1, 1.0]}),
+    ], ids=['a pause', 'a pause in one signal', 'an interpolation in one configuration', 'spike times',
+            'spike times beside counts', 'counts', 'silent windows', 'labels with a pause'])
+    def test_a_key_that_a_configuration_reads_runs(self, make, window, grid):
+        """This test pins grids that run. Each configuration gives the estimate of a call with its settings."""
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.mi(*make(), window_size=window, sweep_grid=grid, **KSG)
+            keys = list(grid)
+            alone = [nmi.mi(*make(**{key: row[key] for key in keys if row[key] is not None}), window_size=window,
+                            **KSG).estimate for _, row in result.dataframe.iterrows()]
+        assert len(result.dataframe) == np.prod([len(values) for values in grid.values()])
+        assert list(result.dataframe['estimate_mean']) == alone
 
 
 # 544 configurations of two settings that every network reads. Behind a first key of two values and a second key of

@@ -12,7 +12,7 @@ from neural_mi.data.arrays import as_array, float_type_of, not_finite, not_finit
 from neural_mi.data.grid import (ONE_MISSING, PAUSE_TOLERANCE, nearest_samples, owned_samples, sample_clock,
                                  samples_in, stretches)
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
-from neural_mi.messages import user_stacklevel
+from neural_mi.messages import as_written, user_stacklevel
 
 # The sinc kernel reaches this many periods to each side of a value.
 SINC_HALF_WIDTH = 16
@@ -122,13 +122,12 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
             data has the shape ``(n_samples, n_channels)``. Its ``time`` has the time stamp of each sample.
             Without one, the stamps come from ``sample_rate`` or are the sample numbers. The windower reads
-            ``sample_rate``, ``warn_period_deviation_above``, ``gap_factor``, ``warn_bridged_fraction_above`` and
-            ``interpolation_method`` (``reference/PARAMETERS.md``).
+            ``sample_rate``, ``gap_factor``, ``warn_bridged_fraction_above`` and ``interpolation_method``
+            (``reference/PARAMETERS.md``).
         """
         super().__init__()
         data, settings = stream.data, stream.params
         self.signal = stream.signal
-        warn_period_deviation_above = settings['warn_period_deviation_above']
 
         if isinstance(data, list):
             data = np.array(data)
@@ -142,24 +141,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         self.timestamps, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
         # A sample rate beside time stamps sets the period, and the stamps set where the samples lie.
         self.rate_beside_stamps = settings['sample_rate'] if stream.time is not None else None
-        self.warn_period_deviation_above = warn_period_deviation_above
         self.gap_factor, self.warn_bridged_fraction_above = settings['gap_factor'], settings['warn_bridged_fraction_above']
-        diffs = np.diff(self.timestamps)
-        # A part of a longer stream reads the period of the longer stream, so its first interval is no edge of the
-        # recording.
-        if len(diffs) > 1 and stream.clock is None:
-            median = float(np.median(diffs))
-            first_two = float(diffs[0])
-            if not np.isclose(first_two, median, rtol=warn_period_deviation_above):
-                warnings.warn(
-                    f"The first inter-sample interval of {self.signal} "
-                    f"({first_two:.6g}) differs from the median ({median:.6g}) by more "
-                    f"than nmi.Continuous(warn_period_deviation_above={warn_period_deviation_above:g}) of the median. The windows read "
-                    f"the period {self.period:.6g}, the mean of the intervals of one period. Check your time "
-                    f"stamps for boundary artifacts.",
-                    UserWarning, stacklevel=user_stacklevel()
-                )
-
         self.interpolation_method = settings['interpolation_method']
         check_interpolation(self.interpolation_method, self.gap_factor, self.signal)
         self._kind = interpolation_kind(self.interpolation_method)
@@ -342,15 +324,15 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
                                 dtype=float)
             if values.shape != (len(targets), channels):
                 raise ValueError(
-                    f"nmi.Continuous(interpolation_method={self.interpolation_method!r}) of {self.signal} returned an "
-                    f"array of shape {values.shape}. The call needs an array of shape {(len(targets), channels)}, with "
-                    f"one row for each target time and one column for each channel.")
+                    f"nmi.Continuous(interpolation_method={as_written(self.interpolation_method)}) of {self.signal} "
+                    f"returned an array of shape {values.shape}. The call needs an array of shape "
+                    f"{(len(targets), channels)}, with one row for each target time and one column for each channel.")
             count, where = not_finite(values)
             if count:
                 raise ValueError(
-                    f"nmi.Continuous(interpolation_method={self.interpolation_method!r}) of {self.signal} returned "
-                    f"{not_finite_text(count, where)}. The call needs a finite value for each target time and each "
-                    f"channel.")
+                    f"nmi.Continuous(interpolation_method={as_written(self.interpolation_method)}) of {self.signal} "
+                    f"returned {not_finite_text(count, where)}. The call needs a finite value for each target time and "
+                    f"each channel.")
             data[rows] = values.reshape(len(rows), n, channels).transpose(0, 2, 1)
         pause = stamps[right_at] - stamps[left_at]
         self.created_values = (~on_sample).reshape(n_windows, n).sum(axis=1)

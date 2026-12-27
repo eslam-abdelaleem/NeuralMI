@@ -86,7 +86,7 @@ class TestTheChecksAreProcessorSettings:
             settings = {} if tolerance is None else {'warn_period_deviation_above': tolerance}
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                ContinuousWindowDataset(_stream(data, t, **settings))
+                create_dataset(nmi.Continuous(data, timestamps=t, **settings), window_size=10.0)
             messages = [str(w.message) for w in caught if 'first inter-sample interval' in str(w.message)]
             assert bool(messages) == warned
         assert 'warn_period_deviation_above=0.01' in messages[0]
@@ -117,8 +117,8 @@ class TestTheChecksAreProcessorSettings:
         from neural_mi.data.processors import create_single_dataset
         x = np.random.default_rng(4).standard_normal((200, 1))
         x_side = create_single_dataset(_stream(x, np.arange(200), window_size=10, gap_factor=7.0,
-                                               warn_bridged_fraction_above=0.6, warn_period_deviation_above=0.2))
-        assert (x_side.gap_factor, x_side.warn_bridged_fraction_above, x_side.warn_period_deviation_above) == (7.0, 0.6, 0.2)
+                                               warn_bridged_fraction_above=0.6))
+        assert (x_side.gap_factor, x_side.warn_bridged_fraction_above) == (7.0, 0.6)
 
 
 def test_continuous_window_with_jumps():

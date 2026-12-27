@@ -33,10 +33,11 @@ from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Per
 from neural_mi.data.check import data_check_settings, refuse_values_that_are_not_finite
 from neural_mi.data.grid import refuse_mixed_streams, sample_clock
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_rate, check_record, clock_of, drop_note,
-                                 record_without_window, refuse_spike_times, refuse_step_without_window, report_dropped,
-                                 resolve_streams, signal_entry, say_unread_samples, warn_filled, warn_labels_off_clock,
-                                 warn_long_bins, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
-                                 warn_unread_record_settings, window_without_signal)
+                                 record_without_window, refuse_spike_times, refuse_step_without_window,
+                                 refuse_uneven_parts, refuse_unread_grid_keys, report_dropped, resolve_streams,
+                                 signal_entry, say_unread_samples, warn_filled, warn_first_interval,
+                                 warn_labels_off_clock, warn_long_bins, warn_spikes_at_window_start,
+                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
 from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import ROWS_AT_MOST_KEY, SPAN_KEY, STEP_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams
@@ -236,6 +237,12 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
                        rigorous=dict(call.rigorous) if call.rigorous is not None else None,
                        pairs_of_one_signal=pairs_of_one_signal)
         records.append((fixed, part))
+    # A setting of a record that no part reads stops the call before any work.
+    plans, over_time = _row_plans([part for _, part in records]), call.quantity.offsets is not None
+    if plans:
+        refuse_unread_grid_keys(plans, tuple(prep_grid), over_time)
+        # A wrong time stamp can leave a call without a row, so this warning comes before the rows are built.
+        warn_first_interval(plans)
     if len(records) > 1 and (call.equalize_rows or 'lag' in prep_grid):
         # Every part is counted before any work, so that a lag that leaves no row stops the call first.
         records = _equalized(records, cut=call.equalize_rows)
@@ -245,7 +252,8 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     for _, part in records:
         _seed(part.seed)
         values.append(_prepare(part))
-    _warn_unread_settings([part for _, part in records])
+    if plans:
+        warn_unread_record_settings(plans, over_time)
     parts = [(fixed, result) for (fixed, _), result in zip(records, _results(values))]
     # The record of the merged result holds the values of the whole grid, as the record of a call without
     # preparation does, and the record of the rows that every part read.
@@ -506,6 +514,7 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
             described[name] = entry
         else:
             refuse_spike_times(name, signal)
+            refuse_uneven_parts(name, signal)
     # A grid over sample_rate gives each record that holds time stamps each of its values (data.plan.check_rate).
     for value in (grid or {}).get('sample_rate') or ():
         for name, record in records.items():
@@ -1005,17 +1014,6 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     # of the call cuts is a continuous signal without a clock.
     described, labels = _described_signals(data_of, window, kind, grid)
     _check_lag_counts(grid, over_time=kind.offsets is not None, rows_given=not described)
-    # A quantity defined by time offsets keeps every bin of a spike signal, so a record that asks to drop the silent
-    # bins is told that the setting has no effect. A record without the setting keeps the default and stays silent.
-    if kind.offsets is not None:
-        for name, signal in data_of.items():
-            if isinstance(signal, SIGNALS['spike']) and signal.drop_empty_windows is True:
-                warnings.warn(
-                    f"drop_empty_windows=True in {_where_described(name, signal)} has no effect here. A "
-                    f"quantity defined by time offsets keeps every bin of a spike signal, because dropping a bin would "
-                    f"put two distant bins next to each other and change what an offset means.",
-                    UserWarning, stacklevel=user_stacklevel(),
-                )
     entries = OrderedDict((name, described.get(name, (data, None, None, None))) for name, data in data_of.items())
     if 'x' in entries:
         entries.move_to_end('x', last=False)
@@ -1120,23 +1118,29 @@ def _seed(seed) -> None:
 def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     """One preparation of the data of a call and its result (:func:`_prepare` and :func:`_results`). With
     ``rows_only`` it returns the number of rows of the plan and trains nothing (:func:`_equalized`)."""
-    value = _prepare(call, rows_only)
     if rows_only:
-        return value
-    _warn_unread_settings([call])
+        return _prepare(call, rows_only)
+    plans = _row_plans([call])
+    if plans:
+        # A wrong time stamp can leave a call without a row, so this warning comes before the rows are built.
+        warn_first_interval(plans)
+    value = _prepare(call)
+    if plans:
+        warn_unread_record_settings(plans, call.quantity.offsets is not None)
     return _results([value])[0]
 
 
-def _warn_unread_settings(parts) -> None:
-    """Warn once for a call about the settings of its records that no configuration reads
-    (:func:`neural_mi.data.plan.warn_unread_record_settings`). ``parts`` lists the call, or its part for each value of
-    a grid that changes the rows. A setting that the grid sets as well is named with the settings that have no effect
+def _row_plans(parts) -> List[RowPlan]:
+    """The plans that say which settings of its records a call reads
+    (:func:`neural_mi.data.plan.warn_unread_record_settings` and
+    :func:`neural_mi.data.plan.refuse_unread_grid_keys`) and on which clock
+    (:func:`neural_mi.data.plan.warn_first_interval`). ``parts`` lists the call, or its part for each value of a grid
+    that changes the rows. Rows built already have no record, so a call that gets such rows has no plan here. A setting
+    that the grid sets as well counts as a setting of the grid. The warning about settings that have no effect names it
     (:func:`neural_mi.validation.warn_ineffective_settings`)."""
-    plans = [RowPlan(OrderedDict((name, replace(s, written=s.written - frozenset(part.grid_part or {})))
-                                 for name, s in part.streams.items()))
-             for part in parts if all(s.processor is not None for s in part.streams.values())]
-    if plans:
-        warn_unread_record_settings(plans)
+    return [RowPlan(OrderedDict((name, replace(s, written=s.written - frozenset(part.grid_part or {})))
+                                for name, s in part.streams.items()))
+            for part in parts if all(s.processor is not None for s in part.streams.values())]
 
 
 def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:

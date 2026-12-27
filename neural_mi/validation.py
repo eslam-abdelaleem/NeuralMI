@@ -27,7 +27,7 @@ from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, CHECK_SETTINGS, P
 from neural_mi.devices import check_device
 from neural_mi.estimators import ESTIMATORS, has_log_n_ceiling, options_of, trains_network
 from neural_mi.exceptions import DataShapeError
-from neural_mi.messages import logger, signal_name, user_stacklevel, warn_ignored_settings
+from neural_mi.messages import as_written, logger, signal_name, user_stacklevel, warn_ignored_settings
 from neural_mi.places import (Place, check_value, estimator_place, grid_place, listed_as, name_error, setting_place,
                               setting_with)
 from neural_mi.models.critics import CRITICS, ConcatCritic, embeds_each_side
@@ -617,7 +617,7 @@ def check_encoders(params: Dict[str, Any], analysis: str, grid_keys=()) -> None:
         sides.append(('_y', encoders['y']))
     for suffix, (_, name, custom) in sides:
         load, freeze = params.get(f'use_pretrained_weights{suffix}'), params.get(f'freeze_encoder{suffix}')
-        shown = (f"custom_encoder{suffix}={getattr(custom, '__name__', custom)}" if custom is not None
+        shown = (f"custom_encoder{suffix}={as_written(custom)}" if custom is not None
                  else f"encoder{suffix}={name!r}")
         has_weights = (getattr(custom, 'has_pretrained_weights', False) if custom is not None
                        else loads_pretrained_weights(name))

@@ -1,19 +1,21 @@
 # neural_mi/places.py
 """One rule for a name that a place of the library does not have.
 
-A call writes the names of the library in four kinds of place: an argument of a function, a setting of a group,
-of a step or of a record of a signal, an option of an estimator and a key of a sweep grid. When a place does not
-have a name, the call stops with the ``TypeError`` of :func:`name_error`. Its message has one of three forms.
+A call writes the names of the library in six kinds of place: an argument of a function, a setting of a group,
+of a step or of a record of a signal, an argument of a transform, an option of an estimator, an augmentation with
+its settings and a key of a sweep grid. When a place does not have a name, the call stops with the ``TypeError`` of
+:func:`name_error`. Only a transform leaves this refusal to Python. The message has one of three forms.
 
 1. Another place of the library has the name. The message says which place, with the form to write.
 2. No place has the name, and a name of the library is close to it. The message asks whether that name was meant.
 3. Neither. The message says that no part of the library has the name and where the names of the place are listed.
 
 Each place registers its names where it is defined: the named functions in :mod:`neural_mi.quantities`, the
-groups, the steps and the records of a signal in :mod:`neural_mi.config` and the estimators in
-:mod:`neural_mi.estimators`. The keys of a grid come from the schemas of :mod:`neural_mi.defaults`. The rule reads
-the registers when it writes a message, so a module of a lower layer can refuse a name that only a higher layer
-knows.
+groups, the steps and the records of a signal in :mod:`neural_mi.config`, the transforms in
+:mod:`neural_mi.transforms`, the estimators in :mod:`neural_mi.estimators` and the augmentations in
+:mod:`neural_mi.training.augmentations`. The keys of a grid come from the schemas of :mod:`neural_mi.defaults`. The
+rule reads the registers when it writes a message, so a module of a lower layer can refuse a name that only a higher
+layer knows.
 
 The module also holds the one check of a value (:func:`check_value`). It reads the entry of the setting in
 :mod:`neural_mi.defaults`: the type, the bounds, the words, the choices and the items of a list. A refusal names the
@@ -38,8 +40,12 @@ REFUSED: Dict[str, Dict[str, str]] = {}
 # The settings of each group, step and record of a signal, and the argument of a call that takes an object of it
 # (None for a record, which a call takes as a signal).
 CLASSES: Dict[str, Tuple[Tuple[str, ...], str]] = {}
+# The arguments of each transform of the data, and the setting of nmi.Preprocessing that takes the transform.
+TRANSFORMS: Dict[str, Tuple[Tuple[str, ...], str]] = {}
 # The options of each estimator.
 ESTIMATOR_OPTIONS: Dict[str, Tuple[str, ...]] = {}
+# The settings of each augmentation of a training.
+AUGMENTATIONS: Dict[str, Tuple[str, ...]] = {}
 # The settings of a group that a grid takes under another name, the name of the schema.
 GRID_NAMES = {'name': 'estimator'}
 
@@ -59,9 +65,20 @@ def register_class(name: str, settings: Sequence[str], keyword: str) -> None:
     CLASSES[name] = (tuple(settings), keyword)
 
 
+def register_transform(name: str, parameters: Sequence[str], setting: str) -> None:
+    """Register the transform ``name`` with its arguments and ``setting``, the setting of ``nmi.Preprocessing`` that
+    takes it."""
+    TRANSFORMS[name] = (tuple(parameters), setting)
+
+
 def register_estimator(name: str, options: Sequence[str]) -> None:
     """Register the estimator ``name`` with its options."""
     ESTIMATOR_OPTIONS[name] = tuple(options)
+
+
+def register_augmentation(name: str, settings: Sequence[str]) -> None:
+    """Register the augmentation ``name`` with its settings."""
+    AUGMENTATIONS[name] = tuple(settings)
 
 
 # The arguments of a function that cuts windows: the window of the call.
@@ -89,36 +106,39 @@ def grid_keys(function: str) -> Tuple[str, ...]:
     return tuple(dict.fromkeys(schema + signals + OWN.get(function, ())))
 
 
-def _taken_elsewhere() -> set:
-    """The names that a function, a group, a step, a record of a signal or an estimator has."""
-    return ({p for parameters in FUNCTIONS.values() for p in parameters}
-            | {s for settings, _ in CLASSES.values() for s in settings}
-            | {o for options in ESTIMATOR_OPTIONS.values() for o in options})
+def _names_outside_the_grid() -> Tuple[str, ...]:
+    """The names of every place but the grid."""
+    return tuple(dict.fromkeys(
+        [p for parameters in FUNCTIONS.values() for p in parameters]
+        + [s for settings, _ in CLASSES.values() for s in settings]
+        + [p for parameters, _ in TRANSFORMS.values() for p in parameters]
+        + [o for options in ESTIMATOR_OPTIONS.values() for o in options]
+        + [name for augmentation, settings in AUGMENTATIONS.items() for name in (augmentation, *settings)]))
 
 
 def grid_only() -> Tuple[str, ...]:
     """The keys of a grid that no other place has, such as ``split_method``."""
-    elsewhere = _taken_elsewhere()
+    elsewhere = _names_outside_the_grid()
     every = dict.fromkeys(key for function in FUNCTIONS for key in grid_keys(function))
     return tuple(key for key in every if key not in elsewhere)
 
 
 def all_names() -> Tuple[str, ...]:
     """Every name that a place of the library has."""
-    return tuple(dict.fromkeys(
-        [p for parameters in FUNCTIONS.values() for p in parameters]
-        + [s for settings, _ in CLASSES.values() for s in settings]
-        + [o for options in ESTIMATOR_OPTIONS.values() for o in options]
-        + list(grid_only())))
+    return _names_outside_the_grid() + grid_only()
 
 
 def belongs(name: str) -> Dict[str, Tuple[str, ...]]:
     """Every place of the library that has ``name``: the functions that take it, the groups, the steps and the
-    records of a signal that have it as a setting, the estimators that have it as an option and, for a name that no
-    other place has, the grid."""
+    records of a signal that have it as a setting, the transforms that take it, the estimators that have it as an
+    option, the augmentations that have it as a setting, the augmentation of this name and, for a name that no other
+    place has, the grid."""
     return {'functions': tuple(f for f, parameters in FUNCTIONS.items() if name in parameters),
             'classes': tuple(c for c, (settings, _) in CLASSES.items() if name in settings),
+            'transforms': tuple(t for t, (parameters, _) in TRANSFORMS.items() if name in parameters),
             'estimators': tuple(e for e, options in ESTIMATOR_OPTIONS.items() if name in options),
+            'augmentations': tuple(a for a, settings in AUGMENTATIONS.items() if name in settings),
+            'augmentation': (name,) if name in AUGMENTATIONS else (),
             'grid': (name,) if name in grid_only() else ()}
 
 
@@ -385,11 +405,23 @@ def where(name: str, function: Optional[str] = None) -> str:
         # A class of a signal takes its data first, and no keyword of a call takes the record.
         form = f"nmi.{first}(data, {name}=...)" if keyword is None else f"{keyword}=nmi.{first}({name}=...)"
         parts.append(f"It is a setting of {classes}, as in {form}.")
+    if found['transforms']:
+        first = found['transforms'][0]
+        transforms = listed_as([f"nmi.transforms.{t}()" for t in found['transforms']])
+        parts.append(f"It is an argument of {transforms}, as in preprocessing=nmi.Preprocessing("
+                     f"{TRANSFORMS[first][1]}=nmi.transforms.{first}({name}=...)).")
     if found['estimators']:
         first = found['estimators'][0]
         estimators = listed_as([repr(e) for e in found['estimators']])
         parts.append(f"It is an option of the estimator {estimators}, as in "
                      f"estimator=nmi.Estimator({first!r}, {name}=...).")
+    if found['augmentations']:
+        those = found['augmentations']
+        parts.append(f"It is a setting of the augmentation{'' if len(those) == 1 else 's'} "
+                     f"{listed_as([repr(a) for a in those])}, as in training=nmi.Training(augmentation_params="
+                     f"{{{those[0]!r}: {{{name!r}: ...}}}}).")
+    if found['augmentation']:
+        parts.append(f"It is an augmentation, as in training=nmi.Training(augmentation_params={{{name!r}: ...}}).")
     if found['grid']:
         parts.append(f"It is a key of sweep_grid, as in sweep_grid={{{name!r}: [...]}}.")
     return ' '.join(parts)
@@ -431,17 +463,15 @@ def grid_place(function: str) -> Place:
                  "reference/PARAMETERS.md lists the settings that a grid can vary.")
 
 
-def name_error(place: Place, name: str, told: str = '') -> TypeError:
-    """The error for ``name`` in a place that does not have it. A name that is no string is no name of any place.
-    ``told`` says where the name belongs when it belongs to a place that has no register here, such as another
-    augmentation."""
+def name_error(place: Place, name: str) -> TypeError:
+    """The error for ``name`` in a place that does not have it. A name that is no string is no name of any place."""
     if not isinstance(name, str):
         return TypeError(f"{place.start.format(name=repr(name))} A name is a string. {place.listed_by}")
     start = place.start.format(name=name)
     reason = REFUSED.get(place.function or '', {}).get(name)
     if reason:
         start = f"{start[:-1]}, because {reason}."
-    told = ' '.join(filter(None, [where(name, place.function), told]))
+    told = where(name, place.function)
     if place.start.startswith('sweep_grid') and name in GRID_NAMES:
         told += f" In a grid it is the key `{GRID_NAMES[name]}`."
     # A near name of the place itself comes before the other places. A name that another place has comes near only

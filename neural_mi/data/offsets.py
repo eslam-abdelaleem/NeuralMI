@@ -29,7 +29,7 @@ from neural_mi.data.arrays import (float_tensor, plain_numbers, refuse_not_finit
 from neural_mi.data.create import prepared_rows
 from neural_mi.data.grid import PAUSE_TOLERANCE, whole_at_least
 from neural_mi.data.plan import (FilledRows, RowPlan, Stream, StreamDrop, refuse_no_axis, refuse_no_data,
-                                 refuse_spike_times, refuse_string)
+                                 refuse_spike_times, refuse_string, refuse_uneven_parts)
 from neural_mi.data.rows import RowGeometry, offset_rows
 from neural_mi.messages import signal_name
 from neural_mi.places import check_value, listed_as, read_as, wrong_value
@@ -333,12 +333,29 @@ def check_spec(spec: Dict[str, Any]) -> Dict[str, list]:
     return {group: [(name, read_as(_OFFSET, offset)) for name, offset in pairs] for group, pairs in groups.items()}
 
 
+def signals_by_name(function: str, data: Any) -> dict:
+    """The signals of a call of ``function`` by name. A dict and pairs of a name and a signal are read as ``dict()``
+    reads them. One signal in place of the dict, any other value that is no dict and a dict without a signal are
+    refused with the form that the function takes."""
+    form = f"{function}() takes `data` as a dict of the signals of the call by name, as in {{'x': x, 'y': y}}."
+    try:
+        # dict() reads the rows of an array of two columns as pairs, so an array or a tensor is refused before it.
+        signals = None if isinstance(data, (np.ndarray, torch.Tensor)) else dict(data)
+    except (TypeError, ValueError):
+        signals = None
+    if signals is None:
+        raise TypeError(f"{form} It is of the type {type(data).__name__}.")
+    if not signals:
+        raise ValueError(f"{form} It holds no signal.")
+    return signals
+
+
 def _refuse_series(name: str, series: Any, missing: Optional[MissingRows]) -> None:
     """Refuse a signal of :func:`build_offset_arrays` that :func:`neural_mi.data.create.create_dataset` refuses: a
-    string, an object without samples such as None, a signal without data, a list of arrays with different lengths,
-    values that are no real numbers and values that are NaN or infinite. The series of a grid are NaN in the rows
-    that ``missing`` marks, so with ``missing`` such a value is no fault of the signal. A record of a signal is
-    refused, because its rows need a grid first."""
+    string, an object without samples such as None, a signal without data, a list of arrays with different lengths or
+    of parts with different shapes, values that are no real numbers and values that are NaN or infinite. The series of
+    a grid are NaN in the rows that ``missing`` marks, so with ``missing`` such a value is no fault of the signal. A
+    record of a signal is refused, because its rows need a grid first."""
     if isinstance(series, tuple(SIGNALS.values())):
         raise TypeError(wrong_value(f"The signal {signal_name(name)}", series,
                                     "an array of shape (n_samples, n_channels)")
@@ -348,6 +365,7 @@ def _refuse_series(name: str, series: Any, missing: Optional[MissingRows]) -> No
     refuse_no_axis(name, series)
     refuse_no_data(signal_name(name), series)
     refuse_spike_times(name, series)
+    refuse_uneven_parts(name, series)
     if missing is None:
         refuse_not_finite(signal_name(name), plain_numbers(series))
     else:
@@ -432,6 +450,7 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     keeps its own.
     """
     groups = check_spec(spec)
+    data = signals_by_name('build_offset_arrays', data)
     for name, series in data.items():
         _refuse_series(name, series, missing)
     return _rows_by_offset(data, groups, stride, missing, phases, set_by)
@@ -468,8 +487,7 @@ def _rows_by_offset(data: Dict[str, Any], groups: Dict[str, list], stride: int, 
     requested = {v for g in groups.values() for (v, _) in g}
     unknown = requested - set(tensors)
     if unknown:
-        provided = f"only {_names(tensors)}" if tensors else 'no signal'
-        raise ValueError(f"spec references {_names(unknown)}. data provides {provided}.")
+        raise ValueError(f"spec references {_names(unknown)}. data provides only {_names(tensors)}.")
 
     stride = validate_stride(stride, 'build_offset_arrays')
     offsets = [o for g in groups.values() for (_, o) in g]

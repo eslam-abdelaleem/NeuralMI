@@ -210,9 +210,11 @@ def test_one_rule():
             else:
                 assert all(f"{f}()" in message for f in takers), message
             assert all(f"nmi.{c}()" in message for c in found['classes']), message
-            assert all(repr(e) in message for e in found['estimators']), message
+            assert all(f"nmi.transforms.{t}()" in message for t in found['transforms']), message
+            assert all(repr(e) in message for e in found['estimators'] + found['augmentations']), message
+            assert not found['augmentation'] or 'It is an augmentation' in message, message
             assert not found['grid'] or 'It is a key of sweep_grid' in message, message
-            assert takers or any(found[k] for k in ('classes', 'estimators', 'grid')), (place.start, name)
+            assert takers or any(found[k] for k in found if k != 'functions'), (place.start, name)
     assert cases > 5000
 
 
