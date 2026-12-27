@@ -228,8 +228,8 @@ def report_pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Di
     the same offsets, so the rows of the first pair stand for the rows of each. Returns the plan of the first pair.
     Its rows of X are as many as a permutation trial moves for each pair."""
     series, pairs, _, cross = _pairs_by_offset(series_plan, ctx)
-    plan = _plan_of_a_pair(series, pairs[0], cross, kind, params, ctx)[0]
-    report_offset_rows(plan, kind, params, call, of_each_pair=True)
+    plan, _, built = _plan_of_a_pair(series, pairs[0], cross, kind, params, ctx)
+    report_offset_rows(plan, kind, {**params, **built}, call, of_each_pair=True)
     return plan
 
 

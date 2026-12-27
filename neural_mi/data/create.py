@@ -15,9 +15,8 @@ import numpy as np
 
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, record_without_window,
                                  refuse_spike_times, report_dropped, resolve_streams, signal_entry,
-                                 say_unread_samples, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
-                                 warn_unread_record_settings,
-                                 window_without_signal)
+                                 say_unread_samples, warn_filled, warn_labels_off_clock, warn_spikes_at_window_start,
+                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
 from neural_mi.data.arrays import placed
 from neural_mi.data.check import refuse_values_that_are_not_finite
 from neural_mi.defaults import default_of
@@ -200,13 +199,16 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
 
 
 def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_device=None, where=None,
-                   shift: bool = False, in_single_precision: bool = True) -> 'PreparedRows':
+                   shift: bool = False, in_single_precision: bool = True,
+                   over_time: bool = False) -> 'PreparedRows':
     """The rows of the streams ``entries``, each ``(data, clock, processor, settings)``, on one row plan: what
     create_dataset does once it has read the signals. The rows of a quantity over time are built the same way
     from the records of the call (:func:`prepared_rows`), whose settings are resolved already, so they are not
     resolved again. ``shift`` says that the windows move each epoch, so that the plan keeps one step at its end.
     ``in_single_precision=False`` gives the windows of a continuous stream the type of floats that keeps every
-    value of the caller (:class:`neural_mi.data.plan.RowPlan`)."""
+    value of the caller (:class:`neural_mi.data.plan.RowPlan`). ``over_time`` says that the rows are the grid of a
+    quantity over time. The quantity cuts its rows from this grid and warns about the filled values of those rows
+    (:func:`neural_mi.analysis.estimate.report_offset_rows`)."""
     records = all(isinstance(entry, Stream) for entry in entries.values())
     if len(entries) > 1:
         check_clocks(OrderedDict((name, (s.data, s.time, s.processor, s.params)) for name, s in entries.items())
@@ -218,6 +220,9 @@ def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_dev
                    in_single_precision=in_single_precision)
     prepared = PreparedRows(plan, device=device, dataset_device=dataset_device)
     report_dropped(plan.rows())
+    if not over_time:
+        warn_filled(plan)
+    warn_labels_off_clock(plan)
     warn_spikes_at_window_start(plan)
     warn_spikes_beyond_the_cap(plan)
     say_unread_samples(plan)

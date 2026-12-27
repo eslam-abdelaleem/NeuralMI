@@ -202,7 +202,7 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         is stamped more than 0.8 slots before the time of its slot or more than 0.7 slots after it. A slot here is
         one period long and at most as long as the window. The plan leaves a far label out of its warning when every
         other stream on a clock holds a sample with the time stamp of the label at the place of its slot
-        (:func:`neural_mi.data.plan._warn_labels_off_clock`, :meth:`stamps_held`).
+        (:func:`neural_mi.data.plan._labels_off_clock`, :meth:`stamps_held`).
 
         Under ``reading_method='timestamps'`` a window holds every label that is stamped inside it, in the slot
         that its stamp falls in (:func:`neural_mi.data.grid.stamped_samples`). A slot can hold several labels.

@@ -55,6 +55,8 @@ def sinc(timestamps, values, target_times, half_window_x: int = SINC_HALF_WIDTH,
 # window, in periods: the samples that it reads before the first slot and after the last one.
 KINDS = {'linear': linear, 'previous': previous, 'sinc': sinc}
 REACH = {'linear': 1.0, 'previous': 1.0, 'sinc': 2.0 * SINC_HALF_WIDTH}
+# How many periods the samples that a kind reads for one value lie from the time of the value: before it and after it.
+AROUND = {'linear': (1, 1), 'previous': (1, 0), 'sinc': (SINC_HALF_WIDTH, SINC_HALF_WIDTH)}
 
 
 def interpolation_kind(method):

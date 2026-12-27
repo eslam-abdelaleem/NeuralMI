@@ -3228,5 +3228,6 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-85 A call reads the same numbers in every form, refuses complex numbers and values that are no numbers, and gives a direct call of an estimator one value on every scale
 - [x] F-86 A call warns about more components than channels, leaves a failed restart out of every comparison, leaves no semaphore and no open file behind and refuses more chunks than rows with the reason
 - [x] F-87 The figures, the summary and `best` of a result give the reason of a refusal, write a missing value as the grid does and leave no empty figure open
+- [x] F-88 A message counts the rows, windows, samples and spikes that the call has, names them in the unit of the call and gives the reason that applies
 - [x] F-89 A call names the settings of Y for the encoder of Y, counts the weights of the first layer that it builds, warns about an encoder setting that it does not read and checks the encoder of each side
 - [x] F-90 A training skips an epoch with NaN for early stopping, counts every epoch from 0, warns when mixed precision has no effect and applies the custom augmentations of a pair last

@@ -65,6 +65,19 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: a message counts the rows, windows, samples and spikes that the call has, names them in the unit of the call and gives the reason that applies (F-88)
+
+- The step repairs the faults R156, R158 to R161, R176 and R197 to R202 of the audit before the release. No estimate and no p-value changes.
+- The line and the refusal about a circular shift count the rows of a quantity over time and the windows of a call whose windows stay in place (R156 and R197). They called both samples.
+- The line about signals that cover different stretches of time counts the samples and the spikes that no window reads (R158). Under a lag it counted samples that a window reads. A spike at the end of its signal has a line of its own, because a window leaves out a spike at its end. The line about `duration` says that its spikes come at or after that time (R198). The warning about signals without a clock leaves out the samples that a window reads under a lag (R199).
+- The line of a lag names the recording a second time for the pairs of one recording beside a third signal (R159).
+- The message about dropped windows gives the number of the windows that the call keeps with the setting of the message (R160).
+- The warning about filled values counts the rows of a quantity over time (R161). This warning and the warning about labels off their clock count the windows that `equalize_rows` leaves. Each plan of a call raises them once (R200).
+- A random split warns only when another row starts inside the span of a held-out row (R176).
+- The line about the rows of a pair of channels over time counts the rows that a `stride` leaves to the estimate, so the warning about few rows comes for a pair as well (R201).
+- A call whose estimators train no network has no line about training rows that move (R202).
+- The whole suite passes with 5462 tests and 2 skipped.
+
 ### Fixed: a call reads the same numbers in every form, refuses complex numbers and values that are no numbers, and gives a direct call of an estimator one value on every scale (F-85)
 
 - The step repairs the faults R22, R127, R128, R168, R170, R194 and R195 of the audit before the release.

@@ -174,7 +174,7 @@ class TestSpikes:
                                            window_size=1.0, **KSG))
         for name in ('x', 'y'):
             assert (f"nmi.Spikes(duration=20) ends the signal `{name}` at 20. The windows leave out {after} of its "
-                    f"2700 spikes, because these come after that time.") in lines
+                    f"2700 spikes, because these come at or after that time.") in lines
 
     def test_the_cap_of_the_slots_gives_the_dropped_spikes(self):
         # Windows of 1 s from 0: 5, 1 and 3 spikes. The fourth window is the step that the grid keeps at its end for

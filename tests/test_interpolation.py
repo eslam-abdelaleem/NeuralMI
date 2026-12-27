@@ -13,7 +13,7 @@ import neural_mi as nmi
 from neural_mi.data.grid import WindowManager
 from neural_mi.data.offsets import one_step_series
 from neural_mi.data import create_dataset
-from neural_mi.data.plan import RowPlan, resolve_stream
+from neural_mi.data.plan import RowPlan, resolve_stream, warn_filled
 from neural_mi.data.processors import ContinuousWindowDataset
 
 
@@ -119,7 +119,7 @@ def test_bridged_share_warns_about_windows_inside_a_pause_and_counts_the_windows
     with pytest.warns(UserWarning, match=r"of the \d+ kept windows of the signal `y` have more than nmi\.Continuous\(warn_bridged_fraction_above=0.3\) "
                                          r"of their values filled across a pause longer than 1.5 periods\. 2 kept "
                                          r"windows hold no recorded value"):
-        plan.rows()
+        warn_filled(plan)
 
 
 def test_the_span_of_a_row_counts_the_reach_of_the_kind():

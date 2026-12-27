@@ -233,24 +233,23 @@ def test_the_stop_for_rows_beside_a_signal_that_a_window_cuts_names_the_recordin
 # The windows of the recording count once
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize('lag, windows, filled, unrecorded, values, raised', [
-    (0, 199, 80, 80, 400, 2),
+@pytest.mark.parametrize('lag, windows, filled, unrecorded, values', [
+    (0, 199, 80, 80, 400),
     # A lag of one step. The 198 rows read the 199 windows of the recording, as the call without a lag does.
-    (5, 199, 80, 80, 400, 3),
+    (5, 199, 80, 80, 400),
     # A lag of two fifths of a step. The second window of a row is no window of the first kind, so the rows read
     # 396 windows. The window from 297 has 2 filled values and the window from 697 has 3. The 79 windows from 302
     # to 692 consist of filled values.
-    (2, 396, 161, 159, 800, 3)])
-def test_the_filled_values_count_each_window_of_the_recording_once(lag, windows, filled, unrecorded, values, raised):
+    (2, 396, 161, 159, 800)])
+def test_the_filled_values_count_each_window_of_the_recording_once(lag, windows, filled, unrecorded, values):
     """The recording with the setting that fills its pause. The 80 windows that start from 300 to 695 have 5 filled
-    values each. The warning and the line of the log describe the recording once. The plan of the call raises the
-    warning once for each lag and the plan of each pair once."""
+    values each. The warning and the line of the log describe the recording once. The call raises the warning once."""
     warned, lines = _said(nmi.mi, x=nmi.Continuous(VALUES, timestamps=STAMPS, **FILLS), pairwise=True, window_size=5,
                           lag=lag)
     part = 'kept windows of the signal `x` have more than'
     text = _one(warned, part)
     assert text.startswith(f"{filled} of the {windows} kept windows of the signal `x` have more than")
-    assert f"{unrecorded} kept windows hold no recorded value." in text and _raised(warned, part) == raised
+    assert f"{unrecorded} kept windows hold no recorded value." in text and _raised(warned, part) == 1
     line = _one(lines, 'The call keeps all')
     assert line.count('of the signal `x` are no recorded sample') == 1
     assert f"{values} values of the kept windows of the signal `x` are no recorded sample." in line
@@ -267,17 +266,16 @@ def test_the_windows_across_a_missing_sample_count_once(lag, windows):
     assert f"{windows} kept windows of the signal `x` reach across a missing sample" in line
 
 
-@pytest.mark.parametrize('lag, raised', [(0, 1), (5, 3)])
-def test_the_far_labels_count_each_window_of_the_recording_once(lag, raised):
+@pytest.mark.parametrize('lag', [0, 5])
+def test_the_far_labels_count_each_window_of_the_recording_once(lag):
     """Every seventh label is stamped 0.9 periods late. The 119 windows of the recording have 595 labels, 85 of them
-    late. A lag of one step reads the same 119 windows. Without a lag the two channels of a pair share their time
-    stamps, so the plan of the pair counts no label and the call warns once."""
+    late. A lag of one step reads the same 119 windows. The call raises the warning once."""
     labels = np.random.default_rng(5).integers(0, 3, size=(600, 2)).astype(float)
     stamps = np.arange(600.0) + np.where(np.arange(600) % 7 == 3, 0.9, 0.0)
     warned, _ = _said(nmi.mi, x=nmi.Categorical(labels, timestamps=stamps), pairwise=True, window_size=5, lag=lag)
     part = 'labels of the kept windows of the signal `x` are stamped far'
     assert _one(warned, part).startswith('85 of the 595 labels of the kept windows of the signal `x`')
-    assert _raised(warned, part) == raised
+    assert _raised(warned, part) == 1
 
 
 def _trains():

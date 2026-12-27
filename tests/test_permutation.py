@@ -810,12 +810,12 @@ class TestThePairsOfAQuantityOverTime:
         x, y, a, b, _ = self._signals('a pause')
         of_pair, of_two = logged(source=x, target=y, pairwise=[(0, 1)]), logged(source=a, target=b)
         assert len(of_pair) == 1 and of_pair == of_two
-        assert 'shifts the 594 ' in of_pair[0] and 'by 60 to 534 samples' in of_pair[0]
+        assert 'shifts the 594 rows of `source` by 60 to 534 rows.' in of_pair[0]
 
         short = np.random.default_rng(12).normal(size=(12, 2))
         test = {'permutation': nmi.Permutation(n_permutations=4, min_shift_fraction=0.45)}
         for signals in (dict(source=short, target=short[::-1].copy(), pairwise=[(0, 1)]),
                         dict(source=short[:, [0]], target=short[::-1][:, [1]].copy())):
             with pytest.raises(ValueError, match=r"Permutation\(min_shift_fraction=0\.45\) leaves no circular shift "
-                                                 r"of the 9 .*from 5 to 4 samples"):
+                                                 r"of the 9 rows .*from 5 to 4 rows"):
                 self._run(test, **signals)

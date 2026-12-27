@@ -57,8 +57,9 @@ class RowGeometry:
 
     @property
     def overlapping(self) -> bool:
-        """Whether neighbouring rows share samples."""
-        return self.span > self.step + 1e-12
+        """Whether neighbouring rows share samples. The span of a row then takes in the row after it
+        (:attr:`rows_per_span`)."""
+        return self.rows_per_span > 1
 
 
 def offset_rows(n_steps: int, stride: int = 1) -> RowGeometry:

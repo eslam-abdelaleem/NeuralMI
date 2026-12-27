@@ -56,12 +56,14 @@ def circular_room(length: int, min_shift: float) -> Tuple[int, int]:
     return max(1, int(math.ceil(lo))), min(int(length) - 1, int(math.floor(hi)))
 
 
-def check_circular_room(plan: RowPlan, min_shift: float) -> None:
+def check_circular_room(plan: RowPlan, min_shift: float, unit: str = 'samples') -> None:
     """Refuse a circular shuffle whose X leaves no whole shift between its two bounds (:func:`circular_room`). Every
     trial would then run the observed call again. A spike population moves by a time. A time always lies between
     the bounds, so a spike population has room. ``plan`` is the plan whose X a trial moves: the plan of the call, or
     the plan of a pair of a quantity that builds the rows of its pairs by offset. Its processor of X says whether
-    X is a spike population, so rows that a caller gives as a list move as rows."""
+    X is a spike population, so rows that a caller gives as a list move as rows. ``unit`` names in the messages what
+    a trial moves: the samples of X, its windows where they stay at every epoch, or its rows in a quantity over
+    time."""
     stream = plan.streams['x']
     if stream.processor == 'spike':
         return
@@ -69,13 +71,15 @@ def check_circular_room(plan: RowPlan, min_shift: float) -> None:
     n = data.shape[0] if hasattr(data, 'shape') else len(data)
     lo, hi = circular_room(n, min_shift)
     if hi >= lo:
-        logger.info(f"Permutation(min_shift_fraction={min_shift:g}) shifts the {n} samples of {signal_name('x')} by "
-                    f"{lo} to {hi} samples.")
+        # Rows that a stride thins and that move each epoch are in the plan at every step (RowPlan(phases=...)).
+        thinned = f" The estimate reads one in {plan.phases} of these {unit}." if plan.phases > 1 else ""
+        logger.info(f"Permutation(min_shift_fraction={min_shift:g}) shifts the {n} {unit} of {signal_name('x')} by "
+                    f"{lo} to {hi} {unit}.{thinned}")
     if hi < lo:
         raise ValueError(
-            f"Permutation(min_shift_fraction={min_shift:g}) leaves no circular shift of the {n} samples of "
-            f"{signal_name('x')}. A shift is drawn from {min_shift:g} to {1.0 - min_shift:g} of the samples, here "
-            f"from {lo} to {hi} samples. No whole number of samples lies in that range. A smaller "
+            f"Permutation(min_shift_fraction={min_shift:g}) leaves no circular shift of the {n} {unit} of "
+            f"{signal_name('x')}. A shift is drawn from {min_shift:g} to {1.0 - min_shift:g} of the {unit}, here "
+            f"from {lo} to {hi} {unit}. No whole number of {unit} lies in that range. A smaller "
             f"Permutation(min_shift_fraction=...) leaves room for a shift.")
 
 

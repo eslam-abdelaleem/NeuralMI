@@ -23,7 +23,7 @@ import numpy as np
 import torch
 
 from neural_mi.data.create import prepared_rows
-from neural_mi.data.plan import RowPlan, Stream, StreamDrop
+from neural_mi.data.plan import FilledRows, RowPlan, Stream, StreamDrop
 from neural_mi.data.rows import RowGeometry, offset_rows
 from neural_mi.messages import signal_name
 from neural_mi.places import check_value, read_as
@@ -40,11 +40,14 @@ class MissingRows:
     ``outside`` marks the missing rows outside the recording, ``pauses`` gives
     the most frequent hole and the longest pause in periods, ``remedy`` the
     ``gap_factor`` with which ``'linear'`` fills the most frequent hole and the
-    rows that it keeps, ``created`` the rows that an interpolation read between
-    samples, ``gaps`` the ``gap_factor`` and ``methods`` the
+    rows that it keeps, ``created`` the number of the rows that an interpolation
+    read between samples, ``gaps`` the ``gap_factor`` and ``methods`` the
     ``interpolation_method`` of each stream. ``between`` marks the missing rows
     between the samples of a stream that is slower than the grid, and ``linear``
-    the rows of such a stream that ``'linear'`` keeps.
+    the rows of such a stream that ``'linear'`` keeps. ``filled`` marks the rows
+    of each stream of ``created`` that lie in a pause longer than 1.5 periods and
+    those that are no recorded sample. It also gives the settings of the
+    interpolation (:class:`~neural_mi.data.plan.FilledRows`).
 
     ``parts`` gives the stream of each series that is a part of a stream of
     another name. A pair of the channels of one recording reads its second
@@ -60,6 +63,7 @@ class MissingRows:
     pauses: Dict[str, Tuple[Optional[float], Optional[float]]] = dataclasses.field(default_factory=dict)
     remedy: Dict[str, Tuple[float, np.ndarray]] = dataclasses.field(default_factory=dict)
     created: Dict[str, int] = dataclasses.field(default_factory=dict)
+    filled: Dict[str, Tuple[np.ndarray, np.ndarray, Dict[str, Any]]] = dataclasses.field(default_factory=dict)
     gaps: Dict[str, float] = dataclasses.field(default_factory=dict)
     between: Dict[str, np.ndarray] = dataclasses.field(default_factory=dict)
     methods: Dict[str, Any] = dataclasses.field(default_factory=dict)
@@ -153,22 +157,38 @@ def _rows_left(touches: np.ndarray, stride: int, phases: int) -> Tuple[np.ndarra
     return positions, total, len(positions)
 
 
+def _filled_rows(name: str, missing: 'MissingRows', rows: np.ndarray, offsets, phases: int) -> Tuple[FilledRows, int]:
+    """The rows of a quantity over time that an interpolation of the stream ``name`` fills, and the number of their
+    values that are no recorded sample. ``rows`` are the positions of the rows in the series. A row reads one value of
+    the stream at each of ``offsets``. The number counts a value once that several rows read. Of rows that move it
+    counts the values of the unmoved row, the first of every ``phases`` rows."""
+    in_pause, created, settings = missing.filled[name]
+    n_in_pause, n_created, read = 0, 0, np.zeros(len(created), dtype=bool)
+    for offset in offsets:
+        n_in_pause, n_created = n_in_pause + in_pause[rows + offset], n_created + created[rows + offset]
+        read[rows[::phases] + offset] = True
+    above = n_in_pause > settings['warn_bridged_fraction_above'] * len(offsets)
+    return FilledRows(name, above, n_created == len(offsets), settings), int(created[read].sum())
+
+
 def offset_drops(spec: Dict[str, Any], total_rows: int, missing: 'MissingRows', stride: int = 1,
                  phases: int = 1) -> Tuple[Tuple[int, int, float], list]:
     """The rows of a quantity over time that read a missing row (:class:`MissingRows`): their count as
     ``(built, kept, share)`` and the :class:`~neural_mi.data.plan.StreamDrop` of each stream, with the rows that
-    ``'linear'`` keeps when it fills the most frequent hole of that stream. ``total_rows`` is the length of
-    the series."""
+    ``'linear'`` keeps when it fills the most frequent hole of that stream and the values of the kept rows that an
+    interpolation read. ``total_rows`` is the length of the series."""
     groups = {g: list(spec.get(g) or []) for g in ('A', 'B', 'C')}
     read = _reads(groups, missing.parts)
     offsets = [o for entries in groups.values() for _, o in entries]
     start, n_positions = -min(offsets), total_rows - max(offsets) + min(offsets)
     marks = {name: rows for name, rows in missing.rows.items() if name in read}
-    _, built, kept = _rows_left(_touches(read, marks, start, n_positions), stride, phases)
+    positions, built, kept = _rows_left(_touches(read, marks, start, n_positions), stride, phases)
     drops = []
     for name in read:
-        drop = StreamDrop(name, created=int(missing.created.get(name, 0)), gap_factor=missing.gaps.get(name),
-                          interpolation=missing.methods.get(name), about=name in missing.approximate)
+        drop = StreamDrop(name, gap_factor=missing.gaps.get(name), interpolation=missing.methods.get(name),
+                          about=name in missing.approximate)
+        if missing.created.get(name):
+            drop.filled, drop.created = _filled_rows(name, missing, start + positions, read[name], phases)
         if name in marks:
             none = np.zeros(total_rows, dtype=bool)
             outside = np.asarray(missing.outside.get(name, none), dtype=bool)
@@ -475,6 +495,7 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
     plan = RowPlan(streams, row_geometry=spec_geometry(spec, stride, reach), phases=phases, kinds=group_kinds)
     if drop is not None:
         plan._retention, plan._drop = drop
+        plan._filled = [d.filled for d in plan._drop if d.filled is not None]
     return plan
 
 
@@ -516,7 +537,7 @@ def grid_rows(specs):
     specs = OrderedDict((n, s) for n, s in specs.items() if s.data is not None)
     # The series keep the precision of the caller. Preprocessing and the check of the signals read them before the
     # rows by offset are built as floats of 32 bits (build_offset_arrays).
-    built = prepared_rows(specs, keep_every_window=True, in_single_precision=False)
+    built = prepared_rows(specs, keep_every_window=True, in_single_precision=False, over_time=True)
     rows = OrderedDict((name, built.stream(name).data) for name in built.stream_names)
     plan_rows = built.plan.rows()
     marks, created = plan_rows.get('missing') or {}, plan_rows.get('created') or {}
@@ -525,6 +546,7 @@ def grid_rows(specs):
         missing = MissingRows(OrderedDict(marks), OrderedDict(plan_rows['periods']), float(built.plan.step),
                               outside=OrderedDict(plan_rows['outside']), pauses=OrderedDict(plan_rows['pauses']),
                               remedy=OrderedDict(plan_rows['remedy']), created=OrderedDict(created),
+                              filled=OrderedDict(plan_rows['fills']),
                               gaps=OrderedDict(plan_rows['gaps']), methods=OrderedDict(plan_rows['methods']),
                               between=OrderedDict(plan_rows['between']), linear=OrderedDict(plan_rows['linear']))
     plan = built.plan

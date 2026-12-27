@@ -181,28 +181,32 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
     )
 
 
-def say_offsets(plan, settings: dict, user_set_keys) -> None:
+def say_offsets(plan, user_set_keys, trains: bool) -> None:
     """Say how the windows of the training rows move at each epoch (``Training(use_random_window_offset=True)``),
     once for a call. A call whose rows move says it in a line of the log, with the offsets that it draws and the
     setting that turns them off. A call whose only offset is 0 does not move its rows. It warns when the caller set
-    the setting by name, and says it in a line of the log otherwise (:meth:`neural_mi.data.plan.RowPlan.offsets`)."""
+    the setting by name, and says it in a line of the log otherwise (:meth:`neural_mi.data.plan.RowPlan.offsets`).
+    A call that trains no network (``trains=False``) has no training rows, so it has no line. It still warns about the
+    setting when the caller set it by name."""
     if not getattr(plan, 'asked_to_shift', False):
         return
     offsets, step = plan.offsets(), float(plan.step)
     if plan.shift:
-        drawn = (f"by a time drawn inside one step of {step:g}" if offsets is None else
-                 f"by one of {len(offsets)} offsets, the whole multiples of {offsets[1]:g} inside one step of {step:g}")
-        logger.info(f"The windows of the training rows move at each epoch {drawn}. Every signal moves by a whole "
-                    f"number of its periods, so the rows stay paired. Training(use_random_window_offset=False) keeps "
-                    f"them in place.")
+        if trains:
+            drawn = (f"by a time drawn inside one step of {step:g}" if offsets is None else
+                     f"by one of {len(offsets)} offsets, the whole multiples of {offsets[1]:g} inside one step of "
+                     f"{step:g}")
+            logger.info(f"The windows of the training rows move at each epoch {drawn}. Every signal moves by a whole "
+                        f"number of its periods, so the rows stay paired. Training(use_random_window_offset=False) "
+                        f"keeps them in place.")
         return
     if 'use_random_window_offset' in user_set_keys:
+        lets_move = (" An interpolation reads a signal at any time, as in nmi.Continuous(data, "
+                     "interpolation_method='linear'), and lets the rows move.") if trains else ""
         warnings.warn(f"Training(use_random_window_offset=True) has no effect here. No time inside one step of "
                       f"{step:g} but 0 is a whole number of the periods of every signal that the call reads by its "
-                      f"samples, so the rows do not move. An interpolation reads a signal at any time, as in "
-                      f"nmi.Continuous(data, interpolation_method='linear'), and lets the rows move.", UserWarning,
-                      stacklevel=user_stacklevel())
-    else:
+                      f"samples, so the rows do not move.{lets_move}", UserWarning, stacklevel=user_stacklevel())
+    elif trains:
         logger.info(f"No time inside one step of {step:g} but 0 is a whole number of the periods of every signal that "
                     f"the call reads by its samples, so the rows do not move. An interpolation reads a signal at any "
                     f"time, as in nmi.Continuous(data, interpolation_method='linear'), and lets the rows move.")

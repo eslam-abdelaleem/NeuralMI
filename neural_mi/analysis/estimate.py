@@ -32,7 +32,7 @@ from neural_mi.analysis import report
 from neural_mi.analysis.report import scaled_inputs
 from neural_mi.analysis.runner import Batch, drive
 from neural_mi.data.arrays import as_tensor
-from neural_mi.data.plan import (RowPlan, Stream, TermRows, drop_note, report_dropped, retention_record,
+from neural_mi.data.plan import (RowPlan, Stream, TermRows, drop_note, report_dropped, retention_record, warn_filled,
                                  warn_lengths_without_clock)
 from neural_mi.data.offsets import one_step_series, plan_by_offsets, spec_geometry
 from neural_mi.data.processors import scaled_streams, stream_kind_of
@@ -645,6 +645,7 @@ def report_offset_rows(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any]
                 f"{' of each pair of channels' if of_each_pair else ''}.")
     # The rows that read a row of the grid without a sample of its own are dropped, and the call says so once.
     report_dropped(rows, setting(params, 'warn_retained_window_fraction_below'), unit='rows', over_time=True)
+    warn_filled(plan, unit='rows')
     report.warn_small_sample(n_rows, 'rows', params, rows=dict(rows['windows']), streams=call.streams,
                              sweep_grid=call.grid, encoder_scales=scaled_inputs(params),
                              dropped=drop_note(rows, unit='rows'), advise_rigorous=call.can_add_rigorous())

@@ -475,9 +475,11 @@ def warn_if_random_split_leaks(rows, moves: bool = False, asked: bool = True) ->
     ``Split(split_method='random')``. Otherwise the split is the one of a blocked split whose blocks have no room,
     and the message names no setting of the call.
 
-    Rows share samples when one row covers more than the step between two rows. A training row that ``moves``
-    reaches one step further, as in :func:`warn_if_blocked_split_leaks`. It moves towards the rows after it, so
-    it adds to the rows before a held-out row that share samples with that row and adds none after it.
+    Rows share samples when the reach of one row takes in the row after it. The rows are counted as
+    :func:`warn_if_blocked_split_leaks` counts them, so a reach within a hundredth of a step above one step takes in
+    no other row. A training row that ``moves`` reaches one step further, as in that function. It moves towards the
+    rows after it, so it adds to the rows before a held-out row that share samples with that row and adds none after
+    it.
 
     Whether the copies give the held-out rows away depends on the encoder. On the windows of tutorial 04,
     a recurrent encoder and a CNN that averages over positions gave estimates far above the exact value

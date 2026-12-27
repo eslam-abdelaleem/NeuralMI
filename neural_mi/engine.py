@@ -34,9 +34,8 @@ from neural_mi.data.check import data_check_settings, refuse_values_that_are_not
 from neural_mi.data.grid import refuse_mixed_streams, sample_clock
 from neural_mi.data.plan import (Stream, check_clocks, check_rate, check_record, clock_of, drop_note, record_without_window,
                                  refuse_spike_times, report_dropped, resolve_streams, signal_entry,
-                                 say_unread_samples, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
-                                 warn_unread_record_settings,
-                                 window_without_signal)
+                                 say_unread_samples, warn_filled, warn_labels_off_clock, warn_spikes_at_window_start,
+                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
 from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import ROWS_AT_MOST_KEY, SPAN_KEY, STEP_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams
@@ -208,7 +207,7 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
         if 'lag' in fixed:
             # The windows of every stream but X start the lag later than the windows of X, each in the unit of its own
             # window. The row plan reads each stream on its own clock (data.plan.RowPlan).
-            _say_lag_unit(call, fixed['lag'], first)
+            _say_lag_unit(call, fixed['lag'], first, one_recording)
             streams = OrderedDict((name, replace(s, lag=0.0 if name == first else float(fixed['lag'])))
                                   for name, s in streams.items())
         # Each stream that a processor reads takes the values of the part that its processor accepts. Y and W
@@ -549,21 +548,23 @@ def _record_lags(call: 'Call', settings: Dict[str, Any], lags) -> None:
         settings['row_lags'] = {_argument_of(name, call.quantity): float(value) for name, value in lags.items()}
 
 
-def _say_lag_unit(call: 'Call', lag, first: str) -> None:
+def _say_lag_unit(call: 'Call', lag, first: str, one_recording: bool) -> None:
     """Say in the log what a lag of the call pairs: the windows of the first signal with the windows of every other
-    signal, the rows of rows given, or the steps of the grid of a function over time. The pairs of one recording at
-    the lag 0 read no copy of the first signal. Their lag pairs that signal with itself."""
-    others = listed_as([signal_name(name) for name in call.streams if name != first] or [signal_name(first)])
+    signal, the rows of rows given, or the steps of the grid of a function over time. The pairs of ``one_recording``
+    read the first signal twice, so their lag pairs it with itself as well."""
+    x, others = signal_name(first), [signal_name(name) for name in call.streams if name != first]
+    others = listed_as(others + [x] if one_recording else others)
     later = f"{'+' if lag >= 0 else '-'} {abs(lag):g}"
     if call.quantity.offsets is not None:
-        text = (f"At lag={lag:g} step t of {signal_name(first)} pairs with step t {later} of {others}. The lag counts "
-                f"steps of the grid of the function.")
+        mine = f"step t of {x}"
+        theirs = f"step t {later} of {others}. The lag counts steps of the grid of the function."
     elif all(s.processor is None for s in call.streams.values()):
-        text = f"At lag={lag:g} row i of {signal_name(first)} pairs with row i {later} of {others}."
+        mine, theirs = f"row i of {x}", f"row i {later} of {others}."
     else:
-        text = (f"At lag={lag:g} the window of {signal_name(first)} at the time t pairs with the window of {others} "
-                f"at the time t {later}. The lag is in the unit of the window of each signal.")
-    logger.info(text)
+        mine = f"the window of {x} at the time t"
+        theirs = (f"the window of {others} at the time t {later}. The lag is in the unit of the window of each "
+                  f"signal.")
+    logger.info(f"At lag={lag:g} {mine} pairs with {theirs}")
 
 
 def _accepted(values: dict, processor: Optional[str]) -> dict:
@@ -1264,11 +1265,14 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         given = OrderedDict([('x', Stream(x_data))] + ([('w', Stream(w_data, lag=lag_of['w']))] if reads_w_rows else [])
                             + ([('y', Stream(y_data, lag=lag_of['y']))] if y_data is not None else []))
         plan = stream_plan(streams if windowed else given, settings)
+        # The windows move while a network trains. A call whose estimators train none reads them at their places.
+        trains = any(trains_network(params.get('estimator'))
+                     for params in grid_settings(settings, grid, ('estimator',)))
         # The rows move only where an offset other than 0 keeps every stream paired (data.plan.RowPlan.offsets).
         # The call says which offsets it draws, or why its rows cannot move.
         if shifts:
             shifts = plan.shift
-            report.say_offsets(plan, settings, call.set_by_caller)
+            report.say_offsets(plan, call.set_by_caller, trains)
         # Every point of a grid keeps as many rows as the point with the fewest (equalize_rows): its first ones.
         cap = settings.get(ROWS_AT_MOST_KEY)
         if cap is not None and len(plan) > cap:
@@ -1281,9 +1285,11 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         n_rows = kept_rows(len(plan), settings)
         report_dropped(plan.rows(), setting(settings, 'warn_retained_window_fraction_below'))
         dropped = drop_note(plan.rows())
+        warn_filled(plan)
+        warn_labels_off_clock(plan)
         warn_spikes_at_window_start(plan)
         warn_spikes_beyond_the_cap(plan)
-        say_unread_samples(plan)
+        say_unread_samples(plan, moves=trains)
         warn_unread_record_settings(plan)
         # The lag that each signal read (data.plan.RowPlan), recorded beside the lag of the call.
         _record_lags(call, settings, plan.rows().get('lags'))
@@ -1329,9 +1335,12 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         ctx.update(spec.prepare(call))
     to_bits = settings['units'] == 'bits'
     if call.permutation is not None and call.permutation['shuffle_method'] == 'circular':
-        # The shift moves the rows of X that the estimator reads: the samples of X in the plan, or the rows of X of a
-        # pair of a quantity whose pairs build their rows afterwards. Its room is known once these rows are built.
-        check_circular_room(plan if of_a_pair is None else of_a_pair, call.permutation['min_shift_fraction'])
+        # The shift moves what the plan holds of X. These are the samples of X, its windows where the call built them
+        # once because they stay, or its rows in a quantity over time. A pair of a quantity over time builds its rows
+        # afterwards, so its plan stands for the rows of each pair. The room is known once these rows are built.
+        built_windows = windowed and not offsets and plan.route == 'rows'
+        check_circular_room(plan if of_a_pair is None else of_a_pair, call.permutation['min_shift_fraction'],
+                            unit='rows' if offsets else 'windows' if built_windows else 'samples')
     return _Value(call, plan, settings, grid, ctx, record, to_bits)
 
 
