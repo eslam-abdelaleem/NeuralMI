@@ -29,11 +29,11 @@ from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.places import (Place, check_value, estimator_place, grid_place, listed_as, name_error, setting_place,
                               setting_with)
-from neural_mi.models.critics import CRITICS, embeds_each_side
+from neural_mi.models.critics import CRITICS, ConcatCritic, embeds_each_side
 from neural_mi.models.embeddings import (ENCODERS, MLP, TorchvisionEncoder, encoder_class, hidden_widths,
                                          loads_pretrained_weights, unknown_encoder)
-from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_CHOICES, MODEL_SETTINGS, accepts_kwarg, names,
-                                      critic_recipe_takes, takes_width_list)
+from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_CHOICES, MODEL_SETTINGS, SIDE_ENCODER_SETTINGS,
+                                      accepts_kwarg, names, critic_recipe_takes, side_encoders, takes_width_list)
 from neural_mi.data.plan import RECORD_CHOICES, check_window
 from neural_mi.data.rows import ROWS_AT_MOST_KEY
 from neural_mi.models.io import MODEL_LABELS
@@ -444,14 +444,10 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
     def depth(hidden_dim, n_layers):
         return len(hidden_widths(hidden_dim, n_layers if n_layers is not None else n_default))
 
-    def encoder(custom, name):
-        return custom if custom is not None else encoder_class(name or 'mlp')
-
-    x_cls = encoder(model.custom_encoder, model.encoder)
-    if model.custom_encoder_y is not None or model.encoder_y is not None:
-        y_cls = encoder(model.custom_encoder_y, model.encoder_y)
-    else:
-        y_cls = x_cls
+    encoders = side_encoders(model.settings())
+    own_y = encoders['y'].of_y
+    x_cls, y_cls = [own.custom if own.custom is not None else encoder_class(own.name)
+                    for own in (encoders['x'], encoders['y'])]
     # Y takes X's width and depth where its own are unset, as models.factory.build_critic builds it.
     x_depth = depth(model.hidden_dim, model.n_layers)
     y_depth = depth(model.hidden_dim_y if model.hidden_dim_y is not None else model.hidden_dim,
@@ -469,7 +465,6 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
     # A frozen encoder trains an MLP head on top of it at the depth of its side (FrozenEncoder), unless it names a
     # frozen part of its own and trains the rest of itself. The X encoder of several terms is a BranchedEncoder,
     # which names the frozen parts of its branches.
-    own_y = model.encoder_y is not None or model.custom_encoder_y is not None
     frozen_sides = [(bool(model.freeze_encoder), x_cls, x_depth, several_terms),
                     (bool(model.freeze_encoder_y if own_y else model.freeze_encoder), y_cls, y_depth, False)]
     frozen_heads = [depth for frozen, cls, depth, branched in frozen_sides
@@ -522,10 +517,19 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
                      "none")
         ignored.append(([name], f"{named_settings([name])} (applies to {text.strip()})"))
     # The switches of Y apply to a Y side with an encoder of its own. Any other Y side is built like X.
-    own_y = [name for name in ('use_pretrained_weights_y', 'freeze_encoder_y') if name in chosen]
-    if own_y and sides and model.encoder_y is None and model.custom_encoder_y is None:
-        ignored.append((own_y, f"{named_settings(own_y)} (applies to a Y side with an encoder of its own, set by "
-                               f"Model(encoder_y=...) or Model(custom_encoder_y=...))"))
+    switches_y = [name for name in ('use_pretrained_weights_y', 'freeze_encoder_y') if name in chosen]
+    if switches_y and sides and not own_y:
+        ignored.append((switches_y, f"{named_settings(switches_y)} (applies to a Y side with an encoder of its own, "
+                                    f"set by Model(encoder_y=...) or Model(custom_encoder_y=...))"))
+    # A class of the caller takes the place of the name of an encoder, so the call does not read the name.
+    for name in ('encoder', 'encoder_y'):
+        if embeds_each_side(critic) and name in chosen and getattr(model, f'custom_{name}') is not None:
+            ignored.append(([name], f"{named_settings([name])} (Model(custom_{name}=...) takes its place)"))
+    if (critic == 'concat' and 'max_rows_at_once' in chosen
+            and not ConcatCritic.reads_max_rows_at_once(bool(model.use_variational), x_depth)):
+        ignored.append((['max_rows_at_once'],
+                        "Model(max_rows_at_once=...) (Model(critic='concat') reads it only for a variational "
+                        "network and for a network without a hidden layer)"))
     if not embeds_each_side(critic):
         unbuilt = [name for name in _ENCODER_ONLY if name in chosen]
         if unbuilt:
@@ -573,8 +577,8 @@ def _rotation_settings_ignored(output: Optional[Output], chosen: Optional[set] =
 
 # The settings that choose the encoder of each side and how it is loaded and trained, and the estimator, which
 # decides whether any encoder is built (check_encoders).
-ENCODER_CHOICES = ('estimator', 'critic', 'custom_critic', 'encoder', 'custom_encoder', 'use_pretrained_weights',
-                   'freeze_encoder', 'encoder_y', 'custom_encoder_y', 'use_pretrained_weights_y', 'freeze_encoder_y')
+ENCODER_CHOICES = ('estimator', *SIDE_ENCODER_SETTINGS, 'use_pretrained_weights', 'freeze_encoder',
+                   'use_pretrained_weights_y', 'freeze_encoder_y')
 
 
 def check_encoders(params: Dict[str, Any], analysis: str, grid_keys=()) -> None:
@@ -584,9 +588,8 @@ def check_encoders(params: Dict[str, Any], analysis: str, grid_keys=()) -> None:
     An encoder that neither the library nor torchvision knows stops the call. So does
     ``use_pretrained_weights=True`` for an encoder without weights to load. A frozen encoder with random weights
     warns. The last two checks need a network: a ``custom_critic``, a critic without an encoder per side and an
-    estimator that trains no network skip them. The encoder of X is ``custom_encoder`` or ``encoder``. A Y side with an encoder of its own
-    (``encoder_y`` or ``custom_encoder_y``) reads the switches of Y. Any other Y side is built like X, as
-    ``models.factory.build_critic`` builds it, so the checks of X cover it.
+    estimator that trains no network skip them. A Y side with an encoder of its own (``encoder_y`` or
+    ``custom_encoder_y``) reads the switches of Y. Any other Y side is built like X, so the checks of X cover it.
     """
     for key in ('encoder', 'encoder_y'):
         name = params.get(key)
@@ -596,10 +599,11 @@ def check_encoders(params: Dict[str, Any], analysis: str, grid_keys=()) -> None:
     if (params.get('custom_critic') is not None or not embeds_each_side(critic)
             or not trains_network(params.get('estimator') or default_of('estimator'))):
         return
-    sides = [('', params.get('custom_encoder'), params.get('encoder') or default_of('encoder'))]
-    if params.get('encoder_y') is not None or params.get('custom_encoder_y') is not None:
-        sides.append(('_y', params.get('custom_encoder_y'), params.get('encoder_y')))
-    for suffix, custom, name in sides:
+    encoders = side_encoders(params)
+    sides = [('', encoders['x'])]
+    if encoders['y'].of_y:
+        sides.append(('_y', encoders['y']))
+    for suffix, (_, name, custom) in sides:
         load, freeze = params.get(f'use_pretrained_weights{suffix}'), params.get(f'freeze_encoder{suffix}')
         shown = (f"custom_encoder{suffix}={getattr(custom, '__name__', custom)}" if custom is not None
                  else f"encoder{suffix}={name!r}")
@@ -625,7 +629,7 @@ def check_encoders(params: Dict[str, Any], analysis: str, grid_keys=()) -> None:
 
 # The settings that say which network takes a list of widths and which depth stands beside the list.
 WIDTH_AND_DEPTH_SETTINGS = ('hidden_dim', 'n_layers', 'hidden_dim_y', 'n_layers_y', 'hidden_dim_head',
-                             'n_layers_head', 'critic', 'encoder', 'encoder_y')
+                            'n_layers_head', *SIDE_ENCODER_SETTINGS)
 
 
 def warn_depths_beside_a_list(settings: dict, sweep_grid: Optional[dict], set_by_caller: set) -> None:
@@ -634,8 +638,9 @@ def warn_depths_beside_a_list(settings: dict, sweep_grid: Optional[dict], set_by
     A network that takes a list of widths has one hidden layer for each width, so it does not read its
     depth. A call can name three such pairs: ``hidden_dim`` with ``n_layers``, the widths of Y with
     ``n_layers_y`` and ``hidden_dim_head`` with ``n_layers_head``. Each network is judged as
-    :func:`neural_mi.models.factory.build_critic` builds it. The encoder of Y takes the widths of X where ``hidden_dim_y`` is unset
-    and the depth of X where ``n_layers_y`` is unset. The head exists for ``critic='hybrid'`` only.
+    :func:`neural_mi.models.factory.build_critic` builds it. The encoder of Y takes the widths of X where
+    ``hidden_dim_y`` is unset and the depth of X where ``n_layers_y`` is unset. The head exists for
+    ``critic='hybrid'`` only.
     A depth that equals the number of widths agrees with the list and is not named. A custom critic and a
     custom encoder read the two settings as they like, and an encoder that takes one width refuses a list
     when it is built, so none of them is judged. Each warning says how to ask for that many layers of
@@ -650,11 +655,9 @@ def warn_depths_beside_a_list(settings: dict, sweep_grid: Optional[dict], set_by
         widths_x, own_y = params.get('hidden_dim'), params.get('hidden_dim_y')
         widths_y, widths_head = (widths_x if own_y is None else own_y), params.get('hidden_dim_head')
         depth_x, depth_y, depth_head = params.get('n_layers'), params.get('n_layers_y'), params.get('n_layers_head')
-        model_x = str(setting(params, 'encoder'))
-        custom_x = params.get('custom_encoder')
-        custom_y = params.get('custom_encoder_y') or (None if params.get('encoder_y') else custom_x)
-        takes_x = custom_x is None and takes_width_list(model_x)
-        takes_y = custom_y is None and takes_width_list(params.get('encoder_y') or model_x)
+        encoders = side_encoders(params)
+        takes_x, takes_y = [own.custom is None and takes_width_list(own.name)
+                            for own in (encoders['x'], encoders['y'])]
 
         pairs = []   # (the list, its name, the networks that take it, the names of the pair, the depth)
         if isinstance(widths_x, list) and 'n_layers' in set_by_caller and depth_x != len(widths_x):

@@ -382,7 +382,7 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
 
     def test_the_note_on_a_large_first_layer_counts_the_only_layer(self, caplog):
         _, text = self._logged(caplog, input_dim_x=1000, n_channels_x=1, hidden_dim=[], embedding_dim=600)
-        assert 'The first layer of the encoder of X has 1000 inputs x embedding_dim=600' in text
+        assert 'The first layer of the encoder of X has 600,000 weights' in text
         assert 'A shorter window_size, a smaller Model(embedding_dim=...)' in text
 
 

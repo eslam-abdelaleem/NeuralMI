@@ -65,6 +65,19 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: a call names the settings of Y for the encoder of Y, counts the weights of the first layer that it builds, warns about an encoder setting that it does not read and checks the encoder of each side (F-89)
+
+- The step repairs the faults R70 to R74, R77 to R79, R124, R145 and R186 to R188 of the audit before the release.
+- A message about the encoder of Y names the setting of Y that gave the encoder or its width (R71). The refusal of an unknown `encoder_y`, of a list of widths for DeepSets, of a width that the heads of a transformer do not divide and the warning about `use_bias=False` named the setting of X.
+- The refusal of a sequential encoder for rows without a time axis advises `Model(encoder='mlp')`. It says that `Model(n_layers=0)` makes the MLP a linear map (R70). It advised an encoder `'linear'` that the library does not have. The refusal of a value of `activation` in a grid no longer lists `None` among the choices (R72).
+- The note on a first layer with more weights than `Model(warn_first_layer_parameters_above=...)` counts the weights of the layer that is built, for the encoder of X and for the encoder of Y (R73). It names what makes the layer of that encoder smaller. A frozen layer is not noted. The note multiplied the size of the input by `hidden_dim` for every encoder. A CNN of width 8 on 3 channels has 72 weights in its first layer. The note said 24.
+- `Model(encoder=...)` beside `Model(custom_encoder=...)` and `Model(max_rows_at_once=...)` with `Model(critic='concat')` get the warning about settings without an effect (R74 and R145). A `sweep_grid` over such a setting stops, as a grid over any setting that no configuration reads does.
+- `dimensionality(x)` and `mi(x, pairwise=True)` accept a sequential encoder of Y when the window of the call cuts X (R186). They were refused because the check read a signal Y that the call does not have.
+- The two diagonal splits of `dimensionality()` check the encoder of each side (R187). `encoder_y='cnn'` ran and stops as `encoder='cnn'` does. `encoder_y='cnn2d'` and the networks of torchvision stopped with an error of torch and stop with a reason. A class of the caller that reads the triangles runs beside any name.
+- The checks of the rows and the warning about a depth beside a list of widths read a grid over `custom_encoder` (R188).
+- `side_encoders` of `models/factory.py` gives the encoder of each side to every other part of the package (R145). Values, sentences and a check that stood in two places stand in one (R79 and R124). Two arguments without an effect are gone (R78). Docstrings and comments follow the code (R77 and R124).
+- Tests: 52 cases in the new file `tests/test_messages_of_the_models.py`. 39 of them fail on the code before the step. The whole suite passes with 4892 tests and 2 skipped. The script `the_messages_of_the_models.py` of the audit contains its output before and after the step. No estimate changes.
+
 ### Fixed: a training skips an epoch with NaN for early stopping, counts every epoch from 0, warns when mixed precision has no effect and applies the custom augmentations of a pair last (F-90)
 
 - The step repairs the faults R89 to R98 and R125 of the audit before the release.

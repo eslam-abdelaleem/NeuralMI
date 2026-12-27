@@ -8,7 +8,7 @@ import numpy as np
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 from torch.nn.utils import spectral_norm as _spectral_norm
 
-from neural_mi.defaults import default_of
+from neural_mi.defaults import default_of, processor_setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import listed_as, setting_place, wrong_value
 from neural_mi.transforms import constant_channels
@@ -104,10 +104,11 @@ def hidden_widths(hidden_dim, n_layers: int) -> List[int]:
     return list(hidden_dim) if isinstance(hidden_dim, list) else [hidden_dim] * n_layers
 
 
-def check_heads(hidden_dim: int, n_heads: int) -> None:
-    """Refuse a width of a transformer that its number of heads does not divide."""
+def check_heads(hidden_dim: int, n_heads: int, name: str = 'hidden_dim') -> None:
+    """Refuse a width of a transformer that its number of heads does not divide. ``name`` is the setting that
+    gave the width."""
     if hidden_dim % n_heads != 0:
-        raise ValueError(wrong_value(setting_place('hidden_dim'), hidden_dim,
+        raise ValueError(wrong_value(setting_place(name), hidden_dim,
                                      f"a multiple of nmi.Model(n_heads={n_heads})"))
 
 
@@ -133,8 +134,7 @@ class BaseEncoder(nn.Module):
     axis handled internally (the GRU/CNN/Transformer convention). A custom
     ``encoder`` class that needs the ``'channels'`` convention sets
     ``input_style = 'channels'`` on itself. This is the only thing that
-    determines which convention it receives, instead of an unrelated
-    ``encoder=`` string having to be set purely as a shape hint.
+    determines which convention it receives.
 
     Class attribute ``zero_preserving`` declares whether the class can honour
     ``use_bias=False``. With no additive term anywhere, an all-zero input embeds to
@@ -309,7 +309,7 @@ class MLP(BaseEncoder):
             directions. Defaults to True. An MLP without hidden layers is
             linear already and has no path. An MLP that serves as a head rather
             than an encoder (the hybrid critic's, the concat critic's network, a
-            branched encoder's, a pretrained backbone's) is built with False.
+            branched encoder's, a network of torchvision's) is built with False.
         """
         super().__init__()
         act_fn = resolve_activation(activation)
@@ -504,8 +504,8 @@ class _Recurrent(BaseEncoder):
             embedding. ``None`` (default) adds none.
         """
         super().__init__()
-        # The layers keep the name of their cell (self.gru or self.lstm), so the names of the parameters and of a
-        # saved network stay those of the two classes that this one replaces.
+        # The layers have the name of their cell (self.gru or self.lstm). It is part of the names of the parameters in
+        # a saved network.
         setattr(self, self.cell, self._layers[self.cell](
             input_size=input_dim, hidden_size=hidden_dim, num_layers=n_layers, bias=use_bias, batch_first=True,
             bidirectional=use_bidirectional, dropout=dropout if n_layers > 1 else 0.0))
@@ -620,9 +620,7 @@ class LRUEncoder(BaseEncoder):
     A state-space alternative to GRU/LSTM: a stack of :class:`LRUBlock`s
     (each a complex-valued diagonal linear recurrence, see :class:`LRULayer`)
     over a linear input/output projection, temporally mean-pooled to a
-    fixed-size embedding. Reaches the same InfoNCE ceiling as GRU on
-    windowed temporal data in this library's own accuracy benchmarks, at
-    comparable parameter count.
+    fixed-size embedding.
     """
     input_style = 'channels'
     settings = frozenset({'dropout', 'norm_layer', 'use_bias'})
@@ -902,19 +900,19 @@ class DeepSets(BaseEncoder):
         processor used. Defaults to 0.0.
     """
     input_style = 'channels'
+    hidden_dim_list = False
     settings = frozenset({'norm_layer', 'use_bias', 'activation'})
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int,
                  n_layers: int = default_of('n_layers'), use_bias: bool = default_of('use_bias'),
-                 padding_value: float = 0.0, activation: str = default_of('activation'),
+                 padding_value: float = processor_setting('spike', {}, 'padding_value'),
+                 activation: str = default_of('activation'),
                  norm_layer: Optional[str] = None):
         super().__init__()
         self.padding_value = float(padding_value)
         if isinstance(hidden_dim, (list, tuple)):
-            raise ValueError(
-                f"Model(encoder='deepsets') takes one hidden width. Model(hidden_dim=...) is the list "
-                f"{list(hidden_dim)}. Pass an int."
-            )
+            raise ValueError(f"{type(self).__name__} takes one hidden width. `hidden_dim` is the list "
+                             f"{list(hidden_dim)}. Pass an int.")
         width = hidden_dim
         act = resolve_activation(activation)
         phi = [nn.Linear(1, width, bias=use_bias), act()]
@@ -1029,7 +1027,7 @@ class TorchvisionEncoder(BaseEncoder):
     average pool turns its features into one vector for any size of image, and an MLP head maps the vector to the
     embedding, with ``hidden_dim``, ``n_layers`` and ``embedding_dim``. When the images have another number of
     channels than the network expects, a trainable 1x1 convolution maps them. Images of another size than 224 by
-    224 pixels are resized to it with a bilinear upsampling.
+    224 pixels are resized to it by bilinear interpolation.
 
     The whole network trains by default. ``use_pretrained_weights=True`` loads its default weights.
     ``Model(freeze_encoder=True)`` keeps the network fixed (:class:`FrozenEncoder`), and the channel adapter and the
@@ -1058,6 +1056,7 @@ class TorchvisionEncoder(BaseEncoder):
                           'activation'})
     image_input = True
     needs_image = True
+    needs_rectangular_input = True
     has_pretrained_weights = True
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int, network: str = 'resnet18',
@@ -1068,6 +1067,7 @@ class TorchvisionEncoder(BaseEncoder):
         super().__init__()
         _tv_models = _torchvision_models(network)
         self.network = network
+        self._pretrained = use_pretrained_weights
         full = _tv_models.get_model(network, weights='DEFAULT' if use_pretrained_weights else None)
 
         # The classification head goes, and the feature extractor stays. A network with a part `features` (VGG,
@@ -1125,6 +1125,11 @@ class TorchvisionEncoder(BaseEncoder):
         return self.backbone
 
     @property
+    def first_layer(self) -> nn.Module:
+        """The part that reads the images first: the channel adapter, or the network of torchvision without one."""
+        return self.backbone if self._channel_adapt is None else self._channel_adapt
+
+    @property
     def readout(self) -> Optional[nn.Module]:
         """The readout of the MLP head."""
         return self.head.readout
@@ -1138,10 +1143,12 @@ class TorchvisionEncoder(BaseEncoder):
         H, W = x.shape[-2], x.shape[-1]
         if self._upsample is None and (H != self._expected_spatial or W != self._expected_spatial):
             import warnings as _warnings
+            size = self._expected_spatial
+            lower = (" This can lower the quality of the pretrained features of very small images."
+                     if self._pretrained and min(H, W) < size else "")
             _warnings.warn(
-                f"The images are {H}x{W}. The encoder resizes them to {self._expected_spatial}x{self._expected_spatial} "
-                f"with a bilinear upsampling before the network {self.network!r} of torchvision reads them. This can "
-                f"lower the quality of pretrained features of very small images.",
+                f"The images are {H}x{W}. The encoder resizes them to {size}x{size} by bilinear interpolation before "
+                f"the network {self.network!r} of torchvision reads them.{lower}",
                 UserWarning,
                 stacklevel=user_stacklevel(),
             )
@@ -1265,7 +1272,7 @@ def unknown_encoder(name: str, key: str = 'encoder', place: Optional[str] = None
                    f"pip install \"neural_mi[vision]\". {names}")
     return ValueError(wrong_value(place or f"nmi.Model({key}=...)", name, f"an encoder of the library "
                                   f"({listed_as([repr(n) for n in ENCODERS], 'or')}) or a network of torchvision")
-                      + f" {vision} A class of your own goes in nmi.Model(custom_encoder=...).")
+                      + f" {vision} A class of your own goes in {setting_place(f'custom_{key}')}.")
 
 
 class ChannelScaling(nn.Module):

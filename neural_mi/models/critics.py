@@ -431,6 +431,13 @@ class ConcatCritic(BaseCritic):
         # the pair is formed.
         self.scaling = nn.ModuleList(scaling) if scaling is not None else None
 
+    @staticmethod
+    def reads_max_rows_at_once(use_variational: bool, n_hidden_layers: int) -> bool:
+        """Whether the critic that build_critic builds reads ``max_rows_at_once``. It scores in chunks a variational
+        network and a network without a hidden layer. A plain MLP scores the pairs in blocks of
+        ``_PAIR_BLOCK_ELEMENTS`` values (:func:`_score_pairs`)."""
+        return use_variational or n_hidden_layers == 0
+
     def start_at_zero(self) -> bool:
         """The last layer of the network that scores the pair starts at zero, so every pair scores zero, and it receives a gradient from the layer below."""
         return _start_head_at_zero(self.embedding_net)

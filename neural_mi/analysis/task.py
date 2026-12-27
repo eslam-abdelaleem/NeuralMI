@@ -18,7 +18,7 @@ from neural_mi.models.embeddings import encoder_class
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.split import held_out_rows
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
-from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic, library_encoders
+from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic, library_encoders, side_encoders
 from neural_mi.estimators import ESTIMATORS, options_in, trains_network
 from neural_mi.training.trainer import Trainer
 from neural_mi.messages import logger, signal_name, user_stacklevel
@@ -30,7 +30,7 @@ from neural_mi.defaults import default_of, setting, setting_of_y
 from neural_mi.seeds import network_seed, repeat_seed
 from neural_mi.data.plan import TermRows, retention_record
 from neural_mi.models.critics import embeds_each_side, side_embedding_sizes
-from neural_mi.models.decoders import PairDecoder, build_decoder
+from neural_mi.models.decoders import CUSTOM_ENCODER_PREFIX, PairDecoder, build_decoder
 from neural_mi.training.trainer import to_device
 
 
@@ -384,13 +384,11 @@ def _decoders(critic, dataset, settings: Dict[str, Any], sizes: Dict[str, Any]):
                 f"Model({_key}=...) is the list {settings[_key]}. Pass an int."
             )
 
-    _y_model = settings.get('encoder_y')
-    _x_custom = settings.get('custom_encoder')
-    _y_custom = settings.get('custom_encoder_y') or (None if _y_model else _x_custom)
+    _encoders = side_encoders(settings)
     _side = {
-        'x': (setting(settings, 'encoder'), _x_custom, setting(settings, 'hidden_dim'),
+        'x': (_encoders['x'].name, _encoders['x'].custom, setting(settings, 'hidden_dim'),
               setting(settings, 'n_layers')),
-        'y': (_y_model or setting(settings, 'encoder'), _y_custom,
+        'y': (_encoders['y'].name, _encoders['y'].custom,
               setting_of_y(settings, 'hidden_dim'), setting_of_y(settings, 'n_layers')),
     }
 
@@ -398,7 +396,7 @@ def _decoders(critic, dataset, settings: Dict[str, Any], sizes: Dict[str, Any]):
         _model, _custom, _hidden, _layers = _side[side]
         return build_decoder(
             # A custom encoder has no decoder of its own, and a name that no decoder is built for says so.
-            encoder=f'custom class {_custom.__name__}' if _custom is not None else _model,
+            encoder=f'{CUSTOM_ENCODER_PREFIX}{_custom.__name__}' if _custom is not None else _model,
             embedding_dim=embedding_dim,
             hidden_dim=_hidden,
             n_channels=n_channels,

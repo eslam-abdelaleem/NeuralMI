@@ -7,17 +7,17 @@ Each decoder is the approximate inverse of the corresponding encoder in
 (shape ``(batch, n_channels, window_size)``).
 
 Decoders are used when ``use_decoder=True`` in the settings of the call.  The
-reconstruction loss (MSE between input and reconstruction) is added to the
-training objective, encouraging the encoder to retain information about the
-input while maximising mutual information with the other variable (Deep
-Symmetric IB).
+loss ``rec`` between the input and its reconstruction is the mean squared error,
+or the cross-entropy for a softmax output.  It is added to the training
+objective, encouraging the encoder to retain information about the input while
+maximising mutual information with the other variable (Deep Symmetric IB).
 
 Deterministic training objective (``use_variational=False``):
-    L = -[MI(Z_X; Z_Y) - λ_x * MSE(X, X̂) - λ_y * MSE(Y, Ŷ)]
+    L = -[MI(Z_X; Z_Y) - λ_x * rec(X, X̂) - λ_y * rec(Y, Ŷ)]
 
 Variational training objective (``use_variational=True``):
     L = KL_X + KL_Y
-        - β * [MI(Z_X; Z_Y) - λ_x * MSE(X, X̂) - λ_y * MSE(Y, Ŷ)]
+        - β * [MI(Z_X; Z_Y) - λ_x * rec(X, X̂) - λ_y * rec(Y, Ŷ)]
 
 β scales every term the objective is asked to preserve, so each λ
 (``reconstruction_weight_x`` / ``reconstruction_weight_y``) is measured against the MI term
@@ -43,19 +43,22 @@ from neural_mi.models.embeddings import resolve_activation, xavier, check_heads
 from neural_mi.models.embeddings import LRUBlock
 
 
+# build_decoder reads the encoder of a class of the caller as this prefix followed by the name of the class.
+CUSTOM_ENCODER_PREFIX = 'custom class '
+
 # The activations of the output of a decoder: 'linear' and 'sigmoid' with the mean squared error, 'softmax' with the
 # cross-entropy.
 OUTPUT_ACTIVATIONS = ('linear', 'sigmoid', 'softmax')
 
 
-def _get_output_activation(name: str, dim: int = 1):
+def _get_output_activation(name: str):
     """Return a callable that applies the named activation to a 3-D tensor."""
     if name == 'linear':
         return lambda x: x
     elif name == 'sigmoid':
         return torch.sigmoid
     elif name == 'softmax':
-        return lambda x: F.softmax(x, dim=dim)   # softmax over channels (dim=1)
+        return lambda x: F.softmax(x, dim=1)   # softmax over channels
     else:
         raise ValueError(wrong_value("nmi.Model(decoder_output_activation_x=...) or "
                                      "nmi.Model(decoder_output_activation_y=...)", name,
@@ -198,7 +201,7 @@ class CNN1DDecoder(BaseDecoder):
     """Approximate inverse of the :class:`~neural_mi.models.embeddings.CNN1D` encoder.
 
     Expands the embedding via a linear layer to a small feature map, then
-    uses ``nn.Upsample`` + ``nn.Conv1d`` blocks to reach the target
+    uses ``F.interpolate`` and ``nn.Conv1d`` blocks to reach the target
     ``window_size``.  A final ``Conv1d`` maps to ``n_channels`` outputs.
     """
     reads = ('window_size', 'kernel_size', 'activation')
@@ -315,7 +318,7 @@ class TCNDecoder(BaseDecoder):
     Projects the embedding to a feature map (same shape as TCN output), then
     uses a sequence of dilated ``Conv1d`` blocks, mirroring the TCN encoder
     structure, to reconstruct the input.  Upsampling is handled by
-    ``nn.Upsample`` before the first convolutional block.
+    ``F.interpolate`` before the first convolutional block.
     """
     reads = ('window_size', 'kernel_size', 'activation')
     def __init__(
@@ -402,8 +405,7 @@ class TransformerDecoder(BaseDecoder):
         self.memory_proj = nn.Linear(embedding_dim, hidden_dim)
         # Learned position queries (one per time step)
         self.pos_queries = nn.Parameter(torch.randn(1, window_size, hidden_dim) * 0.02)
-        # Model(dropout), as the transformer encoder reads it. PyTorch's own
-        # default of 0.1 applied whatever the call set.
+        # Model(dropout), as the transformer encoder reads it.
         decoder_layer = nn.TransformerDecoderLayer(
             d_model=hidden_dim, nhead=n_heads, dropout=dropout, activation=resolve_activation(activation)(),
             batch_first=True
@@ -532,9 +534,10 @@ def build_decoder(
         # dedicated decoder -- fall back to MLP and make that visible, so a
         # user asking for a decoder doesn't silently get one for a different
         # architecture than they configured.
-        custom = str(encoder).startswith('custom class ')
+        custom = str(encoder).startswith(CUSTOM_ENCODER_PREFIX)
         warnings.warn(
-            (f"The custom encoder {str(encoder)[len('custom class '):]}" if custom else f"The encoder {encoder!r}")
+            (f"The custom encoder {str(encoder)[len(CUSTOM_ENCODER_PREFIX):]}" if custom
+             else f"The encoder {encoder!r}")
             + " has no decoder of its own. The decoder of Model(encoder='mlp') serves the reconstruction loss.",
             UserWarning, stacklevel=user_stacklevel()
         )

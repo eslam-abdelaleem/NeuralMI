@@ -21,7 +21,7 @@ To add a new estimator, define a function here following the same
 """
 import torch
 import torch.nn.functional as F
-from typing import Optional, Union, Tuple
+from typing import Union
 
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
 from neural_mi.places import check_value
@@ -162,14 +162,14 @@ def smile_lower_bound(scores: torch.Tensor, clip: Union[float, str, None] = defa
     # refuses it before any work (places.check_value).
     check_value("smile_lower_bound(clip=...)", BASE_PARAMS_SCHEMA['clip'], clip)
     scores_clipped = scores if clip == 'none' else torch.clamp(scores, -clip, clip)
-    z = logmeanexp_nodiag(scores_clipped, dim=(0, 1))
+    z = logmeanexp_nodiag(scores_clipped)
     dv = scores.diag().mean() - z
     js = js_fgan_lower_bound(scores)
     with torch.no_grad():
         dv_js = dv - js
     return js + dv_js
 
-def logmeanexp_nodiag(x: torch.Tensor, dim: Optional[Union[int, Tuple[int, ...]]] = None) -> torch.Tensor:
+def logmeanexp_nodiag(x: torch.Tensor) -> torch.Tensor:
     """Computes log-mean-exp of off-diagonal elements of a square matrix.
 
     This is a helper function used in several MI estimators to compute the
@@ -180,9 +180,6 @@ def logmeanexp_nodiag(x: torch.Tensor, dim: Optional[Union[int, Tuple[int, ...]]
     ----------
     x : torch.Tensor
         A square 2D tensor of shape `(batch_size, batch_size)`.
-    dim : int or tuple of ints, optional
-        The dimension or dimensions to reduce. If None, the reduction is
-        performed over all off-diagonal elements. Defaults to None.
 
     Returns
     -------
@@ -191,10 +188,7 @@ def logmeanexp_nodiag(x: torch.Tensor, dim: Optional[Union[int, Tuple[int, ...]]
     """
     batch_size = x.size(0)
     inf_diag = torch.diag(float('inf') * torch.ones(batch_size, device=x.device))
-    # `dim if dim is not None else (0,1)`, not `dim or (0,1)`: dim=0 is falsy and
-    # would otherwise silently fall through to (0,1), reducing over both axes
-    # instead of just dim 0.
-    logsumexp = torch.logsumexp(x - inf_diag, dim=dim if dim is not None else (0, 1))
+    logsumexp = torch.logsumexp(x - inf_diag, dim=(0, 1))
 
-    num_elem = batch_size * (batch_size - 1.) if dim is None or isinstance(dim, tuple) else batch_size - 1.
+    num_elem = batch_size * (batch_size - 1.)
     return logsumexp - torch.log(torch.tensor(num_elem, device=x.device))

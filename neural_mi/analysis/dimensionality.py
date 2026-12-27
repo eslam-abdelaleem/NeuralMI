@@ -34,7 +34,8 @@ from neural_mi.models.io import with_model_labels
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.places import listed_as, wrong_value
 from neural_mi.models.critics import CRITICS
-from neural_mi.models.embeddings import ENCODERS
+from neural_mi.models.embeddings import encoder_class
+from neural_mi.models.factory import library_encoders
 from neural_mi.training.epochs import held_out_falls_short
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import ensure_cpu
@@ -291,13 +292,13 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
     elif channel_split_method == 'column_interleaved':
         x_a, x_b = x_data[:, :, :, 0::2], x_data[:, :, :, 1::2]
     else:  # diagonal or antidiagonal: triangular pixel masks
-        encoder = setting(params, 'encoder')
-        if getattr(ENCODERS.get(str(encoder)), 'needs_rectangular_input', False):
-            raise ValueError(
-                f"{by} splits each image into two triangles of pixels. A triangle has no rectangular shape "
-                f"(N, C, H, W), but Model(encoder='{encoder}') needs one. Model(encoder='mlp') reads the "
-                f"triangles."
-            )
+        for name, encoder in library_encoders(params).values():
+            if getattr(encoder_class(encoder), 'needs_rectangular_input', False):
+                raise ValueError(
+                    f"{by} splits each image into two triangles of pixels. A triangle has no rectangular shape "
+                    f"(N, C, H, W), but Model({name}='{encoder}') needs one. Model({name}='mlp') reads the "
+                    f"triangles."
+                )
         rows = torch.arange(H, device=x_data.device).unsqueeze(1)
         cols = torch.arange(W, device=x_data.device).unsqueeze(0)
         if channel_split_method == 'diagonal':

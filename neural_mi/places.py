@@ -197,7 +197,9 @@ def describe(entry: Mapping[str, Any], choices: Optional[Sequence[Any]] = None, 
     allowed = _types(entry)
     parts = []
     if choices is not None:
-        parts.append(f"one of {listed_as([repr(c) for c in choices], 'or')}")
+        # None is listed where the entry takes it.
+        taken = [c for c in choices if c is not None or _takes(entry, None, choices) is None]
+        parts.append(f"one of {listed_as([repr(c) for c in taken], 'or')}")
         allowed = tuple(t for t in allowed if t in (type, Callable))
     sequences = [t for t in allowed if t in _SEQUENCES]
     for t in allowed:
@@ -330,6 +332,13 @@ def check_value(place: str, entry: Mapping[str, Any], value: Any, choices: Optio
         reason = f" {entry['reason']}" if 'reason' in entry else ''
         raise error(wrong_value(place, value, describe(entry, choices, finite=finite)) + _near_word(entry, value, choices)
                     + reason)
+
+
+def check_options(function: str, **options: Any) -> None:
+    """Refuse a value of an option of an estimator that its entry does not take (:func:`check_value`), as a call
+    through ``nmi.Estimator`` does before any work. ``function`` names the function in the message."""
+    for name, value in options.items():
+        check_value(f"{function}({name}=...)", BASE_PARAMS_SCHEMA[name], value)
 
 
 def _near_word(entry: Mapping[str, Any], value: Any, choices: Optional[Sequence[Any]] = None) -> str:

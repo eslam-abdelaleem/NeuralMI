@@ -46,7 +46,7 @@ from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import (call_verbosity, function_name, logger, signal_name, signal_words,
                                 streams_of_each_signal, user_stacklevel)
 from neural_mi.models.embeddings import ENCODERS, encoder_class
-from neural_mi.models.factory import check_custom_critic, library_encoders
+from neural_mi.models.factory import SIDE_ENCODER_SETTINGS, check_custom_critic, library_encoders
 from neural_mi.training.epochs import check_custom_smoothing
 from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
 from neural_mi.places import check_value, listed_as, plain, read_as, wrong_value
@@ -1163,15 +1163,16 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
     # Checked per signal, since the two sides can name different encoders and each signal is read through its own
     # processor. Each signal is checked against the encoder of the library that embeds it (library_encoders), in
     # every configuration that a grid over the critic or over an encoder gives. The encoder of X also embeds the
-    # third signal of a quantity of three signals. A quantity defined by time offsets builds its rows from raw
-    # (n_samples, n_channels) series. That is the shape that it expects.
+    # third signal of a quantity of three signals. Without a signal Y, the Y side reads rows that the analysis cuts
+    # out of X. A quantity defined by time offsets builds its rows from raw (n_samples, n_channels) series. That is
+    # the shape that it expects.
     data_of = {'x': x_data, 'y': y_data, 'w': w_data}
     sides, third = [], []
-    for params in grid_settings(settings, grid, ('critic', 'encoder', 'encoder_y')):
+    for params in grid_settings(settings, grid, SIDE_ENCODER_SETTINGS):
         for own, (name, encoder) in library_encoders(params).items():
-            side = (name, encoder, own, own, data_of[own])
-            # Without a signal Y, the Y side reads rows that the analysis cuts out of X.
-            if side not in sides and not (own == 'y' and name == 'encoder' and y_data is None):
+            stream = 'x' if y_data is None else own
+            side = (name, encoder, own, stream, data_of[stream])
+            if side not in sides:
                 sides.append(side)
             side = (name, encoder, own, 'w', w_data)
             if own == 'x' and reads_w and w_data is not None and side not in third:
@@ -1197,7 +1198,8 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             raise ValueError(
                 f"Model({name}='{encoder}') needs rows with a time axis. The call takes the rows of "
                 f"{signal_name(stream)} as given, so they have none. Pass window_size=... so that the window of the "
-                f"call cuts {signal_name(stream)}, or set Model({name}='mlp') or Model({name}='linear')."
+                f"call cuts {signal_name(stream)}, or set Model({name}='mlp'). An MLP with "
+                f"Model({'n_layers_y' if name == 'encoder_y' else 'n_layers'}=0) is a linear map."
             )
 
     # How the encoders scale each stream (Model(use_input_scaling=...)), decided once here from the kind of rows each

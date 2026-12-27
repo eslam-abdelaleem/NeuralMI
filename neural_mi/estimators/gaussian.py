@@ -22,9 +22,9 @@ from typing import Optional, Sequence
 import numpy as np
 
 from neural_mi.data.arrays import refuse_rows_that_are_not_finite
-from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
+from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
-from neural_mi.places import check_value
+from neural_mi.places import check_options
 from neural_mi.transforms import columns_without_variance
 
 
@@ -32,14 +32,6 @@ def _flat(rows) -> np.ndarray:
     """The rows as vectors in double precision. A row that is a window becomes one vector."""
     array = np.asarray(rows, dtype=np.float64)
     return array.reshape(len(array), -1)
-
-
-def _check_options(function: str, ridge_fraction, warn_rows_per_dimension_below) -> None:
-    """Refuse a value of an option that its entry does not take (``places.check_value``), as a call through
-    ``nmi.Estimator('gaussian', ...)`` does before any work. ``function`` names the function in the message."""
-    for name, value in (('ridge_fraction', ridge_fraction),
-                        ('warn_rows_per_dimension_below', warn_rows_per_dimension_below)):
-        check_value(f"{function}({name}=...)", BASE_PARAMS_SCHEMA[name], value)
 
 
 def _correlation(parts: Sequence[np.ndarray], ridge_fraction: float) -> np.ndarray:
@@ -101,7 +93,8 @@ def gaussian_mi(x, y, ridge_fraction: float = default_of('ridge_fraction'),
     rows with the ridge ``ridge_fraction`` on its diagonal. ``seed`` is unused, since the value has no random part.
     The task passes it to every estimator.
     """
-    _check_options('gaussian_mi', ridge_fraction, warn_rows_per_dimension_below)
+    check_options('gaussian_mi', ridge_fraction=ridge_fraction,
+                  warn_rows_per_dimension_below=warn_rows_per_dimension_below)
     refuse_rows_that_are_not_finite(x=x, y=y)
     x, y = _flat(x), _flat(y)
     _check_rows(len(x), x.shape[1] + y.shape[1], warn_rows_per_dimension_below)
@@ -118,7 +111,8 @@ def gaussian_cmi(x, y, z, ridge_fraction: float = default_of('ridge_fraction'),
     ``0.5 * (log det C_XZ + log det C_YZ - log det C_Z - log det C_XYZ)``, with ``C`` as for :func:`gaussian_mi`.
     For transfer entropy this value is half the Granger causality statistic.
     """
-    _check_options('gaussian_cmi', ridge_fraction, warn_rows_per_dimension_below)
+    check_options('gaussian_cmi', ridge_fraction=ridge_fraction,
+                  warn_rows_per_dimension_below=warn_rows_per_dimension_below)
     refuse_rows_that_are_not_finite(x=x, y=y, z=z)
     x, y, z = _flat(x), _flat(y), _flat(z)
     _check_rows(len(x), x.shape[1] + y.shape[1] + z.shape[1], warn_rows_per_dimension_below)

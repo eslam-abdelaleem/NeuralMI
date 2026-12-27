@@ -284,14 +284,14 @@ def extract_embeddings(
     critic.eval()
 
     # --- Prepare tensors ---
+    rows_wanted = ("extract_embeddings() cuts no window, so the rows must have the form of the rows of the "
+                   "training, as nmi.data.create_dataset(x, y, window_size=...) builds them.")
     pair = isinstance(x, tuple)
     takes_pair = isinstance(bp.get('n_channels_x'), tuple)
     if pair != takes_pair or (pair and len(x) != 2):
         given = f"a tuple of {len(x)} parts" if pair else "one array"
         raise ValueError(
-            f"The network of '{model_path}' was trained on {_trained_rows(bp, 'x')}. `x` is {given}. "
-            f"extract_embeddings() cuts no window, so the rows must have the form of the rows of the training, as "
-            f"nmi.data.create_dataset(x, y, window_size=...) builds them.")
+            f"The network of '{model_path}' was trained on {_trained_rows(bp, 'x')}. `x` is {given}. {rows_wanted}")
     x_t = tuple(float_tensor(part) for part in x) if pair else float_tensor(x)
     y_t = float_tensor(y)
 
@@ -304,9 +304,7 @@ def extract_embeddings(
         shapes = (tuple(tuple(part.shape) for part in x_t) if pair else tuple(x_t.shape), tuple(y_t.shape))
         return ValueError(
             f"The network of '{model_path}' cannot read rows of the shapes {shapes[0]} and {shapes[1]}. It was "
-            f"trained on {_trained_rows(bp, 'x')} and {_trained_rows(bp, 'y')}. extract_embeddings() cuts no "
-            f"window, so the rows must have the form of the rows of the training, as "
-            f"nmi.data.create_dataset(x, y, window_size=...) builds them.")
+            f"trained on {_trained_rows(bp, 'x')} and {_trained_rows(bp, 'y')}. {rows_wanted}")
 
     def embed(start: int, end: int):
         """The embeddings of the rows from ``start`` to ``end``. A row that the network cannot read stops in torch,

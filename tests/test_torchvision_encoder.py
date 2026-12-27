@@ -120,8 +120,8 @@ class TestTheNetworks:
 
     def test_images_of_another_size_are_resized_with_a_warning(self):
         encoder = TorchvisionEncoder(3, 16, 8, 2, network='resnet18')
-        with pytest.warns(UserWarning, match="The images are 64x64. The encoder resizes them to 224x224 with a "
-                                             "bilinear upsampling before the network 'resnet18' of torchvision "
+        with pytest.warns(UserWarning, match="The images are 64x64. The encoder resizes them to 224x224 by "
+                                             "bilinear interpolation before the network 'resnet18' of torchvision "
                                              "reads them") as caught:
             out = encoder(torch.randn(4, 3, 64, 64))
         assert out.shape == (4, 8)
