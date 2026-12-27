@@ -127,7 +127,7 @@ class TestFitReducer:
 
     def test_unknown_reduction_raises(self):
         history = [np.random.randn(10, 8) for _ in range(2)]
-        with pytest.raises(ValueError, match="not recognised"):
+        with pytest.raises(ValueError, match="must be one of 'pca'"):
             _fit_reducer(history, n_components=2, reduction='tsne')
 
 
@@ -544,7 +544,7 @@ class TestAnimateChecksItsArguments:
     @pytest.mark.parametrize('embedding_dim, panels', [(2, None), (8, None), (8, ['mi'])],
                              ids=['no reduction is applied', 'a reduction is applied', 'no embedding panel'])
     def test_a_reduction_that_does_not_exist_is_refused_in_every_call(self, embedding_dim, panels):
-        with pytest.raises(ValueError, match="reduction='pac' is not recognised"):
+        with pytest.raises(ValueError, match="It is 'pac'"):
             animate_training(_make_result(embedding_dim=embedding_dim), panels=panels, reduction='pac', show=False)
         assert not plt.get_fignums()
 

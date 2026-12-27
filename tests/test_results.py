@@ -629,9 +629,10 @@ class TestTheSummaryOfCodingPrecision:
                      "  Coding precision τ: 0.02  (configuration 1)", "  Threshold MI: 0.81 bits  (configuration 1)"):
             assert line + "\n" in out
 
-    def test_a_configuration_without_a_precision_gives_no_line_for_it(self, capsys):
+    def test_a_value_that_the_result_does_not_have_reads_none(self, capsys):
         out = _summary(_precision([{'baseline_mi': 1.2, 'coding_precision': None, 'threshold_mi': None}]), capsys)
-        assert "  Baseline MI : 1.2 bits\n" in out and 'Coding precision' not in out and 'Threshold MI' not in out
+        for line in ("  Baseline MI : 1.2 bits", "  Coding precision τ: (none)", "  Threshold MI: (none)"):
+            assert line + "\n" in out
 
 
 class TestCompareNamesTheFiguresThatItsResultsDraw:

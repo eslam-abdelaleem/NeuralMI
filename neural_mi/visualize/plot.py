@@ -5,6 +5,7 @@ This module contains functions to generate plots for different analyses,
 such as the estimates over a grid and the fits of the rigorous correction. These are typically
 called via the `.plot()` method of the `Results` object.
 """
+import contextlib
 import difflib
 import inspect
 from numbers import Real
@@ -18,7 +19,10 @@ from matplotlib.ticker import MaxNLocator
 from typing import Optional, Dict, Any, List, Sequence, Tuple
 from neural_mi.defaults import default_of
 from neural_mi.messages import logger as _logger, user_stacklevel
-from neural_mi.places import Place, listed_as, name_error
+from neural_mi.places import Place, check_value, listed_as, name_error
+
+# The reductions that plot_embeddings(method=...) takes.
+_METHOD = {'type': str, 'choices': ('auto', 'none', 'pca', 'tsne', 'umap')}
 
 
 def _heatmap(ax, values, *, annot=True, fmt='.3f', cmap='viridis', mask=None, xticklabels=None,
@@ -77,6 +81,13 @@ def _colours(n):
     return [cycle[i % len(cycle)] for i in range(n)]
 
 
+def value_text(value: Any) -> str:
+    """The text of a value of a swept key in a figure and in the summary of a result. A missing value reads 'None', as
+    a grid writes it. In a column of a table it is None or NaN. The type of the column and the version of pandas
+    decide which."""
+    return 'None' if pd.api.types.is_scalar(value) and pd.isna(value) else str(value)
+
+
 def _drawn_order(column: pd.Series) -> Tuple[np.ndarray, List[Any]]:
     """The order in which a figure over the swept keys draws the values of one key: the place of the value of each
     row, and the distinct values by place. Values that can be compared rise, as numbers and names do. A missing value
@@ -103,6 +114,11 @@ def _drawn_order(column: pd.Series) -> Tuple[np.ndarray, List[Any]]:
     places = np.full(len(column), len(distinct))
     places[~missing] = rank[codes[~missing]]
     return places, values
+
+
+def n_values(column: pd.Series) -> int:
+    """The number of distinct values of a swept key, a missing value among them."""
+    return len(_drawn_order(column)[1])
 
 
 def arguments_of(function) -> Tuple[str, ...]:
@@ -133,6 +149,20 @@ def read_figsize(ax: Optional[plt.Axes], kwargs: Dict[str, Any], call: str) -> O
                       UserWarning, stacklevel=user_stacklevel())
         return None
     return figsize
+
+
+@contextlib.contextmanager
+def closed_on_error():
+    """Close the figures that the code inside this context opened when that code stops with an error. A call that
+    stops then leaves no empty figure open. A figure that was open before stays open."""
+    open_before = set(plt.get_fignums())
+    try:
+        yield
+    except Exception:
+        for number in set(plt.get_fignums()) - open_before:
+            plt.close(number)
+        raise
+
 
 def set_publication_style():
     """Applies a professional, publication-ready style to matplotlib plots.
@@ -220,7 +250,7 @@ def plot_sweep_curve(dataframe: pd.DataFrame, param_col: str, mean_col: str = 'e
                     dataframe[mean_col] + dataframe[std_col], alpha=0.2, color=line.get_color(),
                     label='±1 Std Dev' if label == 'Mean MI' else None)
     if not numbers:
-        ax.set_xticks(positions, labels=[str(value) for value in dataframe[param_col]])
+        ax.set_xticks(positions, labels=[value_text(value) for value in dataframe[param_col]])
 
     if true_value is not None:
         ax.axvline(x=true_value, color='r', linestyle='--', label=f'True Value = {true_value}')
@@ -279,13 +309,27 @@ def plot_sweep_heatmap(dataframe: pd.DataFrame, param_x: str, param_y: str,
     Returns
     -------
     plt.Axes
+
+    Raises
+    ------
+    ValueError
+        When two rows of ``dataframe`` have the same pair of values, because a cell shows one row. A grid that writes
+        a value twice gives such rows. :func:`plot_sweep_bar` draws every row.
     """
     # The values of each key stand in the order of _drawn_order, from the left to the right and from the top to the
     # bottom. The table is built from the places of the values, so that values of any kind can be its labels.
     rows, row_values = _drawn_order(dataframe[param_y])
     columns, column_values = _drawn_order(dataframe[param_x])
-    pivot = pd.DataFrame({param_y: rows, param_x: columns, mean_col: dataframe[mean_col].to_numpy()}).pivot(
-        index=param_y, columns=param_x, values=mean_col)
+    cells = pd.DataFrame({param_y: rows, param_x: columns, mean_col: dataframe[mean_col].to_numpy()})
+    again = cells.duplicated([param_y, param_x]).to_numpy()
+    if again.any():
+        row, column = rows[again][0], columns[again][0]
+        count = int(((rows == row) & (columns == column)).sum())
+        raise ValueError(
+            f"A heatmap has one cell for each pair of values of {param_x} and {param_y}, but {count} rows have "
+            f"{param_x}={value_text(column_values[column])} and {param_y}={value_text(row_values[row])}. "
+            f"plot(kind='bar') and plot_sweep_bar() draw every row.")
+    pivot = cells.pivot(index=param_y, columns=param_x, values=mean_col)
 
     figsize = read_figsize(ax, kwargs, 'plot_sweep_heatmap()')
     created_fig = ax is None
@@ -299,7 +343,8 @@ def plot_sweep_heatmap(dataframe: pd.DataFrame, param_x: str, param_y: str,
 
     # A label is the text of its value, as the line and the bars write it. matplotlib writes no text for None.
     _heatmap(ax, pivot, annot=annot, fmt=fmt, cmap=cmap, cbar_label=f'MI ({units})',
-             xticklabels=[str(value) for value in column_values], yticklabels=[str(value) for value in row_values],
+             xticklabels=[value_text(value) for value in column_values],
+             yticklabels=[value_text(value) for value in row_values],
              **kwargs)
     ax.set_xlabel(param_x.replace('_', ' ').title(), fontsize=12)
     ax.set_ylabel(param_y.replace('_', ' ').title(), fontsize=12)
@@ -357,7 +402,7 @@ def plot_sweep_bar(dataframe: pd.DataFrame, param_cols: list, mean_col: str = 'e
     # rendering as "4.0" because a sibling column is a float dropout value).
     column_values = [df[col].tolist() for col in param_cols]
     labels = [
-        ', '.join(f'{col}={val}' for col, val in zip(param_cols, combo))
+        ', '.join(f'{col}={value_text(val)}' for col, val in zip(param_cols, combo))
         for combo in zip(*column_values)
     ]
 
@@ -640,6 +685,7 @@ def plot_embeddings(
         raise ValueError(f"plot_embeddings(dim=...) must be 2 or 3. It is {dim!r}.")
 
     # --- Resolve method ---
+    check_value("plot_embeddings(method=...)", _METHOD, method)
     if method == 'auto':
         if embedding_dim <= dim:
             method = 'none'
@@ -685,7 +731,7 @@ def plot_embeddings(
             if name in kwargs:
                 settings[name] = kwargs.pop(name)
         z_plot = TSNE(n_components=dim, **settings).fit_transform(z)
-    elif method == 'umap':
+    else:
         try:
             import umap
         except ImportError:
@@ -699,11 +745,6 @@ def plot_embeddings(
         z_plot = reducer.fit_transform(z)
         for _k in ('n_neighbors', 'min_dist', 'metric', 'random_state'):
             kwargs.pop(_k, None)
-    else:
-        raise ValueError(
-            f"method='{method}' is not recognised. "
-            f"Choose from 'auto', 'none', 'pca', 'tsne', 'umap'."
-        )
 
     _logger.debug(f"plot_embeddings: {method} → {z_plot.shape}")
 

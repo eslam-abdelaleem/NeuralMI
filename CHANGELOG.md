@@ -65,6 +65,21 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the figures, the summary and `best` of a result give the reason of a refusal, write a missing value as the grid does and leave no empty figure open (F-87)
+
+- The step repairs the faults R118, R133, R134, R135, R136 and R138 of the audit before the release. It also repairs the faults R180, R181 and R182 that the step found. No estimate and no other value of a result changes.
+- The heatmap of a grid that writes a value twice stopped with "Index contains duplicate entries, cannot reshape", an error of pandas (R134). For `sweep_grid={'hidden_dim': [4, 8, 4], 'embedding_dim': [2, 4]}` it says after the step "A heatmap has one cell for each pair of values of hidden_dim and embedding_dim, but 2 rows have hidden_dim=4 and embedding_dim=2. plot(kind='bar') and plot_sweep_bar() draw every row."
+- `result.plot(kind='line')` of a result over two swept keys drew one line through every row (R136). For `sweep_grid={'hidden_dim': [4, 8], 'embedding_dim': [2, 4]}` its points stood at x = 4, 4, 8 and 8. It stops after the step and names the two keys. A key with one value needs no axis, so `{'embedding_dim': [2], 'hidden_dim': [4, 8]}` gives a line over `hidden_dim`. Its two points stood at x = 2 before.
+- `Results.compare()` drew a curve over `hidden_dim` and a curve over `embedding_dim` on one axis with the name "Embedding Dim" (R181). It stops after the step and names the key of each result. It draws results whose other keys have one value. It refused them before.
+- The refusals of `plot(kind=...)`, `plot_embeddings(method=...)` and `animate(reduction=...)` have the one form of a wrong value (R135). `plot(kind='pie')` says "plot(kind=...) must be one of 'line', 'heatmap' or 'bar'. It is 'pie'." It said "Unknown kind='pie'. Expected 'line', 'heatmap' or 'bar'." A value of another type stops with a `TypeError`.
+- The refusal of `result.best` names the reason of its result (R138). It told a result of `coding_precision()` that an estimator without a network holds out no rows and that the gamma ladder reports a fit. The call used neither.
+- A missing value of a swept key reads `None` in the figures and in `result.summary()` (R133). For `sweep_grid={'norm_layer': [None, 'layer']}` they wrote "nan" under pandas 3.0.5.
+- `result.summary()` of `coding_precision()` prints "Coding precision τ: (none)" when the MI never fell below the threshold (R182). It printed no line for the precision.
+- A call of `result.plot()` or `Results.compare()` that stops leaves no empty figure open (R180). `result.plot(config_id=9)` on a result with two configurations left one.
+- `reference/USING.md` says what a line and a heatmap need. It gives the arguments and the return value of each function of `neural_mi.visualize` (R118). Its table of these functions gains `plot_sweep_heatmap()` and `plot_sweep_bar()`.
+- The step adds 34 tests with 51 cases in `tests/test_refusals_of_a_result.py`. 29 of them fail on the code before the step. The whole suite passes with 4782 passed and 2 skipped. The script `the_figures_and_the_summary.py` of the audit runs 84 calls and contains its output before and after the step.
+- The step found four entries (R180 to R183). R183 is open. A table of a result has NaN where the grid wrote `None`.
+
 ### Fixed: the training follows the written rules on the network of an epoch, the scheduler, the split, the augmentations and the ceiling of InfoNCE (F-83)
 
 - The step repairs the faults R81, R82, R84 to R88 and R117 of the audit before the release. It also repairs the faults R172, R173 and R177 that the step found. One kind of call returns another estimate. Its scheduler is the class `ReduceLROnPlateau`, or a class of it that takes a `mode`. The caller gives no `mode` in it. A blocked split without room for its blocks returns an estimate in place of an error. Every other estimate stays.

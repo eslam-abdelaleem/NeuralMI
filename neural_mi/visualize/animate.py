@@ -30,7 +30,7 @@ import matplotlib.animation as manim
 
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import listed_as, wrong_value
+from neural_mi.places import check_value, listed_as, wrong_value
 
 # The panels of an animation. A panel other than 'mi' draws a recording of its own: the key of the recording in the
 # repeat, the setting that makes it and what the setting records.
@@ -488,10 +488,7 @@ _ARGUMENTS = tuple(name for name in inspect.signature(animate_training).paramete
 
 def _known_reduction(reduction) -> None:
     """Stop at a ``reduction`` that is none of :data:`REDUCTIONS`."""
-    if reduction not in REDUCTIONS:
-        raise ValueError(
-            f"reduction='{reduction}' is not recognised. Choose 'pca', 'umap' or 'none'."
-        )
+    check_value("animate(reduction=...)", {'type': str, 'choices': REDUCTIONS}, reduction)
 
 
 def _auto_panels(details: dict) -> List[str]:

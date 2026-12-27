@@ -238,7 +238,7 @@ def test_plot_embeddings_none_method_requires_enough_dims():
 def test_plot_embeddings_invalid_method_raises():
     """Unknown method must raise ValueError."""
     z = np.random.randn(50, 4)
-    with pytest.raises(ValueError, match="not recognised"):
+    with pytest.raises(ValueError, match="must be one of 'auto'"):
         plot_embeddings(z, method='xyz')
 
 

@@ -408,11 +408,13 @@ def _overlay_extrapolations(results_list, labels, ax, colours, units, kwargs) ->
 
 
 def _overlay_curves(results_list, labels, ax, colours, units, kwargs) -> None:
-    """One curve per result over its one swept key, with the band that ``Results.plot`` draws around it. The figure
-    of some analyses is drawn for each configuration and is never a curve over the swept keys (``draws_per_config``
-    of the view), so such a result has no curve to overlay."""
-    for i, (res, label) in enumerate(zip(results_list, labels)):
-        keys = res._grouped_keys()
+    """One curve per result over its one swept key with several values (``Results._keys_of_a_curve``). Each curve has
+    the band that ``Results.plot`` draws around it. The figure of some analyses is drawn for each configuration and is
+    never a curve over the swept keys (``draws_per_config`` of the view), so such a result has no curve to
+    overlay. The curves share one axis, so every result has the same key. Every check runs before the first curve is
+    drawn."""
+    keys_of = [res._keys_of_a_curve() for res in results_list]
+    for i, (res, label, keys) in enumerate(zip(results_list, labels, keys_of)):
         if len(keys) != 1:
             raise ValueError(
                 f"Result '{label}' (index {i}) is indexed by {keys or 'no swept key'}. "
@@ -424,6 +426,13 @@ def _overlay_curves(results_list, labels, ax, colours, units, kwargs) -> None:
                 f"Result '{label}' (index {i}) has a figure for each configuration and no curve over {keys[0]}. "
                 f"compare() overlays curves. Call result.plot() on each result."
             )
+        if keys != keys_of[0]:
+            raise ValueError(
+                f"compare() overlays curves over the same swept key. The key of result '{labels[0]}' (index 0) is "
+                f"{keys_of[0][0]}. The key of result '{label}' (index {i}) is {keys[0]}. Call result.plot() on each "
+                f"result."
+            )
+    for i, (res, label, keys) in enumerate(zip(results_list, labels, keys_of)):
         # With the rigorous correction the band is the half-width of the fits.
         errors = {'std_col': 'estimate_error'} if fit_errors(res, res.dataframe) else {}
         _plot.plot_sweep_curve(res.dataframe, param_col=keys[0], units=units, ax=ax, show=False,

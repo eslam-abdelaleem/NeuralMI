@@ -23,13 +23,18 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import Place, name_error
+from neural_mi.places import Place, check_value, name_error
+from neural_mi.estimators import trains_network
 from neural_mi.training.epochs import band_floor
 from neural_mi.units import LN2
 from neural_mi.visualize.animate import animate_training
 from neural_mi.visualize.figures import (FIGURES, OVERLAYS, cells_without_estimate, finite, fit_errors, scalar,
                                          unreliable_reasons)
-from neural_mi.visualize.plot import plot_sweep_bar, plot_sweep_curve, plot_sweep_heatmap, read_figsize
+from neural_mi.visualize.plot import (closed_on_error, n_values, plot_sweep_bar, plot_sweep_curve,
+                                      plot_sweep_heatmap, read_figsize, value_text)
+
+# The figures over the swept keys that plot(kind=...) takes.
+_KIND = {'type': str, 'choices': ('line', 'heatmap', 'bar')}
 
 
 def _repeats_used(row) -> int:
@@ -108,7 +113,8 @@ def _summary_dimensionality(result: 'Results', units: str, n_cfg: int) -> List[s
 
 def _summary_precision(result: 'Results', units: str, n_cfg: int) -> List[str]:
     """The MI on the clean data, the coding precision and the MI at its threshold, for each configuration. The two
-    values of MI are in the units of the result. The precision is a corruption level."""
+    values of MI are in the units of the result. The precision is a corruption level. A value that the result does
+    not have reads "(none)", such as the precision when the MI never fell below the threshold."""
     lines = []
     for cid in result.config_ids:
         entry = result.details.get(cid, {})
@@ -117,8 +123,8 @@ def _summary_precision(result: 'Results', units: str, n_cfg: int) -> List[str]:
                                  ('coding_precision', 'Coding precision τ', ""),
                                  ('threshold_mi', 'Threshold MI', f" {units}")):
             value = entry.get(key)
-            if value is not None:
-                lines.append(f"  {label:<12}: {value:.4g}{unit}{named}")
+            text = '(none)' if value is None else f"{value:.4g}{unit}"
+            lines.append(f"  {label:<12}: {text}{named}")
     return lines
 
 
@@ -141,7 +147,7 @@ def _summary_training(result: 'Results', units: str, n_cfg: int) -> List[str]:
 
     def name(i):
         # Each value read from its own column keeps that column's type.
-        return ', '.join(f"{k}={best[k].iloc[i]}" for k in keys)
+        return ', '.join(f"{k}={value_text(best[k].iloc[i])}" for k in keys)
     lines = [f"  Best by held-out MI : {name(0)} ({held.iloc[0]:.4f} {units} held out)"]
     if len(best) > 1:
         lines.append(f"  Within Evaluation(band_within_se={_top_se(result, best.iloc[0]):g}) standard errors of it:")
@@ -402,14 +408,7 @@ class Results:
         """
         df = self.dataframe
         if df is None or 'test_mi_mean' not in df.columns or not df['test_mi_mean'].notna().any():
-            # The trainings of the terms of a difference quantity name their term.
-            trainings = [entry.get('trainings') for entry in self.details.values() if isinstance(entry, dict)]
-            if any('term' in getattr(table, 'columns', ()) for table in trainings if table is not None):
-                raise ValueError("best ranks the configurations by their held-out MI. A difference quantity has a "
-                                 "held-out MI for each of its terms and none of its own. Compare the sum of the "
-                                 "held-out values of its terms in details[config_id]['trainings'], one row per term.")
-            raise ValueError("best ranks the configurations by their held-out MI. This result has none. An "
-                             "estimator without a network holds out no rows. The gamma ladder reports a fit.")
+            raise ValueError(f"best ranks the configurations by their held-out MI. {self._no_held_out_mi()}")
         df = df[df['test_mi_mean'].notna()]
         top = df.loc[df['test_mi_mean'].idxmax()]
         to_nats = LN2 if setting(self.settings, 'units') == 'bits' else 1.0
@@ -422,6 +421,28 @@ class Results:
         near = df[df['test_mi_mean'] >= floor].sort_values('test_mi_mean', ascending=False, kind='stable')
         near = near.assign(train_minus_held_out=near['estimate_mean'] - near['test_mi_mean'])
         return near[['config_id', *keys, 'test_mi_mean', 'estimate_mean', 'train_minus_held_out']].reset_index(drop=True)
+
+    def _no_held_out_mi(self) -> str:
+        """Why ``dataframe`` has no held-out MI for :attr:`best` to rank, in the sentences of its refusal."""
+        names = self.settings.get('estimator')
+        names = names if isinstance(names, (list, tuple)) else [names]
+        reasons = []
+        if not any(trains_network(name) for name in names):
+            reasons.append("An estimator without a network holds out no rows.")
+        if self._is_rigorous():
+            reasons.append("The gamma ladder reports a fit.")
+        if self.view.get('summary') == 'precision':
+            reasons.append("coding_precision() measures how the MI of a trained network falls as its inputs are "
+                           "corrupted. It records no held-out MI.")
+        if reasons:
+            return ' '.join(["This result has none.", *reasons])
+        # The trainings of the terms of a difference quantity name their term.
+        tables = [entry.get('trainings') for entry in self.details.values() if isinstance(entry, dict)]
+        if any('term' in table and 'test_mi' in table and table['test_mi'].notna().any()
+               for table in tables if table is not None):
+            return ("A difference quantity has a held-out MI for each of its terms and none of its own. Compare the "
+                    "sum of the held-out values of its terms in details[config_id]['trainings'], one row per term.")
+        return "This result has none. No network of this result gave a held-out MI."
 
     def _stem(self) -> str:
         """The name of a file of the result: the public function of the call, or else the name of its quantity."""
@@ -562,14 +583,25 @@ class Results:
         keys = list(self.settings.get('config_keys') or [])
         return [k for k in keys if self.dataframe is not None and k in self.dataframe.columns]
 
+    def _keys_of_a_curve(self) -> List[str]:
+        """The swept keys that a curve over this result has to show. They are the keys with several values, or the
+        first key when each key has one value. A curve has one axis, so it draws a result with exactly one such
+        key."""
+        keys = self._grouped_keys()
+        return [key for key in keys if n_values(self.dataframe[key]) > 1] or keys[:1]
+
     def plot(self, ax: Optional[plt.Axes] = None, config_id: Optional[int] = None, **kwargs) -> plt.Axes:
         """Draw the result.
 
         A result over several configurations is drawn as MI against the swept
         keys: a line for one key, a heatmap for two, bars for more (override
-        with ``kind='line'|'heatmap'|'bar'``). A single configuration gets its
-        figure of its analysis: the training curve for estimate (one bar with the
-        estimate when no network was trained, as with ``nmi.Estimator('ksg')``),
+        with ``kind='line'|'heatmap'|'bar'``). A line needs exactly one key
+        with several values. A heatmap needs exactly two keys and one row for
+        each pair of their values. Bars draw every row.
+
+        A single configuration gets the figure of its analysis: the training
+        curve for estimate (one bar with the estimate when no network was
+        trained, as with ``nmi.Estimator('ksg')``),
         the extrapolation for rigorous, the components for the difference
         quantities, the MI against tau for precision, the matrix for pairwise
         and the curve over embedding dimensions for dimensionality.
@@ -620,23 +652,35 @@ class Results:
                         and n_cfg > 1)
 
         own_figure = bool(self.view.get('own_figure')) and not draw_grouped
-        if ax is None and not own_figure:
-            _, ax = plt.subplots(1, 1, figsize=figsize or (10, 6))
-        elif figsize is not None:
-            # A figure that makes its own axes takes the size.
-            kwargs['figsize'] = figsize
+        with closed_on_error():
+            if ax is None and not own_figure:
+                _, ax = plt.subplots(1, 1, figsize=figsize or (10, 6))
+            elif figsize is not None:
+                # A figure that makes its own axes takes the size.
+                kwargs['figsize'] = figsize
+            return self._draw(ax, config_id, grouped if draw_grouped else [], units, show, kwargs)
 
-        if draw_grouped:
+    def _draw(self, ax: Optional[plt.Axes], config_id: Optional[int], grouped: List[str], units: str, show: bool,
+              kwargs: Dict[str, Any]) -> plt.Axes:
+        """Draw the figure of :meth:`plot` into ``ax``: the MI over the swept keys ``grouped``, or the figure of
+        one configuration when ``grouped`` is empty. ``kwargs`` are the keywords of the call that its figure reads."""
+        if grouped:
             # The figure of one transfer configuration reads direction_band. A curve over configurations does not.
             self._warn_unread(kwargs, 'direction_band', "the figure over the swept keys")
             kind = kwargs.pop('kind', None)
             title = kwargs.pop('title', None)
             if kind is None:
                 kind = 'line' if len(grouped) <= 1 else ('heatmap' if len(grouped) == 2 else 'bar')
+            check_value("plot(kind=...)", _KIND, kind)
             if kind == 'line':
+                keys = self._keys_of_a_curve()
+                if len(keys) != 1:
+                    others = "kind='heatmap' or kind='bar'" if len(grouped) == 2 else "kind='bar'"
+                    raise ValueError(f"kind='line' needs exactly 1 swept key with several values, found "
+                                     f"{len(keys)}: {keys}. Use {others}.")
                 # With the rigorous correction the error bars are the half-widths of the fits.
                 errors = {'std_col': 'estimate_error'} if fit_errors(self, self.dataframe) else {}
-                plot_sweep_curve(self.dataframe, param_col=grouped[0], units=units,
+                plot_sweep_curve(self.dataframe, param_col=keys[0], units=units,
                                  ax=ax, show=False, **errors, **kwargs)
             elif kind == 'heatmap':
                 if len(grouped) != 2:
@@ -646,11 +690,9 @@ class Results:
                     )
                 plot_sweep_heatmap(self.dataframe, param_x=grouped[0], param_y=grouped[1],
                                    units=units, ax=ax, show=False, **kwargs)
-            elif kind == 'bar':
+            else:
                 plot_sweep_bar(self.dataframe, param_cols=grouped, units=units,
                                ax=ax, show=False, **kwargs)
-            else:
-                raise ValueError(f"Unknown kind='{kind}'. Expected 'line', 'heatmap' or 'bar'.")
             # The figure names its swept keys in its title unless the call gives one.
             if title is not None:
                 ax.set_title(title)
@@ -692,10 +734,10 @@ class Results:
                 ax: Optional[plt.Axes] = None, **kwargs) -> plt.Axes:
         """Overlay several results of the same analysis on one axis.
 
-        Results of an estimate overlay their training curves. Results over one
-        key, such as a grid of one key or a list of lags, overlay their curves.
-        Rigorous results overlay their extrapolations. Every result must hold
-        one configuration for the curve and extrapolation overlays.
+        Results of an estimate overlay their training curves. Results over the
+        same key, such as grids of one key or lists of lags, overlay their
+        curves. Rigorous results overlay their extrapolations. Every result must
+        hold one configuration for the curve and extrapolation overlays.
 
         Parameters
         ----------
@@ -732,11 +774,11 @@ class Results:
         show = kwargs.pop('show', True)
         figsize = read_figsize(ax, kwargs, 'compare()')
         units = kwargs.pop('units', setting(results_list[0].settings, 'units'))
-        if ax is None:
-            _, ax = plt.subplots(1, 1, figsize=figsize or (10, 6))
         colours = [p['color'] for p in plt.rcParams['axes.prop_cycle']]
-
-        OVERLAYS[overlays[0]](results_list, labels, ax, colours, units, kwargs)
+        with closed_on_error():
+            if ax is None:
+                _, ax = plt.subplots(1, 1, figsize=figsize or (10, 6))
+            OVERLAYS[overlays[0]](results_list, labels, ax, colours, units, kwargs)
 
         if show:
             plt.tight_layout()

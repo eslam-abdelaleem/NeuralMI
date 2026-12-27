@@ -1032,8 +1032,8 @@ class TestAFigureReadsEveryKeywordOfItsCall:
 # The figures over the swept keys draw every kind of value, in one order
 # ---------------------------------------------------------------------------
 
-# The text of a setting without a value in a column of names. pandas holds it as NaN or as None, by its version.
-NO_VALUE = str(pd.Series([None, 'layer'])[0])
+# The text of a setting without a value. pandas holds it in a column as NaN or as None.
+NO_VALUE = 'None'
 # The values of a swept key as a grid writes them, and the order in which a figure draws them. Values that can be
 # compared rise, with a missing value last. A width beside a list of widths keeps the order of the rows. A result
 # holds a list of widths as a tuple. A table of a caller can hold it as a list.
@@ -1043,7 +1043,7 @@ KINDS_OF_VALUES = {
     'True and False': ([True, False], ['False', 'True']),
     'names': (['relu', 'gelu', 'tanh'], ['gelu', 'relu', 'tanh']),
     'a name and no value': ([None, 'layer'], ['layer', NO_VALUE]),
-    'a number and no value': ([float('nan'), 0.1], ['0.1', 'nan']),
+    'a number and no value': ([float('nan'), 0.1], ['0.1', NO_VALUE]),
     'lists of widths': ([(16, 16), (16,)], ['(16,)', '(16, 16)']),
     'a width and lists of widths': ([16, (16, 16), (8,)], ['16', '(16, 16)', '(8,)']),
     'lists of widths as lists': ([[16, 16], [16]], ['[16]', '[16, 16]']),
@@ -1062,9 +1062,14 @@ def _frame_over(*keys):
     return frame
 
 
+def _text_of(value):
+    """The text of ``value`` in a figure. NaN is the only value here that differs from itself."""
+    return NO_VALUE if value is None or value != value else str(value)
+
+
 def _estimates_in_drawn_order(values, labels):
     """The estimates of the rows of ``_frame_over(values)`` in the order ``labels``."""
-    text = [NO_VALUE if value is None else str(value) for value in values]
+    text = [_text_of(value) for value in values]
     return [0.1 * (text.index(label) + 1) for label in labels]
 
 
@@ -1092,7 +1097,7 @@ class TestTheFiguresOverTheSweptKeysDrawEveryKindOfValue:
         assert [tick.get_text() for tick in ax.get_yticklabels()] == ['2', '4']
         written = _written(ax)
         for column, label in enumerate(labels):
-            first = 2 * [NO_VALUE if value is None else str(value) for value in values].index(label)
+            first = 2 * [_text_of(value) for value in values].index(label)
             assert written[(0, column)] == f"{0.1 * (first + 2):.3f}"
             assert written[(1, column)] == f"{0.1 * (first + 1):.3f}"
         ax = plot_sweep_heatmap(frame, 'key1', 'key0', show=False)
