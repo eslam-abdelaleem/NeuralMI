@@ -297,6 +297,7 @@ N1. *Tutorial 04 stores counts of windows that the library no longer gives.* Its
 N2. *The fresh run of tutorial 04 shows two warnings that the stored output does not have.* Cell 43 warns "In samples of the signal `position`, window_size=1 is 39.0625. Each window takes 40 samples. The windows start 1 apart in time." and the same for the signal `direction`. Cell 46 warns "In samples of the signal `y`, window_size=0.5 and the step of step_fraction=0.25 are 19.5313 and 4.88283. Each window takes 20 samples." The text of the tutorial was written without these warnings.
 N3. *Three stored warnings have an earlier wording.* The stored outputs of tutorials 02, 03 and 05 say "Only 100 samples reach the estimator", "Dividing the stream by one number" and "estimator='smile' has no log(n) ceiling." The library says "Only 100 rows reach the estimator", "Dividing the signal by one number" and "nmi.Estimator('smile') has no log(n) ceiling."
 N4. *The figure of the README on the number of samples is drawn from a stored sweep.* `docs/figures/readme_figures.ipynb` reads `docs/figures/sample_sweep.json` when the file exists. The file was committed with `e6affcc`. The fresh run of the audit read it and trained nothing for that figure. The audit computed five of its 70 datasets again. The row of the table above gives the result.
+N5. *The step F-100 changes numbers of the tutorials 03, 04 and 05.* The session ran the six notebooks on `a6e6ee1` (the step F-101) and compared each printed line with the run on `9ec6374` (the step F-99). No notebook ends with an error. The tutorials 01 and 02 and the notebook of the figures print the same lines, because no call of theirs trains on a blocked split. The estimates of the blocked splits change in the tutorials 03, 04 and 05. The sentences of the tutorials 04 and 05 are true for the new numbers. Two sentences of tutorial 03 need another reading when its outputs are stored again. The text after its last table says of the average of conditional transfer entropy "This average comes close to the exact value here". The average is 0.0167 bits and the exact value is 0.0256 bits. The run on `9ec6374` gave 0.0249 bits. The text on the windows of thirty samples says "At the widest window the library also warns. At a window of thirty, the held-out values lie near their own ceiling." The warning of the fresh run says that the held-out MI was still rising at the last epoch.
 
 ## The leads of the census
 
@@ -364,7 +365,7 @@ The points from before the audit are in the section above (F-64, `max_gradient_n
 
 ### The check of the points against the written rules, 27 Dec 2026
 
-The session compared each point of the list that was still open with the decisions of `CLAUDE.md`, the text of `plan/`, the reference pages, the docstrings and the tests. A rule settles 20 of the 35 points and the half of point 3 on spike times. The changes that these points need follow in steps of the part "The fixes" without a question. The other 15 points need the owner.
+The session compared each point of the list that was still open with the decisions of `CLAUDE.md`, the text of `plan/`, the reference pages, the docstrings and the tests. A rule settles 19 of the 35 points and the half of point 3 on spike times. The changes that these points need follow in steps of the part "The fixes" without a question. The other points need the owner.
 
 The first table lists the points that a rule settles. "The first decision" is the first of the five decisions of `CLAUDE.md`. It says "The library refuses only what it cannot do."
 
@@ -390,14 +391,14 @@ The first table lists the points that a rule settles. "The first decision" is th
 | 32 | `reference/INTERNALS.md:80` calls `samples_in` "the one rule that turns a duration into a number of samples" | `offsets_inside` counts the periods of a step with `samples_in`, so a clock with jitter draws the offsets of an exact clock |
 | 33 | `reference/MESSAGES.md:352` and `reference/USING.md:1029` describe the counting | Nothing changes |
 | 36 | The first decision. A rung whose networks fail is left out of the fit with a warning | The fit also leaves out a rung whose chunks are too small for KSG or for the Gaussian estimator, with the same warning |
-| 37 | `reference/USING.md:360` says "Categorical labels of an integer type are used as they are." Line 362 says that an array of objects that are numbers gives the result of the plain array. The first decision says "A call that is unwise or expensive warns and runs." | An array of objects that are integers reads as the array of these integers. A call warns about wide rows of labels under each `encoding_method` |
 
 The second table lists the points that need the owner. The session brings them in three messages.
 
-| Message | Points | Why no rule settles them |
+| Message | Points | Why they need the owner |
 |---|---|---|
-| The forms of data and four refusals | 12 and 35 | No sentence says how a call reads a plain list. A step says that a signal is array-like. Its refusal lists an array, a tensor and a list. The answer changes a number where a transform skips a list |
-| The same message | 3 (text labels), 19, 24 and 27 | A page, a docstring or a test states the refusal. The first decision speaks against it |
+| The forms of data | 12 and 35 | No sentence says how a call reads a plain list. A step says that a signal is array-like. Its refusal lists an array, a tensor and a list. The answer changes a number where a transform skips a list |
+| The forms of data | 37 | The answer changes the rows of a call whose integer labels are objects. It also makes a call read `warn_encoding_width_above` under each `encoding_method`. `reference/PARAMETERS.md:98` says of this setting "Read only with `encoding_method='full_trajectory'`" |
+| The forms of data | 3 (text labels), 19, 24 and 27 | The call stops in each of the four points. Under the first decision each of them runs. `reference/USING.md:360` and its line 682 state the stop of the points 3 and 24. The text of tutorial 05 states the stop of point 19. A test and a docstring state the stop of point 27 |
 | KSG and constant channels | 22, 23 and 26 | Each answer changes numbers |
 | Six small points | 1, 2, 5, 6, 8 and 34 | Two pages disagree or the answer changes numbers |
 
