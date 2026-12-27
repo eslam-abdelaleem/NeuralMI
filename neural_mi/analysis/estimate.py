@@ -40,6 +40,7 @@ from neural_mi.data.rows import PHASES_KEY, ROWS_AT_MOST_KEY, Roles, kept_rows, 
 from neural_mi.data.streams import missing_after, prepare
 from neural_mi.defaults import setting
 from neural_mi.estimators import trains_network
+from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.places import listed_as
 from neural_mi.models.io import with_model_labels
@@ -576,7 +577,7 @@ def _series_of(data, name: str, where: str):
     if tensor.ndim == 3 and tensor.shape[-1] == 1:
         tensor = tensor.reshape(tensor.shape[0], tensor.shape[1])
     if tensor.ndim not in (1, 2):
-        raise ValueError(
+        raise DataShapeError(
             f"{where} builds its rows from (n_samples, n_channels) series, and the signal {signal_name(name)} has "
             f"shape {tuple(tensor.shape)}. Pass the series unwindowed, or put spike times and "
             f"signals on separate clocks onto one grid with records of signals, as in "

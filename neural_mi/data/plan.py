@@ -33,8 +33,8 @@ every stream for that epoch. Evaluation reads the unmoved rows.
 Besides the plan, the module holds two blocks. The first checks the records of the signals
 of a call and turns each into a stream (:func:`check_record`, :func:`signal_entry`, :func:`check_clocks`,
 :func:`resolve_stream` and :func:`resolve_streams`, with the refusals :func:`no_signal`, :func:`refuse_no_axis`,
-:func:`refuse_no_data`, :func:`refuse_string`, :func:`refuse_spike_times`, :func:`refuse_uneven_parts`,
-:func:`refuse_step_without_window`, :func:`window_without_signal` and :func:`record_without_window`). The second says
+:func:`refuse_no_data`, :func:`refuse_string`, :func:`refuse_spike_times`, :func:`refuse_step_without_window`,
+:func:`window_without_signal` and :func:`record_without_window`). The second says
 which windows a plan dropped and why (:func:`drop_message`, :func:`drop_details`, :func:`drop_note` and
 :func:`report_dropped`). It also warns about filled values, labels off their clock, spikes at the start of a window, an
 irregular first interval and the settings of a record that the call does not read. A grid over such a setting is refused
@@ -50,14 +50,14 @@ from typing import Any, Dict, NamedTuple, Optional, Sequence, Tuple
 import numpy as np
 import torch
 
-from neural_mi.config import SIGNALS, shape_of
+from neural_mi.config import SIGNALS
 from neural_mi.defaults import PROCESSOR_SETTINGS, default_of
 from neural_mi.devices import storage_device
-from neural_mi.exceptions import DataShapeError
+from neural_mi.exceptions import DataShapeError, InsufficientDataError
 
 from neural_mi.places import check_value, class_place, listed_as, name_error, read_as, wrong_value
 from neural_mi.data.arrays import (as_array, float_tensor, placed, plain_numbers, refuse_values_that_are_no_numbers,
-                                   with_window_axis)
+                                   uneven_shapes, with_window_axis)
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (EARLIER_UP_TO, ONE_MISSING, PAUSE_TOLERANCE, WHOLE_TOLERANCE, WindowManager,
                                  common_period, edge_tolerance, nearest_index, offsets_inside, one_grid,
@@ -177,27 +177,6 @@ def _ragged(data) -> bool:
             and len({len(a) for a in data}) > 1)
 
 
-def _uneven_shapes(data) -> Optional[Tuple[tuple, tuple]]:
-    """The shapes of two parts of a list that numpy reads as no array, because its parts have different shapes. None
-    for every other signal."""
-    if not isinstance(data, (list, tuple)):
-        return None
-    try:
-        np.asarray(data)
-        return None
-    except ValueError:
-        shapes = []
-    for part in data:
-        shape = shape_of(part)
-        if shape is None:
-            return _uneven_shapes(part)
-        if shape not in shapes:
-            shapes.append(shape)
-        if len(shapes) == 2:
-            return shapes[0], shapes[1]
-    return None
-
-
 def clock_of(record) -> Optional[np.ndarray]:
     """The time stamps of a record as numbers, or None without them. A column of shape (samples, 1) gives one time
     for each sample, as a vector does. Time stamps that are no real numbers raise a ``TypeError``."""
@@ -219,20 +198,20 @@ def check_record(record, where: str) -> None:
     check_record_settings(record, where)
     if record.kind == 'spike':
         if not isinstance(data, (list, tuple)) or not data or not all(np.ndim(train) == 1 for train in data):
-            raise ValueError(f"The data of {where} must be a list with one 1-D array of spike times for each "
-                             f"neuron.")
+            raise DataShapeError(f"The data of {where} must be a list with one 1-D array of spike times for each "
+                                 f"neuron.")
         refuse_values_that_are_no_numbers(where, data, spike_times=True)
         _check_channel_names(record, len(data), where)
         return
     if _ragged(data):
-        raise ValueError(f"The data of {where} is a list of arrays of different lengths, so it has no samples. A "
-                         f"list with one array of spike times for each neuron is read by nmi.Spikes(...).")
-    uneven = _uneven_shapes(data)
+        raise DataShapeError(f"The data of {where} is a list of arrays of different lengths, so it has no samples. A "
+                             f"list with one array of spike times for each neuron is read by nmi.Spikes(...).")
+    uneven = uneven_shapes(data)
     if uneven or np.ndim(data) not in (1, 2):
         got = (f"It is a list of parts with different shapes, such as {uneven[0]} and {uneven[1]}." if uneven else
                f"It has the shape {tuple(np.shape(data))}.")
-        raise ValueError(f"The data of {where} must be an array of shape (samples, channels), or of shape "
-                         f"(samples,) for one channel. {got}")
+        raise DataShapeError(f"The data of {where} must be an array of shape (samples, channels), or of shape "
+                             f"(samples,) for one channel. {got}")
     _check_channel_names(record, 1 if np.ndim(data) == 1 else np.shape(data)[1], where)
     try:
         clock = clock_of(record)
@@ -243,11 +222,11 @@ def check_record(record, where: str) -> None:
         return
     n_samples = len(data)
     if clock.ndim != 1:
-        raise ValueError(f"The time stamps of {where} must give one time for each sample. They have the shape "
-                         f"{clock.shape}.")
+        raise DataShapeError(f"The time stamps of {where} must give one time for each sample. They have the shape "
+                             f"{clock.shape}.")
     if len(clock) != n_samples:
-        raise ValueError(f"{where} has {n_samples} samples and {len(clock)} time stamps. Each sample needs one "
-                         f"time stamp.")
+        raise DataShapeError(f"{where} has {n_samples} samples and {len(clock)} time stamps. Each sample needs one "
+                             f"time stamp.")
     if not np.all(np.isfinite(clock)):
         raise ValueError(f"The time stamps of {where} hold a value that is not a finite number.")
     if n_samples > 1:
@@ -433,14 +412,14 @@ def refuse_no_data(named: str, data) -> None:
     """Refuse a signal without a value. ``named`` is the signal as the message writes it."""
     if (data.numel() if isinstance(data, torch.Tensor) else np.size(data) if isinstance(data, np.ndarray)
             else len(data)) == 0:
-        raise ValueError(f"{named} holds no data.")
+        raise InsufficientDataError(f"{named} holds no data.")
 
 
 def refuse_string(name: str, data) -> None:
     """Refuse a signal that is a string, because a string has no samples. ``name`` is the name of its stream."""
     if isinstance(data, str):
-        raise ValueError(f"The signal {signal_name(name)} is the string {data!r}. A signal is array-like (a list, a "
-                         f"numpy array or a torch.Tensor) or a record of its kind, as in nmi.Continuous(data).")
+        raise TypeError(f"The signal {signal_name(name)} is the string {data!r}. A signal is array-like (a list, a "
+                        f"numpy array or a torch.Tensor) or a record of its kind, as in nmi.Continuous(data).")
 
 
 def refuse_spike_times(name: str, data) -> None:
@@ -451,15 +430,6 @@ def refuse_spike_times(name: str, data) -> None:
         raise DataShapeError(f"{named} is a list of {len(data)} arrays with different lengths, so it has no rows. "
                              f"If each array contains the spike times of one neuron, pass "
                              f"nmi.Spikes({named.strip('`')}, bin_size=...).")
-
-
-def refuse_uneven_parts(name: str, data) -> None:
-    """Refuse a signal that is a list of parts with different shapes, such as recordings with different numbers of
-    channels, because such a list is no array of rows. ``name`` is the name of its stream."""
-    uneven = _uneven_shapes(plain_numbers(data))
-    if uneven:
-        raise DataShapeError(f"{signal_name(name)} is a list of parts with different shapes, such as {uneven[0]} and "
-                             f"{uneven[1]}, so it has no rows. A signal has the shape (n_samples, n_channels).")
 
 
 def resolve_streams(entries) -> 'OrderedDict[str, Stream]':
@@ -776,7 +746,7 @@ class RowPlan:
             low = max(0, -min(lags.values()))
             kept = max(0, min(n - low - lag for lag in lags.values()))
             if not kept:
-                raise ValueError(_no_rows_at_lag(self.streams, lags, n))
+                raise InsufficientDataError(_no_rows_at_lag(self.streams, lags, n))
             windows = OrderedDict((name, _take_rows(w, slice(low + lags[name], low + lags[name] + kept)))
                                   for name, w in windows.items())
             n = kept
@@ -815,13 +785,11 @@ class RowPlan:
             held = len(spec['raw'])
             spec['raw'] = spec['raw'][firsts[name]:]
             if firsts[name] and len(spec['raw']) < spec['window_size']:
-                raise ValueError(
+                raise InsufficientDataError(
                     f"The signals hold no window of {self.window:g} with a step of {self.step:g}"
                     f"{_at_lag({n: st.lag for n, st in self.streams.items()})}. At this lag the windows of "
                     f"{signal_name(name)} start at its sample {firsts[name]}. The signal holds {held} samples.")
         shifter = BundleShifter(specs, shift=self.shift, offsets=self.offsets() if self.shift else None)
-        if shifter.n_windows <= 0:
-            raise ValueError(f"The signals hold no window of {self.window} with a step of {self.step}.")
         first = next(iter(self.streams.values()))
         origin = (float(np.asarray(first.time, dtype=float).ravel()[0])
                   if first.time is not None and len(np.asarray(first.time)) else 0.0)
@@ -864,7 +832,7 @@ class RowPlan:
             lower = float(max(e[0] - lags[name] for name, e in extents.items()))
             end = float(min(e[1] - lags[name] for name, e in extents.items()))
             if max(origin, lower) >= end:
-                raise ValueError(
+                raise InsufficientDataError(
                     f"The signals share no stretch of time{_at_lag(lags)}. The latest of their starts is "
                     f"{max(origin, lower):.6g}. The earliest of their ends is {end:.6g}."
                 )
@@ -874,7 +842,7 @@ class RowPlan:
             # Each start is origin + i * step, rounded once. np.arange(origin, ..., step) adds a step that is
             # rounded at the origin, so its starts drift: by 4.2e-8 s per window of 0.006 s at 1.7e9 s.
             if not np.isfinite(starts_end):
-                raise ValueError(_longer_than_a_stream(datasets, self.streams, self.window, self.step, lags))
+                raise InsufficientDataError(_longer_than_a_stream(datasets, self.streams, self.window, self.step, lags))
             first = max(0, whole_at_least((lower - origin) / self.step))
 
             def windows_in(shift: bool) -> int:
@@ -884,7 +852,7 @@ class RowPlan:
 
             times = origin + np.arange(first, first + windows_in(self.shift)) * self.step
             if not len(times):
-                raise ValueError(
+                raise InsufficientDataError(
                     f"The signals hold no window of {self.window:g} with a step of {self.step:g}{_at_lag(lags)}. The "
                     f"stretch of time that every signal covers starts at {max(origin, lower):.6g} and is shorter than "
                     f"one window"
@@ -925,7 +893,7 @@ class RowPlan:
             drop = _drops(datasets, valid, kept, once, windows_with=lambda reads: windows_in(
                 self.asked_to_shift and self.offsets(interpolated=reads) != [0.0]))
             if not kept.any():
-                raise ValueError(f"No window is left. {drop_message(retention, drop)}")
+                raise InsufficientDataError(f"No window is left. {drop_message(retention, drop)}")
             filled, off_clock = _filled_windows(datasets, once), _labels_off_clock(datasets, once)
             times = times[kept]
             # Each processor keeps its own rows and reports what it keeps

@@ -16,11 +16,11 @@ import torch
 
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, no_signal, record_without_window,
                                  refuse_no_axis, refuse_no_data, refuse_spike_times, refuse_step_without_window,
-                                 refuse_string, refuse_uneven_parts, report_dropped, resolve_streams,
-                                 say_unread_samples, signal_entry, warn_filled, warn_first_interval,
-                                 warn_labels_off_clock, warn_long_bins, warn_spikes_at_window_start,
-                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
-from neural_mi.data.arrays import placed
+                                 refuse_string, report_dropped, resolve_streams, say_unread_samples,
+                                 signal_entry, warn_filled, warn_first_interval, warn_labels_off_clock,
+                                 warn_long_bins, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
+                                 warn_unread_record_settings, window_without_signal)
+from neural_mi.data.arrays import placed, refuse_uneven_parts
 from neural_mi.data.check import refuse_values_that_are_not_finite
 from neural_mi.defaults import default_of
 from neural_mi.devices import check_device, storage_device

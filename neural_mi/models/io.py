@@ -28,10 +28,12 @@ from typing import Dict, Any, Optional, Tuple
 
 from neural_mi.config import Model, check_form
 from neural_mi.defaults import setting
+from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import function_name
 from neural_mi.messages import logger
 from neural_mi.places import setting_place, wrong_value
-from neural_mi.data.arrays import float_tensor, refuse_values_that_are_no_numbers
+from neural_mi.data.arrays import (float_tensor, plain_numbers, refuse_no_rows,
+                                   refuse_values_that_are_no_numbers)
 from neural_mi.devices import check_device, get_device
 from neural_mi.models.factory import build_critic, check_model_settings
 
@@ -216,7 +218,7 @@ def extract_embeddings(
     ``Output(save_best_model_path=...)`` writes it. ``build_params`` holds every
     architecture hyperparameter, so the critic is reconstructed automatically. A
     file without these keys, such as a bare state dict, raises ``ValueError``.
-    Rows of another form than the rows of the training raise ``ValueError`` with
+    Rows of another form than the rows of the training raise ``DataShapeError`` with
     the form of both. A row that the network cannot read stops the call in this
     way. So do rows with other channels than the rows of the training, for which
     some networks return values. A saved network is a pickle. Loading a pickle can run code
@@ -290,21 +292,22 @@ def extract_embeddings(
     takes_pair = isinstance(bp.get('n_channels_x'), tuple)
     if pair != takes_pair or (pair and len(x) != 2):
         given = f"a tuple of {len(x)} parts" if pair else "one array"
-        raise ValueError(
+        raise DataShapeError(
             f"The network of '{model_path}' was trained on {_trained_rows(bp, 'x')}. `x` is {given}. {rows_wanted}")
-    refuse_values_that_are_no_numbers('`x`', x)
-    refuse_values_that_are_no_numbers('`y`', y)
+    for name, part in [('x', part) for part in (x if pair else (x,))] + [('y', y)]:
+        refuse_no_rows(name, plain_numbers(part))
+        refuse_values_that_are_no_numbers(f'`{name}`', part)
     x_t = tuple(float_tensor(part) for part in x) if pair else float_tensor(x)
     y_t = float_tensor(y)
 
     for part in (x_t if pair else (x_t,)):
         if part.shape[0] != y_t.shape[0]:
-            raise ValueError(f"`x` and `y` must have the same number of rows. They have {part.shape[0]} and "
-                             f"{y_t.shape[0]}.")
+            raise DataShapeError(f"`x` and `y` must have the same number of rows. They have {part.shape[0]} and "
+                                 f"{y_t.shape[0]}.")
 
-    def another_form() -> ValueError:
+    def another_form() -> DataShapeError:
         shapes = (tuple(tuple(part.shape) for part in x_t) if pair else tuple(x_t.shape), tuple(y_t.shape))
-        return ValueError(
+        return DataShapeError(
             f"The network of '{model_path}' cannot read rows of the shapes {shapes[0]} and {shapes[1]}. It was "
             f"trained on {_trained_rows(bp, 'x')} and {_trained_rows(bp, 'y')}. {rows_wanted}")
 

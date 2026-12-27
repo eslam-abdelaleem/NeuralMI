@@ -6,19 +6,21 @@ class NeuralMIError(Exception):
     pass
 
 class DataShapeError(NeuralMIError, ValueError):
-    """Exception raised for errors related to the shape of input data.
+    """Exception raised when the shape of a signal cannot be read.
 
-    This is typically raised when an input tensor or array does not have the
-    expected number of dimensions or when dimensions have an incorrect size.
+    The array can have a wrong number of dimensions, for example. The signals
+    can also differ in their number of samples, or a signal can have another
+    number of samples than of time stamps.
     """
     pass
 
-class InsufficientDataError(NeuralMIError):
-    """Exception raised when the rigorous correction cannot fit its line.
+class InsufficientDataError(NeuralMIError, ValueError):
+    """Exception raised when there is too little data for the request.
 
-    This is a subclass of `NeuralMIError`. The correction raises it when the
-    call has fewer rows than a rung of the ladder has chunks and when too few
-    rungs have a value.
+    The signals leave the call too few samples, windows or rows. A recording
+    can be shorter than one window, for example, or a chunk of the rigorous
+    correction can have fewer rows than the estimator needs. The correction
+    also raises it when no rung of its ladder has a value.
     """
     pass
 

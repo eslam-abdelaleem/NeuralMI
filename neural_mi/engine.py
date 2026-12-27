@@ -30,14 +30,15 @@ from neural_mi.analysis.report import direct_reading, scaled_inputs
 from neural_mi.analysis.runner import one_call
 from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing, Rigorous,
                               Split, Training)
+from neural_mi.data.arrays import refuse_uneven_parts
 from neural_mi.data.check import data_check_settings, refuse_values_that_are_not_finite
 from neural_mi.data.grid import refuse_mixed_streams, sample_clock
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_rate, check_record, clock_of, drop_note,
                                  record_without_window, refuse_spike_times, refuse_step_without_window,
-                                 refuse_uneven_parts, refuse_unread_grid_keys, report_dropped, resolve_streams,
-                                 signal_entry, say_unread_samples, warn_filled, warn_first_interval,
-                                 warn_labels_off_clock, warn_long_bins, warn_spikes_at_window_start,
-                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
+                                 refuse_unread_grid_keys, report_dropped, resolve_streams, signal_entry,
+                                 say_unread_samples, warn_filled, warn_first_interval, warn_labels_off_clock,
+                                 warn_long_bins, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
+                                 warn_unread_record_settings, window_without_signal)
 from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import ROWS_AT_MOST_KEY, SPAN_KEY, STEP_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams

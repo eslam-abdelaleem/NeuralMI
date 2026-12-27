@@ -377,8 +377,58 @@ def test_rows_of_another_form_are_refused_with_the_form_of_the_training(simple_d
     path = str(tmp_path / 'net.pt')
     nmi.mi(x, y, window_size=3, training=Training(max_epochs=1), model=Model(hidden_dim=8, embedding_dim=4),
            output=Output(save_best_model_path=path), show_progress=False, seed=0)
-    with pytest.raises(ValueError, match="It was trained on rows of X with 5 channels of 3 values"):
+    with pytest.raises(nmi.DataShapeError, match="It was trained on rows of X with 5 channels of 3 values"):
         nmi.extract_embeddings(path, x, y)
+    rows = np.zeros((7, 5, 3))
+    with pytest.raises(nmi.DataShapeError, match="`x` and `y` must have the same number of rows. They have 7 and 6."):
+        nmi.extract_embeddings(path, rows, rows[:6])
+    with pytest.raises(nmi.DataShapeError, match="`x` is a tuple of 2 parts. .* cuts no window"):
+        nmi.extract_embeddings(path, (rows, rows), rows)
+
+
+@pytest.fixture(scope='module')
+def network_of_rows(tmp_path_factory):
+    """A saved network of X and Y with 2 channels each."""
+    path = str(tmp_path_factory.mktemp('network') / 'rows.pt')
+    x = np.random.default_rng(0).standard_normal((60, 2)).astype(np.float32)
+    nmi.mi(x, x, training=Training(max_epochs=1), model=Model(hidden_dim=8, embedding_dim=4),
+           output=Output(save_best_model_path=path), show_progress=False, seed=0)
+    return path
+
+
+@pytest.mark.parametrize('side', ['x', 'y'])
+@pytest.mark.parametrize('kind, value, reason', [
+    (TypeError, 3.0, 'must be an array of one or more rows. It is 3.0.'),
+    (TypeError, None, 'must be an array of one or more rows. It is None.'),
+    (TypeError, 'rows.npy', "must be an array of one or more rows. It is 'rows.npy'."),
+    (TypeError, nmi.Continuous(np.zeros((30, 2))), 'must be an array of one or more rows. It is nmi.Continuous('),
+    (nmi.DataShapeError, np.array(3.0), 'must be an array of one or more rows. It is array(3.).'),
+    (nmi.DataShapeError, [np.zeros((30, 2)), np.zeros((30, 1))], 'is a list of parts with different shapes, such as '
+                                                                 '(30, 2) and (30, 1)'),
+    (nmi.InsufficientDataError, np.zeros((0, 2)), 'must be an array of one or more rows. It is array([], shape=(0, 2)'),
+], ids=['a number', 'None', 'a text', 'a record', 'one value', 'parts of different shapes', 'no row'])
+def test_a_value_without_rows_is_refused_as_in_a_direct_call(network_of_rows, side, kind, value, reason):
+    """extract_embeddings() reads its rows as they are. A value without rows stops it with the class and the text of a
+    direct call of an estimator."""
+    rows = {'x': np.zeros((30, 2)), 'y': np.zeros((30, 2)), side: value}
+    with pytest.raises(kind) as stopped:
+        nmi.extract_embeddings(network_of_rows, **rows)
+    assert type(stopped.value) is kind and str(stopped.value).startswith(f'`{side}` {reason}')
+
+
+def test_a_part_of_the_x_of_a_joint_term_without_rows_is_refused(tmp_path):
+    """The network of a joint term reads X as a tuple of two parts. Each part is checked."""
+    rng = np.random.default_rng(0)
+    x, y, w = (rng.standard_normal((60, 2)).astype(np.float32) for _ in range(3))
+    path = str(tmp_path / 'net.pt')
+    nmi.conditional_mi(x, y, given=w, training=Training(max_epochs=1), model=Model(hidden_dim=8, embedding_dim=4),
+                       output=Output(save_best_model_path=path), show_progress=False, seed=0)
+    joint = next(str(file) for file in tmp_path.iterdir() if 'mi_xw_y' in file.name)
+    assert nmi.extract_embeddings(joint, (x, w), y)[0].shape == (60, 4)
+    with pytest.raises(TypeError, match='`x` must be an array of one or more rows. It is None.'):
+        nmi.extract_embeddings(joint, (x, None), y)
+    with pytest.raises(nmi.InsufficientDataError, match='`x` must be an array of one or more rows'):
+        nmi.extract_embeddings(joint, (x[:0], w), y)
 
 
 def _network_of_windows(tmp_path, encoder, scaling):
@@ -407,7 +457,7 @@ def test_rows_with_other_channels_than_the_rows_of_the_training_are_refused(tmp_
     for other_x, other_y in ((rows_x[:, :1], rows_y), (rows_x, rows_y[:, :1]), (rows_x.transpose(1, 2), rows_y),
                              (torch.randn(5, 4, 6), rows_y), (rows_x[:, 0], rows_y),
                              (rows_x[:, 0, 0], rows_y[:, 0, 0])):
-        with pytest.raises(ValueError, match="cannot read rows of the shapes .*" + trained):
+        with pytest.raises(nmi.DataShapeError, match="cannot read rows of the shapes .*" + trained):
             nmi.extract_embeddings(path, other_x, other_y)
 
 
@@ -417,8 +467,8 @@ def test_a_row_that_stops_an_encoder_in_torch_stops_the_call_with_the_form_of_bo
     The LRU reads one row of the first shape and stops on five. It stops on the second shape with an IndexError.
     Each of them stops the call with the message of the library."""
     path = _network_of_windows(tmp_path, 'lru', scaling)
-    with pytest.raises(ValueError, match="cannot read rows of the shapes .* It was trained on rows of X with 3 "
-                                         "channels of 6 values"):
+    with pytest.raises(nmi.DataShapeError, match="cannot read rows of the shapes .* It was trained on rows of X with "
+                                                 "3 channels of 6 values"):
         nmi.extract_embeddings(path, torch.randn(5, 3, 6).reshape(rows), torch.randn(5, 2, 6))
 
 
@@ -430,8 +480,8 @@ def test_rows_of_one_axis_are_refused_with_the_form_of_the_training(tmp_path):
            model=Model(hidden_dim=8, embedding_dim=4, n_layers=1), output=Output(save_best_model_path=path),
            show_progress=False, seed=0)
     assert nmi.extract_embeddings(path, torch.randn(5, 1), torch.randn(5, 1))[0].shape == (5, 4)
-    with pytest.raises(ValueError, match=r"cannot read rows of the shapes \(5,\) and \(5,\). It was trained on rows "
-                                         r"of X with 1 channel of 1 value"):
+    with pytest.raises(nmi.DataShapeError, match=r"cannot read rows of the shapes \(5,\) and \(5,\). It was trained "
+                                                 r"on rows of X with 1 channel of 1 value"):
         nmi.extract_embeddings(path, torch.randn(5), torch.randn(5))
 
 

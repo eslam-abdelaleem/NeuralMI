@@ -701,10 +701,10 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
                           line: Optional[int] = None) -> None:
     """Warn when the smallest chunk at ``gamma`` cannot fill one evaluation batch with its held-out rows.
 
-    Not a gate. The line is where a chunk's held-out partition no longer fills
-    a single evaluation batch, below which a chunk's value stops measuring
-    anything. ``Rigorous(warn_chunk_rows_below=...)`` moves it. An estimator that
-    trains no network holds nothing out, so the line does not apply to it.
+    The call goes on after the warning. The line is the number of rows below which
+    the held-out rows of a chunk do not fill one evaluation batch.
+    ``Rigorous(warn_chunk_rows_below=...)`` moves it. An estimator that trains no
+    network holds nothing out, so the line does not apply to it.
     """
     if not trains_network(params.get('estimator')):
         return

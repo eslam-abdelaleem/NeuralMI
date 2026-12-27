@@ -14,6 +14,7 @@ import numpy as np
 from neural_mi.data.arrays import as_array
 from neural_mi.data.rows import RowGeometry
 from neural_mi.defaults import default_of, setting
+from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import setting_place
 
@@ -181,7 +182,7 @@ def check_training_rows(n_training: int, n_rows: int, train_fraction: float, not
     than one row (:func:`held_out_rows`). ``note`` is a sentence of the call on its rows, added at the end."""
     if n_training == 0:
         advice = "More data leaves" if n_rows == 1 else "A larger Split(train_fraction=...) or more data leaves"
-        raise ValueError(
+        raise InsufficientDataError(
             f"Split(train_fraction={train_fraction:g}) of {n_rows} {'row' if n_rows == 1 else 'rows'} is less than one "
             f"row, so no row is left to train on. {advice} training rows.{note}")
 

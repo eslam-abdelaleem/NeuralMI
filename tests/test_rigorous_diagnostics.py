@@ -938,6 +938,9 @@ class TestMoreChunksThanRows:
         ('gaussian', r'It got 1 row of 8 dimensions'), ('ksg', r'\. 1 row leaves as few as 0 such rows'),
         ('infonce', r'of 1 row is less than one row')])
     def test_a_chunk_of_one_row_goes_on_to_the_estimator(self, estimator, text):
-        """The estimator then states the rows of the chunk. The call gave more of them."""
-        with pytest.raises(ValueError, match=text):
+        """The estimator then states the rows of the chunk. The call gave more of them, so the message names the chunk
+        and the setting that gives a chunk more rows."""
+        named = r'^The estimate of n_chunks=19, chunk_id=0 cannot be made\. .*'
+        advice = r'.* Smaller values of Rigorous\(n_chunks=\.\.\.\) give each chunk more rows\.$'
+        with pytest.raises(ValueError, match=named + text + advice):
             self._call(40, [1, 2, 19], estimator, window_size=2)

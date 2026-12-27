@@ -5,12 +5,15 @@ library works with: a float32 tensor, on the CPU when it crosses to a worker pro
 axis of 1 when it has none.
 """
 from itertools import chain
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 import torch
 
-from neural_mi.places import wrong_value
+from neural_mi.config import shape_of
+from neural_mi.exceptions import DataShapeError, InsufficientDataError
+from neural_mi.messages import signal_name
+from neural_mi.places import listed_as, wrong_value
 
 
 def ensure_cpu(data):
@@ -200,19 +203,64 @@ def refuse_not_finite(named: str, data, spike_times: bool = False, in_single_pre
                          f"{'' if spike_times else 'or fill '}each such {what} before the call.")
 
 
+def uneven_shapes(data) -> Optional[Tuple[tuple, tuple]]:
+    """The shapes of two parts of a list that numpy reads as no array, because its parts have different shapes. None
+    for every other signal."""
+    if not isinstance(data, (list, tuple)):
+        return None
+    try:
+        np.asarray(data)
+        return None
+    except ValueError:
+        shapes = []
+    for part in data:
+        shape = shape_of(part)
+        if shape is None:
+            return uneven_shapes(part)
+        if shape not in shapes:
+            shapes.append(shape)
+        if len(shapes) == 2:
+            return shapes[0], shapes[1]
+    return None
+
+
+def refuse_uneven_parts(name: str, data) -> None:
+    """Refuse a signal that is a list of parts with different shapes, such as recordings with different numbers of
+    channels, because such a list is no array of rows. ``name`` is the name of its stream."""
+    uneven = uneven_shapes(plain_numbers(data))
+    if uneven:
+        raise DataShapeError(f"{signal_name(name)} is a list of parts with different shapes, such as {uneven[0]} and "
+                             f"{uneven[1]}, so it has no rows. A signal has the shape (n_samples, n_channels).")
+
+
+def refuse_no_rows(name: str, data) -> None:
+    """Refuse an argument that has no rows. ``name`` is the argument of a function that reads its rows as they are, such
+    as a direct call of an estimator. An array without a value is too little data. An array of a single value and a
+    list of parts with different shapes have a wrong shape. A number, None, a text and a record are no arrays."""
+    refuse_uneven_parts(name, data)
+    if not np.shape(data) or 0 in np.shape(data):
+        refusal = (InsufficientDataError if np.shape(data) else
+                   DataShapeError if isinstance(data, (np.ndarray, torch.Tensor)) else TypeError)
+        raise refusal(wrong_value(f"`{name}`", data, "an array of one or more rows"))
+
+
 def rows_of_a_direct_call(**rows) -> List[np.ndarray]:
     """The rows of a direct call of an estimator without a network as arrays of 64 bits. ``rows`` gives them under the
-    name of their argument. An argument without rows is refused. Rows that hold a value that is NaN or infinite are
-    refused, as a call of the library refuses such a signal (:func:`refuse_not_finite`). Such an estimator computes in
-    64 bits, so a value beyond the range of 32 bits is a finite number for it. Every column gets a finite variance
+    name of their argument. An argument without rows is refused (:func:`refuse_no_rows`), and so are arguments with
+    different numbers of rows. Rows that hold a value that is NaN or infinite are refused, as a call of the library
+    refuses such a signal (:func:`refuse_not_finite`). Such an estimator computes in 64 bits, so a value beyond the
+    range of 32 bits is a finite number for it. Every column gets a finite variance
     (:func:`_with_finite_variances`)."""
     arrays = []
     for name, data in rows.items():
         data = plain_numbers(data)
-        if not np.shape(data) or 0 in np.shape(data):
-            raise ValueError(wrong_value(f"`{name}`", data, "an array of one or more rows"))
+        refuse_no_rows(name, data)
         refuse_not_finite(f"`{name}`", data, in_single_precision=False)
         arrays.append(_with_finite_variances(as_array(data, float)))
+    counts = [len(array) for array in arrays]
+    if len(set(counts)) > 1:
+        raise DataShapeError(f"Every argument must have the same number of rows, because one row of each is one "
+                             f"observation. {listed_as([f'`{name}` has {n}' for name, n in zip(rows, counts)])}.")
     return arrays
 
 

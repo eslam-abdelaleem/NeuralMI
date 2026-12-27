@@ -46,6 +46,7 @@ from scipy.special import digamma
 
 from neural_mi.data.arrays import rows_of_a_direct_call
 from neural_mi.defaults import default_of
+from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import user_stacklevel
 from neural_mi.parallel import in_worker, process_threads
 from neural_mi.places import check_options
@@ -209,7 +210,7 @@ def _check_rows(n: int, k: int, exclude: int) -> None:
     ``exclude`` rows away from it in time."""
     fewest = int(_candidates(n, exclude).min()) if n else 0
     if fewest < k:
-        raise ValueError(
+        raise InsufficientDataError(
             f"KSG needs {k} neighbours for each row (nmi.Estimator('ksg', n_neighbors={k})) among the rows more than "
             f"{exclude} rows away in time (nmi.Estimator('ksg', exclusion_window={exclude})). {n} "
             f"{'row leaves' if n == 1 else 'rows leave'} as few as {fewest} such rows. Give the call more rows, or a "

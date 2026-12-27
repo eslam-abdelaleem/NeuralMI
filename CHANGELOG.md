@@ -65,6 +65,16 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the library names the estimate that an error stops, raises `nmi.InsufficientDataError` for too little data and raises `nmi.DataShapeError` for a signal whose shape it cannot read (F-97)
+
+- The step repairs the faults R230 to R233. No number changes.
+- The message of an error that stops one estimate of several starts with the labels of that estimate, such as "The estimate of n_chunks=6, chunk_id=4 cannot be made." The message of a chunk of the rigorous correction names the setting `Rigorous(n_chunks=...)`.
+- Each refusal for too little data raises `nmi.InsufficientDataError`. Only the rigorous correction had raised it. A script that reads many recordings can catch this class to skip a recording that is too short.
+- Each refusal of a signal for its shape raises `nmi.DataShapeError`, in a record as for a plain array. The direct calls of KSG and of the Gaussian estimator and `nmi.extract_embeddings` raise it too.
+- `nmi.InsufficientDataError` is a `ValueError` as well, as `nmi.DataShapeError` is. A script that catches a `ValueError` still works.
+- A number, None and a text in place of a signal raise a `TypeError` in every function. The direct calls of the two estimators, `create_dataset` and `build_offset_arrays` had raised a `ValueError` for some of them. `nmi.extract_embeddings` had stopped with an `IndexError`.
+- `ksg_mi`, `ksg_cmi`, `gaussian_mi` and `gaussian_cmi` refuse a list of parts with different shapes and arguments with different numbers of rows with a message of the library. They had stopped with an error of numpy, as `nmi.extract_embeddings` had for such a list.
+
 ### Fixed: the library refuses a grid over a setting of a record that no configuration reads, reads the pauses of a signal that has time stamps and a sample rate, says where it has the names of the augmentations and of the transforms and gives its own reason for each signal that it cannot read (F-96)
 
 - The step repairs the faults R215 to R220 and R229. They are about settings, names and signals that a call does not read.

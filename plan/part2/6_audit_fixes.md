@@ -3237,3 +3237,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-94 The tests use the one word for an analysis, say what they check and import only what they read
 - [x] F-95 The library describes no network in a call that trains none, warns there about the properties of a signal that change the estimate and names each threshold that a call does not read
 - [x] F-96 The library refuses a grid over a setting of a record that no configuration reads, reads the pauses of a signal that has time stamps and a sample rate, says where it has the names of the augmentations and of the transforms and gives its own reason for each signal that it cannot read
+- [x] F-97 The library names the estimate that an error stops, raises `nmi.InsufficientDataError` for too little data and raises `nmi.DataShapeError` for a signal whose shape it cannot read

@@ -32,6 +32,7 @@ import pandas as pd
 import torch
 
 from neural_mi.defaults import setting
+from neural_mi.exceptions import InsufficientDataError
 from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.grid import hashable
 from neural_mi.data.processors.spikes import spike_population_extent
@@ -76,7 +77,7 @@ def check_circular_room(plan: RowPlan, min_shift: float, unit: str = 'samples') 
         logger.info(f"Permutation(min_shift_fraction={min_shift:g}) shifts the {n} {unit} of {signal_name('x')} by "
                     f"{lo} to {hi} {unit}.{thinned}")
     if hi < lo:
-        raise ValueError(
+        raise InsufficientDataError(
             f"Permutation(min_shift_fraction={min_shift:g}) leaves no circular shift of the {n} {unit} of "
             f"{signal_name('x')}. A shift is drawn from {min_shift:g} to {1.0 - min_shift:g} of the {unit}, here "
             f"from {lo} to {hi} {unit}. No whole number of {unit} lies in that range. A smaller "
@@ -90,7 +91,7 @@ def _circular_offset(length: float, integer: bool, min_shift: float) -> float:
     if integer:
         lo, hi = circular_room(int(length), min_shift)
         if hi < lo:
-            raise ValueError(f"A circular shift of {int(length)} samples has no room between {lo} and {hi}.")
+            raise InsufficientDataError(f"A circular shift of {int(length)} samples has no room between {lo} and {hi}.")
         return int(np.random.randint(lo, hi + 1))
     return float(np.random.uniform(min_shift * length, (1.0 - min_shift) * length))
 

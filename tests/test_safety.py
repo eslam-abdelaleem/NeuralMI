@@ -635,3 +635,45 @@ def test_a_failed_network_is_named_by_the_values_of_a_preparation_grid(monkeypat
                show_progress=False)
     failed = [str(w.message) for w in caught if issubclass(w.category, nmi.TrainingFailedWarning)]
     assert len(failed) == 1 and 'lag=1' in failed[0]
+
+
+# A call of several estimates, the labels of the estimate that stops it and the end of the message. The Gaussian
+# estimator needs more rows than a row has dimensions. Every signal has 3 channels.
+_ENDS = r'Use fewer channels, a shorter window or more data\.$'
+_CHUNK_ENDS = _ENDS[:-1] + r' Smaller values of Rigorous\(n_chunks=\.\.\.\) give each chunk more rows\.$'
+_STOPPED = {
+    'a chunk': (lambda x, y, **o: nmi.mi(x[:40], y[:40], rigorous=True, **o), 'n_chunks=6, chunk_id=4', _CHUNK_ENDS),
+    'the one chunk of all rows': (lambda x, y, **o: nmi.mi(x[:5], y[:5], rigorous=Rigorous(
+        n_chunks=[1, 2], min_fit_points=2), **o), 'n_chunks=1, chunk_id=0', _ENDS),
+    'a chunk of a repeat': (lambda x, y, **o: nmi.mi(x[:40], y[:40], rigorous=True, n_repeats=2, **o),
+                            'repeat_id=0, n_chunks=6, chunk_id=4', _CHUNK_ENDS),
+    'a value of the grid': (lambda x, y, **o: nmi.mi(x[:60], y[:60], sweep_grid={'window_size': [1, 10]}, **o),
+                            'window_size=10', _ENDS),
+    'a lag': (lambda x, y, **o: nmi.mi(x[:12], y[:12], lag=[0, 6], **o), 'lag=6', _ENDS),
+    'a pair of channels': (lambda x, y, **o: nmi.mi(x[:2], y[:2], pairwise=True, **o),
+                           'channel_x=0, channel_y=0', _ENDS),
+    'a term': (lambda x, y, **o: nmi.conditional_mi(x[:8], y[:8], given=y[8:16], **o), "term='mi_xw_y'", _ENDS),
+}
+
+
+@pytest.mark.parametrize('n_workers', [1, 2])
+@pytest.mark.parametrize('which', list(_STOPPED))
+def test_an_error_names_the_estimate_that_it_stops(which, n_workers):
+    """An estimate reads fewer rows or wider rows than the caller gave, so the message of an error starts with the
+    labels of its estimate. The message about a chunk also names the setting that gives a chunk more rows, unless the
+    chunk has every row of the call."""
+    call, labels, ends = _STOPPED[which]
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((60, 3))
+    y = x + rng.standard_normal((60, 3))
+    with warnings.catch_warnings(), pytest.raises(ValueError, match=(
+            rf'^The estimate of {labels} cannot be made\. The Gaussian estimator needs more rows than .*{ends}')):
+        warnings.simplefilter('ignore')
+        call(x, y, estimator=nmi.Estimator('gaussian'), n_workers=n_workers, seed=0, show_progress=False)
+
+
+def test_the_error_of_a_call_of_one_estimate_names_no_label():
+    """A call of one estimate has no label, so the message is the one of the estimator."""
+    x = np.random.default_rng(0).standard_normal((5, 6))
+    with pytest.raises(ValueError, match=r'^The Gaussian estimator needs more rows than .* It got 5 rows'):
+        nmi.mi(x[:, :3], x[:, 3:], estimator=nmi.Estimator('gaussian'), seed=0, show_progress=False)

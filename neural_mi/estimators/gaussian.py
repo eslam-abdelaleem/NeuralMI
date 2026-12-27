@@ -23,6 +23,7 @@ import numpy as np
 
 from neural_mi.data.arrays import rows_of_a_direct_call
 from neural_mi.defaults import default_of
+from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import user_stacklevel
 from neural_mi.places import check_options
 from neural_mi.transforms import columns_without_variance
@@ -71,7 +72,7 @@ def _channels(*widths: int):
 def _check_rows(n_rows: int, dimension: int, warn_rows_per_dimension_below: float) -> None:
     """Refuse rows that are not more numerous than the dimensions of a row, and warn about too few rows."""
     if n_rows <= dimension:
-        raise ValueError(
+        raise InsufficientDataError(
             f"The Gaussian estimator needs more rows than the dimensions of a row. It got {n_rows} "
             f"{'row' if n_rows == 1 else 'rows'} of {dimension} dimensions, so their covariance is singular and the "
             f"ridge alone would decide the value. "

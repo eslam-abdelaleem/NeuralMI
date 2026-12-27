@@ -508,13 +508,13 @@ class TestCreateDatasetDiagnostics:
     def test_a_kind_passed_as_a_signal_names_the_record(self):
         # create_dataset(x, 'continuous') lands the kind in the second signal. The message names the signal and
         # the record of a kind, rather than reporting an anonymous bad type from deeper down.
-        with pytest.raises(ValueError) as exc:
+        with pytest.raises(TypeError) as exc:
             create_dataset(np.random.randn(100, 2), 'continuous')
         msg = str(exc.value)
         assert "The signal `y` is the string 'continuous'" in msg and 'nmi.Continuous(data)' in msg
 
     def test_a_string_as_the_first_signal_is_caught_too(self):
-        with pytest.raises(ValueError, match="The signal `x` is the string"):
+        with pytest.raises(TypeError, match="The signal `x` is the string"):
             create_dataset('continuous', np.random.randn(100, 2))
 
     def test_legitimate_calls_are_unaffected(self):

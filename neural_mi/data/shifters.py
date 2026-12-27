@@ -40,6 +40,7 @@ from neural_mi.data.grid import samples_in
 from neural_mi.data.processors.categorical import category_width, encode_categories, relabel_categorical_data
 from neural_mi.data.rows import PHASES_KEY, Roles, kept_rows, pack
 from neural_mi.defaults import processor_setting
+from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import signal_name
 
 
@@ -101,7 +102,7 @@ class WindowShifter:
         if self.n_windows <= 0:
             moved = (f" at every shift from 0 to {max_shift} samples. Training(use_random_window_offset=True) draws "
                      f"such a shift within one step" if max_shift else "")
-            raise ValueError(
+            raise InsufficientDataError(
                 f"The {raw.shape[0]} samples of {signal} hold no window of {window_size} samples with a step of "
                 f"{step_size} samples{moved}. A shorter window_size or step_size gives windows."
             )
@@ -137,7 +138,7 @@ class RowPhaseShifter:
         n_rows = (x[0] if isinstance(x, tuple) else x).shape[0]
         self.n_windows = kept_rows(n_rows, {PHASES_KEY: self.phases})
         if self.n_windows <= 0:
-            raise ValueError(
+            raise InsufficientDataError(
                 f"The {n_rows} rows are too few to keep one row in every {self.phases} (stride={self.phases}) at "
                 f"every phase that Training(use_random_window_offset=True) draws. A shorter stride gives rows."
             )

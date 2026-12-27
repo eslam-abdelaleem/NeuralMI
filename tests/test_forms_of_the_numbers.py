@@ -272,12 +272,31 @@ class TestValuesThatAreNoNumbers:
 
     @pytest.mark.parametrize('name, call', [(name, call) for name, (_, call) in PLACES.items() if name in (
         'gaussian_mi', 'gaussian_cmi', 'ksg_mi', 'ksg_cmi')])
-    @pytest.mark.parametrize('data', [3.0, None, np.empty((0, 2)), np.empty((N, 0)), []], ids=str)
-    def test_a_direct_call_without_rows(self, name, call, data):
-        """The message says what the call needs and what it got."""
+    @pytest.mark.parametrize('kind, data', [
+        ('TypeError', 3.0), ('TypeError', None), ('TypeError', 'abc'), ('DataShapeError', np.array(3.0)),
+        ('InsufficientDataError', np.empty((0, 2))), ('InsufficientDataError', np.empty((N, 0))),
+        ('InsufficientDataError', [])], ids=str)
+    def test_a_direct_call_without_rows(self, name, call, kind, data):
+        """The message says what the call needs and what it got. A number, None and a text are no array. An array of a
+        single value has no axis of rows. An array without a row is too little data."""
         argument = 'z' if 'cmi' in name else 'x'
         assert _outcome(lambda: call(data)) == (
-            f"ValueError: `{argument}` must be an array of one or more rows. It is {data!r}.")
+            f"{kind}: `{argument}` must be an array of one or more rows. It is {data!r}.")
+
+    @pytest.mark.parametrize('name, call', [(name, call) for name, (_, call) in PLACES.items() if name in (
+        'gaussian_mi', 'gaussian_cmi', 'ksg_mi', 'ksg_cmi')])
+    def test_a_direct_call_with_rows_that_form_no_array_or_no_pairs(self, name, call):
+        """A list of parts with different shapes is no array of rows. Arguments with different numbers of rows give no
+        row for each observation."""
+        argument = 'z' if 'cmi' in name else 'x'
+        assert _outcome(lambda: call([X, X[:, :1]])) == (
+            f"DataShapeError: `{argument}` is a list of parts with different shapes, such as {X.shape} and "
+            f"{X[:, :1].shape}, so it has no rows. A signal has the shape (n_samples, n_channels).")
+        counts = {'x': N, 'y': N, **({'z': N} if 'cmi' in name else {}), argument: N - 1}
+        named = [f'`{key}` has {n}' for key, n in counts.items()]
+        assert _outcome(lambda: call(X[:-1])) == (
+            f"DataShapeError: Every argument must have the same number of rows, because one row of each is one "
+            f"observation. {', '.join(named[:-1])} and {named[-1]}.")
 
     def test_none_among_objects_is_a_missing_value(self):
         """``None`` among objects that are numbers reads as NaN. This test pins the message that counts it."""

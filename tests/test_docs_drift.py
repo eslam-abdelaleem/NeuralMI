@@ -379,16 +379,18 @@ def test_the_table_of_the_functions_is_built_from_their_signatures():
 _NOTES_FOLDER = re.compile(r'pla[n]/')
 _STAYS_ON_THE_DEVELOPMENT_BRANCH = re.compile(_NOTES_FOLDER.pattern + r'|IDEAS\.md$|CLAUDE\.md$|paper\.md$|paper\.bib$')
 _DEVELOPMENT_RECORD = '\n# Development record'
-# The words that point into the notes: a step (a capital letter and two digits), the folder of the notes, a review
-# of a phase and a choice made during the development. Each pattern is written so that it does not find itself in
-# this file, as `pla[n]/` does.
+# The words that point into the notes: a step (a capital letter and two digits), the folder of the notes, the file of
+# the rules or of the ideas, a review of a phase and a choice made during the development. Each pattern is written so
+# that it does not find itself in this file, as `pla[n]/` does.
 _DEVELOPMENT_WORDS = (r'\b[SXLREWTANPBCVFG]-[0-9]{2}\b|pla[n]/|of the pla[n],|step of the pla[n]|[Tt]he owner'
-                      r'|the review of phas[e]|Part [12]\b|\bphas[e] [A-Z]\b|\bphases [A-Z](?:, [A-Z])*,? (?:and|or) [A-Z]\b')
+                      r'|CLAUDE\.md|IDEAS\.md|the review of phas[e]|Part [12]\b|\bphas[e] [A-Z]\b'
+                      r'|\bphases [A-Z](?:, [A-Z])*,? (?:and|or) [A-Z]\b')
 # The probes of the third pass of the audit have names of one plain word. A stored output of a tutorial may name such
 # a file of its own, so the names of that folder are left out.
 _PROBES = re.compile(_NOTES_FOLDER.pattern + r'part2/established/probes_10dec/')
-# The check of the archives names the folder of the notes, because the archives leave it out.
-_NAMED_ON_PURPOSE = {'.github/workflows/tests.yml': 'left_out = ('}
+# The lines that name the notes because they leave them out of an archive or of a copy of the files of a user.
+_NAMED_ON_PURPOSE = {'.github/workflows/tests.yml': ('left_out = (', 'git rm ', 'rm -rf '),
+                     'MANIFEST.in': ('exclude ',)}
 
 
 def _tracked_files():
@@ -401,8 +403,7 @@ def _tracked_files():
 
 
 def _named_on_purpose(name, line):
-    start = _NAMED_ON_PURPOSE.get(name)
-    return start is not None and line.strip().startswith(start)
+    return line.strip().startswith(_NAMED_ON_PURPOSE.get(name, ()))
 
 
 def test_no_file_that_a_user_receives_names_the_notes_of_the_development():

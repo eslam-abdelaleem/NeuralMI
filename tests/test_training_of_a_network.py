@@ -346,6 +346,9 @@ class TestASplitThatLeavesNoRowToTrainOn:
         'transfer_entropy': lambda x, y, **settings: nmi.transfer_entropy(source=x, target=y, history_window=1, **settings),
         'coding_precision': lambda x, y, **settings: nmi.coding_precision(x, y, corruption_levels=[0.5], **settings),
     }
+    # The labels of the estimate that the error stops, for a call of several estimates.
+    STOPPED = {'mi of pairs': 'channel_x=0, channel_y=0', 'mi with the rigorous correction': 'n_chunks=1, chunk_id=0',
+               'conditional_mi': "term='mi_xw_y'", 'transfer_entropy': "term='mi_both_pasts_target_future'"}
 
     @staticmethod
     def _refusal(call, rows, **split):
@@ -363,8 +366,9 @@ class TestASplitThatLeavesNoRowToTrainOn:
         """Transfer entropy builds 14 rows from 15 samples with a history of one sample."""
         text, messages = self._refusal(self.CALLS[name], 15, train_fraction=0.05, split_method=split_method)
         rows = 14 if name == 'transfer_entropy' else 15
-        assert text == (f"Split(train_fraction=0.05) of {rows} rows is less than one row, so no row is left to train on. "
-                        f"A larger Split(train_fraction=...) or more data leaves training rows.")
+        named = f"The estimate of {self.STOPPED[name]} cannot be made. " if name in self.STOPPED else ''
+        assert text == (f"{named}Split(train_fraction=0.05) of {rows} rows is less than one row, so no row is left to "
+                        f"train on. A larger Split(train_fraction=...) or more data leaves training rows.")
         assert not any(self.NO_ROOM in message for message in messages)
 
     @pytest.mark.parametrize('split_method', ['blocked', 'random'])

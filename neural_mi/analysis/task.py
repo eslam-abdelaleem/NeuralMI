@@ -43,7 +43,8 @@ class Task:
     ``rows`` are the streams of a plan that the network reads (``TermRows``). ``settings`` are the resolved
     settings of its configuration with the values of its point of the grid. ``role`` and the repeat ``repeat_id``
     give the seed of its network (neural_mi/seeds.py). ``labels`` tell its network apart from the other networks
-    of the call. They name the file of a saved network and a network that fails to train.
+    of the call. They name the file of a saved network, a network that fails to train and an estimate that stops the
+    call.
     ``term`` marks a term of a quantity of several terms, whose X encoder has one branch for each part of X.
     ``keep_trained`` returns the record of the training run with the trainer under ``TRAINED_KEY``, for
     ``coding_precision()``.
@@ -145,8 +146,18 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     The parts run in order: the seeds, the rows, the sizes of the inputs, then the network, its training and its
     result (:func:`_train`). A task whose estimator trains no network (``nmi.Estimator('ksg')``) returns its estimate
     after the sizes (:func:`_without_network`). A network whose training stops with a ``TrainingError`` is recorded
-    as failed (:func:`_failed`), and the call goes on with its other networks. Any other exception stops the call.
+    as failed (:func:`_failed`), and the call goes on with its other networks. Any other exception stops the call. The
+    message of a ``ValueError`` then names the estimate that it stops (:func:`_name_the_estimate`).
     """
+    try:
+        return _run(task)
+    except ValueError as error:
+        _name_the_estimate(task, error)
+        raise
+
+
+def _run(task: Task) -> Dict[str, Any]:
+    """The parts of :func:`run_training_task`."""
     settings = task.settings
     task_seed, shift_seed = _seed_generators(task)
     device = get_device(settings.get('device'))
@@ -473,6 +484,22 @@ def _trainer(critic, decoder_x, decoder_y, settings: Dict[str, Any], device, tas
     )
 
 
+def _labels(task: Task) -> str:
+    """The labels that tell a task apart within its call (``Task.labels``), as a message names them."""
+    return ', '.join(f"{name}={value!r}" for name, value in task.labels.items())
+
+
+def _name_the_estimate(task: Task, error: ValueError) -> None:
+    """Put the labels of the task in front of the message of ``error``, so that the message says which estimate of
+    the call it stops. A chunk of a ladder has fewer rows than the call, so the message of a chunk names the setting
+    that gives it more rows. A call of one estimate has no label, so its message stays as it is."""
+    if not task.labels:
+        return
+    advice = (" Smaller values of Rigorous(n_chunks=...) give each chunk more rows."
+              if task.labels.get('n_chunks', 1) > 1 else '')
+    error.args = (f"The estimate of {_labels(task)} cannot be made. {error}{advice}",)
+
+
 def _failed(task: Task, error: TrainingError, dataset, rows) -> Dict[str, Any]:
     """The result of a network whose training stopped with ``error``: NaN as its ``train_mi``, with the message of
     the error as ``training_error``.
@@ -481,7 +508,7 @@ def _failed(task: Task, error: TrainingError, dataset, rows) -> Dict[str, Any]:
     apart within its call (``Task.labels``) and gives the cause. A summary over repeats counts the network as
     failed, and a ladder leaves its rung out.
     """
-    labels = ', '.join(f"{name}={value!r}" for name, value in task.labels.items())
+    labels = _labels(task)
     named = f"The network of {labels}" if labels else "The network"
     warnings.warn(
         f"{named} failed to train. {error} Its result records train_mi as NaN and the message as "

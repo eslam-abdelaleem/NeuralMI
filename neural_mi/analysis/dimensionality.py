@@ -28,6 +28,7 @@ from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.units import units_of
 from neural_mi.defaults import setting
 from neural_mi.estimators import has_log_n_ceiling
+from neural_mi.exceptions import InsufficientDataError
 from neural_mi.analysis.runner import Batch
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
@@ -250,9 +251,10 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
             raise ValueError(f"{by} pairs each sample of {signal_name('x')} with a later sample. Spike times have no "
                              "samples, so the lagged split needs a continuous signal or rows built already.")
         if lag >= len(x_data):
-            raise ValueError(wrong_value("dimensionality(temporal_lag=...)", lag,
-                                         f"shorter than the {len(x_data)} samples of {signal_name('x')}, so that the "
-                                         f"lagged split keeps a pair of samples"))
+            raise InsufficientDataError(wrong_value(
+                "dimensionality(temporal_lag=...)", lag,
+                f"shorter than the {len(x_data)} samples of {signal_name('x')}, so that the lagged split keeps a pair "
+                f"of samples"))
         x_a, x_b = x_data[:-lag, ...], x_data[lag:, ...]
         logger.info(f"The lagged split at dimensionality(temporal_lag={lag}) gives {x_a.shape[0]} pairs of "
                     f"samples.")
@@ -630,8 +632,8 @@ def dimensionality_steps(
               if channel_split_method == 'lagged' and y_data is None else '')
     check_training_rows(len(train_idx), n, setting(params, 'train_fraction'), lagged)
     if len(test_idx) == 0:
-        raise ValueError(f"The fits of dimensionality() read {n} {'row' if n == 1 else 'rows'}, too few to hold out "
-                         f"rows and to train on the others.{lagged}")
+        raise InsufficientDataError(f"The fits of dimensionality() read {n} {'row' if n == 1 else 'rows'}, too few to "
+                                    f"hold out rows and to train on the others.{lagged}")
     views = [(i, replace(a, data=ensure_cpu(a.data)), replace(b, data=ensure_cpu(b.data)),
               {**p, 'train_indices': train_idx, 'test_indices': test_idx})
              for i, (a, b, p) in enumerate(pairs)]

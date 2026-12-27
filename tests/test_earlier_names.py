@@ -181,6 +181,6 @@ def test_the_messages_say_signal_for_what_a_caller_passes():
 ], ids=['bias', 'embedding_net_x', 'embedding_net_y', 'embedding_net_x of hybrid', 'embedding_net',
         'sinc half_window_x'])
 def test_an_argument_of_a_class_or_function_is_not_accepted_under_its_earlier_name(build):
-    """A renamed argument keeps no alias (CLAUDE.md, the decisions on the library, 3)."""
+    """A renamed argument keeps no alias."""
     with pytest.raises(TypeError, match='unexpected keyword argument|missing .* required'):
         build(torch.nn.Linear(4, 4))

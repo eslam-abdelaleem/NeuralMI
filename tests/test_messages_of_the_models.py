@@ -76,8 +76,8 @@ def _halves(model, x=SERIES, **call):
 
 
 class TestTheRowsOfYAreHalvesOfXWithoutASignalY:
-    """CLAUDE.md, decision 1: the library refuses only what it cannot do. Without a signal Y, the rows of the Y side
-    are cut out of X, so the window of X gives them their time axis."""
+    """The library refuses only what it cannot do. Without a signal Y, the rows of the Y side are cut out of X, so the
+    window of X gives them their time axis."""
 
     def test_a_sequential_encoder_of_y_reads_the_window_of_x(self):
         halves = _halves({'encoder_y': 'gru'}, n_channel_splits=1, window_size=8)

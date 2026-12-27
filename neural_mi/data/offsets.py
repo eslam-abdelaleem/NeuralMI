@@ -24,13 +24,14 @@ import numpy as np
 import torch
 
 from neural_mi.config import SIGNALS
-from neural_mi.data.arrays import (float_tensor, plain_numbers, refuse_not_finite,
+from neural_mi.data.arrays import (float_tensor, plain_numbers, refuse_not_finite, refuse_uneven_parts,
                                    refuse_values_that_are_no_numbers)
 from neural_mi.data.create import prepared_rows
 from neural_mi.data.grid import PAUSE_TOLERANCE, whole_at_least
 from neural_mi.data.plan import (FilledRows, RowPlan, Stream, StreamDrop, refuse_no_axis, refuse_no_data,
-                                 refuse_spike_times, refuse_string, refuse_uneven_parts)
+                                 refuse_spike_times, refuse_string)
 from neural_mi.data.rows import RowGeometry, offset_rows
+from neural_mi.exceptions import DataShapeError, InsufficientDataError
 from neural_mi.messages import signal_name
 from neural_mi.places import check_value, listed_as, read_as, wrong_value
 
@@ -246,8 +247,8 @@ def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows'
         else:
             fix = (f"A row of the quantity spans {span} rows of the grid. No stretch of {streams} between two "
                    f"holes is that long.")
-        raise ValueError(f"No row of the quantity is left, because every row reads a row of the grid that has "
-                         f"no sample of its own in {streams}. {fix}")
+        raise InsufficientDataError(f"No row of the quantity is left, because every row reads a row of the grid that "
+                                    f"has no sample of its own in {streams}. {fix}")
     return positions
 
 
@@ -471,14 +472,14 @@ def _rows_by_offset(data: Dict[str, Any], groups: Dict[str, list], stride: int, 
         if t.ndim == 1:
             t = t.unsqueeze(-1)
         if t.ndim != 2:
-            raise ValueError(
+            raise DataShapeError(
                 f"The signal {signal_name(name)} has the shape {tuple(t.shape)}. Expected "
                 f"(n_samples, n_channels)."
             )
         tensors[name] = t
     lengths = {t.shape[0] for t in tensors.values()}
     if len(lengths) > 1:
-        raise ValueError(
+        raise DataShapeError(
             f"Every signal must have the same number of samples. "
             f"{listed_as([f'{signal_name(name)} has {len(t)}' for name, t in tensors.items()])}. "
             f"Cut them to a common length before building offsets."
@@ -496,7 +497,7 @@ def _rows_by_offset(data: Dict[str, Any], groups: Dict[str, list], stride: int, 
     start = -lo
     n_positions = total - hi - start
     if n_positions <= 0:
-        raise ValueError(
+        raise InsufficientDataError(
             f"The offsets{f' that {set_by} set' if set_by else ''} span {lo} to {hi} steps and leave no row in a "
             f"series of {total} steps. Shorter windows or a longer recording give rows."
         )

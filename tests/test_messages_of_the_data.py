@@ -18,6 +18,7 @@
 - The line of the data check gives a constant signal the scale 0.
 - A spec of another form is refused with the form of a spec.
 - The pairs of a conditional quantity read the third signal at the lag of the call.
+- A refusal for too little data and a refusal of a signal for its shape have the class that the page names.
 """
 import io
 import logging
@@ -31,6 +32,7 @@ import neural_mi as nmi
 from neural_mi.data import build_offset_arrays, create_dataset
 from neural_mi.data.shifters import GridShifter
 from neural_mi.defaults import AUGMENTATION_DEFAULTS
+from neural_mi.estimators import ksg_mi
 from neural_mi.places import class_place, function_place, grid_place, name_error
 from neural_mi.transforms import PCA
 from neural_mi.validation import DataValidator
@@ -501,11 +503,11 @@ class TestTheFormsOfASignal:
     ], ids=['no row', 'no channel', 'no sample in a row', 'an empty list', 'an empty tensor'])
     def test_a_signal_without_data(self, empty):
         text = "holds no data."
-        assert _refusal(lambda: nmi.mi(empty(), Y, **GAUSSIAN)) == ('ValueError', f"`x` {text}")
-        assert _refusal(lambda: create_dataset(empty())) == ('ValueError', f"`x` {text}")
-        assert _refusal(lambda: create_dataset(X, empty())) == ('ValueError', f"`y` {text}")
-        assert _refusal(lambda: create_dataset({'x': X, 'w': empty()})) == ('ValueError', f"`w` {text}")
-        assert _refusal(lambda: build_offset_arrays({'x': empty()}, SPEC)) == ('ValueError', f"`x` {text}")
+        assert _refusal(lambda: nmi.mi(empty(), Y, **GAUSSIAN)) == ('InsufficientDataError', f"`x` {text}")
+        assert _refusal(lambda: create_dataset(empty())) == ('InsufficientDataError', f"`x` {text}")
+        assert _refusal(lambda: create_dataset(X, empty())) == ('InsufficientDataError', f"`y` {text}")
+        assert _refusal(lambda: create_dataset({'x': X, 'w': empty()})) == ('InsufficientDataError', f"`w` {text}")
+        assert _refusal(lambda: build_offset_arrays({'x': empty()}, SPEC)) == ('InsufficientDataError', f"`x` {text}")
 
     @pytest.mark.parametrize('record', [
         lambda: nmi.Continuous(np.zeros((0, 2))), lambda: nmi.Continuous(np.zeros((400, 0))),
@@ -514,7 +516,7 @@ class TestTheFormsOfASignal:
     def test_a_record_without_data(self, record):
         for call in (lambda: nmi.mi(record(), nmi.Continuous(Y), window_size=5, **GAUSSIAN),
                      lambda: create_dataset(record(), window_size=5)):
-            assert _refusal(call) == ('ValueError', '`x` holds no data.')
+            assert _refusal(call) == ('InsufficientDataError', '`x` holds no data.')
 
     @pytest.mark.parametrize('thing, kind', [(None, 'NoneType'), (3.0, 'float'), ({1, 2}, 'set'), ({'a': 1}, 'dict')],
                              ids=['None', 'a number', 'a set', 'a dict'])
@@ -614,9 +616,9 @@ class TestTheFormsOfASignal:
         for call in (lambda: nmi.mi(record(UNEVEN), nmi.Continuous(Y), window_size=5, **GAUSSIAN),
                      lambda: create_dataset(record(UNEVEN), window_size=5)):
             assert _refusal(call) == (
-                'ValueError', f"The data of nmi.{record.__name__}() of `x` must be an array of shape (samples, "
-                              f"channels), or of shape (samples,) for one channel. It is a list of parts with "
-                              f"different shapes, such as (400, 2) and (400, 1).")
+                'DataShapeError', f"The data of nmi.{record.__name__}() of `x` must be an array of shape (samples, "
+                                  f"channels), or of shape (samples,) for one channel. It is a list of parts with "
+                                  f"different shapes, such as (400, 2) and (400, 1).")
 
     @pytest.mark.parametrize('call', [
         lambda v: nmi.mi(nmi.Categorical(v), nmi.Continuous(Y), window_size=5, **KSG),
@@ -908,3 +910,114 @@ class TestThePairsOfAConditionalQuantityUnderALag:
                  for i, j in zip(table['channel_x'], table['channel_y'])]
         assert table['p_value'].tolist() == [result.dataframe['p_value'].iloc[0] for result in alone]
         assert table['p_value'].min() == pytest.approx(0.05) and table['p_value'].max() > 0.05
+
+
+def _holes(every):
+    """The record of X without each sample at a multiple of ``every``."""
+    kept = np.arange(400) % every != 0
+    return nmi.Continuous(X[kept], timestamps=CLOCK[kept])
+
+
+def _later(shift):
+    """The record of the first 60 samples of Y, stamped ``shift`` later than those of X."""
+    return nmi.Continuous(Y[:60], timestamps=CLOCK[:60] + shift)
+
+
+class TestTheClassOfAnError:
+    """``reference/USING.md`` names ``nmi.DataShapeError`` for a shape that a processor cannot read and
+    ``nmi.InsufficientDataError`` for too little data for the request. A refusal for another reason is a plain
+    ``ValueError``. A script that catches ``ValueError`` catches all three."""
+
+    EARLY = nmi.Continuous(X[:60], timestamps=CLOCK[:60])
+    TOO_LITTLE = {
+        'an array without a row': (lambda: ksg_mi(X[:0], Y[:0]), 'must be an array of one or more rows'),
+        'a window beyond the signal': (lambda: nmi.mi(X[:8], Y[:8], window_size=20, **GAUSSIAN),
+                                       'hold no window of 20'),
+        'a window beyond the signal of create_dataset': (lambda: create_dataset(X[:8], window_size=20),
+                                                         'hold no window of 20'),
+        'a window beyond a signal at its own period': (
+            lambda: nmi.mi(nmi.Spikes([np.array([0.5, 2.0])], duration=5),
+                           nmi.Continuous(Y[:3], timestamps=[0.0, 1.0, 2.0]), window_size=4, **GAUSSIAN),
+            'A window takes 4 samples of the signal `y`'),
+        'a window beyond the shared stretch': (
+            lambda: nmi.mi(TestTheClassOfAnError.EARLY, _later(0.5), window_size=0.2, **GAUSSIAN),
+            'is shorter than one window'),
+        'no shared stretch': (lambda: nmi.mi(TestTheClassOfAnError.EARLY, _later(1.0), window_size=0.2, **GAUSSIAN),
+                              'share no stretch of time'),
+        'a hole in every window': (lambda: nmi.mi(_holes(5), Y, window_size=0.1, **GAUSSIAN), 'No window is left'),
+        'a lag beyond rows as given': (lambda: nmi.mi(X[:40], Y[:40], lag=40, **GAUSSIAN), 'hold no row with lag=40'),
+        'a lag beyond the last window': (lambda: nmi.mi(X[:40], Y[:40], lag=38, window_size=5, **GAUSSIAN),
+                                         'start at its sample 38'),
+        'offsets beyond the signal': (
+            lambda: nmi.transfer_entropy(source=X[:8], target=Y[:8], history_window=20, **GAUSSIAN),
+            'leave no row in a series of 8 steps'),
+        'a hole in every row over time': (
+            lambda: nmi.active_information_storage(_holes(5), history_window=10, **GAUSSIAN),
+            'No row of the quantity is left'),
+        'a stride beyond the rows': (
+            lambda: nmi.transfer_entropy(source=X[:20], target=Y[:20], history_window=1, stride=50, **GAUSSIAN),
+            'too few to keep one row in every 50'),
+        'as many dimensions as rows': (lambda: nmi.mi(X[:4], Y[:4], **GAUSSIAN), 'needs more rows than the dimensions'),
+        'as many neighbours as rows': (lambda: nmi.mi(X[:4], Y[:4], **KSG), 'KSG needs 4 neighbours for each row'),
+        'no training row': (lambda: nmi.mi(X[:1], Y[:1], **SMALL), 'no row is left to train on'),
+        'no training row of dimensionality': (lambda: nmi.dimensionality(X[:1], Y[:1], embedding_dims=[1], **SMALL),
+                                              'no row is left to train on'),
+        'a temporal_lag beyond the signal': (
+            lambda: nmi.dimensionality(X[:20], channel_split_method='lagged', temporal_lag=20, **SMALL),
+            'must be shorter than the 20 samples of `x`'),
+        'no room for a shift': (
+            lambda: nmi.mi(X[:9, :1], Y[:9, :1],
+                           permutation=nmi.Permutation(n_permutations=2, min_shift_fraction=0.45), **KSG),
+            'leaves no circular shift of the 9 samples'),
+        'a chunk as small as its dimensions': (lambda: nmi.mi(X[:20], Y[:20], rigorous=True, **GAUSSIAN),
+                                               'Smaller values of Rigorous(n_chunks=...)'),
+    }
+    SHAPES = {
+        'one value in a record': (lambda: create_dataset(nmi.Continuous(np.array(3.0)), window_size=5),
+                                  'It has the shape ()'),
+        'windows in a record': (lambda: nmi.mi(nmi.Continuous(np.zeros((400, 2, 5))), Y, window_size=5, **GAUSSIAN),
+                                'It has the shape (400, 2, 5)'),
+        'spike times in a record of a signal': (lambda: create_dataset(nmi.Continuous(SPIKES + [CLOCK]), window_size=5),
+                                                'is a list of arrays of different lengths'),
+        'an array in a record of spikes': (lambda: create_dataset(nmi.Spikes(X), window_size=5),
+                                           'must be a list with one 1-D array of spike times for each neuron'),
+        'windows in build_offset_arrays': (lambda: build_offset_arrays({'x': np.zeros((400, 2, 5))}, SPEC),
+                                           'Expected (n_samples, n_channels)'),
+        'windows in a function over time': (
+            lambda: nmi.transfer_entropy(source=np.zeros((400, 2, 5)), target=Y, history_window=1, **GAUSSIAN),
+            'builds its rows from (n_samples, n_channels) series'),
+        'signals of different lengths': (lambda: nmi.mi(X[:50], Y[:40], **GAUSSIAN), 'differ in their number of rows'),
+        'series of different lengths': (lambda: build_offset_arrays({'x': X[:50], 'y': Y[:40]}, SPEC),
+                                        'must have the same number of samples'),
+        'time stamps of two axes': (lambda: create_dataset(nmi.Continuous(X, timestamps=X), window_size=5),
+                                    'must give one time for each sample'),
+        'a time stamp too few': (lambda: create_dataset(nmi.Continuous(X, timestamps=CLOCK[1:]), window_size=5),
+                                 'has 400 samples and 399 time stamps'),
+        'a single value in a direct call': (lambda: ksg_mi(np.array(3.0), Y), 'must be an array of one or more rows'),
+        'parts of different shapes in a direct call': (lambda: ksg_mi([X, Y[:, :1]], Y),
+                                                       'is a list of parts with different shapes'),
+        'different numbers of rows in a direct call': (lambda: ksg_mi(X[:300], Y), 'must have the same number of rows'),
+    }
+    ANOTHER_REASON = {
+        'gaps that cover the rows': (
+            lambda: nmi.mi(X, Y, split=nmi.Split(split_method='blocked', split_gap_fraction=10.0), **SMALL),
+            'The gaps and the blocks cover all 400 rows'),
+        'one channel for two halves': (lambda: nmi.dimensionality(X[:, :1], **SMALL), 'needs at least 2 channels'),
+        'a record without a signal': (lambda: create_dataset(nmi.Continuous(None), window_size=5), 'holds no data'),
+        'no lag': (lambda: nmi.mi(X, Y, lag=[], **GAUSSIAN), 'lag is an empty list'),
+        'windows beside a window_size': (lambda: nmi.mi(ROWS, Y, window_size=5, **GAUSSIAN),
+                                         'cannot share a call with a signal that a window cuts'),
+    }
+
+    @pytest.mark.filterwarnings('ignore')
+    @pytest.mark.parametrize('kind, name', [
+        (kind, name) for kind, calls in (('InsufficientDataError', TOO_LITTLE), ('DataShapeError', SHAPES),
+                                         ('ValueError', ANOTHER_REASON)) for name in calls])
+    def test_the_class_of_a_refusal(self, kind, name):
+        call, text = {**self.TOO_LITTLE, **self.SHAPES, **self.ANOTHER_REASON}[name]
+        raised, message = _refusal(call)
+        assert text in message and raised == kind
+
+    @pytest.mark.parametrize('kind', [nmi.InsufficientDataError, nmi.DataShapeError])
+    def test_both_classes_are_a_ValueError_of_the_library(self, kind):
+        assert issubclass(kind, ValueError) and issubclass(kind, nmi.NeuralMIError)
