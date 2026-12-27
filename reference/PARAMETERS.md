@@ -37,7 +37,7 @@ The arguments of `nmi.mi(x, y, ...)` beside its two signals and the groups of se
 | `warn_networks_above` | `100` | The call warns when it trains more networks than this. The number grows with the configurations and repeats, the lags or pairs, the terms of the quantity, the rungs of the gamma ladder, the directions of transfer entropy and the trials of a permutation test. An estimator that trains nothing adds no network. The log gives the number for every call. |
 | `seed` | `None` | Seed for Python, NumPy and PyTorch. Each network seeds itself from it, from its repeat (`repeat_id`) and from its role in the estimate, but not from its place in a grid. Every configuration runs a given repeat from the same seeds. A seeded call gives the same result at any `n_workers`. Without a seed, one is drawn from NumPy's global state and recorded in `Results.settings['seed']`. |
 | `verbose` | `None` | `True` logs informational messages for the call and `False` only warnings and errors. `None` keeps the level set by `nmi.set_verbosity()`. |
-| `show_progress` | `True` | Show progress bars. |
+| `show_progress` | `True` | Show progress bars: one for the list of the trainings and one for the epochs of each training. A training that runs in a worker (`n_workers`) shows no bar. |
 | `device` | `None` | Compute device, `'cpu'`, `'cuda'` or `'mps'`. `None` trains on the CPU unless a GPU, timed on the call's first network, is clearly faster ([USING.md](USING.md#speed-memory-and-logging)). |
 | `permutation` | `False` | Test every row of the result against a null built by rerunning the call with X moved in time, and add a `p_value` column. `True` takes the settings of `Permutation` at their defaults, and `permutation=Permutation(...)` sets them. A dict in place of the object stops the call and shows the object to write. |
 
@@ -276,7 +276,7 @@ These settings are the fit of the rigorous correction. A call asks for the corre
 | `max_fit_curvature_t` | `2.0` | The t-statistic of the quadratic term below which the ladder counts as linear. |
 | `min_fit_points` | `5` | Fewest $\gamma$ values a reliable fit may use. |
 | `confidence_level` | `0.68` | Confidence level of `estimate_error`. |
-| `warn_residual_above` | `2.5` | Largest studentised residual before `has_large_residual` is set. |
+| `warn_residual_above` | `2.5` | Largest studentised residual before `has_large_residual` is set. The flag does not enter `is_reliable`, because the largest of many residuals often lies above the threshold for a valid fit. It did so in 374 of 1000 simulated valid ladders of 15 rungs and in 657 of 1000 with 55 rungs. |
 | `warn_leverage_above` | `0.2` | Largest relative shift of the intercept when the $\gamma = 1$ points are left out before `has_high_leverage` is set. |
 | `max_failed_fraction` | `0.5` | The fit leaves out a value of $\gamma$, with all its rungs, when the rungs that produced nothing or did not resolve make up this share of its rungs or more. |
 | `chunk_method` | `None` | Cut chunks as contiguous stretches (`'blocked'`) or random subsets (`'random'`). `None` cuts contiguous chunks from rows in time order (windows a processor cut, the rows of a quantity over time, the histories of transfer entropy) and random subsets from other rows. |

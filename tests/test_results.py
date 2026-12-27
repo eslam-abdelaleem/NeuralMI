@@ -578,12 +578,18 @@ class TestTheSummaryOfThePairs:
         pairs = [(i, j) for i in range(3) for j in range(3)]
         assert "  MI matrix   : 3 × 3, range 0.1000 to 0.6000 bits\n" in _summary(_pairs(matrix, pairs, (3, 3)), capsys)
 
-    def test_the_entries_that_a_list_of_pairs_leaves_at_0_count(self, capsys):
-        """reference/USING.md says of a list of pairs that the other entries of the matrix stay 0. The figure of
-        the matrix writes them, and the range covers them."""
+    def test_the_entries_that_a_list_of_pairs_leaves_at_0_do_not_count(self, capsys):
+        """reference/USING.md says of a list of pairs that the other entries of the matrix stay 0. They are no
+        estimates, so the range leaves them out."""
         matrix = np.zeros((3, 3))
         matrix[0, 0] = 0.5821
-        assert "  MI matrix   : 3 × 3, range 0.0000 to 0.5821 bits\n" in _summary(_pairs(matrix, [(0, 0)], (3, 3)), capsys)
+        out = _summary(_pairs(matrix, [(0, 0)], (3, 3)), capsys)
+        assert "  MI matrix   : 3 × 3, range 0.5821 to 0.5821 bits\n" in out
+
+    def test_an_estimate_of_0_counts(self, capsys):
+        matrix = [[0.4, 0.0], [0.3, 0.2]]
+        out = _summary(_pairs(matrix, [(0, 0), (0, 1)], (2, 2)), capsys)
+        assert "  MI matrix   : 2 × 2, range 0.0000 to 0.4000 bits\n" in out
 
     def test_the_range_is_in_the_units_of_the_result(self, capsys):
         out = _summary(rf.pairwise(np.array(self.ONE_SIGNAL), units='nats'), capsys)

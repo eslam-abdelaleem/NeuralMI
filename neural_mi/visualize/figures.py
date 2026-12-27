@@ -266,22 +266,42 @@ def _draw_precision(result, ax, panel):
     return ax, False
 
 
+def _one_value_for_both_orders(entry: Dict[str, Any], frame, first: str) -> bool:
+    """Whether the value of a pair (i, j) stands in both cells [i, j] and [j, i] of the matrix of the pairs
+    (analysis.pairwise.produce_pairwise). It does for the pairs of one signal when the order of a pair makes no
+    difference. The order makes a difference for a quantity from a source to a target and under a lag other than 0.
+    ``entry`` gives one number of channels for the pairs of one signal and two for the pairs of two signals.
+    ``frame`` contains the rows of the configuration in ``dataframe``, and ``first`` is the column of the first channel
+    of a pair."""
+    lagged = 'lag' in frame and (frame['lag'] != 0).any()
+    return np.ndim(entry.get('n_channels')) == 0 and first != 'channel_source' and not lagged
+
+
 def cells_without_estimate(matrix: np.ndarray, entry: Dict[str, Any], frame, first: str, second: str) -> np.ndarray:
-    """The cells of the matrix of the pairs that hold no estimate, as a mask. The figure of the matrix leaves them
+    """The cells of the matrix of the pairs without an estimate, as a mask. The figure of the matrix leaves them
     empty and the summary of the result leaves them out of its range.
 
-    The pairs of one signal hold no estimate of a channel with itself, so the cells of the diagonal hold none. The
-    entry gives one number of channels for the pairs of one signal and two for the pairs of two signals
-    (analysis.pairwise.produce_pairwise). A cell of the diagonal holds an estimate where the rows hold its pair, as
-    the pair of a channel with itself under a lag. ``frame`` holds the rows of the configuration in ``dataframe``,
-    and ``first`` and ``second`` are the columns of the two channels of a pair.
+    ``frame`` contains the rows of the configuration in ``dataframe``, and ``first`` and ``second`` are the columns of
+    the two channels of a pair. The row of a pair (i, j) says that the cell [i, j] has an estimate. In a matrix of the
+    pairs of one signal the cell [j, i] has one as well in two cases. A call with ``both_directions`` wrote the
+    estimate of the reverse direction there. A call in which the order of a pair makes no difference wrote the value
+    of the pair to both cells (:func:`_one_value_for_both_orders`). A cell is NaN where every repeat of its pair
+    failed.
+
+    The mask does not read a 0 of the matrix, because an estimate can be 0 and a cell without an estimate is 0. A
+    result without a ``dataframe`` does not name its pairs. Its mask gives the cells that are NaN and the diagonal of
+    the pairs of one signal.
     """
-    mask = np.zeros_like(matrix, dtype=bool)
-    if np.ndim(entry.get('n_channels')) == 0:
-        estimated = set() if frame is None else {int(i) for i, j in zip(frame[first], frame[second]) if i == j}
-        for i in range(min(matrix.shape)):
-            mask[i, i] = i not in estimated
-    return mask
+    one_signal = np.ndim(entry.get('n_channels')) == 0
+    if frame is None:
+        return np.isnan(matrix) | (np.eye(*matrix.shape, dtype=bool) & one_signal)
+    both_cells = one_signal and ('estimate_reverse_mean' in frame or _one_value_for_both_orders(entry, frame, first))
+    mask = np.ones(matrix.shape, dtype=bool)
+    for i, j in zip(frame[first].astype(int), frame[second].astype(int)):
+        mask[i, j] = False
+        if both_cells:
+            mask[j, i] = False
+    return mask | np.isnan(matrix)
 
 
 def _draw_matrix(result, ax, panel):
@@ -299,26 +319,27 @@ def _draw_matrix(result, ax, panel):
         if figsize is None:
             figsize = (max(4, n_cols * 0.65 + 1.2), max(3, n_rows * 0.65 + 1.0))
         _, ax = plt.subplots(1, 1, figsize=figsize)
-    symmetric = n_rows == n_cols and np.allclose(matrix, matrix.T, equal_nan=True)
     # The first channel of a pair is a row of the matrix and the second a column, under the names that the view of
     # the configuration gives (pair_keys).
     first, second = panel.view['axis']
     names_of_rows = entry.get(channel_names_key(first)) or [str(i) for i in range(n_rows)]
     names_of_columns = entry.get(channel_names_key(second)) or [str(i) for i in range(n_cols)]
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid] if result.dataframe is not None else None
-    # The cells of the diagonal of the pairs of one signal stay empty where the result holds no estimate for them.
     mask = cells_without_estimate(matrix, entry, frame, first, second)
     # With the rigorous correction each cell also gives the half-width of the fit of its pair. The cell of a
-    # reverse direction gives the half-width of the fit of that direction.
+    # reverse direction gives the half-width of the fit of that direction. Two estimates of 0 are the values of two
+    # directions as well, so the values of the matrix do not say which of the two cases a cell is.
     errors = None
     if frame is not None and fit_errors(result, frame):
         errors = np.full(matrix.shape, np.nan)
+        both_orders = _one_value_for_both_orders(entry, frame, first)
         for _, row in frame.iterrows():
-            errors[int(row[first]), int(row[second])] = row['estimate_error']
-            if symmetric:
-                errors[int(row[second]), int(row[first])] = row['estimate_error']
+            i, j = int(row[first]), int(row[second])
+            errors[i, j] = row['estimate_error']
+            if both_orders:
+                errors[j, i] = row['estimate_error']
             elif finite(row.get('estimate_reverse_error')):
-                errors[int(row[second]), int(row[first])] = row['estimate_reverse_error']
+                errors[j, i] = row['estimate_reverse_error']
     _plot._heatmap(ax, matrix, mask=mask, fmt=fmt, cmap=cmap, xticklabels=names_of_columns,
                    yticklabels=names_of_rows,
              cbar_label=f'MI ({units})', errors=errors, **kwargs)

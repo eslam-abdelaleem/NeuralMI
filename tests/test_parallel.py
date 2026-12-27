@@ -167,6 +167,23 @@ class TestTheValuesOfAList:
         np.testing.assert_allclose(together.repeats['estimate'], alone.repeats['estimate'], rtol=1e-5)
 
 
+@pytest.mark.parametrize('n_workers, shows', [(1, True), (2, False)])
+def test_a_training_shows_its_bar_only_in_the_process_of_the_call(capfd, n_workers, shows):
+    """The workers of a pool write to one line of the terminal. A call with several workers shows the bar of its list
+    there and no bar of a training. A call with one worker shows both."""
+    import warnings
+    import numpy as np
+    import neural_mi as nmi
+    x = np.random.default_rng(0).standard_normal((200, 2))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = nmi.mi(x, x, n_repeats=2, n_workers=n_workers, training=nmi.Training(max_epochs=2), seed=0,
+                        model=nmi.Model(hidden_dim=8, embedding_dim=2), device='cpu', show_progress=True, verbose=False)
+    written = capfd.readouterr().err
+    assert 'MI: 100%' in written and ('Training:' in written) is shows
+    assert result.settings['show_progress'] is True and len(result.repeats) == 2
+
+
 _TRAINED_CALLS = """\
 import numpy as np
 import neural_mi as nmi

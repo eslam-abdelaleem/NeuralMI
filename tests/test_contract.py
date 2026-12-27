@@ -309,3 +309,77 @@ def test_a_grid_over_the_method_of_the_split_names_its_column():
         warnings.simplefilter('ignore')
         result = nmi.mi(x, y, sweep_grid={'split_method': ['blocked', 'random']}, **{**_COMMON, 'split': None})
     assert result.dataframe['split_method'].tolist() == ['blocked', 'random']
+
+
+@pytest.mark.parametrize('analysis', ANALYSES)
+def test_every_analysis_gives_the_none_of_a_grid_as_none(analysis):
+    """``norm_layer`` is the last key of the grid, so the even configurations have its first value."""
+    x, y, w = _data()
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = _call(analysis, x, y, w, sweep_grid={'norm_layer': [None, 'layer']}, **_COMMON,
+                       **_analysis_kwargs(analysis, w))
+    for table in (result.dataframe, result.repeats):
+        assert table['norm_layer'].tolist() == [('layer' if cid % 2 else None) for cid in table['config_id']]
+
+
+class TestAColumnOfASweptKeyHasTheValuesOfTheCaller:
+    """The column of a swept key has the values of the grid in ``dataframe`` and in ``repeats``, a None among them. A
+    list of widths is a tuple there. The other columns of a result keep the types of their numbers."""
+
+    @staticmethod
+    def _run(grid, n_repeats=1):
+        x, y, _ = _data()
+        settings = {**_COMMON, 'model': Model(critic='hybrid', embedding_dim=4, hidden_dim=8, n_layers=1)}
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            return nmi.mi(x, y, sweep_grid=grid, n_repeats=n_repeats, **settings)
+
+    @staticmethod
+    def _written(result, key):
+        """The values of the key in both tables. ``repr`` tells 2 from 2.0, True from 1.0 and None from NaN."""
+        repeats = result.repeats[result.repeats['repeat_id'] == 0]
+        return {repr(table[key].tolist()) for table in (result.dataframe, repeats)}
+
+    @pytest.mark.parametrize('n_repeats', [1, 2])
+    @pytest.mark.parametrize('key, values', [
+        ('norm_layer', [None, 'layer']), ('norm_layer', ['layer', None]), ('norm_layer', [None]),
+        ('use_bias', [None, True, False]), ('n_layers_head', [None, 2]), ('n_layers_head', [None]),
+        ('max_gradient_norm', [None, 0.5]), ('hidden_dim_head', [None, [6, 4], 5]),
+    ], ids=repr)
+    def test_text_numbers_and_tuples_beside_none(self, key, values, n_repeats, tmp_path):
+        result = self._run({key: values}, n_repeats)
+        loaded = nmi.Results.load(result.save(str(tmp_path / 'result.pkl')))
+        held = [tuple(value) if isinstance(value, list) else value for value in values]
+        assert self._written(result, key) == self._written(loaded, key) == {repr(held)}
+        assert len(result.repeats) == n_repeats * len(values) and (result.dataframe['n_repeats'] == n_repeats).all()
+        assert repr([row[key] for row in result.to_dict()['dataframe']]) == repr(values)
+        assert set(map(repr, result.best[key])) <= set(map(repr, held))
+
+    @pytest.mark.parametrize('grid', [
+        {'use_input_scaling': [None, True]},
+        {'use_input_scaling': [None, True], 'norm_layer': ['layer', None]},
+        {'norm_layer': [None, 'layer'], 'use_input_scaling': [None]},
+        {'n_layers_head': [None, 1], 'norm_layer': ['layer', None], 'embedding_dim': [2, 3]},
+    ], ids=lambda grid: ', '.join(grid))
+    def test_several_keys_and_a_key_that_changes_the_preparation(self, grid):
+        """A grid over ``use_input_scaling`` prepares the data once for each value and merges the results."""
+        result = self._run(grid)
+        configurations = list(itertools.product(*grid.values()))
+        for at, key in enumerate(grid):
+            assert self._written(result, key) == {repr([values[at] for values in configurations])}
+
+    def test_a_column_without_none_and_the_columns_of_the_results_keep_their_types(self):
+        result = self._run({'norm_layer': [None, 'layer'], 'embedding_dim': [2, 3], 'dropout': [0, 0.5]})
+        for table in (result.dataframe, result.repeats):
+            assert table['embedding_dim'].dtype == int and table['dropout'].dtype == float
+        for name in ('estimate_mean', 'estimate_std', 'test_mi_mean'):
+            assert result.dataframe[name].dtype == float
+        assert {result.dataframe[name].dtype for name in ('n_repeats', 'n_failed_repeats')} == {np.dtype(int)}
+        assert {result.repeats[name].dtype for name in ('best_epoch', 'test_eval_rows')} == {np.dtype(int)}
+
+    def test_a_setting_that_a_network_reports_resolved_keeps_the_number_of_the_result(self):
+        """``train_eval_rows=None`` scores as many training rows as fit. The column gives this number."""
+        result = self._run({'train_eval_rows': [None, 100]})
+        most, asked = result.dataframe['train_eval_rows']
+        assert most > asked == 100

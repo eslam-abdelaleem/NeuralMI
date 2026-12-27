@@ -14,19 +14,19 @@ import warnings
 import datetime
 import pickle
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional, Any, Dict, List
 import numpy as np
 from types import SimpleNamespace
 
 import pandas as pd
 import matplotlib.pyplot as plt
-from neural_mi.defaults import setting
+from neural_mi.defaults import BASE_PARAMS_SCHEMA, setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import Place, check_value, name_error
 from neural_mi.estimators import trains_network
 from neural_mi.training.epochs import band_floor
-from neural_mi.units import LN2
+from neural_mi.units import LN2, UNITS, is_information, mi_report_units
 from neural_mi.visualize.animate import animate_training
 from neural_mi.visualize.figures import (FIGURES, OVERLAYS, cells_without_estimate, finite, fit_errors, scalar,
                                          unreliable_reasons)
@@ -602,21 +602,24 @@ class Results:
             The configuration to draw with the figure of its analysis.
         **kwargs
             ``show``, ``units``, ``title``, ``figsize``, ``kind``, and anything
-            the underlying plot function accepts. A transfer entropy estimated
-            both ways takes ``direction_band`` (0.1 by default): its title
-            names the direction that dominates when the directionality index
-            lies more than this from zero. ``figsize`` is the size of a new
-            figure, so a call with ``ax`` does not read it. ``kind`` chooses
-            the figure over the swept keys, so the figure of one configuration
-            does not read it. ``direction_band`` belongs to the figure of the
-            two directions, so no other figure reads it. The call warns about
-            a keyword that its figure does not read. The matrix of the pairs
-            and the figures over the swept keys give every other keyword to
-            matplotlib. Every other figure stops at a keyword that it does not
-            read.
+            the underlying plot function accepts. ``units`` is the unit of the
+            figure, ``'bits'`` or ``'nats'``. Every value of information that
+            the figure draws or writes is converted to it. The result itself
+            does not change. A call without ``units`` draws the units of the
+            result. A transfer entropy estimated both ways takes
+            ``direction_band`` (0.1 by default): its title names the direction
+            that dominates when the directionality index lies more than this
+            from zero. ``figsize`` is the size of a new figure, so a call with
+            ``ax`` does not read it. ``kind`` chooses the figure over the swept
+            keys, so the figure of one configuration does not read it.
+            ``direction_band`` belongs to the figure of the two directions, so
+            no other figure reads it. The call warns about a keyword that its
+            figure does not read. The matrix of the pairs and the figures over
+            the swept keys give every other keyword to matplotlib. Every other
+            figure stops at a keyword that it does not read.
         """
         show = kwargs.pop('show', True)
-        units = kwargs.pop('units', setting(self.settings, 'units'))
+        units = self._units_of_a_figure(kwargs, 'plot()')
         # Every other keyword goes to the figure. A keyword near an argument of plot() is a misspelt argument.
         for keyword in kwargs:
             near = difflib.get_close_matches(keyword, ['config_id', 'ax', 'show', 'units'], n=1, cutoff=0.75)
@@ -642,7 +645,42 @@ class Results:
             elif figsize is not None:
                 # A figure that makes its own axes takes the size.
                 kwargs['figsize'] = figsize
-            return self._draw(ax, config_id, grouped if draw_grouped else [], units, show, kwargs)
+            return self._in_units(units)._draw(ax, config_id, grouped if draw_grouped else [], units, show, kwargs)
+
+    def _units_of_a_figure(self, kwargs: Dict[str, Any], call: str) -> str:
+        """Take ``units`` out of ``kwargs``, the keywords of ``call``. A call that leaves it unset draws the units of
+        this result."""
+        units = kwargs.pop('units', None)
+        if units is None:
+            return setting(self.settings, 'units')
+        check_value(call.replace('()', '(units=...)'), BASE_PARAMS_SCHEMA['units'], units, UNITS)
+        return units
+
+    def _in_units(self, units: str) -> 'Results':
+        """This result with every value of information in ``units``, for a figure. It is the result itself where these
+        are its units, and a copy otherwise. ``neural_mi/units.py`` names the fields that the copy converts."""
+        factor = mi_report_units(units=units)[0] / mi_report_units(self.settings)[0]
+        if factor == 1:
+            return self
+
+        def scaled(value):
+            if isinstance(value, dict):
+                return {key: scaled(entry) for key, entry in value.items()}
+            if isinstance(value, (list, tuple)):
+                return [scaled(entry) for entry in value]
+            return None if value is None else value * factor
+
+        def converted(value):
+            if isinstance(value, dict):
+                return {key: scaled(entry) if isinstance(key, str) and is_information(key) else converted(entry)
+                        for key, entry in value.items()}
+            if isinstance(value, pd.DataFrame):
+                return value.assign(**{name: value[name].map(scaled) for name in value if is_information(name)})
+            return value
+
+        return replace(self, settings={**self.settings, 'units': units}, estimate=scaled(self.estimate),
+                       dataframe=converted(self.dataframe), repeats=converted(self.repeats),
+                       details=converted(self.details))
 
     def _draw(self, ax: Optional[plt.Axes], config_id: Optional[int], grouped: List[str], units: str, show: bool,
               kwargs: Dict[str, Any]) -> plt.Axes:
@@ -733,11 +771,14 @@ class Results:
             Axes to draw into.
         **kwargs
             ``show``, ``figsize``, ``units`` and plot keyword arguments.
-            ``figsize`` is the size of a new figure, so a call with ``ax``
-            does not read it and warns. The overlay of curves over a swept
-            key gives its other keywords to matplotlib. The overlays of
-            training curves and of extrapolations stop at a keyword that they
-            do not read. The overlay of extrapolations reads ``title``.
+            ``units`` is the unit of the figure, as in :meth:`plot`. Every
+            result is drawn in this unit. A call without ``units`` takes the
+            units of the first result. ``figsize`` is the size of a new
+            figure, so a call with ``ax`` does not read it and warns. The
+            overlay of curves over a swept key gives its other keywords to
+            matplotlib. The overlays of training curves and of extrapolations
+            stop at a keyword that they do not read. The overlay of
+            extrapolations reads ``title``.
         """
         if not results_list:
             raise ValueError("results_list is empty.")
@@ -757,12 +798,12 @@ class Results:
 
         show = kwargs.pop('show', True)
         figsize = read_figsize(ax, kwargs, 'compare()')
-        units = kwargs.pop('units', setting(results_list[0].settings, 'units'))
+        units = results_list[0]._units_of_a_figure(kwargs, 'compare()')
         colours = [p['color'] for p in plt.rcParams['axes.prop_cycle']]
         with closed_on_error():
             if ax is None:
                 _, ax = plt.subplots(1, 1, figsize=figsize or (10, 6))
-            OVERLAYS[overlays[0]](results_list, labels, ax, colours, units, kwargs)
+            OVERLAYS[overlays[0]]([r._in_units(units) for r in results_list], labels, ax, colours, units, kwargs)
 
         if show:
             plt.tight_layout()

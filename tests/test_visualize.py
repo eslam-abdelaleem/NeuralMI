@@ -8,8 +8,11 @@ Covers:
   - conditional and transfer plots
   - Results.compare() for estimates
   - the rigorous plot's is_reliable=False annotation
+  - the units that a call of plot() or of compare() names
 """
+import functools
 import sys
+import warnings
 
 import pytest
 import pandas as pd
@@ -17,6 +20,8 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from matplotlib.collections import PathCollection, QuadMesh
+from matplotlib.ticker import FixedLocator
 from unittest.mock import patch
 
 from neural_mi.results import Results
@@ -846,14 +851,13 @@ def _pairs(matrix, pairs, n_channels, first='channel_x', second='channel_y', kin
 
 
 class TestTheHeatmapOfThePairsWritesEveryEstimate:
-    """A cell of the heatmap stays empty where the pairs of one signal hold no estimate of a channel with itself. The
-    figure reads which pairs these are from the result. It does not read them from the values of the matrix."""
+    """A cell of the heatmap stays empty where the result has no estimate for it. The figure reads which cells these
+    are from the rows of the result. It does not read them from the values of the matrix."""
 
-    def test_the_pairs_of_two_signals_keep_the_numbers_of_the_diagonal(self):
+    def test_a_list_of_pairs_of_two_signals_writes_the_listed_pairs(self):
         matrix = np.diag([0.5, 0.8, 0.0])
         ax = _pairs(matrix, [(0, 0), (1, 1)], (3, 3)).plot(show=False)
-        written = _written(ax)
-        assert written[(0, 0)] == '0.500' and written[(1, 1)] == '0.800' and len(written) == 9
+        assert _written(ax) == {(0, 0): '0.500', (1, 1): '0.800'}
         plt.close('all')
 
     def test_one_channel_against_one_channel_writes_its_estimate(self):
@@ -868,19 +872,49 @@ class TestTheHeatmapOfThePairsWritesEveryEstimate:
 
     @pytest.mark.parametrize('matrix', [[[0.0, 0.3, 0.2], [0.0, 0.0, 0.1], [0.0, 0.0, 0.0]], np.zeros((3, 3))],
                              ids=['values that differ in the two halves', 'values that are all zero'])
-    def test_the_diagonal_of_one_signal_is_empty_whatever_the_values_are(self, matrix):
-        """A transfer entropy in one direction fills one half of the matrix. Its diagonal holds no estimate, with
-        values that make the matrix symmetric and with values that do not."""
+    def test_one_direction_writes_one_half_whatever_the_values_are(self, matrix):
+        """A transfer entropy in one direction fills one half of the matrix. The other half and the diagonal are
+        empty, with values that make the matrix symmetric and with values that do not. An estimate of 0 is written."""
         result = _pairs(matrix, [(0, 1), (0, 2), (1, 2)], 3, 'channel_source', 'channel_target', 'transfer_entropy')
-        assert sorted(_written(result.plot(show=False))) == [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)]
+        assert _written(result.plot(show=False)) == {(i, j): f'{matrix[i][j]:.3f}' for i, j in ((0, 1), (0, 2), (1, 2))}
+        plt.close('all')
+
+    def test_a_result_without_its_table_writes_every_cell_but_the_diagonal_of_one_signal(self):
+        """The rows of ``dataframe`` name the pairs, so a result without them can leave out only the diagonal."""
+        entry = {'estimate_matrix': np.array([[0.0, 0.2], [0.2, 0.0]])}
+        for n_channels, cells in ((2, [(0, 1), (1, 0)]), ((2, 2), [(0, 0), (0, 1), (1, 0), (1, 1)])):
+            result = Results(details={0: {**entry, 'n_channels': n_channels}}, view=rf.pairwise(np.zeros((2, 2))).view)
+            assert sorted(_written(result.plot(show=False))) == cells
         plt.close('all')
 
     def test_a_channel_with_itself_under_a_lag_keeps_its_number(self):
-        """The pairs of one recording under a lag can hold a channel with itself. Its cell is written and the
+        """The pairs of one recording under a lag can contain a channel with itself. Its cell is written and the
         other cells of the diagonal stay empty."""
-        matrix = [[0.4, 0.1, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
-        written = _written(_pairs(matrix, [(0, 0), (0, 1)], 3).plot(show=False))
-        assert written[(0, 0)] == '0.400' and (1, 1) not in written and (2, 2) not in written
+        import neural_mi as nmi
+        x = np.random.default_rng(0).normal(size=(400, 3))
+        result = nmi.mi(x, pairwise=[(0, 0), (0, 1)], lag=1, estimator=nmi.Estimator('gaussian'), seed=0,
+                        show_progress=False, verbose=False)
+        assert sorted(_written(result.plot(show=False))) == [(0, 0), (0, 1)]
+        plt.close('all')
+
+    @pytest.mark.parametrize('rows', [
+        [{'channel_source': 0, 'channel_target': 1, 'estimate_error': 0.077, 'estimate_reverse': 0.0,
+          'estimate_reverse_error': 0.085}],
+        [{'channel_x': 0, 'channel_y': 1, 'lag': 2, 'estimate_error': 0.077},
+         {'channel_x': 1, 'channel_y': 0, 'lag': 2, 'estimate_error': 0.085}],
+    ], ids=['two directions', 'two orders under a lag'])
+    def test_the_two_orders_of_a_pair_keep_their_own_half_widths(self, rows):
+        """The two orders of a pair have a fit each. Both estimates can be 0, and each cell still gives the half-width
+        of its own fit."""
+        first, second = list(rows[0])[:2]
+        result = rf.make_results(
+            'pairwise', [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.0, **row} for row in rows],
+            axis_keys=(first, second), kind='transfer_entropy' if first == 'channel_source' else None, rigorous=True,
+            mean_cols=('estimate_reverse',), first_cols=('lag', 'estimate_error', 'estimate_reverse_error'),
+            details={0: {'estimate_matrix': np.zeros((2, 2)), 'n_channels': 2}})
+        texts = {(int(text.get_position()[1]), int(text.get_position()[0])): text.get_text().split('± ')[1]
+                 for text in result.plot(show=False).texts}
+        assert texts == {(0, 1): '0.077', (1, 0): '0.085'}
         plt.close('all')
 
     def test_a_call_with_listed_pairs_of_two_signals(self):
@@ -1090,7 +1124,8 @@ class TestAFigureReadsEveryKeywordOfItsCall:
 # The figures over the swept keys draw every kind of value, in one order
 # ---------------------------------------------------------------------------
 
-# The text of a setting without a value. pandas holds it in a column as NaN or as None.
+# The text of a setting without a value. The column of a result has None there. A column that pandas makes from a list
+# has NaN or None. That depends on the other values of the list and on the version of pandas.
 NO_VALUE = 'None'
 # The values of a swept key as a grid writes them, and the order in which a figure draws them. Values that can be
 # compared rise, with a missing value last. A width beside a list of widths keeps the order of the rows. A result
@@ -1171,8 +1206,8 @@ class TestTheFiguresOverTheSweptKeysDrawEveryKindOfValue:
         plt.close('all')
 
     def test_a_missing_value_in_a_column_of_objects_has_one_text_in_the_three_figures(self):
-        """A column of objects holds a missing value as None. pandas before its version 3 reads a column of names
-        with a missing value in this way. The line, the heatmap and the bars write the same text for the value."""
+        """The column of a result has None for a missing value. The line, the heatmap and the bars write the same text
+        for it."""
         frame = _frame_over([None, 'layer'], [4, 2])
         frame['key0'] = pd.Series([None, None, 'layer', 'layer'], dtype=object)
         assert frame['key0'][0] is None
@@ -1257,3 +1292,212 @@ class TestTheSettingsOfTSNE:
                                match=rf"takes no `{other}`.* It takes the number of iterations as `{taken}`"):
                 plot_embeddings(z, method='tsne', show=False, **{other: 300})
         plt.close('all')
+
+
+# ---------------------------------------------------------------------------
+# A figure draws the units that its call names
+# ---------------------------------------------------------------------------
+
+def _two_repeats_without_a_network(output, **settings):
+    """A result of two repeats with the values 1.0 and 1.4 bits and without a training curve."""
+    from neural_mi.units import LN2
+    rows = [{'config_id': 0, 'repeat_id': rid, 'estimate': value * (LN2 if output.units == 'nats' else 1.0)}
+            for rid, value in enumerate((1.0, 1.4))]
+    return rf.make_results('estimate', rows, units=output.units)
+
+
+def _calls_of_every_figure():
+    """A call for each kind of figure, with the options of ``plot()`` that choose the figure."""
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    shared = rng.standard_normal((400, 2))
+    x, y = shared + 0.5 * rng.standard_normal((400, 2)), shared + 0.5 * rng.standard_normal((400, 2))
+    w = shared[:, :1] + rng.standard_normal((400, 1))
+    net = dict(model=nmi.Model(hidden_dim=8, n_layers=1, embedding_dim=2),
+               training=nmi.Training(max_epochs=3, batch_size=64, learning_rate=3e-2))
+    variational = dict(model=nmi.Model(hidden_dim=8, n_layers=1, embedding_dim=2, use_variational=True),
+                       training=nmi.Training(max_epochs=40, batch_size=64, learning_rate=3e-2))
+    ksg = dict(estimator=nmi.Estimator('ksg'))
+    fit = dict(rigorous=nmi.Rigorous(n_chunks=range(1, 5), min_fit_points=2))
+    sweep = {'hidden_dim': [4, 8], 'embedding_dim': [2, 3]}
+    # The training MI beside the held-out curve, the peak of the smoothed curve and the conservative epoch.
+    marks = {'track_train_mi': [True], 'max_epochs': [40], 'peak_fraction': [0.9]}
+    # The second channel is the first channel one row later with noise.
+    driven = np.column_stack([x[:, 0], np.roll(x[:, 0], 1) + 0.5 * y[:, 1]])
+    of = functools.partial
+    rate = of(nmi.mi_rate, x, y, history_window=[0, 1], half_window_x=1, **ksg)
+    return {
+        'a training curve': (of(nmi.mi, x, y, **net), {}),
+        'a training curve with every mark': (of(nmi.mi, x, y, sweep_grid=marks, **net), {}),
+        'two training curves': (of(nmi.mi, x, y, n_repeats=2, **net), {}),
+        'a bar': (of(nmi.mi, x, y, **ksg), {}),
+        'a bar with an error': (_two_repeats_without_a_network, {}),
+        'a permutation test': (of(nmi.mi, x, y, permutation=nmi.Permutation(n_permutations=3), **ksg), {}),
+        'a ladder': (of(nmi.mi, x, y, **fit, **ksg), {}),
+        'two ladders of networks': (of(nmi.mi, x, y, n_repeats=2, **fit, **net), {}),
+        'a ladder of a difference': (of(nmi.conditional_mi, x, y, given=w, **fit, **ksg), {}),
+        'the terms of a conditional MI': (of(nmi.conditional_mi, x, y, given=w, **net), {}),
+        'the terms of a signed quantity': (of(nmi.interaction_information, x, y, w, **ksg), {}),
+        'two directions': (of(nmi.transfer_entropy, source=x, target=y, history_window=1, both_directions=True, **ksg),
+                           {}),
+        'the precision': (of(nmi.coding_precision, x, y, corruption_levels=[0.0, 0.5, 2.0], n_noise_draws=2,
+                             corruption_method='noise', **net), {}),
+        'the pairs': (of(nmi.mi, x, y, pairwise=[(0, 0), (0, 1)], **ksg), {}),
+        'the pairs with their errors': (of(nmi.transfer_entropy, driven, history_window=1, pairwise=True,
+                                           both_directions=True, **fit, **ksg), {}),
+        'the curve of dimensionality()': (of(nmi.dimensionality, np.hstack([x, y]), n_restarts=2, reference_dim=4,
+                                             embedding_dims=[1, 2], **net), {}),
+        'a line': (of(nmi.mi, x, y, sweep_grid={'hidden_dim': [4, 8]}, n_repeats=2, **net), {}),
+        'a line of fits': (of(nmi.mi, x, y, lag=[0, 1], **fit, **ksg), {}),
+        'a line over mi_weight': (of(nmi.mi, x, y, sweep_grid={'mi_weight': [10.0, 1000.0]}, **variational), {}),
+        'a line of another column': (of(nmi.transfer_entropy, source=x, target=y, history_window=[1, 2], **ksg),
+                                     {'mean_col': 'mi_target_past_target_future_mean'}),
+        'a heatmap': (of(nmi.mi, x, y, sweep_grid=sweep, **net), {}),
+        'bars': (of(nmi.mi, x, y, sweep_grid=sweep, n_repeats=2, **net), {'kind': 'bar'}),
+        'one configuration': (of(nmi.mi, x, y, sweep_grid=sweep, **net), {'config_id': 3}),
+        'a configuration without terms': (rate, {'config_id': 0}),
+        'a configuration with terms': (rate, {'config_id': 1}),
+    }
+
+
+_CALLS = _calls_of_every_figure()
+
+
+@functools.lru_cache(maxsize=None)
+def _in_bits_and_in_nats(which):
+    """The options of the figure ``which`` and the result of its call in bits and in nats. Both calls train the same
+    networks."""
+    import neural_mi as nmi
+    call, options = _CALLS[which]
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        return options, *(call(output=nmi.Output(units=units), seed=0, n_workers=1, show_progress=False, verbose=False)
+                          for units in ('bits', 'nats'))
+
+
+def _drawn(ax):
+    """What a figure draws: the numbers of its lines, points, bands, bars, cells and places of texts, and its texts."""
+    numbers, texts = [], []
+    for axes in ax.figure.axes:
+        numbers += [('line', line.get_xydata()) for line in axes.lines]
+        numbers += [('bar', [bar.get_x(), bar.get_width(), bar.get_y(), bar.get_height()]) for bar in axes.patches]
+        for drawn in axes.collections:
+            if isinstance(drawn, QuadMesh):
+                numbers.append(('cells', np.ma.filled(drawn.get_array(), np.nan)))
+            elif isinstance(drawn, PathCollection):
+                numbers.append(('points', drawn.get_offsets()))
+            else:
+                numbers += [('band', path.vertices) for path in drawn.get_paths()]
+        numbers += [('text', text.get_position()) for text in axes.texts]
+        legend = axes.get_legend()
+        texts += [text.get_text() for text in (*axes.texts, *(legend.get_texts() if legend else ()))]
+        texts += [axes.get_title(), axes.get_xlabel(), axes.get_ylabel()]
+        # A figure over the swept keys names their values at ticks that it sets. matplotlib sets the other ticks.
+        texts += [label.get_text() for axis in (axes.xaxis, axes.yaxis)
+                  if isinstance(axis.get_major_locator(), FixedLocator) for label in axis.get_ticklabels()]
+    plt.close(ax.figure)
+    return [(what, np.asarray(values, dtype=float)) for what, values in numbers], texts
+
+
+def _assert_same(figure, expected, rtol=1e-9):
+    assert figure[1] == expected[1]
+    assert [what for what, _ in figure[0]] == [what for what, _ in expected[0]]
+    for (what, values), (_, wanted) in zip(figure[0], expected[0]):
+        np.testing.assert_allclose(values, wanted, rtol=rtol, atol=rtol * 1e-3, err_msg=what)
+
+
+class TestAFigureDrawsTheUnitsThatItsCallNames:
+    """``units=`` of ``plot()`` and of ``compare()`` converts every value of information that the figure draws or
+    writes. The functions of neural_mi.visualize that take values write ``units`` beside them as they are."""
+
+    @pytest.mark.parametrize('which', list(_CALLS))
+    def test_the_figure_is_the_one_of_the_call_in_these_units(self, which):
+        options, bits, nats = _in_bits_and_in_nats(which)
+        in_bits, in_nats = (_drawn(result.plot(show=False, **options)) for result in (bits, nats))
+        assert any(text.endswith(('nats', 'nats)')) for text in in_nats[1]) and in_bits[1] != in_nats[1]
+        _assert_same(_drawn(bits.plot(units='nats', show=False, **options)), in_nats)
+        _assert_same(_drawn(nats.plot(units='bits', show=False, **options)), in_bits)
+
+    @pytest.mark.parametrize('which', list(_CALLS))
+    def test_the_result_stays_and_its_own_units_change_nothing(self, which):
+        options, bits, _ = _in_bits_and_in_nats(which)
+        before, record = _drawn(bits.plot(show=False, **options)), repr(bits.to_dict())
+        _drawn(bits.plot(units='nats', show=False, **options))
+        assert repr(bits.to_dict()) == record
+        _assert_same(_drawn(bits.plot(units='bits', show=False, **options)), before, rtol=0)
+
+    @pytest.mark.parametrize('which', list(_CALLS))
+    def test_the_list_of_the_fields_names_every_value_of_information(self, which):
+        """A value of information is LN2 times as large in nats as in bits, and every other number is the same. The
+        list of ``neural_mi/units.py`` names the first and leaves out the second."""
+        from neural_mi.units import LN2, is_information
+        _, bits, nats = _in_bits_and_in_nats(which)
+        checked = []
+
+        def check(name, value, other):
+            if isinstance(value, pd.DataFrame):
+                value, other = value.to_dict('list'), other.to_dict('list')
+            if isinstance(value, dict):
+                for key, entry in value.items():
+                    check(key if isinstance(key, str) else name, entry, other[key])
+            elif isinstance(value, (list, tuple, np.ndarray)):
+                for entry, other_entry in zip(value, other, strict=True):
+                    check(name, entry, other_entry)
+            elif isinstance(value, (int, float, np.number)) and not isinstance(value, bool) and np.isfinite(value):
+                assert other == pytest.approx(value * (LN2 if is_information(name) else 1), rel=1e-6), name
+                checked.append(name)
+
+        for table in ('dataframe', 'repeats', 'details'):
+            check(table, getattr(bits, table), getattr(nats, table))
+        assert {is_information(name) for name in checked} == {True, False}
+
+    def test_the_list_of_the_fields_names_every_term_of_a_quantity(self):
+        from neural_mi.analysis.quantity import QUANTITIES
+        from neural_mi.units import is_information
+        terms = {term.key for kind in QUANTITIES.values() if len(kind.terms) > 1 for term in kind.terms}
+        assert len(terms) > 5 and all(is_information(key) for key in terms)
+
+    def test_the_list_of_the_fields_names_no_setting(self):
+        from neural_mi.defaults import BASE_PARAMS_SCHEMA, PROCESSOR_PARAMS_SCHEMA
+        from neural_mi.units import is_information
+        assert not [key for key in (*BASE_PARAMS_SCHEMA, *PROCESSOR_PARAMS_SCHEMA) if is_information(key)]
+
+    @pytest.mark.parametrize('which', ['a training curve', 'a ladder', 'a line', 'a line of fits'])
+    def test_compare_draws_every_result_in_one_unit(self, which):
+        """The unit is the one that the call names, or else the one of the first result."""
+        _, bits, nats = _in_bits_and_in_nats(which)
+
+        def overlay(*results, **options):
+            return _drawn(Results.compare(list(results), show=False, **options))
+
+        in_bits, in_nats = overlay(bits, bits), overlay(nats, nats)
+        assert in_bits[1] != in_nats[1]
+        _assert_same(overlay(bits, nats), in_bits)
+        _assert_same(overlay(nats, bits), in_nats)
+        _assert_same(overlay(bits, nats, units='nats'), in_nats)
+        _assert_same(overlay(nats, bits, units='bits'), in_bits)
+
+    def test_units_left_unset_are_those_of_the_result(self):
+        """``units=None`` leaves the setting unset, as ``nmi.Output(units=None)`` does."""
+        _, bits, nats = _in_bits_and_in_nats('a training curve')
+        assert bits.plot(units=None, show=False).get_ylabel() == 'MI (bits)'
+        assert Results.compare([nats, bits], units=None, show=False).get_ylabel() == 'Test MI (nats)'
+        plt.close('all')
+
+    @pytest.mark.parametrize('value, error, text', [
+        ('bit', ValueError, "must be one of 'bits' or 'nats'. It is 'bit'. Did you mean 'bits'?"),
+        ('shannon', ValueError, "must be one of 'bits' or 'nats'. It is 'shannon'."),
+        (1, TypeError, "must be one of 'bits' or 'nats'. It is 1."),
+    ])
+    def test_an_unknown_unit_is_refused_as_output_refuses_it(self, value, error, text):
+        import neural_mi as nmi
+        _, bits, _ = _in_bits_and_in_nats('a training curve')
+        open_figures = plt.get_fignums()
+        x = np.zeros((9, 1))
+        for place, call in (('nmi.Output', lambda: nmi.mi(x, x, output=nmi.Output(units=value))),
+                            ('plot', lambda: bits.plot(units=value, show=False)),
+                            ('compare', lambda: Results.compare([bits, bits], units=value, show=False))):
+            with pytest.raises(error) as refused:
+                call()
+            assert str(refused.value) == f'{place}(units=...) {text}'
+        assert plt.get_fignums() == open_figures

@@ -77,8 +77,8 @@ def _colours(n):
 
 def value_text(value: Any) -> str:
     """The text of a value of a swept key in a figure and in the summary of a result. A missing value reads 'None', as
-    a grid writes it. In a column of a table it is None or NaN. The type of the column and the version of pandas
-    decide which."""
+    a grid writes it. The tables of a result contain None. A table that a caller made can contain NaN in its place,
+    because pandas writes NaN for a None among numbers or among texts."""
     return 'None' if pd.api.types.is_scalar(value) and pd.isna(value) else str(value)
 
 

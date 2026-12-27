@@ -44,10 +44,11 @@ from neural_mi.units import mi_report_units
 class Term:
     """One estimate I(X side; Y side) of a quantity.
 
-    ``key`` is its column in ``result.repeats``. ``sign`` is its sign in the combination. ``x`` names the streams
-    of the row plan on its X side, in the order in which the network reads them. ``y`` names the stream on its
-    Y side. ``label`` names the term in messages, and a figure shows it as ``I(label)``. Two terms with the same
-    key, sign and streams are the same estimate, whatever their labels.
+    ``key`` is its column in ``result.repeats``. The key of each term of a quantity of several terms starts with
+    ``mi_``, so that :func:`neural_mi.units.is_information` finds it. ``sign`` is its sign in the combination. ``x``
+    names the streams of the row plan on its X side, in the order in which the network reads them. ``y`` names the
+    stream on its Y side. ``label`` names the term in messages, and a figure shows it as ``I(label)``. Two terms with
+    the same key, sign and streams are the same estimate, whatever their labels.
     """
     key: str
     sign: int

@@ -57,7 +57,7 @@ neural_mi/
   repeats.py           repeated messages, shown once per call with a count
   messages.py          the logger, the warnings, the rule that separates them and whether the process is a worker
   seeds.py             every seed of a call, from its seed, the repeat and the role
-  units.py             the one conversion between nats and bits
+  units.py             the one conversion between nats and bits, and the fields of a result in units of information
   devices.py           the devices: of a training, of the rows and the GPU of the machine with its memory
   exceptions.py        the exceptions of the library and its warning categories
   analysis/
@@ -116,6 +116,7 @@ Each concept has one home. A change of the concept is a change of its home.
 | the names that a user can pass | one table for each kind: `ENCODERS`, `CRITICS`, `ESTIMATORS`, `PROCESSORS` and `QUANTITIES`, with the places of `places.py` |
 | how a result is shown | the `view` that a `Results` object records |
 | the conversion between nats and bits | `units.py` |
+| the fields of a result in units of information | `units.py`, `is_information` |
 
 ---
 
@@ -133,7 +134,7 @@ Every setting's default is written once, in `BASE_PARAMS_SCHEMA` (`neural_mi/def
 
 ### One unit conversion
 
-Every network trains and reports in nats. `assemble.convert_record` converts the information-valued entries once, after training and before anything is combined. Components, nulls, ceilings and fits therefore all appear in the result in the caller's units.
+Every network trains and reports in nats. `assemble.convert_record` converts the information-valued entries once, after training and before anything is combined. Components, nulls, ceilings and fits therefore all appear in the result in the caller's units. A figure in the other unit draws a converted copy of the result (`Results._in_units`), so no figure converts a value itself. `units.is_information` names the fields that the copy converts.
 
 ### Values that cannot be negative
 
@@ -153,7 +154,7 @@ A null trial reruns the producer of the analysis, with X moved in time, through 
 
 ### Parallelism and seeds
 
-Every list of independent work runs through `run_tasks` of `analysis/runner.py`, whether it holds configurations, repeats, lags, pairs, rigorous chunks, splits, permutation trials or the values of a quantity's window. A list with more than one task runs in a `spawn` pool when `n_workers` is above 1. Only the outermost such list gets the workers. A list inside one of its tasks runs in sequence and shows no progress bar of its own (`workers_for`). Every pool opens through `parallel.worker_pool`. The progress bars of a worker take a lock between threads, because a pool stops its workers without letting them release the semaphore that `tqdm` uses otherwise. The runner wraps the task function in `parallel.CapturedTask` and collects the results through `parallel.released`. A worker then hands back the warnings and log messages of its task so that they are raised again in the calling process at the caller's line. `repeats.collect_repeats` wraps every call of `engine.run()`, and the decorator `repeats.groups_repeats` wraps `create_dataset()`. It shows each kind of message once per call and counts the rest. In IPython, every call of a cell shares the count. On import, `repeats._group_repeats_by_cell` registers `pre_run_cell` and `post_run_cell` hooks that open and close it. `grouped_warnings()` opens the same shared count over a block. The count of a repeated warning is raised as a warning of the same category. The count of a log message is logged at its level.
+Every list of independent work runs through `run_tasks` of `analysis/runner.py`, whether it holds configurations, repeats, lags, pairs, rigorous chunks, splits, permutation trials or the values of a quantity's window. A list with more than one task runs in a `spawn` pool when `n_workers` is above 1. Only the outermost such list gets the workers. A list inside one of its tasks runs in sequence and shows no progress bar of its own (`workers_for`). A training inside a worker shows no bar either, because the workers write to one line of the terminal (`Trainer.train`). With one worker the bar of each training shows below the bar of the list. Every pool opens through `parallel.worker_pool`. The progress bars of a worker take a lock between threads, because a pool stops its workers without letting them release the semaphore that `tqdm` uses otherwise. The runner wraps the task function in `parallel.CapturedTask` and collects the results through `parallel.released`. A worker then hands back the warnings and log messages of its task so that they are raised again in the calling process at the caller's line. `repeats.collect_repeats` wraps every call of `engine.run()`, and the decorator `repeats.groups_repeats` wraps `create_dataset()`. It shows each kind of message once per call and counts the rest. In IPython, every call of a cell shares the count. On import, `repeats._group_repeats_by_cell` registers `pre_run_cell` and `post_run_cell` hooks that open and close it. `grouped_warnings()` opens the same shared count over a block. The count of a repeated warning is raised as a warning of the same category. The count of a log message is logged at its level.
 
 A message that needs the user's attention (a result that may be off, a setting not used as given, data that the library changed) is a `warnings.warn` with a category and is documented in `reference/MESSAGES.md`. Logging is used only for what the library did, at the info or the debug level. `test_docs_drift.py` checks that `logger.warning` is not used.
 

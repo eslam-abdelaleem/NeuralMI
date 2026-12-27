@@ -48,9 +48,10 @@ def _init_worker(level: int, n_threads: int, words: dict) -> None:
     worker_log_init(level)
     torch.set_num_threads(n_threads)
     SIGNAL_WORDS.update(words)
-    # The default lock of a progress bar is a semaphore of the system. Each worker would make one for itself, and a
-    # pool stops its workers without letting them release it. Python then reports a leaked semaphore when the script
-    # ends. A lock between the threads of the worker does the same job for its bars and leaves nothing behind.
+    # A training in a worker makes a progress bar that does not show. The default lock of a progress bar is a semaphore
+    # of the system. Each worker would make one for itself, and a pool stops its workers without letting them release
+    # it. Python then reports a leaked semaphore when the script ends. A lock between the threads of the worker does
+    # the same job for its bars and leaves nothing behind.
     tqdm.set_lock(threading.RLock())
 
 

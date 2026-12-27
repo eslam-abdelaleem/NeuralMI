@@ -22,7 +22,7 @@ from neural_mi.data.rows import row_geometry
 from neural_mi.defaults import default_of, setting
 from neural_mi.devices import synchronize
 from neural_mi.models.critics import batch_size_of
-from neural_mi.messages import logger, user_stacklevel
+from neural_mi.messages import in_worker, logger, user_stacklevel
 from neural_mi.exceptions import TrainingError
 from neural_mi.units import mi_report_units
 from neural_mi.training.epochs import (EvalRows, Reading, band_floor, choose_epoch, diagnose,
@@ -470,7 +470,9 @@ class Trainer:
         track_embedding_spectrum = setting(settings, 'track_embedding_spectrum')
         max_nan_epochs = setting(settings, 'max_nan_epochs')
         units = setting(settings, 'units')
-        show_progress = setting(settings, 'show_progress')
+        # The workers of a pool write to one line, so a training inside a worker shows no bar. The bar of the list that
+        # the workers run shows in the process of the call (analysis.runner.run_tasks).
+        show_progress = setting(settings, 'show_progress') and not in_worker()
         epoch_selection_method = setting(settings, 'epoch_selection_method')
         band_within_se = setting(settings, 'band_within_se')
         nats_to_bits, _ = mi_report_units(units=units)

@@ -243,6 +243,25 @@ def test_the_summary_names_a_missing_value_none(capsys):
     assert 'norm_layer=None' in printed and 'norm_layer=nan' not in printed
 
 
+@pytest.mark.parametrize('grid, key, texts', [
+    ({'critic': ['hybrid'], 'n_layers_head': [None, 2]}, 'n_layers_head', ['2', 'None']),
+    ({'critic': ['hybrid'], 'use_bias': [None, True, False]}, 'use_bias', ['False', 'True', 'None']),
+], ids=['a number', 'True and False'])
+def test_the_values_beside_none_read_as_the_grid_writes_them(grid, key, texts, capsys):
+    """A None in the list of a key changes no other value: 2 does not become 2.0 and True does not become 1.0."""
+    result = _grid(grid)
+    for ax in (result.plot(kind='line', show=False), nmi.Results.compare([result, result], show=False),
+               result.plot(kind='heatmap', show=False)):
+        labels = ax.get_yticklabels() if ax.get_ylabel() == key.replace('_', ' ').title() else ax.get_xticklabels()
+        assert [t.get_text() for t in labels] == texts
+    bars = result.plot(kind='bar', show=False)
+    assert [t.get_text() for t in bars.get_xticklabels()] == [f'critic=hybrid, {key}={text}' for text in texts]
+    result.settings['band_within_se'] = 1e9
+    result.summary()
+    printed = capsys.readouterr().out
+    assert all(f'{key}={text} (' in printed for text in texts)
+
+
 def test_the_summary_of_a_precision_says_that_no_level_was_found(capsys):
     """summary() writes "(none)" for a coding precision that does not exist, as it does for an estimate."""
     result = nmi.coding_precision(X, Y, corruption_levels=[1e-3], **NETWORK)

@@ -23,7 +23,7 @@ import pandas as pd
 from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.analysis.grid import config_lookup, config_place, hashable, split_grid, value_places
 from neural_mi.messages import user_stacklevel
-from neural_mi.units import NATS_TO_BITS
+from neural_mi.units import MI_HISTORY_KEYS, MI_KEYS, NATS_TO_BITS
 from neural_mi.results import Results
 
 # Values one trained network reports about itself. A repeat of one network carries these as columns of
@@ -48,21 +48,8 @@ EMBEDDING_PREFIXES: Tuple[str, ...] = ('embeddings_', 'embedding_history', 'embe
 
 REPEAT_KEYS: Tuple[str, ...] = ('repeat_id', 'noise_sample')
 
-# Values a network or a combine step reports in nats, converted once when the
-# caller asked for bits. Ceilings arrive already in the requested units, and
-# saturations and participation ratios have none.
-# The key of every term of every quantity is one of them (neural_mi/analysis/quantity.py).
-# The coefficients of a fit of the MI against gamma are MI values for each step of gamma: the slope of the linear fit
-# and the two coefficients of the quadratic fit with the standard error of its quadratic term (analysis/ladder.py).
-# The test statistic curvature_t is the absolute value of the quadratic coefficient divided by its standard error, so
-# it has no unit.
-MI_KEYS: Tuple[str, ...] = tuple(dict.fromkeys((
-    'estimate', 'estimate_raw', 'train_mi', 'test_mi', 'train_mi_raw', 'train_mi_at_peak', 'band_train_mi_low', 'band_train_mi_high',
-    'estimate_error', 'estimate_prediction_error', 'slope', 'curvature_slope', 'curvature_coefficient', 'curvature_se',
-    'estimate_reverse', 'estimate_reverse_raw', 'estimate_reverse_error',
-    *(term.key for kind in QUANTITIES.values() for term in kind.terms),
-)))
-MI_HISTORY_KEYS: Tuple[str, ...] = ('test_mi_history', 'train_mi_history')
+# The key of every term of every quantity. The value of a term arrives in nats, as the fields of MI_KEYS do.
+TERM_KEYS: Tuple[str, ...] = tuple(dict.fromkeys(term.key for kind in QUANTITIES.values() for term in kind.terms))
 
 
 def convert_record(record: Dict[str, Any], to_bits: bool) -> Dict[str, Any]:
@@ -70,7 +57,7 @@ def convert_record(record: Dict[str, Any], to_bits: bool) -> Dict[str, Any]:
     if not to_bits:
         return dict(record)
     out = dict(record)
-    for key in MI_KEYS:
+    for key in {*MI_KEYS, *TERM_KEYS}:
         value = out.get(key)
         if isinstance(value, (int, float, np.floating)) and not isinstance(value, bool):
             out[key] = float(value) * NATS_TO_BITS
@@ -122,6 +109,16 @@ def network_values(task_result: Dict[str, Any]) -> Dict[str, Any]:
 def embedding_values(task_result: Dict[str, Any]) -> Dict[str, Any]:
     """The embedding arrays out of one training task's result dict, if any."""
     return {k: v for k, v in task_result.items() if k.startswith(EMBEDDING_PREFIXES)}
+
+
+def _keep_none(table: pd.DataFrame, written: Mapping[str, List[Any]]) -> pd.DataFrame:
+    """``table`` with the columns of the swept keys as the caller wrote their values. ``written`` gives for each key the
+    value of every row. pandas writes NaN in place of a None that stands among numbers or among texts, so a column
+    with a None becomes a column of objects. Every other column keeps the type that pandas gave it."""
+    for key, values in written.items():
+        if key in table.columns and any(value is None for value in values):
+            table[key] = pd.Series(values, index=table.index, dtype=object)
+    return table
 
 
 def aggregate(runs: pd.DataFrame, group_cols: Sequence[str],
@@ -212,7 +209,7 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str],
             row[col] = group[col].iloc[0]
         rows.append(row)
     _warn_zero_repeats(zero_groups)
-    return pd.DataFrame(rows)
+    return _keep_none(pd.DataFrame(rows), {col: [row[col] for row in rows] for col in group_cols})
 
 
 def _warn_zero_repeats(zero_groups: List[Tuple[int, int]]) -> None:
@@ -289,12 +286,11 @@ def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
         (:func:`neural_mi.analysis.analyses.view_of`).
     """
 
-    runs = pd.DataFrame(runs_rows)
     # A grid value given as a list (a per-layer hidden_dim) is recorded as a
     # tuple, so the column can be grouped and filtered on.
-    for col in config_keys:
-        if col in runs.columns:
-            runs[col] = runs[col].map(lambda v: tuple(v) if isinstance(v, list) else v)
+    runs_rows = [{**row, **{key: tuple(row[key]) for key in config_keys if isinstance(row.get(key), list)}}
+                 for row in runs_rows]
+    runs = _keep_none(pd.DataFrame(runs_rows), {key: [row.get(key) for row in runs_rows] for key in config_keys})
     ordered = ['config_id', *config_keys, *axis_keys]
     repeat = [k for k in REPEAT_KEYS if k in runs.columns]
     lead = [c for c in ordered + repeat + ['estimate'] if c in runs.columns]
@@ -318,8 +314,9 @@ def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
                 dataframe[col] = math.nan if not isinstance(value, (bool, np.bool_)) else None
                 dataframe[col] = dataframe[col].astype(object)
             dataframe.loc[mask, col] = value
+    # The column of a swept key keeps the values that the caller wrote.
     for col in dataframe.columns:
-        if dataframe[col].dtype == object:
+        if col not in config_keys and dataframe[col].dtype == object:
             try:
                 dataframe[col] = pd.to_numeric(dataframe[col])
             except (TypeError, ValueError):
@@ -386,7 +383,8 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
     lead = ['config_id', *config_keys, *axis_keys]
 
     def _ordered(frames_list):
-        frame = pd.concat(frames_list, ignore_index=True)
+        frame = _keep_none(pd.concat(frames_list, ignore_index=True),
+                           {key: [value for part in frames_list for value in part[key]] for key in config_keys})
         cols = [c for c in lead if c in frame.columns]
         frame = frame[cols + [c for c in frame.columns if c not in cols]]
         return frame.sort_values('config_id', kind='stable').reset_index(drop=True)

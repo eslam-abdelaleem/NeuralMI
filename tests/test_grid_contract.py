@@ -164,12 +164,8 @@ def _reading(runs):
 
 
 def _is(value):
-    """Whether a cell of the results holds ``value``: a None comes back as NaN in a numeric column."""
-    def match(v):
-        if value is None:
-            return v is None or (isinstance(v, float) and np.isnan(v))
-        return v == value
-    return match
+    """Whether a cell in the column of a swept key is ``value``, as the grid writes it."""
+    return lambda v: v is None if value is None else v == value
 
 
 def _same(alone, swept):

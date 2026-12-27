@@ -269,3 +269,113 @@ def test_the_cell_of_a_reverse_direction_shows_the_error_of_its_fit():
     ax = result.plot(show=False)
     ax = ax[0] if isinstance(ax, (list, tuple)) else ax
     assert sum('±' in text.get_text() for text in ax.texts) == 2
+
+
+X_AND_Y = np.random.default_rng(0).standard_normal((400, 6)) + np.random.default_rng(1).standard_normal((400, 1))
+_X, _Y, _W = X_AND_Y[:, :3], X_AND_Y[:, 3:5], X_AND_Y[:, 5:]
+_FIT = dict(rigorous=nmi.Rigorous(n_chunks=range(1, 4), min_fit_points=2))
+_OF_ONE = [(i, j) for i in range(3) for j in range(3) if i != j]
+# Calls of pairs and the cells of the matrix of each configuration that have an estimate.
+_CELLS = {
+    'two signals': (lambda **s: nmi.mi(_X, _Y, pairwise=True, **s), [[(i, j) for i in range(3) for j in range(2)]]),
+    'two signals, a list': (lambda **s: nmi.mi(_X, _Y, pairwise=[(0, 0), (2, 1)], **s), [[(0, 0), (2, 1)]]),
+    'two signals, a list and two lags': (lambda **s: nmi.mi(_X, _Y, pairwise=[(0, 1)], lag=[0, 2], **s),
+                                         [[(0, 1)], [(0, 1)]]),
+    'two signals, a list with a fit': (lambda **s: nmi.mi(_X, _Y, pairwise=[(1, 0)], **_FIT, **s), [[(1, 0)]]),
+    'one signal': (lambda **s: nmi.mi(_X, pairwise=True, **s), [_OF_ONE]),
+    'one signal, a list': (lambda **s: nmi.mi(_X, pairwise=[(0, 1)], **s), [[(0, 1), (1, 0)]]),
+    'one signal, a list with the larger channel first': (lambda **s: nmi.mi(_X, pairwise=[(2, 0)], **s),
+                                                         [[(0, 2), (2, 0)]]),
+    'one signal, a list with a fit': (lambda **s: nmi.mi(_X, pairwise=[(0, 1)], **_FIT, **s), [[(0, 1), (1, 0)]]),
+    'one signal and a third, a list': (lambda **s: nmi.conditional_mi(_X, given=_W, pairwise=[(1, 2)], **s),
+                                       [[(1, 2), (2, 1)]]),
+    'a lag': (lambda **s: nmi.mi(_X, pairwise=True, lag=2, **s), [_OF_ONE]),
+    'a lag and a list': (lambda **s: nmi.mi(_X, pairwise=[(0, 1)], lag=-2, **s), [[(0, 1)]]),
+    'two lags and a list': (lambda **s: nmi.mi(_X, pairwise=[(0, 1)], lag=[0, 2], **s), [[(0, 1), (1, 0)], [(0, 1)]]),
+    'one direction': (lambda **s: nmi.transfer_entropy(_X, history_window=2, pairwise=True, **s),
+                      [[(0, 1), (0, 2), (1, 2)]]),
+    'one direction, a list': (lambda **s: nmi.transfer_entropy(_X, history_window=2, pairwise=[(2, 0)], **s),
+                              [[(2, 0)]]),
+    'one direction, a list with a fit': (lambda **s: nmi.transfer_entropy(_X, history_window=2, pairwise=[(0, 1)],
+                                                                          **_FIT, **s), [[(0, 1)]]),
+    'both directions': (lambda **s: nmi.transfer_entropy(_X, history_window=2, pairwise=True, both_directions=True,
+                                                         **s), [_OF_ONE]),
+    'both directions, a list and two lags': (lambda **s: nmi.transfer_entropy(
+        _X, history_window=2, pairwise=[(2, 0)], both_directions=True, lag=[0, 1], **s), [[(0, 2), (2, 0)]] * 2),
+    'both directions of two signals, a list': (lambda **s: nmi.transfer_entropy(
+        source=_X, target=_Y, history_window=2, pairwise=[(0, 1)], both_directions=True, **s), [[(0, 1)]]),
+}
+
+
+def _cells_of_the_figure(result, config_id=0):
+    """The numbers that the figure of the matrix writes, by (row, column)."""
+    import matplotlib
+    matplotlib.use('Agg')
+    ax = result.plot(show=False, config_id=config_id, fmt='.4f')
+    written = {(int(text.get_position()[1]), int(text.get_position()[0])): text.get_text().split('\n')[0]
+               for text in ax.texts}
+    matplotlib.pyplot.close(ax.figure)
+    return written
+
+
+class TestTheFigureAndTheSummaryShowTheEstimates:
+    """The matrix has 0 in a cell without an estimate: the pairs that a list leaves out, the diagonal of one signal and
+    the half that a transfer entropy in one direction does not estimate. The figure leaves such a cell empty, and
+    the range of the summary covers the estimates. A cell with an estimate of 0 is written and counts."""
+
+    @staticmethod
+    def _check(result, cells_of_each, capsys):
+        result.summary()
+        lines = [line for line in capsys.readouterr().out.splitlines() if 'MI matrix' in line]
+        for config_id, (cells, line) in enumerate(zip(cells_of_each, lines, strict=True)):
+            matrix = result.details[config_id]['estimate_matrix']
+            assert _cells_of_the_figure(result, config_id) == {cell: f'{matrix[cell]:.4f}' for cell in sorted(cells)}
+            values = [matrix[cell] for cell in cells]
+            assert f'range {min(values):.4f} to {max(values):.4f} bits' in line
+
+    @pytest.mark.parametrize('which', list(_CELLS))
+    def test_the_cells_of_a_call(self, which, capsys):
+        call, cells_of_each = _CELLS[which]
+        result = call(estimator=nmi.Estimator('gaussian'), seed=0, show_progress=False, verbose=False)
+        self._check(result, cells_of_each, capsys)
+        for config_id, cells in enumerate(cells_of_each):
+            matrix = result.details[config_id]['estimate_matrix']
+            assert all(matrix[cell] == 0 for cell in np.ndindex(matrix.shape) if cell not in cells)
+
+    def test_an_estimate_of_0_is_an_estimate(self, capsys):
+        """The KSG estimator gives values below 0 for channels that do not depend on each other. The library reports
+        them as 0."""
+        x = np.random.default_rng(3).standard_normal((400, 3))
+        result = nmi.transfer_entropy(x, history_window=2, pairwise=True, estimator=nmi.Estimator('ksg'), seed=0,
+                                      show_progress=False, verbose=False)
+        assert (result.dataframe['estimate_mean'] == 0).any()
+        self._check(result, [[(0, 1), (0, 2), (1, 2)]], capsys)
+
+    def test_a_pair_whose_network_fails_to_train_has_no_estimate(self, monkeypatch, capsys):
+        """A pair of two repeats keeps the value of the repeat that trained. The cells of a pair without such a repeat
+        are NaN."""
+        import warnings
+        import neural_mi.analysis.runner as runner
+        from neural_mi.exceptions import TrainingError
+        from neural_mi.training.trainer import Trainer
+        real_task, real_train, failing = runner.run_training_task, Trainer.train, []
+
+        def task(t):
+            pair = (t.labels['channel_x'], t.labels['channel_y'])
+            failing[:] = [pair == (0, 1) or (pair == (0, 2) and t.repeat_id == 1)]
+            return real_task(t)
+
+        def train(self, dataset, settings):
+            if failing[0]:
+                raise TrainingError("Training aborted: the test stops this network.")
+            return real_train(self, dataset, settings)
+
+        monkeypatch.setattr(runner, 'run_training_task', task)
+        monkeypatch.setattr(Trainer, 'train', train)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.mi(_X, pairwise=[(0, 1), (0, 2)], n_repeats=2, model=_MODEL, training=_TRAINING, seed=0,
+                            n_workers=1, show_progress=False, verbose=False)
+        assert np.isnan(result.details[0]['estimate_matrix'][[0, 1], [1, 0]]).all()
+        assert result.dataframe['n_failed_repeats'].tolist() == [2, 1]
+        self._check(result, [[(0, 2), (2, 0)]], capsys)

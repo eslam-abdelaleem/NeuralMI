@@ -91,7 +91,7 @@ so the terms share one length scale and their biases cancel inside the estimate.
 
 ### Preparing the rows
 
-Each column is scaled to unit variance and given tie-breaking noise of $10^{-8}$ standard deviations from a seeded generator, so a seeded call is reproducible. With the default `gaussianize=True`, each column is then replaced by the standard normal quantile of its rank (Holmes and Nemenman, 2019). A monotone change of one column then leaves the estimate unchanged, as it leaves the information unchanged. KSG is also less biased on the resulting Gaussian marginals than on skewed or heavy-tailed ones.
+Each column is scaled to unit variance and given tie-breaking noise of $10^{-8}$ standard deviations from a seeded generator, so a seeded call is reproducible. With the default `gaussianize=True`, each column is then replaced by the standard normal quantile of its rank (Holmes and Nemenman, 2019). A monotone change of one column then leaves the estimate unchanged, as it leaves the information unchanged. KSG is also less biased on the resulting Gaussian marginals than on skewed or heavy-tailed ones. The last bit of a quantile can differ between two machines and change a few neighbours, so the numbers of a seeded call are the same on one machine and can differ between two machines.
 
 ### Rows of a time series
 

@@ -3244,3 +3244,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-101 The warnings of the split about rows that share samples count with the largest move of the training rows
 - [x] F-102 Spike times below 0 run, a cap that drops no spike gives no warning, KSG runs on rows that never vary, time stamps with jitter draw the offsets of exact ones and the rigorous correction leaves out a chunk with too few rows
 - [x] F-103 An encoder of windows reads an image as windows, the MLP and the concat critic read rows of more than four axes, and a setting of the second half gives each half of `dimensionality(x)` an encoder of its own
+- [x] F-104 The figure of a result draws the units that `plot(units=...)` names, an entry of the matrix without an estimate stays empty, a `None` of a grid stays `None` in the tables, and a worker shows no bar of its trainings

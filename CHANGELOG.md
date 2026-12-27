@@ -65,6 +65,16 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the figure of a result draws the units that `plot(units=...)` names, an entry of the matrix without an estimate stays empty, a `None` of a grid stays `None` in the tables, and a worker shows no bar of its trainings (F-104)
+
+- The step repairs R35, R45, R183, R185 and R255.
+- `result.plot(units='nats')` converts every value of information that the figure draws or writes. A result in bits had its values in bits under the label of nats before. `Results.compare` draws every result in the unit that `units=` names, or else in the unit of the first result. An unknown unit is refused.
+- The heatmap of the pairs and the range of `summary()` leave out an entry without an estimate, such as a pair that a list leaves out. The entry counted as an estimate of 0 before. `estimate_matrix` does not change.
+- The column of a swept key contains the values of the grid. `sweep_grid={'norm_layer': [None, 'layer']}` gave NaN in place of `None` before.
+- A training inside a worker (`n_workers`) shows no progress bar. The bars of the workers wrote over the bar of the list before.
+- The heatmap of a rigorous transfer entropy in both directions gives each cell the half-width of its own fit. A cell of the reverse direction had the half-width of the forward fit where both estimates are 0.
+- `reference/USING.md` says which times the reverse direction of a pair reads under a lag. `reference/THEORY.md` says that the last digits of a seeded KSG estimate can differ between two machines. `reference/PARAMETERS.md` says why `has_large_residual` does not enter `is_reliable`.
+
 ### Fixed: an encoder of windows reads an image as windows, the MLP and the concat critic read rows of more than four axes, and a setting of the second half gives each half of `dimensionality(x)` an encoder of its own (F-103)
 
 - The step repairs R142, R151 and R189.
