@@ -372,11 +372,12 @@ def _as_array(data) -> np.ndarray:
 
 def _like(original, array: np.ndarray):
     """``array`` as a tensor or as an array, as ``original`` is. It takes the dtype of ``original`` when that is a
-    type of floats. The transformed values of integers or of bools are no whole numbers, so they stay the floats
-    that the transform returns."""
+    type of floats with 32 bits or more. The transformed values of integers or of bools are no whole numbers, and
+    floats of 16 bits have fewer digits than the rows of a call, so both stay the floats that the transform returns."""
     if torch.is_tensor(original):
-        return torch.as_tensor(array, dtype=original.dtype if original.is_floating_point() else None)
-    if isinstance(original, np.ndarray) and np.issubdtype(original.dtype, np.floating):
+        keeps = original.is_floating_point() and original.element_size() >= 4
+        return torch.as_tensor(array, dtype=original.dtype if keeps else None)
+    if isinstance(original, np.ndarray) and np.issubdtype(original.dtype, np.floating) and original.itemsize >= 4:
         return array.astype(original.dtype)
     return array
 

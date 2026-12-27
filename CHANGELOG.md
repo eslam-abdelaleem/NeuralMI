@@ -65,6 +65,16 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: a call reads the same numbers in every form, refuses complex numbers and values that are no numbers, and gives a direct call of an estimator one value on every scale (F-85)
+
+- The step repairs the faults R22, R127, R128, R168, R170, R194 and R195 of the audit before the release.
+- An array of objects that are numbers, a big-endian array, an array of long doubles, a view with a negative stride, a tensor that requires grad, a tensor of `torch.bfloat16`, a tensor on a GPU and a list of tensors run in every place that takes numbers (R127, R128 and R194). Each gives the result of the plain array of the same numbers. The places are the samples, the time stamps, the spike times and the labels of a signal, `ksg_mi()`, `ksg_cmi()`, `gaussian_mi()`, `gaussian_cmi()`, `create_dataset()`, `extract_embeddings()` and `nmi.Split(train_indices=..., test_indices=...)`.
+- A signal, time stamps or spike times of complex numbers stop a call with the reason (R22). The library read their real part before. `np.column_stack([np.real(x), np.imag(x)])` gives the two parts as two channels. Complex labels run as before.
+- Text, dates and objects that are no numbers get the message of the library in every place. The indices of a split can be a range, a tuple, a tensor or a column. A bare number and lists of different lengths are refused as indices. A direct call of an estimator refuses an argument without rows (R194).
+- A direct call of `gaussian_mi()`, `gaussian_cmi()`, `ksg_mi()` or `ksg_cmi()` gives one value on every scale of its columns up to the largest number of 64 bits (R168). With one value of 1e200 `gaussian_mi()` returned nan.
+- A signal of floats of 16 bits gives no warning of numpy (R170). Under a transform it keeps the digits of the transform, so its estimate is the one of the same numbers in 64 bits (R195). Under `channel_transform='std'` an estimate of the script changes from 1.147810 to 1.147864 bits.
+- The whole suite passes with 5294 tests and 2 skipped.
+
 ### Fixed: the generators return the exact value of their data, refuse a channel paired with itself and a value without a meaning, warn about an argument that they do not read and describe every argument (F-84)
 
 - The step repairs the faults R99 to R102, R191 and R192 of the audit before the release. All of them are in `nmi.generators`. No generated data change.

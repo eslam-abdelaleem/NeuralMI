@@ -53,7 +53,8 @@ from neural_mi.devices import storage_device
 from neural_mi.exceptions import DataShapeError
 
 from neural_mi.places import check_value, class_place, listed_as, name_error, read_as, wrong_value
-from neural_mi.data.arrays import float_tensor, placed, with_window_axis
+from neural_mi.data.arrays import (as_array, float_tensor, placed, plain_numbers, refuse_values_that_are_no_numbers,
+                                   with_window_axis)
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (ONE_MISSING, WHOLE_TOLERANCE, WindowManager, common_period, edge_tolerance,
                                  nearest_index, offsets_inside, one_grid, refuse_mixed_streams, rows_line_up,
@@ -136,8 +137,10 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
 
     A setting that the processor does not take is refused with the message of the record of its kind. ``where``
     names the settings in the message. The values of the settings were checked where the call first read them
-    (:func:`check_record_settings`, :func:`check_window` and ``validation.check_values``).
+    (:func:`check_record_settings`, :func:`check_window` and ``validation.check_values``). The data of the stream have
+    a form that numpy reads (:func:`neural_mi.data.arrays.plain_numbers`).
     """
+    data = plain_numbers(data)
     if processor is None:
         return Stream(data, time, None, dict(params or {}))
     record = PROCESSORS.get(processor)
@@ -162,13 +165,12 @@ def _ragged(data) -> bool:
 
 def clock_of(record) -> Optional[np.ndarray]:
     """The timestamps of a record as numbers, or None without them. A column of shape (samples, 1) gives one time
-    for each sample, as a vector does."""
+    for each sample, as a vector does. Time stamps that are no real numbers raise a ``TypeError``."""
     timestamps = getattr(record, 'timestamps', None)
     if timestamps is None:
         return None
-    if isinstance(timestamps, torch.Tensor):
-        timestamps = timestamps.detach().cpu().numpy()
-    clock = np.asarray(timestamps, dtype=float)
+    refuse_values_that_are_no_numbers('`timestamps`', timestamps)
+    clock = as_array(timestamps, float)
     return clock[:, 0] if clock.ndim == 2 and clock.shape[1] == 1 else clock
 
 
@@ -176,7 +178,7 @@ def check_record(record, where: str) -> None:
     """Refuse a record whose data, clock or step a call cannot read, with the reason. ``where`` names the record as
     the call wrote it, as in "nmi.Continuous() of `x`". The other settings are checked where the call resolves them
     (:func:`resolve_stream`)."""
-    data = record.data
+    data = plain_numbers(record.data)
     if data is None:
         raise ValueError(f"{where} holds no data.")
     check_record_settings(record, where)
@@ -184,6 +186,7 @@ def check_record(record, where: str) -> None:
         if not isinstance(data, (list, tuple)) or not data or not all(np.ndim(train) == 1 for train in data):
             raise ValueError(f"The data of {where} must be a list with one 1-D array of spike times for each "
                              f"neuron.")
+        refuse_values_that_are_no_numbers(where, data, spike_times=True)
         _check_channel_names(record, len(data), where)
         return
     if _ragged(data):
@@ -197,7 +200,7 @@ def check_record(record, where: str) -> None:
         clock = clock_of(record)
     except (TypeError, ValueError):
         raise ValueError(wrong_value(where.replace('()', '(timestamps=...)', 1), record.timestamps,
-                                     "an array of one time for each sample")) from None
+                                     "an array of one time for each sample, as a real number")) from None
     if clock is None:
         return
     n_samples = len(data)
@@ -318,19 +321,23 @@ def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None,
     if isinstance(signal, tuple(SIGNALS.values())):
         where = where or f"nmi.{type(signal).__name__}()"
         check_record(signal, where)
-        data, clock = signal.data, getattr(signal, 'timestamps', None)
+        data, clock = plain_numbers(signal.data), getattr(signal, 'timestamps', None)
         if signal.kind == 'spike':
-            data = [train if isinstance(train, np.ndarray) else np.asarray(train, dtype=float) for train in data]
+            # numpy subtracts no bools, so an array of bools becomes an array of floats, as a list of times does.
+            data = [train if isinstance(train, np.ndarray) and train.dtype != bool else np.asarray(train, dtype=float)
+                    for train in data]
             _warn_long_bin(signal.bin_size, window.get('window_size'), where, over_time)
         else:
             # A list of samples is read as an array, so that a list is a list of spike trains for every later
-            # reader. A column of time stamps gives one time for each sample, as a list or as an array.
-            if isinstance(data, list):
-                data = np.asarray(data)
+            # reader. numpy reads the labels and the time stamps. A column of time stamps gives one time for each
+            # sample.
+            if isinstance(data, list) or signal.kind == 'categorical':
+                data = as_array(data)
             if np.ndim(data) == 1:
                 data = _column(data)
-            if clock is not None and np.ndim(clock) == 2:
-                clock = (clock if hasattr(clock, 'ndim') else np.asarray(clock))[:, 0]
+            if clock is not None:
+                clock = as_array(clock)
+                clock = clock[:, 0] if clock.ndim == 2 else clock
         return (data, clock, signal.kind, {**signal.settings(), **window})
     if 'window_size' in window and getattr(signal, 'ndim', None) in (1, 2):
         return (_column(signal) if signal.ndim == 1 else signal, None, 'continuous', dict(window))
@@ -376,7 +383,7 @@ def record_without_window(label: str, record, function: str) -> ValueError:
 
 def refuse_spike_times(argument: str, data) -> None:
     """Refuse a signal that is a list of arrays with different lengths, because such a list has no rows."""
-    if _ragged(data):
+    if _ragged(plain_numbers(data)):
         raise DataShapeError(f"`{argument}` is a list of {len(data)} arrays with different lengths, so it has no rows. "
                              f"If each array contains the spike times of one neuron, pass "
                              f"nmi.Spikes({argument}, bin_size=...).")

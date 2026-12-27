@@ -31,7 +31,7 @@ from neural_mi.defaults import setting
 from neural_mi.messages import function_name
 from neural_mi.messages import logger
 from neural_mi.places import setting_place, wrong_value
-from neural_mi.data.arrays import float_tensor
+from neural_mi.data.arrays import float_tensor, refuse_values_that_are_no_numbers
 from neural_mi.devices import check_device, get_device
 from neural_mi.models.factory import build_critic, check_model_settings
 
@@ -292,6 +292,8 @@ def extract_embeddings(
         given = f"a tuple of {len(x)} parts" if pair else "one array"
         raise ValueError(
             f"The network of '{model_path}' was trained on {_trained_rows(bp, 'x')}. `x` is {given}. {rows_wanted}")
+    refuse_values_that_are_no_numbers('`x`', x)
+    refuse_values_that_are_no_numbers('`y`', y)
     x_t = tuple(float_tensor(part) for part in x) if pair else float_tensor(x)
     y_t = float_tensor(y)
 

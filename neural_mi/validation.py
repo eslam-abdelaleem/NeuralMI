@@ -34,6 +34,7 @@ from neural_mi.models.embeddings import (ENCODERS, MLP, TorchvisionEncoder, enco
                                          loads_pretrained_weights, unknown_encoder)
 from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_CHOICES, MODEL_SETTINGS, SIDE_ENCODER_SETTINGS,
                                       accepts_kwarg, names, critic_recipe_takes, side_encoders, takes_width_list)
+from neural_mi.data.arrays import refuse_values_that_are_no_numbers
 from neural_mi.data.plan import RECORD_CHOICES, check_window
 from neural_mi.data.rows import ROWS_AT_MOST_KEY
 from neural_mi.models.io import MODEL_LABELS
@@ -79,10 +80,11 @@ def holds_numbers(array: np.ndarray) -> bool:
         return False
 
 
-def check_signal(name: str, data: Any) -> None:
+def check_signal(name: str, data: Any, labels: bool = False) -> None:
     """Refuse a signal that is neither array-like (a numpy array, a torch.Tensor or a list) nor a record of a signal,
-    such as ``nmi.Continuous(data)``, a signal without data and an array of values that are no numbers. ``name`` is
-    the name of the signal in a message (``messages.signal_name``). A record checks its own data
+    such as ``nmi.Continuous(data)``, a signal without data and a signal of values that are no real numbers. ``name``
+    is the name of the signal in a message (``messages.signal_name``). ``labels`` says that the values are the labels
+    of a categorical signal (``data.arrays.refuse_values_that_are_no_numbers``). A record checks its own data
     (``data.plan.check_record``)."""
     if not isinstance(data, (*ARRAY_KINDS, *SIGNALS.values())):
         raise TypeError(f"{name} must be an np.ndarray, a torch.Tensor, a list or a record of a signal, such as "
@@ -92,6 +94,7 @@ def check_signal(name: str, data: Any) -> None:
     if (data.numel() if isinstance(data, torch.Tensor) else np.size(data) if isinstance(data, np.ndarray)
             else len(data)) == 0:
         raise ValueError(f"{name} holds no data.")
+    refuse_values_that_are_no_numbers(name, data, labels=labels)
     if isinstance(data, np.ndarray) and not holds_numbers(data):
         raise TypeError(f"{name} must contain numeric data and holds type {data.dtype}.")
 
@@ -139,7 +142,7 @@ class DataValidator:
 
     def _validate_type(self, data: Any, name: str, proc_type: Optional[str]):
         """Validates the base type and dtype of a data stream."""
-        check_signal(signal_name(name), data)
+        check_signal(signal_name(name), data, labels=proc_type == 'categorical')
 
         if proc_type in ['continuous', 'categorical']:
             is_numeric = False

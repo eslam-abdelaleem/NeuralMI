@@ -21,7 +21,7 @@ from typing import Optional, Sequence
 
 import numpy as np
 
-from neural_mi.data.arrays import refuse_rows_that_are_not_finite
+from neural_mi.data.arrays import rows_of_a_direct_call
 from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
 from neural_mi.places import check_options
@@ -95,8 +95,7 @@ def gaussian_mi(x, y, ridge_fraction: float = default_of('ridge_fraction'),
     """
     check_options('gaussian_mi', ridge_fraction=ridge_fraction,
                   warn_rows_per_dimension_below=warn_rows_per_dimension_below)
-    refuse_rows_that_are_not_finite(x=x, y=y)
-    x, y = _flat(x), _flat(y)
+    x, y = map(_flat, rows_of_a_direct_call(x=x, y=y))
     _check_rows(len(x), x.shape[1] + y.shape[1], warn_rows_per_dimension_below)
     matrix = _correlation([x, y], ridge_fraction)
     ix, iy = _channels(x.shape[1], y.shape[1])
@@ -113,8 +112,7 @@ def gaussian_cmi(x, y, z, ridge_fraction: float = default_of('ridge_fraction'),
     """
     check_options('gaussian_cmi', ridge_fraction=ridge_fraction,
                   warn_rows_per_dimension_below=warn_rows_per_dimension_below)
-    refuse_rows_that_are_not_finite(x=x, y=y, z=z)
-    x, y, z = _flat(x), _flat(y), _flat(z)
+    x, y, z = map(_flat, rows_of_a_direct_call(x=x, y=y, z=z))
     _check_rows(len(x), x.shape[1] + y.shape[1] + z.shape[1], warn_rows_per_dimension_below)
     matrix = _correlation([x, y, z], ridge_fraction)
     ix, iy, iz = _channels(x.shape[1], y.shape[1], z.shape[1])

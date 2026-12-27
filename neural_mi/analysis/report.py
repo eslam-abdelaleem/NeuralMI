@@ -20,7 +20,7 @@ from neural_mi.estimators import trains_network
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.factory import encoders_scale
 from neural_mi.places import listed_as
-from neural_mi.training.split import block_layout, held_out_rows, too_few_held_out
+from neural_mi.training.split import block_layout, held_out_rows, index_array, too_few_held_out
 
 
 def scaled_inputs(settings: dict, scaled: Optional[Dict[str, Optional[str]]] = None) -> Dict[str, bool]:
@@ -58,7 +58,7 @@ def held_out_count(n_rows: int, settings: dict) -> int:
     ``train_fraction`` leaves (``split.held_out_rows``, the count the split itself takes)."""
     test_indices = settings.get('test_indices')
     if test_indices is not None:
-        return len(test_indices)
+        return index_array(test_indices).size
     return held_out_rows(n_rows, setting(settings, 'train_fraction'))
 
 

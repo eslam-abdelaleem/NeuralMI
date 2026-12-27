@@ -11,6 +11,7 @@ from typing import Any, List, Mapping, Optional, Tuple
 
 import numpy as np
 
+from neural_mi.data.arrays import as_array
 from neural_mi.data.rows import RowGeometry
 from neural_mi.defaults import default_of, setting
 from neural_mi.messages import logger, user_stacklevel
@@ -193,25 +194,40 @@ def _shown(values: np.ndarray) -> str:
     return f"[{', '.join(repr(item) for item in items[:3])}, ..., {', '.join(repr(item) for item in items[-2:])}]"
 
 
-def check_custom_indices(train_indices, test_indices, n_rows: int) -> None:
-    """Refuse custom split indices that hold no row or that address no row of the ``n_rows`` rows of a task, and
-    warn when the two sets share rows, because the held-out MI then reads rows that the network trained on."""
+def index_array(indices) -> np.ndarray:
+    """Custom split indices as an array. Lists of different lengths form no array of numbers, so they become an array of
+    objects. :func:`check_custom_indices` refuses it."""
+    try:
+        return as_array(indices)
+    except ValueError:
+        return np.array(indices, dtype=object)
+
+
+def check_custom_indices(train_indices, test_indices, n_rows: int) -> Tuple[np.ndarray, np.ndarray]:
+    """The custom split indices as two arrays of whole numbers. The function refuses indices that hold no row or that
+    address no row of the ``n_rows`` rows of a task. It warns when the two sets share rows, because the held-out MI
+    then reads rows that the network trained on."""
     sets = {}
     for name, indices in (('train_indices', train_indices), ('test_indices', test_indices)):
-        values = np.asarray(indices).ravel()
-        whole = np.issubdtype(values.dtype, np.integer)
+        given = index_array(indices)
+        values = given.ravel()
+        # An array of objects gets the type of its values, so that whole numbers among them count as such.
+        values = np.array(values.tolist()) if values.dtype == object and all(map(np.isscalar, values)) else values
+        whole = given.ndim > 0 and np.issubdtype(values.dtype, np.integer)
         if values.size == 0 or not whole or values.min() < 0 or values.max() >= n_rows:
             need = ("The network needs rows to train on." if name == 'train_indices' else
                     "The call needs held-out rows to evaluate the network on.")
             raise ValueError(f"{setting_place(name)} must be a list of one or more indices of the {n_rows} rows, from "
-                             f"0 to {n_rows - 1}. It is {_shown(values)}." + (f" {need}" if values.size == 0 else ''))
-        sets[name] = values
+                             f"0 to {n_rows - 1}. It is {_shown(given.ravel()) if given.ndim else repr(given.item())}."
+                             + (f" {need}" if values.size == 0 else ''))
+        sets[name] = values.astype(np.int64)
     shared = np.intersect1d(sets['train_indices'], sets['test_indices'])
     if shared.size:
         warnings.warn(
             f"Split(train_indices=...) and Split(test_indices=...) share {shared.size} row"
             f"{'' if shared.size == 1 else 's'}. The held-out MI of the network then reads rows that it trained on.",
             UserWarning, stacklevel=user_stacklevel())
+    return sets['train_indices'], sets['test_indices']
 
 
 def select_eval_indices(idx: np.ndarray, target_size: int, contiguous: bool, rng=np.random) -> np.ndarray:
@@ -317,8 +333,7 @@ def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None
     """
     train_indices, test_indices = settings.get('train_indices'), settings.get('test_indices')
     if train_indices is not None and test_indices is not None:
-        check_custom_indices(train_indices, test_indices, n_rows)
-        return train_indices, test_indices
+        return check_custom_indices(train_indices, test_indices, n_rows)
     train_fraction = setting(settings, 'train_fraction')
     # A shift moves a training row by less than one row step, so a row reaches that much further. Whether it
     # can move is the shifter's to say.

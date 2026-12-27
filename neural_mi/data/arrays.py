@@ -4,11 +4,13 @@ A stream arrives as a numpy array, a tensor or a list of spike times. These help
 library works with: a float32 tensor, on the CPU when it crosses to a worker process, with a trailing window
 axis of 1 when it has none.
 """
+from itertools import chain
 from typing import List, Tuple
 
 import numpy as np
 import torch
 
+from neural_mi.places import wrong_value
 
 
 def ensure_cpu(data):
@@ -27,6 +29,100 @@ def ensure_cpu(data):
     if isinstance(data, torch.Tensor) and data.device.type != 'cpu':
         return data.cpu()
     return data
+
+
+# The types of floats that both torch and numpy have.
+_FLOATS_OF_NUMPY = (torch.float16, torch.float32, torch.float64)
+
+
+def _holds_arrays(data) -> bool:
+    """Whether a list holds a tensor or an array, also inside its lists."""
+    kinds = set(map(type, data))
+    while kinds and kinds <= {list, tuple}:
+        data = list(chain.from_iterable(data))
+        kinds = set(map(type, data))
+    return any(issubclass(kind, (torch.Tensor, np.ndarray)) for kind in kinds)
+
+
+def plain_numbers(data):
+    """``data`` in a form that numpy reads. Each place where a call takes numbers passes them through this function.
+
+    numpy reads no tensor that requires grad, so such a tensor is returned without its gradient. numpy has no type for
+    the values of a tensor such as one of ``torch.bfloat16``, so such a tensor becomes one of 32 bits with the same
+    values. A tensor stays on its device (:func:`as_array`). The tensors and arrays inside a list are read in the same
+    way. A tensor of a GPU inside a list is copied to the main memory. A part of a list without an axis, such as
+    ``torch.tensor(0.5)``, has no length, so it becomes a number of its type. Every other object is returned as it is.
+    """
+    if torch.is_tensor(data):
+        data = data.detach() if data.requires_grad else data
+        return data.float() if data.is_floating_point() and data.dtype not in _FLOATS_OF_NUMPY else data
+    if isinstance(data, (list, tuple)) and _holds_arrays(data):
+        parts = [ensure_cpu(plain_numbers(part)) for part in data]
+        parts = [np.asarray(part)[()] if getattr(part, 'ndim', None) == 0 else part for part in parts]
+        return tuple(parts) if isinstance(data, tuple) else parts
+    return data
+
+
+def as_array(data, dtype=None) -> np.ndarray:
+    """``data`` as an array of numpy, for the numbers that numpy reads: time stamps, labels, the indices of a split and
+    the rows of a direct call of an estimator. A tensor of a GPU is copied to the main memory."""
+    return np.asarray(ensure_cpu(plain_numbers(data)), dtype=dtype)
+
+
+def _arrays_in(data) -> list:
+    """The arrays that hold the values of ``data``: one for an array, a tensor or a list whose parts form one array, and
+    one for each part of any other list, such as the two parts of the rows of a joint term."""
+    if torch.is_tensor(data):
+        return [data]
+    try:
+        return [np.asarray(data)]
+    except (TypeError, ValueError, RuntimeError):
+        return [array for part in data for array in _arrays_in(part)]
+
+
+def _holds_complex(values) -> bool:
+    """Whether ``values``, an array or a tensor, holds complex numbers, also as objects."""
+    return values.is_complex() if torch.is_tensor(values) else _holds(values, 'c', (complex, np.complexfloating))
+
+
+def _holds(values: np.ndarray, letters: str, kinds: tuple) -> bool:
+    """Whether an array holds values of ``kinds``, also as objects. ``letters`` are the kinds as numpy writes them."""
+    return values.dtype.kind in letters or (values.dtype == object and any(
+        issubclass(kind, kinds) for kind in set(map(type, values.flat))))
+
+
+def _runs(read) -> bool:
+    """Whether ``read`` runs on values of their type."""
+    try:
+        read()
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def refuse_values_that_are_no_numbers(named: str, data, spike_times: bool = False, labels: bool = False) -> None:
+    """Stop when ``data`` holds complex numbers, or objects or text that do not read as numbers. ``named`` is the
+    argument as the message writes it, as in '`x`'. A complex number is refused, because one value of a signal is one
+    real number. An array of spike times is refused also when it holds dates or text that spells numbers, because numpy
+    compares neither with a time. ``labels`` says that the values are the labels of a categorical signal. Each
+    distinct label is one category, so labels that numpy sorts pass this check, complex numbers included."""
+    data = plain_numbers(data)
+    for part in data if spike_times else [data]:
+        for values in _arrays_in(part):
+            if _holds_complex(values) and not labels:
+                advice = ("A spike time is one real number." if spike_times else
+                          "One value of a signal is one real number. Pass the real part and the imaginary part as two "
+                          "channels, as in np.column_stack([np.real(data), np.imag(data)]).")
+                raise TypeError(f"{named} must contain real numbers and holds complex numbers of type {values.dtype}. "
+                                f"{advice}")
+            if torch.is_tensor(values):
+                continue
+            no_time = spike_times and isinstance(part, np.ndarray) and part.size and _holds(
+                values, 'SUmMV', (str, bytes, np.datetime64, np.timedelta64))
+            reads = values.dtype.kind not in 'OSU' or _runs(lambda: values.astype(float)) or (
+                labels and _runs(lambda: np.unique(values)))
+            if no_time or not reads:
+                raise TypeError(f"{named} must contain numeric data and holds type {values.dtype}.")
 
 
 def is_spike_input(data) -> bool:
@@ -78,7 +174,10 @@ _LARGEST = float(np.finfo(np.float32).max)
 
 
 def _in_rows(values: np.ndarray) -> np.ndarray:
-    """Whether each of ``values`` is a finite number in the rows of a call: finite, and within the range of 32 bits."""
+    """Whether each of ``values`` is a finite number in the rows of a call: finite, and within the range of 32 bits. A
+    finite float of at most 32 bits lies within that range, so only a longer type is compared with it."""
+    if values.dtype.itemsize <= 4:
+        return np.isfinite(values)
     with np.errstate(invalid='ignore'):
         return np.isfinite(values) & (np.abs(values) <= _LARGEST)
 
@@ -92,10 +191,12 @@ def not_finite_text(count: int, channels: List[int], spike_times: bool = False) 
     return f"{many} NaN or infinite, in {where}"
 
 
-def refuse_not_finite(named: str, data, spike_times: bool = False, in_single_precision: bool = True) -> None:
-    """Stop when ``data`` has a value that is NaN or infinite (:func:`not_finite`). The message gives the argument
-    that took the data, the count of such values and their channels. ``named`` is the argument as the message writes
-    it, as in '`x`'."""
+def refuse_not_finite(named: str, data, spike_times: bool = False, in_single_precision: bool = True,
+                      labels: bool = False) -> None:
+    """Stop when ``data`` holds what is no real number (:func:`refuse_values_that_are_no_numbers`) or a value that is
+    NaN or infinite (:func:`not_finite`). The message gives the argument that took the data, the count of such values
+    and their channels. ``named`` is the argument as the message writes it, as in '`x`'."""
+    refuse_values_that_are_no_numbers(named, data, spike_times, labels)
     count, channels = not_finite(data, spike_times, in_single_precision)
     if count:
         what = 'spike time' if spike_times else 'value'
@@ -103,13 +204,34 @@ def refuse_not_finite(named: str, data, spike_times: bool = False, in_single_pre
                          f"{'' if spike_times else 'or fill '}each such {what} before the call.")
 
 
-def refuse_rows_that_are_not_finite(**rows) -> None:
-    """Refuse the rows of a direct call of an estimator without a network when they have a value that is NaN or
-    infinite, as a call of the library refuses such a signal (:func:`refuse_not_finite`). ``rows`` gives the rows
-    under the name of their argument. Such an estimator computes in 64 bits, so a value beyond the range of 32 bits
-    is a finite number for it."""
+def rows_of_a_direct_call(**rows) -> List[np.ndarray]:
+    """The rows of a direct call of an estimator without a network as arrays of 64 bits. ``rows`` gives them under the
+    name of their argument. An argument without rows is refused. Rows that hold a value that is NaN or infinite are
+    refused, as a call of the library refuses such a signal (:func:`refuse_not_finite`). Such an estimator computes in
+    64 bits, so a value beyond the range of 32 bits is a finite number for it. Every column gets a finite variance
+    (:func:`_with_finite_variances`)."""
+    arrays = []
     for name, data in rows.items():
+        data = plain_numbers(data)
+        if not np.shape(data) or 0 in np.shape(data):
+            raise ValueError(wrong_value(f"`{name}`", data, "an array of one or more rows"))
         refuse_not_finite(f"`{name}`", data, in_single_precision=False)
+        arrays.append(_with_finite_variances(as_array(data, float)))
+    return arrays
+
+
+def _with_finite_variances(rows: np.ndarray) -> np.ndarray:
+    """``rows`` with a finite variance in every column. A value above 1.3e154 has an infinite square in 64 bits, so its
+    column has an infinite variance. Such a column is divided by the power of two above its largest value. An
+    estimator that reads the correlations or the standardized columns has the same value on every scale of a column.
+    The divisor is a power of two, so the division rounds only values below 1e-307 of the largest one. Every other
+    column stays as it is."""
+    with np.errstate(over='ignore', invalid='ignore'):
+        infinite = ~np.isfinite(rows.var(axis=0))
+    if not infinite.any():
+        return rows
+    power = np.frexp(np.abs(rows).max(axis=0))[1]
+    return np.ldexp(rows, np.where(infinite, -power, 0))
 
 
 def float_type_of(data) -> type:
@@ -125,15 +247,25 @@ def float_type_of(data) -> type:
     return np.float32 if (floats and size <= 4) or (not floats and whole and size <= 2) else np.float64
 
 
+def _tensor_of(array: np.ndarray, kind: type) -> torch.Tensor:
+    """``array`` as a tensor of the floats ``kind``. torch reads no array of objects, of long doubles, of the other
+    order of bytes or with a negative stride, so the tensor of such an array holds a copy of it."""
+    try:
+        return torch.as_tensor(array, dtype=torch.float32 if kind is np.float32 else torch.float64)
+    except (TypeError, ValueError):
+        return torch.from_numpy(array.astype(kind))
+
+
 def float_tensor(data, in_single_precision: bool = True) -> torch.Tensor:
     """``data`` as a float32 tensor, converting a tensor rather than copying it. With ``in_single_precision=False``
     the tensor has the type of floats that keeps every value of ``data`` (:func:`float_type_of`). The series of a
     quantity over time have this type, because the preprocessing and the check of the signals read them before
     the rows of 32 bits are built."""
+    data = plain_numbers(data)
     if in_single_precision or float_type_of(data) is np.float32:
         if torch.is_tensor(data):
             return data.float()
-        return torch.from_numpy(np.asarray(data, dtype=np.float32))
+        return _tensor_of(np.asarray(data, dtype=np.float32), np.float32)
     if torch.is_tensor(data):
         return data.double()
     return torch.from_numpy(np.asarray(data).astype(np.float64))
@@ -161,7 +293,7 @@ def as_tensor(data) -> torch.Tensor:
             "spike times of nmi.Spikes(x) itself."
         )
     array = np.asarray(data)
-    return torch.as_tensor(array, dtype=torch.float32 if float_type_of(array) is np.float32 else torch.float64)
+    return _tensor_of(array, float_type_of(array))
 
 
 def placed(rows, device: torch.device):

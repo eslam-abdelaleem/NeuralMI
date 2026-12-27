@@ -44,7 +44,7 @@ import torch
 from scipy.spatial import cKDTree
 from scipy.special import digamma
 
-from neural_mi.data.arrays import refuse_rows_that_are_not_finite
+from neural_mi.data.arrays import rows_of_a_direct_call
 from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
 from neural_mi.parallel import in_worker, process_threads
@@ -228,7 +228,7 @@ def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool
     """
     check_options('ksg_mi', n_neighbors=n_neighbors, gaussianize=gaussianize, exclusion_window=exclusion_window,
                   warn_tied_fraction_above=warn_tied_fraction_above)
-    refuse_rows_that_are_not_finite(x=x, y=y)
+    x, y = rows_of_a_direct_call(x=x, y=y)
     rng = np.random.default_rng(_NOISE_SEED if seed is None else seed)
     w = _resolve_exclude(exclusion_window, (x, y))
     _check_rows(len(x), n_neighbors, w)
@@ -249,7 +249,7 @@ def ksg_cmi(x, y, z, n_neighbors: int = default_of('n_neighbors'), gaussianize: 
     """
     check_options('ksg_cmi', n_neighbors=n_neighbors, gaussianize=gaussianize, exclusion_window=exclusion_window,
                   warn_tied_fraction_above=warn_tied_fraction_above)
-    refuse_rows_that_are_not_finite(x=x, y=y, z=z)
+    x, y, z = rows_of_a_direct_call(x=x, y=y, z=z)
     rng = np.random.default_rng(_NOISE_SEED if seed is None else seed)
     w = _resolve_exclude(exclusion_window, (x, y, z))
     _check_rows(len(x), n_neighbors, w)

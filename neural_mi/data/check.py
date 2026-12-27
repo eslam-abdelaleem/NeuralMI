@@ -93,10 +93,13 @@ def _count_of_channels(n: int) -> str:
 def refuse_values_that_are_not_finite(streams) -> None:
     """Refuse, before any work, a stream of a call or of ``create_dataset`` that holds a value that is NaN or
     infinite: an array of samples or of rows, the labels of a categorical signal or the spike times of a spike
-    signal. The message gives the argument, the count and the channels (:func:`neural_mi.data.arrays.not_finite`).
-    ``streams`` maps the name of each stream to its :class:`neural_mi.data.plan.Stream`."""
+    signal. The message gives the argument, the count and the channels (:func:`neural_mi.data.arrays.not_finite`). A
+    stream of values that are no real numbers is refused as well
+    (:func:`neural_mi.data.arrays.refuse_values_that_are_no_numbers`). ``streams`` maps the name of each stream to its
+    :class:`neural_mi.data.plan.Stream`."""
     for name, stream in streams.items():
-        refuse_not_finite(signal_name(name), stream.data, spike_times=stream.processor == 'spike')
+        refuse_not_finite(signal_name(name), stream.data, spike_times=stream.processor == 'spike',
+                          labels=stream.processor == 'categorical')
 
 
 def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]], *, quantity: str,
