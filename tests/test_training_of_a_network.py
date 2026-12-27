@@ -243,7 +243,7 @@ class TestABlockedSplitWhoseBlocksHaveNoRoom:
                         fits = k * (block + 1) <= n
                         try:
                             (train, test), messages = _messages(lambda: create_blocked_split(
-                                n, train_fraction, n_blocks, np.random.RandomState(0), gap_fraction=gap_fraction))
+                                n, train_fraction, n_blocks, np.random.RandomState(0), split_gap_fraction=gap_fraction))
                         except ValueError as error:
                             assert fits and 'no row is left to train on' in str(error)
                             outcomes['refused'] += 1

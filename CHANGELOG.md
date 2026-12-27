@@ -65,6 +65,18 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: a training skips an epoch with NaN for early stopping, counts every epoch from 0, warns when mixed precision has no effect and applies the custom augmentations of a pair last (F-90)
+
+- The step repairs the faults R89 to R98 and R125 of the audit before the release.
+- An epoch whose held-out MI is NaN no longer counts toward `Training(patience=...)` (R89). The warning about such an epoch said that early stopping skips it, but the training counted it as an epoch without improvement. A network with a NaN at epoch 2 and `patience=1` stopped after 3 epochs with 0.0003 bits. It trains for its 30 epochs after the step and gives 0.0295 bits. With a small `patience` as well, a network that stays at NaN fails after `Training(max_nan_epochs=...)` epochs in a row.
+- Every message counts the epochs from 0, as `best_epoch` does (R92). The warning about an epoch with NaN, the error about a run of such epochs and the line of the log about early stopping counted from 1.
+- `Training(use_mixed_precision=True)` warns on a device without CUDA, because mixed precision runs on CUDA only (R91). It said nothing before.
+- The joint term of `conditional_mi()` has a pair of signals as its X. The pair gets its custom augmentations after `intensity_scale`, as one signal does (R98). A conditional MI with both augmentations changed from 0.028666 to 0.028540 bits.
+- The warning about a top of the held-out curve that comes too fast names the earliest epoch at the top. The warning about a curve that is never above 0 names the epoch of its largest value (R125). Both named the epoch of another value.
+- The warning about `Output(track_embeddings='full')` gives the memory of the embeddings of X and of Y. It gave that of one signal (R93).
+- Inside the package, the arguments of the split and of the spectrum have the names of the settings: `train_fraction`, `n_test_blocks`, `split_gap_fraction` and `embedding_whitening_method` (R97). The text about an evaluation in blocks, the number of these blocks and the table of the schedulers each stand in one place (R95). A refusal that no call reached is gone. So are the metrics `effective_rank` and `spectral_entropy`, because no result reports them (R96). Docstrings and comments follow the code (R90 and R94).
+- Tests: 15 cases in the new file `tests/test_messages_of_a_training.py`. 10 of them fail on the code before the step. The whole suite passes with 4840 passed and 2 skipped. The script `the_messages_of_a_training.py` of the audit contains its output before and after the step.
+
 ### Fixed: a call warns about more components than channels, leaves a failed restart out of every comparison, leaves no semaphore and no open file behind and refuses more chunks than rows with the reason (F-86)
 
 - The step repairs the faults R104, R106, R107, R109, R110 and R178 of the audit before the release. It also repairs the fault R184 that the step found. No estimate changes.

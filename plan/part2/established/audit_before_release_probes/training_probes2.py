@@ -37,7 +37,7 @@ print("T13. the whitening of the embeddings")
 from neural_mi.training.spectrum import cross_covariance_svd
 zx = g.normal(size=(300, 3)) * [20.0, 5.0, 1.0]; zy = zx + g.normal(size=(300, 3))
 for wm in (None, 'std', 'none'):
-    out = cross_covariance_svd(zx, zy, whitening=wm)
+    out = cross_covariance_svd(zx, zy, wm)
     key = [k for k in out if 'sing' in k.lower() or k in ('S', 's')]
     print(f"   whitening={wm!r}: keys {list(out)[:5]} | {key[0] if key else '?'} = {np.round(np.asarray(out[key[0]], dtype=float)[:3], 3).tolist() if key else None}")
 xs = g.normal(size=(300, 4)).astype('float32'); ys = (xs + 0.3 * g.normal(size=(300, 4))).astype('float32')

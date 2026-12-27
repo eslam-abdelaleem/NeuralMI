@@ -58,8 +58,11 @@ def _cosine_warmup(optimizer, max_epochs: int, params: Dict[str, Any]):
                                   milestones=[warmup_args['total_iters']])
 
 
-# The schedulers by name, each a builder (optimizer, max_epochs, scheduler_params) -> scheduler.
-_SCHEDULERS = {'cosine': _cosine, 'step': _step, 'plateau': _plateau, 'cosine_warmup': _cosine_warmup}
+# The schedulers by name. Each has a builder (optimizer, max_epochs, scheduler_params) -> scheduler and the class
+# that it builds, whose keywords scheduler_params can set. 'cosine_warmup' joins two schedules, so it has no class of
+# its own and takes the keywords of both.
+_SCHEDULERS = {'cosine': (_cosine, _lr_sched.CosineAnnealingLR), 'step': (_step, _lr_sched.StepLR),
+               'plateau': (_plateau, _lr_sched.ReduceLROnPlateau), 'cosine_warmup': (_cosine_warmup, None)}
 SCHEDULER_NAMES = tuple(_SCHEDULERS)
 
 
@@ -76,19 +79,15 @@ def _keywords(cls) -> Optional[Tuple[str, ...]]:
                  if parameter.kind in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY))
 
 
-# The class that each named scheduler builds. scheduler_params can set the keywords of that class. 'cosine_warmup'
-# joins two schedules and takes the keywords of both.
-_SCHEDULER_CLASSES = {'cosine': _lr_sched.CosineAnnealingLR, 'step': _lr_sched.StepLR,
-                      'plateau': _lr_sched.ReduceLROnPlateau}
-
-
 def class_of(setting: str, value: Any) -> Optional[type]:
     """The class that the optimiser ``value`` (``setting='optimizer'``) or the scheduler ``value``
     (``setting='scheduler'``) builds: the class itself, or the class of torch of a name. None for no scheduler and
     for ``'cosine_warmup'``, because ``'cosine_warmup'`` joins two schedules."""
     if isinstance(value, type):
         return value
-    return (OPTIMIZERS if setting == 'optimizer' else _SCHEDULER_CLASSES).get(value)
+    if setting == 'optimizer':
+        return OPTIMIZERS.get(value)
+    return _SCHEDULERS.get(value, (None, None))[1]
 
 
 def keywords_taken(setting: str, value: Any) -> Optional[Tuple[str, ...]]:
@@ -173,5 +172,5 @@ def build_optimizer_and_scheduler(
         elif isinstance(_sched_val, type):
             scheduler = _sched_val(optimizer, **_sched_params)
         else:
-            scheduler = _SCHEDULERS[_sched_val](optimizer, max_epochs, _sched_params)
+            scheduler = _SCHEDULERS[_sched_val][0](optimizer, max_epochs, _sched_params)
     return optimizer, scheduler

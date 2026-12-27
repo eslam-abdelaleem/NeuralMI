@@ -1107,8 +1107,7 @@ def part_3() -> None:
                     with warnings.catch_warnings(record=True) as caught:
                         warnings.simplefilter('always')
                         try:
-                            train, test = create_blocked_split(n, fraction, blocks, np.random.RandomState(7),
-                                                               gap_fraction=gap)
+                            train, test = create_blocked_split(n, fraction, blocks, np.random.RandomState(7), gap)
                             random = any('cannot place its held-out blocks' in str(w.message) for w in caught)
                             outcome = "a random split with the warning" if random else "blocks"
                             if len(train) == 0:

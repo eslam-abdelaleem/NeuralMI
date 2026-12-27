@@ -3226,3 +3226,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-83 The training follows the written rules on the network of an epoch, the scheduler, the split, the augmentations and the ceiling of InfoNCE
 - [x] F-86 A call warns about more components than channels, leaves a failed restart out of every comparison, leaves no semaphore and no open file behind and refuses more chunks than rows with the reason
 - [x] F-87 The figures, the summary and `best` of a result give the reason of a refusal, write a missing value as the grid does and leave no empty figure open
+- [x] F-90 A training skips an epoch with NaN for early stopping, counts every epoch from 0, warns when mixed precision has no effect and applies the custom augmentations of a pair last

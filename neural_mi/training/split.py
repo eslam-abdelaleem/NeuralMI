@@ -1,9 +1,10 @@
 # neural_mi/training/split.py
 """How the rows of a task are split into training and held-out rows, and which rows are evaluated.
 
-Every function draws from the generator that it is given: the trainer's own generator (``Trainer._rng``), or a
+A function that draws takes the generator ``rng``: the trainer's own generator (``Trainer._rng``), or a
 generator of a caller that trains no network, such as the fits of ``dimensionality()``
-(neural_mi/analysis/dimensionality.py). The same generator therefore gives the same split everywhere.
+(neural_mi/analysis/dimensionality.py). The same generator therefore gives the same split everywhere. A function
+that is called without one draws from NumPy's global state.
 """
 import warnings
 from typing import Any, List, Mapping, Optional, Tuple
@@ -11,7 +12,7 @@ from typing import Any, List, Mapping, Optional, Tuple
 import numpy as np
 
 from neural_mi.data.rows import RowGeometry
-from neural_mi.defaults import setting
+from neural_mi.defaults import default_of, setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import setting_place
 
@@ -31,15 +32,16 @@ def held_out_rows(n_rows: int, train_fraction: float) -> int:
     return int(n_rows) - int(np.floor(n_rows * train_fraction + 1e-9))
 
 
-def block_layout(n_rows: int, train_fraction: float, n_blocks: int, gap_fraction: float) -> Tuple[int, int, int, int]:
+def block_layout(n_rows: int, train_fraction: float, n_test_blocks: int,
+                 split_gap_fraction: float) -> Tuple[int, int, int, int]:
     """How a blocked split lays out its held-out rows: their count, the number of blocks, the rows of a block and
     the rows of the gap on each side of a block. A block that would hold no row is no block, so the blocks are at
-    most the held-out rows. The gap is ``gap_fraction`` of a block, rounded to the nearest whole number of rows and to the even
-    number at a half."""
+    most the held-out rows. The gap is ``split_gap_fraction`` of a block, rounded to the nearest whole number of rows
+    and to the even number at a half."""
     n_test = held_out_rows(n_rows, train_fraction)
-    k = min(int(n_blocks), n_test) if n_test else 0
+    k = min(int(n_test_blocks), n_test) if n_test else 0
     block = n_test // k if k else 0
-    return n_test, k, block, int(round(gap_fraction * block)) if block else 0
+    return n_test, k, block, int(round(split_gap_fraction * block)) if block else 0
 
 
 def rows_to_fill_a_batch(batch_size: int, train_fraction: float) -> int:
@@ -85,20 +87,22 @@ def _sample_with_minimum_distance(n: int, k: int, d: int, rng=np.random) -> np.n
     return np.array([s + (d - 1) * r for s, r in zip(sample, _ranks(sample))])
 
 
-def create_random_split(n: int, frac: float, rng=np.random) -> Tuple[np.ndarray, np.ndarray]:
-    """The training and the held-out rows of ``n`` rows, held out at random: ``frac`` of the rows train
+def create_random_split(n: int, train_fraction: float, rng=np.random) -> Tuple[np.ndarray, np.ndarray]:
+    """The training and the held-out rows of ``n`` rows, held out at random: ``train_fraction`` of the rows train
     (:func:`held_out_rows`)."""
     indices = rng.permutation(n)
-    n_train = n - held_out_rows(n, frac)
+    n_train = n - held_out_rows(n, train_fraction)
     return indices[:n_train], indices[n_train:]
 
 
-def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fraction: float = 0.0,
+def create_blocked_split(n: int, train_fraction: float, n_test_blocks: int, rng=np.random,
+                         split_gap_fraction: float = default_of('split_gap_fraction'),
                          span: Optional[float] = None, step: Optional[float] = None, moves: bool = False,
                          leak_check_label: str = "", warn_below: Optional[float] = None) -> Tuple[np.ndarray, np.ndarray]:
-    """The training and the held-out rows of ``n`` rows, held out in ``k`` contiguous blocks at random places.
+    """The training and the held-out rows of ``n`` rows, held out in ``n_test_blocks`` contiguous blocks at random
+    places.
 
-    ``gap_fraction`` of a block is left out on each side of every block, so that the training rows next to a
+    ``split_gap_fraction`` of a block is left out on each side of every block, so that the training rows next to a
     block share no sample with it. ``span`` and ``step`` are the geometry of the rows, and ``moves`` says that
     the training rows move each epoch. With them the split warns when a training row can share samples with a
     held-out row (:func:`warn_if_blocked_split_leaks`). When the blocks have no room in the rows, the split warns
@@ -107,7 +111,7 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
     leave out. It warns instead when the network trains on a smaller share of the rows that are not held out than
     ``warn_below`` (``Evaluation(warn_retained_window_fraction_below=...)``).
     """
-    n_test, k, block, gap_size = block_layout(n, frac, k, gap_fraction)
+    n_test, k, block, gap_size = block_layout(n, train_fraction, n_test_blocks, split_gap_fraction)
     if n_test == 0:
         return np.arange(n), np.array([])
     # Every row is held out, so no block needs a place. The caller refuses a split without a training row
@@ -124,7 +128,7 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
         )
         if span is not None and step is not None:
             warn_if_random_split_leaks(RowGeometry(step, span), moves, asked=False)
-        return create_random_split(n, frac, rng)
+        return create_random_split(n, train_fraction, rng)
     starts = _sample_with_minimum_distance(n - block, k, block + 1, rng)
     test_idx = np.concatenate([
         np.arange(s, s + block + (1 if i < rem else 0))
@@ -132,7 +136,7 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
     ])
 
     if span is not None and step is not None:
-        warn_if_blocked_split_leaks(gap_size, block, step, span, gap_fraction, moves=moves,
+        warn_if_blocked_split_leaks(gap_size, block, step, span, split_gap_fraction, moves=moves,
                                     path_label=leak_check_label)
     if gap_size > 0:
         gap_idx = set()
@@ -154,7 +158,8 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
                           f"({len(train_idx) / open_rows:.0%}), below Evaluation(warn_retained_window_fraction_below="
                           f"{warn_below:g}). The gaps of the blocked split leave out {left_out} of the {n} rows, "
                           f"{gap_size} on each side of every held-out block. A smaller Split(split_gap_fraction=...) "
-                          f"than {gap_fraction:g} leaves more rows to train on.", UserWarning, stacklevel=user_stacklevel())
+                          f"than {split_gap_fraction:g} leaves more rows to train on.", UserWarning,
+                          stacklevel=user_stacklevel())
         else:
             logger.info(f"The gaps of the blocked split leave out {left_out} of the {n} rows, {gap_size} on each side of "
                         f"every held-out block. The network trains on {len(train_idx)} rows.")
@@ -162,9 +167,9 @@ def create_blocked_split(n: int, frac: float, k: int, rng=np.random, gap_fractio
         train_idx = np.setdiff1d(np.arange(n), test_idx)
     if len(train_idx) == 0:
         raise ValueError(
-            f"Split(split_gap_fraction={gap_fraction:g}) leaves a gap of {gap_size} rows on each side of each of the "
-            f"{k} held-out blocks of {block} rows. The gaps and the blocks cover all {n} rows, so no row is left to "
-            f"train on. A smaller Split(split_gap_fraction=...) or Split(n_test_blocks=...) leaves training rows."
+            f"Split(split_gap_fraction={split_gap_fraction:g}) leaves a gap of {gap_size} rows on each side of each of "
+            f"the {k} held-out blocks of {block} rows. The gaps and the blocks cover all {n} rows, so no row is left "
+            f"to train on. A smaller Split(split_gap_fraction=...) or Split(n_test_blocks=...) leaves training rows."
         )
 
     return train_idx, test_idx
@@ -291,6 +296,14 @@ def blocks_of(n_rows: int, max_rows: int) -> Tuple[int, Optional[int]]:
     return n_blocks, -(-n_rows // n_blocks)
 
 
+def blocks_note(n_rows: int, max_rows: int) -> str:
+    """The sentences of the log about an evaluation of ``n_rows`` rows in blocks of at most ``max_rows`` rows."""
+    _, per_block = blocks_of(n_rows, max_rows)
+    return (f"A single evaluation is limited to Evaluation(max_eval_rows={max_rows}). Each block uses its own rows "
+            f"as negatives, so the InfoNCE ceiling is log({per_block}) and the precision is that of all {n_rows} "
+            f"rows.")
+
+
 def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None,
                rng=np.random) -> Tuple[np.ndarray, np.ndarray]:
     """The training and the held-out rows of the ``n_rows`` rows of a task, as its settings ask.
@@ -323,7 +336,7 @@ def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None
         # The step is in the rows' own unit, seconds or samples.
         leak = {'span': rows.span, 'step': rows.step, 'moves': moves}
     return create_blocked_split(n_rows, train_fraction, setting(settings, 'n_test_blocks'), rng,
-                                gap_fraction=setting(settings, 'split_gap_fraction'),
+                                split_gap_fraction=setting(settings, 'split_gap_fraction'),
                                 warn_below=setting(settings, 'warn_retained_window_fraction_below'), **leak)
 
 
@@ -358,9 +371,7 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
         n_blocks, per_block = blocks_of(n_test, max_eval_rows)
         logger.info(
             f"The held-out MI is evaluated on all {n_test} rows in {n_blocks} blocks of at most "
-            f"{per_block} rows at every epoch, averaged. A single evaluation is limited to "
-            f"Evaluation(max_eval_rows={max_eval_rows}). Each block uses its own rows as negatives, so the "
-            f"InfoNCE ceiling is log({per_block}) and the precision is that of all {n_test} rows. "
+            f"{per_block} rows at every epoch, averaged. {blocks_note(n_test, max_eval_rows)} "
             f"Every epoch costs {n_blocks} evaluations. Raise Evaluation(max_eval_rows=...) to evaluate in fewer, "
             f"larger blocks if memory allows."
         )
@@ -405,7 +416,7 @@ def _moved_reach(reach: float) -> str:
 
 
 def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
-                                 span: float, gap_fraction: float, moves: bool = False,
+                                 span: float, split_gap_fraction: float, moves: bool = False,
                                  path_label: str = "") -> bool:
     """Warn when a training row of a blocked split can share samples with a held-out row.
 
@@ -437,7 +448,7 @@ def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
         f"Consecutive rows start {step:.3g} apart and cover {span:.3g} each, {ROW_UNITS}.{moving} With a gap of "
         f"{gap_size} rows around a held-out block, the nearest training row starts {separation:.3g} away from a "
         f"held-out row, so a training row and a held-out row can share up to {reach - separation:.3g}. Increase "
-        f"Split(split_gap_fraction=...) to at least {asked} (currently {gap_fraction}) to eliminate this.",
+        f"Split(split_gap_fraction=...) to at least {asked} (currently {split_gap_fraction}) to eliminate this.",
         UserWarning, stacklevel=user_stacklevel()
     )
     return True

@@ -62,7 +62,7 @@ class TestTheGapsOfTheSplit:
             nmi.logger.addHandler(handler)
             nmi.set_verbosity('info')
             try:
-                train, test = create_blocked_split(300, 0.9, 5, np.random.default_rng(seed), gap_fraction=0.5)
+                train, test = create_blocked_split(300, 0.9, 5, np.random.default_rng(seed), split_gap_fraction=0.5)
             finally:
                 nmi.set_verbosity('warning')
                 nmi.logger.removeHandler(handler)

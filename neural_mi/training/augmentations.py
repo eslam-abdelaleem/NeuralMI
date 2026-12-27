@@ -128,7 +128,7 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
         Batch of shape ``(N, C, ...)``: typically ``(N, C, W)`` or ``(N, C, H, W)``.
         The pair a difference's joint term reads is augmented part by part,
         each sample's ``intensity_scale`` the same in both parts, and a custom
-        augmentation receives each part.
+        augmentation receives each part after the scale.
     aug_params : dict
         Augmentation specification.  See module docstring for valid keys.
         A call refuses an unknown key before any work (:func:`check_augmentations`).
@@ -144,12 +144,16 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
     if isinstance(x, (tuple, list)):
         params = dict(aug_params)
         scale_cfg = params.pop('intensity_scale', None)
+        # The custom augmentations come last, after the scale that the two parts share.
+        custom = params.pop('custom', None) if scale_cfg is not None else None
         parts = tuple(apply_augmentations(part, params) if params else part for part in x)
         if scale_cfg is not None:
             s = _settings('intensity_scale', scale_cfg)
             lo, hi = s['lo'], s['hi']
             scale = torch.empty(parts[0].shape[0], device=parts[0].device, dtype=parts[0].dtype).uniform_(lo, hi)
             parts = tuple(part * scale.view(-1, *([1] * (part.ndim - 1))) for part in parts)
+        if custom is not None:
+            parts = tuple(apply_augmentations(part, {'custom': custom}) for part in parts)
         return parts
 
     is_4d = (x.ndim == 4)
@@ -212,16 +216,8 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
     # --- Custom augmentation(s) ---
     if 'custom' in aug_params:
         custom = aug_params['custom']
-        if callable(custom):
-            x = custom(x)
-        elif isinstance(custom, (list, tuple)):
-            for fn in custom:
-                x = fn(x)
-        else:
-            raise ValueError(
-                f"'custom' augmentation must be a callable or list of callables, "
-                f"got {type(custom).__name__}."
-            )
+        for function in custom if isinstance(custom, (list, tuple)) else [custom]:
+            x = function(x)
 
     return x
 

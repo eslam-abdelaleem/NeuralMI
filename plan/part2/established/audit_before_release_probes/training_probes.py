@@ -22,8 +22,8 @@ g = np.random.default_rng(0)
 
 print("T8, T7. the blocked split")
 from neural_mi.training.split import create_blocked_split
-last = sum(99 in create_blocked_split(100, 0.9, 5, np.random.RandomState(s))[1] for s in range(3000))
-first = sum(0 in create_blocked_split(100, 0.9, 5, np.random.RandomState(s))[1] for s in range(3000))
+last = sum(99 in create_blocked_split(100, 0.9, 5, np.random.RandomState(s), 0.0)[1] for s in range(3000))
+first = sum(0 in create_blocked_split(100, 0.9, 5, np.random.RandomState(s), 0.0)[1] for s in range(3000))
 print(f"   create_blocked_split(100, 0.9, 5) over 3000 seeds: the last row is held out {last} times, the first row {first} times")
 xs = g.normal(size=(100, 2)); ys = xs + 0.5 * g.normal(size=(100, 2))
 run("nmi.mi on 100 rows with Split(train_fraction=0.2, n_test_blocks=60)", lambda: f"{nmi.mi(xs, ys, split=nmi.Split(train_fraction=0.2, n_test_blocks=60), training=nmi.Training(max_epochs=2), seed=0, device='cpu', **Q).estimate:.3f}")
@@ -76,7 +76,7 @@ from neural_mi.training.spectrum import cross_covariance_svd
 zx = torch.tensor(g.normal(size=(300, 3)) * [20.0, 5.0, 1.0]); zy = zx + torch.tensor(g.normal(size=(300, 3)))
 for wm in (None, 'std', 'none'):
     try:
-        out = cross_covariance_svd(zx, zy, whitening=wm)
+        out = cross_covariance_svd(zx, zy, wm)
         sv = out[1] if isinstance(out, tuple) else out
         print(f"   whitening={wm!r}: singular values {np.round(np.asarray(sv.detach() if hasattr(sv, 'detach') else sv, dtype=float)[:3], 3).tolist()}")
     except Exception as e:

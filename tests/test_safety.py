@@ -156,7 +156,7 @@ def test_nan_streak_raises_training_error(streak):
     with patch.object(Trainer, 'evaluate', return_value=float('nan')), \
             warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        with pytest.raises(TrainingError, match=rf"consecutive NaN.*\(epochs 1 to {limit}\).*"
+        with pytest.raises(TrainingError, match=rf"consecutive NaN.*\(epochs 0 to {limit - 1}\).*"
                                                 rf"Training\(max_nan_epochs={limit}\)"):
             trainer.train(ds, base_settings(dict(max_epochs=10, batch_size=32, patience=100, show_progress=False, **settings))).results
     streaks = [str(w.message) for w in caught if 'consecutive NaN streak' in str(w.message)]

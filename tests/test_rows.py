@@ -119,7 +119,7 @@ class TestTheSplitReadsTheRecord:
         from neural_mi.training.split import create_blocked_split
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            train, test = create_blocked_split(60, 5 / 6, 1, np.random.default_rng(0), gap_fraction=gap / 10,
+            train, test = create_blocked_split(60, 5 / 6, 1, np.random.default_rng(0), split_gap_fraction=gap / 10,
                                                span=float(window), step=float(step))
         starts = np.arange(60) * step
         largest = max(max(0, min(starts[i], starts[j]) + window - max(starts[i], starts[j]))
@@ -137,7 +137,7 @@ class TestTheSplitReadsTheRecord:
         def warned(gap_fraction):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                create_blocked_split(36000, 1 / 6, 1, np.random.default_rng(0), gap_fraction=gap_fraction,
+                create_blocked_split(36000, 1 / 6, 1, np.random.default_rng(0), split_gap_fraction=gap_fraction,
                                      span=8.0, step=1.0)
             return [str(w.message) for w in caught if "may let a training row" in str(w.message)]
 

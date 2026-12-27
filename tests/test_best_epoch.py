@@ -123,7 +123,7 @@ def test_plateau_start_reads_and_evaluates_the_start_of_the_top(monkeypatch):
     curve = 0.6 * (1 - np.exp(-(e + 1) / 2)) + 0.005 * np.random.default_rng(4).standard_normal(N_EPOCHS)
     results, at_epoch, train_side = _train(monkeypatch, curve)
     smoothed = Trainer._smooth(None, list(curve), 1.0, 5)
-    expected, peak, diagnosis = choose_epoch(curve, smoothed, 'plateau_start',
+    expected, peak, diagnosis, _ = choose_epoch(curve, smoothed, 'plateau_start',
                                                 Trainer._smoothing_reach(1.0, 5), ran_to_limit=True,
                                                 n_rows=N_TEST)
     assert results['best_epoch'] == expected < results['peak_epoch'] == peak
@@ -151,7 +151,7 @@ def test_a_curve_that_rises_at_once_is_not_read_at_its_first_epoch():
     epoch. Mirrored ends gave the first epoch the median of the epochs after it."""
     curve = [0.497, 0.694, 0.716, 0.698, 0.668, 0.671, 0.664, 0.631, 0.578, 0.586, 0.511, 0.443, 0.339, 0.329]
     smoothed = Trainer._smooth(None, curve, 1.0, 5)
-    epoch, peak, _ = choose_epoch(curve, smoothed, 'plateau_start', Trainer._smoothing_reach(1.0, 5), False)
+    epoch, peak, *_ = choose_epoch(curve, smoothed, 'plateau_start', Trainer._smoothing_reach(1.0, 5), False)
     assert 0 < epoch <= peak <= 3
 
 

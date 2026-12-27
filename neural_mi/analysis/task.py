@@ -457,7 +457,7 @@ def _trainer(critic, decoder_x, decoder_y, settings: Dict[str, Any], device, tas
         mi_weight=setting(settings, 'mi_weight'),
         estimator_options=options_in(settings),
         custom_smoothing_fn=settings.get('custom_smoothing_fn'),
-        whitening=setting(settings, 'embedding_whitening_method'),
+        embedding_whitening_method=setting(settings, 'embedding_whitening_method'),
         max_gradient_norm=setting(settings, 'max_gradient_norm'),
         decoder_x=decoder_x,
         decoder_y=decoder_y,
@@ -529,7 +529,8 @@ def _embeddings(model, run, settings: Dict[str, Any], device) -> Dict[str, Any]:
                  f"(shape: {out['embeddings_x'].shape}).")
     if setting(settings, 'return_rotated_embeddings'):
         whitening = setting(settings, 'embedding_whitening_method')
-        rotation = compute_cross_covariance_rotation(out['embeddings_x'], out['embeddings_y'], whitening=whitening)
+        rotation = compute_cross_covariance_rotation(out['embeddings_x'], out['embeddings_y'],
+                                                     embedding_whitening_method=whitening)
         out['embeddings_x_rotated'] = rotation['zx_rotated']
         out['embeddings_y_rotated'] = rotation['zy_rotated']
         out['embeddings_rotation_singular_values'] = rotation['singular_values']

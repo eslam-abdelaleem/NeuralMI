@@ -373,8 +373,8 @@ def main():
     # ---------------------------------------------------------------------------------------------------------------
     # F-21  The warning of the blocked split
     # ---------------------------------------------------------------------------------------------------------------
-    _, _, warned, _ = observe(lambda: create_blocked_split(60, 0.9, 5, np.random.default_rng(0), gap_fraction=0.5, span=5.0, step=5.0))
-    train, test = create_blocked_split(60, 0.9, 5, np.random.default_rng(0), gap_fraction=0.5)
+    _, _, warned, _ = observe(lambda: create_blocked_split(60, 0.9, 5, np.random.default_rng(0), 0.5, span=5.0, step=5.0))
+    train, test = create_blocked_split(60, 0.9, 5, np.random.default_rng(0), 0.5)
     starts = np.arange(60) * 5.0
     overlap = max(max(0.0, min(starts[i] + 5.0, starts[j] + 5.0) - max(starts[i], starts[j])) for i in test for j in train)
     show('F-21', "create_blocked_split of 60 rows that start 5 apart and cover 5 each, gap of 0 rows",

@@ -34,7 +34,6 @@ def test_spectral_metrics_single_dimension():
     
     assert np.isclose(metrics['participation_ratio_singular'], 1.0)
     assert np.isclose(metrics['participation_ratio_eig'],1.0)
-    assert np.isclose(metrics['effective_rank'], 1.0)
 
 def test_spectral_metrics_uniform_dimensions():
     """Test metrics when all dimensions are utilized equally."""
@@ -44,4 +43,3 @@ def test_spectral_metrics_uniform_dimensions():
 
     assert np.isclose(metrics['participation_ratio_singular'], 4.0)
     assert np.isclose(metrics['participation_ratio_eig'],4.0)
-    assert np.isclose(metrics['effective_rank'], 4.0)

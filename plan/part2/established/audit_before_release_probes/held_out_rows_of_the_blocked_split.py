@@ -51,7 +51,7 @@ DRAWS = 20000
 def profile(n, frac, k):
     counts = np.zeros(n, dtype=int)
     for seed in range(DRAWS):
-        _, test = create_blocked_split(n, frac, k, rng=np.random.default_rng(seed))
+        _, test = create_blocked_split(n, frac, k, np.random.default_rng(seed), 0.0)
         counts[np.asarray(test, dtype=int)] += 1
     n_test, k_used, block, _ = block_layout(n, frac, k, 0.0)
     return counts, n_test, k_used, block
@@ -78,7 +78,7 @@ for n, frac, k in [(100, 0.9, 5), (103, 0.9, 5), (104, 0.9, 5), (1000, 0.9, 5), 
     rem = n_test - k_used * block
     fewer = 0
     for seed in range(DRAWS):
-        _, test = create_blocked_split(n, frac, k, rng=np.random.default_rng(seed))
+        _, test = create_blocked_split(n, frac, k, np.random.default_rng(seed), 0.0)
         test = np.sort(np.asarray(test, dtype=int))
         stretches = 1 + int((np.diff(test) > 1).sum())
         fewer += stretches < k_used

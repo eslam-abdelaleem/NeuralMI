@@ -60,7 +60,7 @@ def case(n, step, window, moves, gap_rows, block=10):
     frac, k = 1 - block / n, 1                      # one held-out block of `block` rows
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        train, test = create_blocked_split(n, frac, k, rng=np.random.RandomState(0), gap_fraction=gap_rows / block,
+        train, test = create_blocked_split(n, frac, k, np.random.RandomState(0), gap_rows / block,
                                            span=float(span), step=float(step))
     said = [re.search(r'can share\s+up to ([\d.]+)', str(c.message).replace('\n', ' ')) for c in caught if 'Blocked split' in str(c.message)]
     said = said[0].group(1) if said and said[0] else 'no warning'

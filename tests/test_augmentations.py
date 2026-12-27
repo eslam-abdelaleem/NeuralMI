@@ -4,7 +4,7 @@ import warnings
 import pytest
 import torch
 
-from neural_mi.training.augmentations import apply_augmentations
+from neural_mi.training.augmentations import apply_augmentations, check_augmentations
 
 
 # ---------------------------------------------------------------------------
@@ -217,9 +217,8 @@ def test_custom_list_of_callables(batch_3d):
 
 
 def test_custom_invalid_raises():
-    x = torch.randn(4, 2, 8)
-    with pytest.raises(ValueError, match="callable"):
-        apply_augmentations(x, {'custom': "not_a_callable"})
+    with pytest.raises(TypeError, match="a function or a list of functions"):
+        check_augmentations('augmentation_params', {'custom': "not_a_callable"})
 
 
 # ---------------------------------------------------------------------------
