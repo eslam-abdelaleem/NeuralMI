@@ -1,6 +1,6 @@
 # Part 2: the audit before the release
 
-**State on 27 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-99 of the part "The fixes" at the end of this file fix the entries that they name. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The entries that are still open wait for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
+**State on 27 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-100 of the part "The fixes" at the end of this file fix the entries that they name. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The entries that are still open wait for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
 
 The audit applies the written rules, as `CLAUDE.md` asks ("An audit or a review applies the written rules"). A finding quotes the rule that it rests on. The scripts and the outputs of the audit are in the scratch folder `/private/tmp/claude-505/s/376931306150/scratchpad/audit/`. That folder does not survive a restart of the machine, so this file holds every result. The scripts with the calls of the audit are copied to `established/audit_before_release_probes/`.
 
@@ -318,7 +318,7 @@ The census and the scan gave four leads. Each is read now.
 
 ## The points that wait for the owner
 
-Each point below changes which samples a call reads or which number it returns, or two written sentences disagree on it. `CLAUDE.md` keeps such a point for the owner ("An audit or a review applies the written rules", rules 3 and 4). Every other finding of this file has a written rule. Its entry names the rule or the line that the library follows elsewhere.
+Each point below changes which samples a call reads or which number it returns, or two written sentences disagree on it. `CLAUDE.md` keeps such a point for the owner ("An audit or a review applies the written rules", rules 3 and 4). Every other finding of this file has a written rule. Its entry names the rule or the line that the library follows elsewhere. A point that is closed keeps its number.
 
 1. R8. Two pages disagree on whether a window reads a spike after `duration`. The library reads it.
 2. R9. `coding_precision` never corrupts a value of exactly 0 of a continuous signal. The docstring gives a padding with zeros as the reason. The library pads nothing.
@@ -326,7 +326,7 @@ Each point below changes which samples a call reads or which number it returns, 
 4. R65. Under a lag, one cell of the matrix of pairs holds another quantity with `pairwise=True, both_directions=True` than with a list of pairs. Each follows a sentence of `5_api_pages_release.md`.
 5. R76. A setting of `extract_embeddings(model=...)` that differs from the saved one wins without a message.
 6. R80. A last batch of one row makes SMILE, TUBA and NWJ fail. No written sentence says what a batch of one row does. The script of the step F-83 adds one case. With `Model(norm_layer='batch')` a call with InfoNCE stops there as well, with "Expected more than 1 value per channel when training", an error of torch. Two answers keep the library consistent. The last row joins the batch before it, so every row trains in every epoch. The training leaves such a batch out, so another row stays out of each epoch.
-7. R83. The blocked split never holds out the last row when its blocks have one size. A fix changes the held-out rows of the calls with the default split, so their numbers change as well. With 100 rows, five blocks and `train_fraction=0.9` the first row is held out in 5.5% of 20000 splits and the last row in none. Blocks of two sizes have a second fault. `create_blocked_split(100, 0.83, 4, split_gap_fraction=0)` draws two blocks that touch each other for 6 of 200 seeds. The docstring of `_sample_with_minimum_distance` in `training/split.py` says that no two blocks do. The session measured a repair. It counts the rows outside the blocks that lie before each block and draws a different count for every block. It holds out the first row in 5.5% and the last row in 5.8% of the 20000 splits. No two of its blocks touch each other. The session ran three calls with their default split and six seeds before and after this repair. The mean of the six estimates changes from 1.994 to 2.018 bits for an exact value of 2.00, from 0.391 to 0.387 bits for an exact value of 0.39 and from 1.154 to 1.174 bits for an exact value of 1.15. The standard deviation between the seeds lies between 0.018 and 0.087 bits.
+7. R83. Closed. The owner chose the repair of the places of the held-out blocks on 27 Dec 2026. The step F-100 makes it.
 8. R108. Three pages promise the same numbers at any `n_workers`. A wide dataset gives other numbers in the third digit.
 9. Three names. The two figures of embeddings name the projection and the number of its dimensions in two ways (finding 16). The generators name the width of a signal in three ways (finding 17). The key `n_samples` of R64 holds a number of rows. No written sentence says which name stays.
 10. N2. The fresh run of tutorial 04 shows two warnings that its text does not explain.
@@ -371,6 +371,12 @@ The session did three things with this answer.
 1. It committed this file and its scripts (`c263679`) and pushed `streamlined` to GitHub. GitHub had `f2a49a2` before and has every commit of the branch since.
 2. It fixes the entries that a written rule settles. Each fix is a step of the part "The fixes" below. The steps continue the numbers of `6_audit_fixes.md` and have its form.
 3. It leaves three groups alone. The points of the part "The points that wait for the owner" are discussed first. The steps of the release, the tag, the versions, `MANIFEST.in` (R123) and the files of the release (R122) come after the core of the library. The stored outputs of the notebooks (N1 to N4) are stored again once the points that change numbers are decided.
+
+## The answers of the owner to the points that wait
+
+The session brings the points of the part "The points that wait for the owner" to the owner one topic at a time.
+
+1. *The places of the held-out blocks (point 7), 27 Dec 2026.* The session offered two answers. A repairs the places, so that every row can be held out and no two blocks touch. B leaves them and corrects the description in the code. The owner wrote "A is good, repair". The step F-100 is the repair.
 
 ## The fixes
 
@@ -2694,3 +2700,48 @@ R248. *Six messages give a wrong reason or a wrong place.* Item 5 of the step gi
 R249. *The pages say without an exception that every score of a critic starts at zero.* Item 6 of the step gives the measured scores.
 
 R250. *Docstrings and comments disagree with the code.* The readers compared the texts of the whole package with the code.
+
+### F-100 The blocked split can hold out every row of the data, leaves a row between two blocks and says in the log when it holds out rows at random
+
+**Why.** The default split holds out contiguous blocks of rows at random places. It had three faults.
+
+1. *The last row was never held out when the blocks had one size (R83).* With 100 rows the split holds out five blocks of two rows. A block started at row 97 at the latest, counted from 0, so it ended at row 98. The first row was held out in 5.50% of 20000 splits and the last row in none. The free row at the end is needed only for a block that is one row longer than the others.
+2. *Two blocks could touch each other when the blocks had two sizes (R83).* With 103 rows one of the five blocks has three rows. Two blocks touched in 4.4% of 20000 splits. The docstring of the function that drew the places said that no two blocks touch.
+3. *The log named blocks for a split at random (R251).* The split holds out rows at random when its blocks have no room in the rows, and the call warns. The data check said "80 of them held out in 80 blocks of 1 row, with a gap of 0 rows on each side of each block." for such a call.
+
+**Rule.** For the items 1 and 2, the owner chose the repair on 27 Dec 2026. The question described the two faults, gave the numbers of the table below and offered two answers. The first answer was "Repair the places. Every row can then be held out, and blocks never touch." The second answer left the places as they were. The owner wrote "A is good, repair". For a split whose blocks have no room, `reference/MESSAGES.md` says "The requested blocks do not fit the dataset, so the split fell back to a random split." For item 3, `reference/PARAMETERS.md` says "The data check gives the blocks and the gap in the log." A split at random has no blocks. Principle 1 of `plan/part2/README.md` says "Each concept is defined in one place, and every other place reads it from there."
+
+**Change.**
+
+1. The split draws for each block how many of the rows that are not held out lie before it. No two blocks draw the same number, so at least one such row lies between two blocks (`_block_starts` in `training/split.py`). A block can start at the first row and can end at the last one. The number of the blocks, their sizes and the gap on each side stay as they were.
+2. The blocks have room when at least `k - 1` rows are not held out, for `k` blocks (`blocks_have_room`). The condition before the step asked for one free row for each block. It counted every block with the shorter of the two lengths.
+3. The data check reads `blocks_have_room` as well. It says "80 of them held out at random." for a split whose blocks have no room.
+
+**Tests.** The step adds 12 cases in two files. They test that every row can be held out, that the first and the last row are held out equally often, that the held-out rows form the blocks of the layout with the gap on each side and that the data check names a split at random. Two earlier tests have the condition of item 2 in place of the earlier one. Ten cases fail on the code before the step. The other new cases test what the step keeps, such as blocks of two sizes that reach the last row.
+
+**Pages.** `reference/INTERNALS.md` says where the stretches of the default split can lie. `reference/MESSAGES.md` says how many rows the blocks need between them. `reference/PARAMETERS.md` says what the data check writes for a split at random. `reference/TESTING.md` describes the new cases.
+
+**Numbers.** The estimate of a call that trains a network with a blocked split changes, because the call holds out other rows. The kept script `established/audit_before_release_probes/the_estimates_of_the_default_split_over_many_seeds.py` ran four default calls with 40 seeds each before and after the step. The table gives the mean of the estimates and their standard deviation between the seeds, in bits.
+
+| Default call on | Exact value | Before the step | After the step | Calls that changed |
+|---|---|---|---|---|
+| rows as given | 2.000 | 2.001 ± 0.032 | 1.998 ± 0.029 | 35 of 40 |
+| windows of 5 samples | 0.386 | 0.388 ± 0.060 | 0.386 ± 0.064 | 32 of 40 |
+| spike trains in windows of 1 s | 1.152 | 1.133 ± 0.042 | 1.124 ± 0.054 | 37 of 40 |
+| labels and a signal | 0.892 | 0.873 ± 0.012 | 0.874 ± 0.011 | 34 of 40 |
+
+The means differ by 0.001 to 0.008 bits. Each difference is smaller than its standard error. The standard errors lie between 0.003 and 0.014 bits. The median change of a changed call is 0.0177, 0.0353, 0.0339 and 0.0090 bits. The median difference between two seeds of the code before the step is 0.0304, 0.0569, 0.0386 and 0.0114 bits. The step wrote the snapshot of the small calls again. 60 of its 66 cases changed. The six others train no network or split the rows at random.
+
+**Done when.** The kept script `established/audit_before_release_probes/held_out_rows_of_the_blocked_split.py` finds no row that is never held out and no split whose blocks touch.
+
+**As executed.** After the step the script finds the first of 100 rows held out in 5.46% and the last row in 5.76% of 20000 splits. The chance of each is 5 in 91, or 5.49%. No two blocks touch in the 140000 splits of its second part. The docstrings of both scripts contain the outputs before and after the step.
+
+The condition of item 2 and the condition before the step differ only for calls that hold out more than half of their rows. The session compared the two for 2 to 400 rows, training shares of 0.1 to 0.4 and 1 to 100 blocks. In 741 combinations the blocks had room before the step and have none after it. Two of these blocks touched for each of 20 seeds before the step. After it such a call holds out rows at random and warns. The other direction exists as well. Five blocks of one row among 9 rows had no room before the step and have room after it.
+
+*Points that the practice of the library settles.* A split whose blocks would touch gets the treatment of a split whose blocks have no room, because the owner's answer rules out blocks that touch.
+
+*Checks.* The new split is the one that the session measured before the question. The two give the same rows for 4320 combinations of rows, share, blocks, gap and seed. The whole suite passes with 6423 passed and 2 skipped tests. `rules_as_checks.py` runs 2312 checks of 21 kinds on 1690 recorded calls. None fails. 74 of these 1690 calls return another number than after the step F-99. Each of them trains a network with a blocked split. No call without a network, no split at random and none of the 142 calls of `established/wider_record_of_calls.py` changed.
+
+### The findings of the step F-100
+
+R251. *The data check names blocks for a split at random.* Item 3 of the step gives the example. The step repairs it.

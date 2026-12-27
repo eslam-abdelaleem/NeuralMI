@@ -23,7 +23,7 @@ from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import logger, signal_name, streams_of_each_signal, user_stacklevel
 from neural_mi.models.factory import encoders_scale
 from neural_mi.places import listed_as
-from neural_mi.training.split import block_layout, held_out_rows, index_array, too_few_held_out
+from neural_mi.training.split import block_layout, blocks_have_room, held_out_rows, index_array, too_few_held_out
 from neural_mi.transforms import constant_channels
 
 
@@ -76,7 +76,8 @@ def listed(values) -> str:
 
 def _held_out_how(n_rows: int, settings: dict) -> str:
     """How a split of ``n_rows`` holds out its rows, as the data check says it: by the caller's test indices, at
-    random, or in blocks with the gap that the split leaves on each side of a block (``split.block_layout``)."""
+    random, or in blocks with the gap that the split leaves on each side of a block (``split.block_layout``). A split
+    whose blocks have no room in the rows holds out rows at random (``split.blocks_have_room``)."""
     if settings.get('test_indices') is not None:
         return "by Split(test_indices=...)"
     if setting(settings, 'split_method') == 'random':
@@ -85,6 +86,8 @@ def _held_out_how(n_rows: int, settings: dict) -> str:
                                          setting(settings, 'split_gap_fraction'))
     if not k:
         return "in no block"
+    if n_test < n_rows and not blocks_have_room(n_rows, n_test, k):
+        return "at random"
     more = " or more" if n_test > k * block else ""
     return (f"in {k} {'block' if k == 1 else 'blocks'} of {block}{more} {'row' if block == 1 and not more else 'rows'}, "
             f"with a gap of {gap} {'row' if gap == 1 else 'rows'} on each side of each block")

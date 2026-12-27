@@ -53,8 +53,8 @@ class TestTheGapsOfTheSplit:
         assert trained == int(result.repeats['train_eval_rows'][0])
 
     def test_a_gap_that_reaches_into_another_block_counts_no_held_out_row(self):
-        """Blocks start at least one block and one row apart, so a gap of 3 rows after a block of 6 can reach into the
-        next block. The line counts the rows that are neither held out nor trained on."""
+        """At least one row lies between two blocks, so a gap of 3 rows after a block of 6 can reach into the next
+        block. The line counts the rows that are neither held out nor trained on."""
         from neural_mi.training.split import create_blocked_split
         for seed in range(20):
             stream = io.StringIO()

@@ -7,7 +7,7 @@ generator of a caller that trains no network, such as the fits of ``dimensionali
 that is called without one draws from NumPy's global state.
 """
 import warnings
-from typing import Any, List, Mapping, Optional, Tuple
+from typing import Any, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -71,22 +71,24 @@ def too_few_held_out(n_held_out: int, batch_size: int) -> bool:
     return 0 < n_held_out < batch_size
 
 
-def _ranks(sample: np.ndarray) -> List[int]:
-    """Return each element's rank (position in sorted order) within `sample`."""
-    indices = sorted(range(len(sample)), key=lambda i: sample[i])
-    return sorted(indices, key=lambda i: indices[i])
+def blocks_have_room(n_rows: int, n_test: int, k: int) -> bool:
+    """Whether ``k`` held-out blocks with ``n_test`` of the ``n_rows`` rows have room in the rows. At least one row that
+    is not held out lies between two blocks, so the blocks need ``k - 1`` such rows."""
+    return n_rows - n_test >= k - 1
 
 
-def _sample_with_minimum_distance(n: int, k: int, d: int, rng=np.random) -> np.ndarray:
-    """Sample k block start positions in [0, n) with pairwise distance >= d, drawn from rng.
+def _block_starts(n_open: int, sizes: np.ndarray, rng=np.random) -> np.ndarray:
+    """The first rows of held-out blocks of ``sizes`` rows at random places among ``n_open`` rows that are not held out.
 
-    Draws k values from a compressed range of size n - (k-1)*(d-1), then
-    spreads them out by each value's rank so consecutive picks are always
-    at least d apart. This is what keeps the blocked test-split's blocks
-    from overlapping or sitting adjacent to each other.
+    Each block gets the number of these rows that lie before it, from 0 to ``n_open``. No two blocks get the same
+    number, so at least one row that is not held out lies between two blocks. A block can start at the first row of the
+    data and can end at the last one.
     """
-    sample = rng.choice(n - (k - 1) * (d - 1), k, replace=False)
-    return np.array([s + (d - 1) * r for s, r in zip(sample, _ranks(sample))])
+    before = rng.choice(n_open + 1, len(sizes), replace=False)
+    order = np.argsort(before)
+    starts = np.array(before)
+    starts[order] += np.concatenate([[0], np.cumsum(sizes[order])[:-1]])
+    return starts
 
 
 def create_random_split(n: int, train_fraction: float, rng=np.random) -> Tuple[np.ndarray, np.ndarray]:
@@ -102,14 +104,14 @@ def create_blocked_split(n: int, train_fraction: float, n_test_blocks: int, rng=
                          span: Optional[float] = None, step: Optional[float] = None, moves: bool = False,
                          leak_check_label: str = "", warn_below: Optional[float] = None) -> Tuple[np.ndarray, np.ndarray]:
     """The training and the held-out rows of ``n`` rows, held out in ``n_test_blocks`` contiguous blocks at random
-    places.
+    places. Every row can be held out, and no two blocks touch (:func:`_block_starts`).
 
     ``split_gap_fraction`` of a block is left out on each side of every block, so that the training rows next to a
     block share no sample with it. ``span`` and ``step`` are the geometry of the rows, and ``moves`` says that
     the training rows move each epoch. With them the split warns when a training row can share samples with a
-    held-out row (:func:`warn_if_blocked_split_leaks`). When the blocks have no room in the rows, the split warns
-    and is the one of :func:`create_random_split`, with the leak check of a random split
-    (:func:`warn_if_random_split_leaks`). The split says in a line of the log how many rows the gaps
+    held-out row (:func:`warn_if_blocked_split_leaks`). When the blocks have no room in the rows
+    (:func:`blocks_have_room`), the split warns and is the one of :func:`create_random_split`, with the leak check
+    of a random split (:func:`warn_if_random_split_leaks`). The split says in a line of the log how many rows the gaps
     leave out. It warns instead when the network trains on a smaller share of the rows that are not held out than
     ``warn_below`` (``Evaluation(warn_retained_window_fraction_below=...)``).
     """
@@ -120,9 +122,7 @@ def create_blocked_split(n: int, train_fraction: float, n_test_blocks: int, rng=
     # (:func:`check_training_rows`).
     if n_test == n:
         return np.array([], dtype=int), np.arange(n)
-    rem = n_test - k * block
-    # The starts of the k blocks lie at least block + 1 rows apart, so the blocks need k * (block + 1) rows.
-    if n - k * block < k:
+    if not blocks_have_room(n, n_test, k):
         warnings.warn(
             "Split(split_method='blocked') cannot place its held-out blocks in these rows, so the call splits "
             "the rows at random. A smaller Split(n_test_blocks=...) or more data gives room for the blocks.",
@@ -131,19 +131,17 @@ def create_blocked_split(n: int, train_fraction: float, n_test_blocks: int, rng=
         if span is not None and step is not None:
             warn_if_random_split_leaks(RowGeometry(step, span), moves, asked=False)
         return create_random_split(n, train_fraction, rng)
-    starts = _sample_with_minimum_distance(n - block, k, block + 1, rng)
-    test_idx = np.concatenate([
-        np.arange(s, s + block + (1 if i < rem else 0))
-        for i, s in enumerate(starts)
-    ])
+    # The held-out rows do not always divide evenly among the blocks. The first blocks are then one row longer.
+    sizes = block + (np.arange(k) < n_test - k * block)
+    starts = _block_starts(n - n_test, sizes, rng)
+    test_idx = np.concatenate([np.arange(start, start + size) for start, size in zip(starts, sizes)])
 
     if span is not None and step is not None:
         warn_if_blocked_split_leaks(gap_size, block, step, span, split_gap_fraction, moves=moves,
                                     path_label=leak_check_label)
     if gap_size > 0:
         gap_idx = set()
-        for i, s in enumerate(starts):
-            blk_len = block + (1 if i < rem else 0)
+        for s, blk_len in zip(starts, sizes):
             # Buffer before and after each test block
             for g in range(1, gap_size + 1):
                 if s - g >= 0:

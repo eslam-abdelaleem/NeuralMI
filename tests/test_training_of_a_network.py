@@ -6,6 +6,7 @@ Each class below tests one rule of the reference pages.
 - ``coding_precision()`` scores the network that gives the reported estimate. With ``Evaluation(peak_fraction=...)``
   below 1 that network is the one of the conservative epoch.
 - A scheduler of the class ``ReduceLROnPlateau`` follows the held-out curve, as ``Training(scheduler='plateau')``.
+- A blocked split places its blocks at random. Every row can be held out, and no two blocks touch.
 - A blocked split whose blocks have no room in the rows warns and splits the rows at random.
 - A call whose split leaves no row to train on stops with a message of the library.
 - ``decoder_recon_loss`` is the loss of the decoders of the best epoch.
@@ -34,7 +35,7 @@ from neural_mi.models.embeddings import MLP
 from neural_mi.training import trainer as trainer_module
 from neural_mi.training.augmentations import apply_augmentations, check_augmentations
 from neural_mi.training.optim import build_optimizer_and_scheduler
-from neural_mi.training.split import block_layout, create_blocked_split, split_rows
+from neural_mi.training.split import block_layout, blocks_have_room, create_blocked_split, split_rows
 from neural_mi.training.trainer import Trainer
 
 N_ROWS, N_TEST = 400, 40          # the default split holds out a tenth of the rows
@@ -221,10 +222,75 @@ class TestTheSchedulerThatFollowsTheHeldOutCurve:
         assert estimate(_PlateauOfTheCaller) == estimate('plateau')
 
 
+def _stretches(rows):
+    """The number of rows of each stretch of consecutive ``rows``, in the order of the rows."""
+    first = np.concatenate([[True], np.diff(np.sort(rows)) > 1])
+    return np.diff(np.append(np.flatnonzero(first), len(rows))).tolist()
+
+
+class TestThePlacesOfTheBlocks:
+    """``reference/INTERNALS.md`` says of the stretches that the default split holds out: "Each stretch lies at a
+    random place. It can start at the first row and can end at the last one. At least one row that is not held out lies
+    between two stretches." """
+
+    @pytest.mark.parametrize('n, train_fraction, n_blocks', [(100, 0.9, 5), (104, 0.9, 5), (100, 0.83, 4), (57, 0.9, 5),
+                                                             (60, 0.5, 2), (50, 0.8, 1)])
+    def test_every_row_can_be_held_out(self, n, train_fraction, n_blocks):
+        """Blocks of one size and blocks of two sizes reach the first and the last row for some of the seeds."""
+        held_out = set()
+        for seed in range(400):
+            _, test = create_blocked_split(n, train_fraction, n_blocks, np.random.RandomState(seed), 0.0)
+            held_out |= set(test.tolist())
+        assert held_out == set(range(n))
+
+    def test_the_first_and_the_last_row_are_held_out_equally_often(self):
+        """The split holds out 10 of 100 rows in five blocks. From 0 to 90 of the other rows lie before a block, and no
+        two blocks have the same number of them. The first row is therefore held out with a chance of 5 in 91, as is the
+        last row. The counts over 4000 seeds lie within four standard deviations of that chance."""
+        seeds, chance = 4000, 5 / 91
+        splits = [create_blocked_split(100, 0.9, 5, np.random.RandomState(seed), 0.0)[1] for seed in range(seeds)]
+        for row in (0, 99):
+            count = sum(row in test for test in splits)
+            assert abs(count - seeds * chance) < 4 * np.sqrt(seeds * chance * (1 - chance)), (row, count)
+
+    def test_the_blocks_have_the_sizes_of_the_layout_and_the_gap_on_each_side(self):
+        """The held-out rows form ``k`` stretches with the sizes of the layout, so no two blocks touch. The training
+        rows are the rows that lie further than the gap from every held-out row."""
+        checked = 0
+        for n in range(5, 125, 7):
+            for train_fraction in (0.2, 0.5, 0.8, 0.83, 0.9):
+                for n_blocks in (1, 2, 3, 5, 8, 13):
+                    n_test, k, block, _ = block_layout(n, train_fraction, n_blocks, 0.0)
+                    if n_test in (0, n) or not blocks_have_room(n, n_test, k):
+                        continue
+                    longer = n_test - k * block
+
+                    def split(seed, gap_fraction):
+                        return create_blocked_split(n, train_fraction, n_blocks, np.random.RandomState(seed),
+                                                    gap_fraction)
+
+                    for seed in range(3):
+                        train, test = split(seed, 0.0)
+                        assert sorted(_stretches(test)) == [block] * (k - longer) + [block + 1] * longer
+                        assert sorted(train.tolist() + test.tolist()) == list(range(n))
+                        distance = np.abs(np.arange(n)[:, None] - test).min(axis=1)
+                        for gap_fraction in (0.5, 1.0):
+                            gap = block_layout(n, train_fraction, n_blocks, gap_fraction)[3]
+                            expected = np.flatnonzero(distance > gap)
+                            if not len(expected):
+                                with pytest.raises(ValueError, match='no row is left to train on'):
+                                    split(seed, gap_fraction)
+                                continue
+                            with_gap, same = split(seed, gap_fraction)
+                            assert np.array_equal(with_gap, expected) and np.array_equal(same, test)
+                            checked += 1
+        assert checked > 1000
+
+
 class TestABlockedSplitWhoseBlocksHaveNoRoom:
     """``reference/MESSAGES.md`` says: "The requested blocks do not fit the dataset, so the split fell back to a
-    random split." The starts of the blocks lie at least one block and one row apart, so ``k`` blocks of ``b`` rows
-    fit into ``n`` rows when ``k * (b + 1)`` is at most ``n``."""
+    random split." At least one row that is not held out lies between two blocks, so ``k`` blocks have room when at
+    least ``k - 1`` rows are not held out."""
 
     NO_ROOM = "Split(split_method='blocked') cannot place its held-out blocks in these rows"
 
@@ -237,10 +303,10 @@ class TestABlockedSplitWhoseBlocksHaveNoRoom:
             for train_fraction in (0.1, 0.2, 0.5, 0.8, 0.9):
                 for n_blocks in (1, 2, 3, 5, 8, 13, 30, 100):
                     for gap_fraction in (0.0, 0.5):
-                        n_test, k, block, _ = block_layout(n, train_fraction, n_blocks, gap_fraction)
+                        n_test, k, _, _ = block_layout(n, train_fraction, n_blocks, gap_fraction)
                         if n_test == 0:
                             continue
-                        fits = k * (block + 1) <= n
+                        fits = n - n_test >= k - 1
                         try:
                             (train, test), messages = _messages(lambda: create_blocked_split(
                                 n, train_fraction, n_blocks, np.random.RandomState(0), split_gap_fraction=gap_fraction))
@@ -249,7 +315,7 @@ class TestABlockedSplitWhoseBlocksHaveNoRoom:
                             outcomes['refused'] += 1
                             continue
                         if n_test == n:
-                            assert not fits and len(train) == 0 and test.tolist() == list(range(n)) and not messages
+                            assert len(train) == 0 and test.tolist() == list(range(n)) and not messages
                             outcomes['every row held out'] += 1
                             continue
                         assert any(self.NO_ROOM in message for message in messages) == (not fits)
@@ -259,11 +325,11 @@ class TestABlockedSplitWhoseBlocksHaveNoRoom:
                         outcomes['blocks' if fits else 'random'] += 1
         assert all(outcomes.values())
 
-    @pytest.mark.parametrize('n_blocks, fits', [(5, True), (40, False), (50, True), (51, False), (60, False),
-                                                (200, False)])
+    @pytest.mark.parametrize('n_blocks, fits', [(5, True), (20, True), (21, True), (22, False), (40, False),
+                                                (50, False), (200, False)])
     def test_a_call_on_each_side_of_the_bound_runs(self, n_blocks, fits):
-        """100 rows with 80 held out. Five blocks of 16 rows need 85 rows. 40 blocks of two rows need 120 rows. 50
-        blocks of one row need 100 rows and 51 blocks need 102 rows. More blocks than held-out rows are 80 blocks."""
+        """100 rows with 80 held out. The 20 other rows lie between 21 blocks at most. More blocks than held-out rows
+        are 80 blocks."""
         x, y = _signals(rows=100)
         result, messages = _messages(lambda: nmi.mi(
             x, y, split=nmi.Split(train_fraction=0.2, n_test_blocks=n_blocks, split_gap_fraction=0.0),

@@ -65,6 +65,16 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the blocked split can hold out every row of the data, leaves a row between two blocks and says in the log when it holds out rows at random (F-100)
+
+- The step repairs R83 and R251. The owner chose the repair of R83 on 27 Dec 2026.
+- The default split can hold out the last row of the data. It never did when its blocks had one size. With 100 rows the first row and the last row are each held out with a chance of 5 in 91.
+- No two held-out blocks touch each other. With 103 rows two blocks had touched in 4.4% of the splits.
+- The estimate of a call that trains a network with a blocked split changes, because the call holds out other rows. Over 40 seeds the mean of four default calls changed by 0.001 to 0.008 bits. Each change is smaller than its standard error.
+- Held-out blocks have room when at least one row that is not held out can lie between every two of them. A call holds out rows at random and warns when they have none. Such a call had run with blocks that touch when some of the blocks were one row longer than the others.
+- The data check says that the rows are held out at random when the blocks have no room. It had named blocks.
+- The snapshot of the small calls is written again. 60 of its 66 cases changed.
+
 ### Fixed: the library calls a setting of a decoder ignored only when no decoder reads it, gives the reason when an encoder or a decoder of images gets other rows, announces the number of networks that a transfer entropy in both directions trains with a permutation test, gives the reason of a repeat without a value and describes in its docstrings what the code does (F-99)
 
 - The step repairs the faults R245 to R250. No estimate changes.

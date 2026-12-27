@@ -167,7 +167,7 @@ Inside the library, every stream is `(n_samples, n_channels, window)`. Unwindowe
 
 ### Blocked splits
 
-The default split holds out `n_test_blocks` contiguous stretches spread over the recording. It excludes from training a gap of `split_gap_fraction` of a block on either side of each stretch, so correlated neighbouring windows cannot end up on both sides of the split. A random split suits only independent samples.
+The default split holds out `n_test_blocks` contiguous stretches spread over the recording. Each stretch lies at a random place. It can start at the first row and can end at the last one. At least one row that is not held out lies between two stretches. The split excludes from training a gap of `split_gap_fraction` of a block on either side of each stretch, so correlated neighbouring windows cannot end up on both sides of the split. A random split suits only independent samples.
 
 ### Preprocessing and the data check
 

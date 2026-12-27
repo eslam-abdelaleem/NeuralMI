@@ -41,6 +41,43 @@ n=1000 train_fraction=0.9 n_test_blocks=5 | 100 held-out rows, 5 blocks of 20 ro
 n=1003 train_fraction=0.9 n_test_blocks=5 | 101 held-out rows, 5 blocks of 20 rows, 1 one row longer | splits with fewer than 5 stretches: 101 of 20000 (0.5%)
 n=1007 train_fraction=0.9 n_test_blocks=5 | 101 held-out rows, 5 blocks of 20 rows, 1 one row longer | splits with fewer than 5 stretches: 99 of 20000 (0.5%)
 n=57 train_fraction=0.9 n_test_blocks=5 | 6 held-out rows, 5 blocks of 1 rows, 1 one row longer | splits with fewer than 5 stretches: 1551 of 20000 (7.8%)
+
+The output after the step F-100 (27 Dec 2026):
+
+Part 1
+n=100 train_fraction=0.9 n_test_blocks=5 | 10 held-out rows in 5 blocks of 2 rows | expected share of a row 10.00%
+   first rows  0..4 :  5.46% 10.91% 10.39% 10.35% 10.50%
+   last rows   95..99: 10.18% 10.05% 10.05% 10.82%  5.76%
+   middle row  50  :  9.97% | lowest share of a row:  5.46% at row 0 | highest: 10.91%
+n=103 train_fraction=0.9 n_test_blocks=5 | 11 held-out rows in 5 blocks of 2 rows, 1 of them one row longer | expected share of a row 10.68%
+   first rows  0..4 :  5.33% 10.69% 11.14% 11.19% 11.12%
+   last rows   98..102: 10.79% 10.84% 11.06% 10.60%  5.45%
+   middle row  51  : 10.71% | lowest share of a row:  5.33% at row 0 | highest: 11.36%
+n=1000 train_fraction=0.9 n_test_blocks=5 | 100 held-out rows in 5 blocks of 20 rows | expected share of a row 10.00%
+   first rows  0..4 :  0.57%  1.12%  1.69%  2.10%  2.69%
+   last rows   995..999:  2.61%  2.09%  1.49%  0.99%  0.48%
+   middle row  500  : 10.15% | lowest share of a row:  0.48% at row 999 | highest: 10.80%
+n=1000 train_fraction=0.9 n_test_blocks=1 | 100 held-out rows in 1 blocks of 100 rows | expected share of a row 10.00%
+   first rows  0..4 :  0.07%  0.18%  0.29%  0.41%  0.55%
+   last rows   995..999:  0.57%  0.47%  0.33%  0.24%  0.10%
+   middle row  500  : 11.31% | lowest share of a row:  0.07% at row 0 | highest: 11.60%
+n=1000 train_fraction=0.8 n_test_blocks=5 | 200 held-out rows in 5 blocks of 40 rows | expected share of a row 20.00%
+   first rows  0..4 :  0.66%  1.25%  1.87%  2.40%  3.01%
+   last rows   995..999:  2.97%  2.31%  1.69%  1.12%  0.54%
+   middle row  500  : 20.73% | lowest share of a row:  0.54% at row 999 | highest: 23.11%
+n=997 train_fraction=0.9 n_test_blocks=5 | 100 held-out rows in 5 blocks of 20 rows | expected share of a row 10.03%
+   first rows  0..4 :  0.57%  1.13%  1.69%  2.10%  2.70%
+   last rows   992..996:  2.63%  2.10%  1.51%  1.01%  0.50%
+   middle row  498  : 10.22% | lowest share of a row:  0.50% at row 996 | highest: 10.84%
+
+Part 2
+n=100 train_fraction=0.9 n_test_blocks=5 | 10 held-out rows, 5 blocks of 2 rows, 0 one row longer | splits with fewer than 5 stretches: 0 of 20000 (0.0%)
+n=103 train_fraction=0.9 n_test_blocks=5 | 11 held-out rows, 5 blocks of 2 rows, 1 one row longer | splits with fewer than 5 stretches: 0 of 20000 (0.0%)
+n=104 train_fraction=0.9 n_test_blocks=5 | 11 held-out rows, 5 blocks of 2 rows, 1 one row longer | splits with fewer than 5 stretches: 0 of 20000 (0.0%)
+n=1000 train_fraction=0.9 n_test_blocks=5 | 100 held-out rows, 5 blocks of 20 rows, 0 one row longer | splits with fewer than 5 stretches: 0 of 20000 (0.0%)
+n=1003 train_fraction=0.9 n_test_blocks=5 | 101 held-out rows, 5 blocks of 20 rows, 1 one row longer | splits with fewer than 5 stretches: 0 of 20000 (0.0%)
+n=1007 train_fraction=0.9 n_test_blocks=5 | 101 held-out rows, 5 blocks of 20 rows, 1 one row longer | splits with fewer than 5 stretches: 0 of 20000 (0.0%)
+n=57 train_fraction=0.9 n_test_blocks=5 | 6 held-out rows, 5 blocks of 1 rows, 1 one row longer | splits with fewer than 5 stretches: 0 of 20000 (0.0%)
 """
 import numpy as np
 from neural_mi.training.split import create_blocked_split, block_layout

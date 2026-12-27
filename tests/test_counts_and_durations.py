@@ -127,6 +127,18 @@ class TestAFractionThatBecomesACount:
         assert any('30 of them held out in 30 blocks of 1 row, with a gap of 0 rows on each side of each block' in line
                    for line in lines)
 
+    @pytest.mark.parametrize('n_blocks, how', [
+        (61, 'in 61 blocks of 3 or more rows, with a gap of 0 rows on each side of each block'), (62, 'at random'),
+        (1000, 'at random')])
+    def test_blocks_without_room_are_held_out_at_random(self, n_blocks, how):
+        """300 rows with 240 held out. The 60 other rows lie between 61 blocks at most. With more blocks the split
+        holds out rows at random, and the data check says so."""
+        lines = _logged(lambda: nmi.mi(X, Y, split=nmi.Split(train_fraction=0.2, n_test_blocks=n_blocks,
+                                                             split_gap_fraction=0.0),
+                                       training=nmi.Training(max_epochs=1),
+                                       model=nmi.Model(hidden_dim=8, embedding_dim=2), show_progress=False, seed=0))
+        assert any(f'240 of them held out {how}. ' in line for line in lines)
+
     def test_the_bounds_of_a_circular_shift_are_said_once(self):
         x, y = np.random.default_rng(0).normal(size=(2, 300, 1))
         lines = _logged(lambda: nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=3), **KSG))
