@@ -330,7 +330,7 @@ AUGMENTATION_SETTINGS = {
                       'sigma': {'type': float, 'above': 0.0, 'default': 1.0}},
     'gaussian_noise': {'std': {'type': float, 'min': 0.0, 'default': 0.1}},
     'intensity_scale': {'lo': {'type': float, 'default': 0.8}, 'hi': {'type': float, 'default': 1.2}},
-    'channel_dropout': {'p': {**_PROBABILITY, 'default': 0.1}},
+    'channel_dropout': {'prob': {**_PROBABILITY, 'default': 0.1}},
 }
 AUGMENTATION_DEFAULTS = {name: {key: entry['default'] for key, entry in settings.items()}
                          for name, settings in AUGMENTATION_SETTINGS.items()}

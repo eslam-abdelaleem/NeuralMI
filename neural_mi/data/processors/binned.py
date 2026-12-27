@@ -27,7 +27,7 @@ class BinnedSpikeDataset(SpikeTrains, TemporalWindowDataset):
         super().__init__()
         settings = stream.params
         self.drop_empty_windows = settings['drop_empty_windows']
-        self._set_trains(stream.data)
+        self._set_trains(stream)
         self.bin_size = settings['bin_size']
         self.duration = settings['duration']
         self.convert_counts_to_rates = settings['convert_counts_to_rates']

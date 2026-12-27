@@ -182,13 +182,13 @@ def test_an_array_gives_the_estimate_of_a_tensor_of_the_same_values(form, channe
 def _builds(monkeypatch, call):
     """The types of the series that the builder of the rows by offset reads in a call, and the types of the rows
     that it returns."""
-    seen, build = [], offsets.build_offset_arrays
+    seen, build = [], offsets._rows_by_offset
 
     def spy(data, *args, **kwargs):
         rows = build(data, *args, **kwargs)
         seen.append(({series.dtype for series in data.values()}, {part.dtype for part in rows if part is not None}))
         return rows
-    monkeypatch.setattr(offsets, 'build_offset_arrays', spy)
+    monkeypatch.setattr(offsets, '_rows_by_offset', spy)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         call()

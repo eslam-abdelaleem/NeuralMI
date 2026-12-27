@@ -40,6 +40,7 @@ from neural_mi.data.grid import samples_in
 from neural_mi.data.processors.categorical import category_width, encode_categories, relabel_categorical_data
 from neural_mi.data.rows import PHASES_KEY, Roles, kept_rows, pack
 from neural_mi.defaults import processor_setting
+from neural_mi.messages import signal_name
 
 
 def build_shifted_windows(raw: torch.Tensor, window_size: int, step_size: int,
@@ -84,10 +85,13 @@ class WindowShifter:
         Applied to each raw ``(n_windows, C, window_size)`` tensor that the unfold cuts, before the tensor is
         returned, e.g. `encode_categories` for categorical data. ``None`` for continuous data, which is used as
         it is.
+    signal : str, optional
+        The signal in the refusal of a signal without a window, as in "the signal `x`".
     """
 
     def __init__(self, raw: torch.Tensor, window_size: int, step_size: int,
-                encoder: Optional[Callable[[torch.Tensor], torch.Tensor]] = None, max_shift: int = 0):
+                encoder: Optional[Callable[[torch.Tensor], torch.Tensor]] = None, max_shift: int = 0,
+                signal: str = 'the signal'):
         self.raw = raw
         self.window_size = window_size
         self.step_size = step_size
@@ -98,7 +102,7 @@ class WindowShifter:
             moved = (f" at every shift from 0 to {max_shift} samples. Training(use_random_window_offset=True) draws "
                      f"such a shift within one step" if max_shift else "")
             raise ValueError(
-                f"The {raw.shape[0]} samples of the signal hold no window of {window_size} samples with a step of "
+                f"The {raw.shape[0]} samples of {signal} hold no window of {window_size} samples with a step of "
                 f"{step_size} samples{moved}. A shorter window_size or step_size gives windows."
             )
 
@@ -199,15 +203,19 @@ class BundleShifter:
         if not streams:
             raise ValueError("A plan that moves its windows needs at least one signal.")
         periods = OrderedDict((name, spec.get('period', 1.0)) for name, spec in streams.items())
-        duration = min(spec['raw'].shape[0] * periods[name] for name, spec in streams.items())
-        self.shifters = OrderedDict()
-        for name, spec in streams.items():
-            period = periods[name]
+        durations = {name: spec['raw'].shape[0] * periods[name] for name, spec in streams.items()}
+        duration = min(durations.values())
+        self.shifters = OrderedDict.fromkeys(streams)
+        # The shortest stream comes first, because it sets how many windows every stream can hold. A refusal then
+        # names it.
+        for name in sorted(streams, key=durations.get):
+            spec, period = streams[name], periods[name]
             # The samples of this stream stamped inside the duration of the shortest stream.
             n_keep = min(spec['raw'].shape[0], samples_in(duration, period))
             self.shifters[name] = WindowShifter(
                 spec['raw'][:n_keep], spec['window_size'], spec['step_size'],
                 spec.get('encoder'), max_shift=spec['step_size'] - 1 if shift else 0,
+                signal=f"the signal {signal_name(name)}",
             )
         self.periods = periods
         self.reference = next(iter(self.shifters))
@@ -238,16 +246,18 @@ class BundleShifter:
         return len(self.offsets) > 1
 
 
-def prep_shift_side(data, proc_type, proc_params, width=None, in_single_precision: bool = True):
+def prep_shift_side(data, proc_type, proc_params, width=None, in_single_precision: bool = True,
+                    signal: str = 'the signal'):
     """One raw stream as ``(raw_tensor, encoder_or_None)`` for a :class:`WindowShifter`: a
     categorical stream relabelled to consecutive codes, as ``CategoricalWindowDataset`` relabels it,
     with the encoder of its encoding, and a continuous one as floats of 32 bits, whatever the type of the values
     that the caller passed (:func:`neural_mi.data.arrays.float_tensor`). With ``in_single_precision=False`` the
     floats of a continuous stream have the type that keeps every value of the caller, as the grid of a quantity
     over time needs (:class:`neural_mi.data.plan.RowPlan`). ``width`` is the width of a longer
-    stream that a categorical stream is cut from (:func:`neural_mi.data.processors.categorical.category_width`)."""
+    stream that a categorical stream is cut from (:func:`neural_mi.data.processors.categorical.category_width`).
+    ``signal`` is the signal in a message, as in "the signal `x`"."""
     if proc_type == 'categorical':
-        codes = relabel_categorical_data(data, None if width is None else width['labels'])
+        codes = relabel_categorical_data(data, None if width is None else width['labels'], signal)
         raw = torch.as_tensor(codes, dtype=torch.long)
         n_categories = category_width(data, codes, width)['n_categories']
         return raw, partial(encode_categories, n_categories=n_categories,
@@ -291,9 +301,7 @@ class GridShifter:
         """An offset that the plan draws, or a time inside one step when every time is such an offset."""
         if self.offsets is not None:
             return self.offsets[int(torch.randint(0, len(self.offsets), (1,), generator=generator).item())]
-        draw = (float(torch.rand(1, generator=generator).item()) if generator is not None
-                else float(np.random.uniform()))
-        return draw * self.step
+        return float(torch.rand(1, generator=generator).item()) * self.step
 
     @property
     def moves(self) -> bool:

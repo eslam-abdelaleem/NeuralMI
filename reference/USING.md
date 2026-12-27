@@ -284,7 +284,7 @@ spec = {'A': [('x', s) for s in range(-10, 0)],     # X's past
 r = nmi.custom_quantity({'x': x, 'y': y}, spec, stride=1)
 ```
 
-Offsets count rows, with negative offsets in the past and zero at the present. Every group is cut to the range over which all its offsets exist. A spec with a `C` group is the difference of two networks. Its joint term takes the pair (A, C). A spec without a `C` group is a single MI estimate. `result.settings['spec']` records the spec. The rows record their geometry, so the leak checks of the split, the rigorous chunks and the permutation blocks treat them as the rows of a quantity over time. `neural_mi.data.build_offset_arrays(data, spec, stride=...)` returns the arrays of A, B and C themselves, each of shape `(n_valid, n_channels, n_offsets)`. C is `None` for a spec without a `C` group. If you pass these arrays to `nmi.mi()` by hand, the library does not know that they are in time order.
+Offsets count rows, with negative offsets in the past and zero at the present. Every group is cut to the range over which all its offsets exist. A spec with a `C` group is the difference of two networks. Its joint term takes the pair (A, C). A spec without a `C` group is a single MI estimate. `result.settings['spec']` records the spec. The rows record their geometry, so the leak checks of the split, the rigorous chunks and the permutation blocks treat them as the rows of a quantity over time. `neural_mi.data.build_offset_arrays(data, spec, stride=...)` returns the arrays of A, B and C themselves, each of shape `(n_valid, n_channels, n_offsets)`. C is `None` for a spec without a `C` group. If you pass these arrays to `nmi.mi()` by hand, the library does not know that they are in time order. `build_offset_arrays` takes each signal as an array of shape `(n_samples, n_channels)`. It refuses a signal with a value that is NaN, infinite or complex and a signal without data with the message of a call.
 
 ---
 
@@ -984,7 +984,7 @@ training = Training(augmentation_params_x={'gaussian_noise': {'std': 0.1}},
 |---|---|---|
 | `gaussian_noise` | `{'std': 0.1}` | add Gaussian noise |
 | `intensity_scale` | `{'lo': 0.8, 'hi': 1.2}` | multiply each sample by a random factor |
-| `channel_dropout` | `{'p': 0.1}` | zero each channel with probability `p` |
+| `channel_dropout` | `{'prob': 0.1}` | zero each channel with probability `prob` |
 | `random_flip_vertical`, `random_flip_horizontal` | `True` or `{'prob': 0.5}` | flip top to bottom (the height axis) or left to right (the width axis) |
 | `random_rotation_90` | `True` | rotate by a random multiple of 90° |
 | `random_crop` | `{'padding': 4}` | pad by reflection and crop back at random |

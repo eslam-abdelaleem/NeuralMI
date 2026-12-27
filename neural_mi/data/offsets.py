@@ -17,17 +17,22 @@ The module also checks the two counts of such a quantity, its stride (:func:`val
 """
 import dataclasses
 from collections import OrderedDict
+from collections.abc import Iterator
 from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 import torch
 
+from neural_mi.config import SIGNALS
+from neural_mi.data.arrays import (float_tensor, plain_numbers, refuse_not_finite,
+                                   refuse_values_that_are_no_numbers)
 from neural_mi.data.create import prepared_rows
 from neural_mi.data.grid import PAUSE_TOLERANCE, whole_at_least
-from neural_mi.data.plan import FilledRows, RowPlan, Stream, StreamDrop
+from neural_mi.data.plan import (FilledRows, RowPlan, Stream, StreamDrop, refuse_no_axis, refuse_no_data,
+                                 refuse_spike_times, refuse_string)
 from neural_mi.data.rows import RowGeometry, offset_rows
 from neural_mi.messages import signal_name
-from neural_mi.places import check_value, listed_as, read_as
+from neural_mi.places import check_value, listed_as, read_as, wrong_value
 
 
 @dataclasses.dataclass(frozen=True)
@@ -281,11 +286,37 @@ def validate_window(value: Any, name: str, function: str = "the function", minim
 _OFFSET = {'type': int, 'reason': "An offset counts time steps."}
 
 
+def _pair(entry: Any) -> Optional[Tuple[Any, Any]]:
+    """``entry`` as the pair of a name and an offset, or None when it is no such pair. A string is no pair. A name is
+    a key of the signals, so it has a hash."""
+    if isinstance(entry, str):
+        return None
+    try:
+        name, offset = entry
+        hash(name)
+    except (TypeError, ValueError):
+        return None
+    return name, offset
+
+
+def _pairs(group: str, given: Any) -> list:
+    """The pairs of ``group`` of a spec as a list. A group gives one pair after the other, as a list or a tuple does.
+    An empty group and None have no pair. A group of another form is refused with the form of a spec."""
+    if not isinstance(given, np.ndarray) and not given:
+        return []
+    entries = list(given) if np.iterable(given) else [given]
+    pairs = [_pair(entry) for entry in entries]
+    if None in pairs:
+        raise TypeError(wrong_value(f"Group {group!r} of the spec", entries if isinstance(given, Iterator) else given,
+                                    "a list of pairs (name, offset), as in {'A': [('x', 0)], 'B': [('y', 0)]}"))
+    return pairs
+
+
 def check_spec(spec: Dict[str, Any]) -> Dict[str, list]:
     """The groups A, B and C of an offset specification, each a list of ``(name, offset)`` pairs, with every offset
-    as a whole number. A spec needs the groups A and B with one pair each at least and takes no other group. An
-    offset counts time steps, so it is a whole number with the one check of a count
-    (:func:`neural_mi.places.check_value`). A float with a whole value, such as 2.0, counts."""
+    as a whole number. A spec needs the groups A and B with one pair each at least and takes no other group. A group
+    of another form than pairs is refused. An offset counts time steps, so it is a whole number with the one check of
+    a count (:func:`neural_mi.places.check_value`). A float with a whole value, such as 2.0, counts."""
     if not isinstance(spec, dict) or 'A' not in spec or 'B' not in spec:
         raise ValueError(f"spec needs both 'A' and 'B' keys, got {sorted(spec) if isinstance(spec, dict) else spec!r}.")
     others = [key for key in spec if key not in ('A', 'B', 'C')]
@@ -293,13 +324,34 @@ def check_spec(spec: Dict[str, Any]) -> Dict[str, list]:
         raise ValueError(f"A spec takes the groups 'A', 'B' and 'C'. This spec also has "
                          f"{', '.join(repr(key) for key in others)}. The call would leave "
                          f"{'it' if len(others) == 1 else 'them'} out.")
-    groups = {g: list(spec.get(g) or []) for g in ('A', 'B', 'C')}
+    groups = {group: _pairs(group, spec.get(group)) for group in ('A', 'B', 'C')}
     if not groups['A'] or not groups['B']:
         raise ValueError("Groups 'A' and 'B' must each list at least one (process, offset) pair.")
     for group, pairs in groups.items():
         for name, offset in pairs:
-            check_value(f"The offset of {name!r} in group {group!r}", _OFFSET, offset)
+            check_value(f"The offset of {signal_name(name)} in group {group!r}", _OFFSET, offset)
     return {group: [(name, read_as(_OFFSET, offset)) for name, offset in pairs] for group, pairs in groups.items()}
+
+
+def _refuse_series(name: str, series: Any, missing: Optional[MissingRows]) -> None:
+    """Refuse a signal of :func:`build_offset_arrays` that :func:`neural_mi.data.create.create_dataset` refuses: a
+    string, an object without samples such as None, a signal without data, a list of arrays with different lengths,
+    values that are no real numbers and values that are NaN or infinite. The series of a grid are NaN in the rows
+    that ``missing`` marks, so with ``missing`` such a value is no fault of the signal. A record of a signal is
+    refused, because its rows need a grid first."""
+    if isinstance(series, tuple(SIGNALS.values())):
+        raise TypeError(wrong_value(f"The signal {signal_name(name)}", series,
+                                    "an array of shape (n_samples, n_channels)")
+                        + " nmi.custom_quantity() puts the records of signals on one grid of rows and takes the same "
+                          "spec.")
+    refuse_string(name, series)
+    refuse_no_axis(name, series)
+    refuse_no_data(signal_name(name), series)
+    refuse_spike_times(name, series)
+    if missing is None:
+        refuse_not_finite(signal_name(name), plain_numbers(series))
+    else:
+        refuse_values_that_are_no_numbers(signal_name(name), series)
 
 
 def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
@@ -310,7 +362,7 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     Every quantity in the temporal taxonomy is ``I(A; B | C)`` under a
     different choice of which processes and time offsets go into each group.
     This turns such a choice into the three arrays that a call trains on.
-    Every quantity over time builds its rows here. :func:`neural_mi.custom_quantity`
+    Every quantity over time builds its rows in the same way. :func:`neural_mi.custom_quantity`
     runs any other spec the same way, with the geometry of the rows. Arrays
     passed to a function by hand do not carry that geometry.
 
@@ -336,7 +388,10 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     data : dict of str to array-like
         One entry per process, each of shape ``(n_samples, n_channels)``,
         the samples-first convention used throughout the library. All
-        processes must share the same number of samples.
+        processes must share the same number of samples. A signal with a
+        value that is NaN, infinite or complex and a signal without data are
+        refused with the message of a call. With ``missing`` a series may
+        hold NaN.
     spec : dict
         Keys ``'A'`` and ``'B'`` are required, ``'C'`` is optional. Each maps
         to a sequence of ``(process_name, offset)`` pairs.
@@ -377,33 +432,44 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     keeps its own.
     """
     groups = check_spec(spec)
+    for name, series in data.items():
+        _refuse_series(name, series, missing)
+    return _rows_by_offset(data, groups, stride, missing, phases, set_by)
 
+
+def _names(names) -> str:
+    """The signals of ``names`` as a message lists them, in the order of their names."""
+    return listed_as([signal_name(name) for name in sorted(names, key=str)])
+
+
+def _rows_by_offset(data: Dict[str, Any], groups: Dict[str, list], stride: int, missing: Optional[MissingRows],
+                    phases: int, set_by: Optional[str]) -> Tuple[Any, Any, Any]:
+    """The arrays of :func:`build_offset_arrays` for the checked ``groups`` of a spec (:func:`check_spec`). A call
+    checked its signals before it made these series, so their values are read as they are."""
     tensors = {}
-    lengths = set()
     for name, arr in data.items():
-        t = arr if torch.is_tensor(arr) else torch.as_tensor(np.asarray(arr))
+        t = float_tensor(arr)
         if t.ndim == 1:
             t = t.unsqueeze(-1)
         if t.ndim != 2:
             raise ValueError(
-                f"The signal {name!r} has the shape {tuple(t.shape)}. Expected "
+                f"The signal {signal_name(name)} has the shape {tuple(t.shape)}. Expected "
                 f"(n_samples, n_channels)."
             )
-        tensors[name] = t.to(torch.float32)
-        lengths.add(t.shape[0])
+        tensors[name] = t
+    lengths = {t.shape[0] for t in tensors.values()}
     if len(lengths) > 1:
         raise ValueError(
-            f"Every signal must have the same number of samples, and the signals have {sorted(lengths)}. "
+            f"Every signal must have the same number of samples. "
+            f"{listed_as([f'{signal_name(name)} has {len(t)}' for name, t in tensors.items()])}. "
             f"Cut them to a common length before building offsets."
         )
 
     requested = {v for g in groups.values() for (v, _) in g}
     unknown = requested - set(tensors)
     if unknown:
-        raise ValueError(
-            f"spec references {sorted(unknown)}. data provides only "
-            f"{sorted(tensors)}."
-        )
+        provided = f"only {_names(tensors)}" if tensors else 'no signal'
+        raise ValueError(f"spec references {_names(unknown)}. data provides {provided}.")
 
     stride = validate_stride(stride, 'build_offset_arrays')
     offsets = [o for g in groups.values() for (_, o) in g]
@@ -444,7 +510,7 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
             blocks.append(torch.stack(cols, dim=-1))
         widths = {b.shape[-1] for b in blocks}
         if len(widths) > 1:
-            counts = {v: len(o) for v, o in by_process.items()}
+            counts = listed_as([f"{signal_name(v)} has {len(o)}" for v, o in by_process.items()])
             raise ValueError(
                 f"Group {group_name!r} gives different offset counts per process "
                 f"({counts}) and has no single window length. Give each process in the "
@@ -479,8 +545,7 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
     "history_window=5", for a message about offsets that reach beyond the series.
     """
     phases = stride if stride > 1 and shift else 1
-    a, b, c = build_offset_arrays(series, spec, stride=1 if phases > 1 else stride, missing=missing, phases=phases,
-                                  set_by=set_by)
+    a, b, c = _rows_by_offset(series, check_spec(spec), 1 if phases > 1 else stride, missing, phases, set_by)
     drop = None
     if missing is not None:
         total = len(next(iter(series.values())))
@@ -571,8 +636,8 @@ def one_step_series(specs, caller: str) -> Tuple['OrderedDict[str, Any]', Option
     if wide:
         raise ValueError(
             f"{caller} reads one row for each time step. The rows of {_named(sorted(wide))} are wider than one "
-            f"step ({wide}), because a categorical signal spends the last axis of its rows on its categories. "
-            f"{caller} cannot read such rows."
+            f"step ({listed_as([f'{signal_name(n)} has {w}' for n, w in wide.items()])}), because a categorical signal "
+            f"spends the last axis of its rows on its categories. {caller} cannot read such rows."
         )
     reach_rows = whole_at_least(reach / grid.step) if grid is not None and reach else 0
     return OrderedDict((n, r.squeeze(-1)) for n, r in rows.items()), missing, reach_rows

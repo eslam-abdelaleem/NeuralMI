@@ -68,7 +68,7 @@ def test_the_window_of_create_dataset_is_checked():
              r"create_dataset\(window_size=...\) must be a number above 0.0. It is -1.")
     _refused(lambda: nmi.data.create_dataset(nmi.Spikes(SPIKES, burst_factor=-3.0, drop_bursty_neurons=True),
                                              nmi.Spikes(SPIKES), window_size=1.0),
-             ValueError, r"nmi.Spikes\(burst_factor=...\) of 'x' must be a number above 0.0. It is -3.0.")
+             ValueError, r"nmi.Spikes\(burst_factor=...\) of `x` must be a number above 0.0. It is -3.0.")
 
 
 def test_the_arguments_of_a_call_are_checked(no_training):
@@ -149,12 +149,12 @@ def test_the_third_signal_of_a_call_passes_the_checks_of_the_first_two(no_traini
     binned = dict(bin_size=0.5) if over_time else {}
     _refused(lambda: call(nmi.Spikes([np.r_[-1.0, SPIKES[0]], SPIKES[1]], **binned), nmi.Spikes(SPIKES, **binned),
                           window_size=1.0),
-             ValueError, rf"{word}\[0\] contains negative spike times.")
+             ValueError, rf"The spike times of neuron 0 of `{word}` contain negative values.")
     if not over_time:
         _refused(lambda: call(nmi.Categorical(text), nmi.Categorical(LABELS), window_size=4), TypeError,
                  rf"`{word}` must contain numeric data and holds type <U1.")
         _refused(lambda: call(X[:, 0], X), nmi.exceptions.DataShapeError,
-                 rf"{word} holds the rows of the call as given, of shape \(samples, channels\) or \(samples, "
+                 rf"`{word}` holds the rows of the call as given, of shape \(samples, channels\) or \(samples, "
                  rf"channels, window\). It is a 1-D array. The rows of one channel are the column data\[:, None\]")
 
 
@@ -165,7 +165,7 @@ def test_each_signal_of_a_custom_quantity_is_checked_under_the_name_that_the_cal
     signals = {name: nmi.Spikes(train, bin_size=0.5) for name, train in trains.items()}
     spec = {'A': [('a', -1)], 'B': [('b', 0)], 'C': [('c', -1)]}
     _refused(lambda: nmi.custom_quantity(signals, spec, **KSG), ValueError,
-             rf"{faulty}\[0\] contains negative spike times.")
+             rf"The spike times of neuron 0 of `{faulty}` contain negative values.")
 
 
 def test_values_that_read_as_numbers_run_as_rows_and_as_a_signal_under_a_window():

@@ -12,15 +12,19 @@ import inspect
 from typing import Optional, Tuple
 
 import numpy as np
+import torch
 
-from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, record_without_window,
-                                 refuse_spike_times, report_dropped, resolve_streams, signal_entry,
-                                 say_unread_samples, warn_filled, warn_labels_off_clock, warn_spikes_at_window_start,
-                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
+from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, no_signal, record_without_window,
+                                 refuse_no_axis, refuse_no_data, refuse_spike_times, refuse_step_without_window,
+                                 refuse_string, report_dropped, resolve_streams, say_unread_samples,
+                                 signal_entry, warn_filled, warn_labels_off_clock, warn_long_bins,
+                                 warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
+                                 warn_unread_record_settings, window_without_signal)
 from neural_mi.data.arrays import placed
 from neural_mi.data.check import refuse_values_that_are_not_finite
 from neural_mi.defaults import default_of
 from neural_mi.devices import check_device, storage_device
+from neural_mi.messages import signal_name
 from neural_mi.places import Place, name_error
 from neural_mi.repeats import groups_repeats
 
@@ -175,20 +179,24 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
     if not signals:
         raise ValueError("create_dataset needs at least one signal.")
     for name, signal in signals.items():
-        if isinstance(signal, str):
-            raise ValueError(f"The signal {name!r} is the string {signal!r}. A signal is array-like (a list, a numpy "
-                             f"array or a torch.Tensor) or a record of its kind, as in nmi.Continuous(data).")
+        refuse_string(name, signal)
+    refuse_step_without_window(window)
     entries = OrderedDict()
     for name, signal in signals.items():
-        entry = signal_entry(signal, window, where=f"nmi.{type(signal).__name__}() of {name!r}")
+        entry = signal_entry(signal, window, where=f"nmi.{type(signal).__name__}() of {signal_name(name)}")
         if entry is None:
+            # A tuple of tensors is the pair of the rows of a joint term (_width). Any other tuple is no signal.
+            if isinstance(signal, tuple) and not (signal and all(torch.is_tensor(part) for part in signal)):
+                raise no_signal(signal_name(name), signal)
+            refuse_no_axis(name, signal)
             refuse_spike_times(name, signal)
             entry = (signal, None, None, None)
         elif 'window_size' not in window:
-            raise record_without_window(repr(name), signal, 'create_dataset')
+            raise record_without_window(signal_name(name), signal, 'create_dataset')
+        refuse_no_data(signal_name(name), entry[0])
         entries[name] = entry
     if window and not any(entry[2] is not None for entry in entries.values()):
-        raise window_without_signal()
+        raise window_without_signal(window)
     # The rows of a call with the default of every group. A windowed estimate moves its windows by default. The
     # grid of a quantity over time keeps every window and moves none.
     return _prepared_rows(entries, keep_every_window=keep_every_window, device=device,
@@ -206,13 +214,13 @@ def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_dev
     ``in_single_precision=False`` gives the windows of a continuous stream the type of floats that keeps every
     value of the caller (:class:`neural_mi.data.plan.RowPlan`). ``over_time`` says that the rows are the grid of a
     quantity over time. The quantity cuts its rows from this grid and warns about the filled values of those rows
-    (:func:`neural_mi.analysis.estimate.report_offset_rows`)."""
+    (:func:`neural_mi.analysis.estimate.report_offset_rows`). The engine warns about the settings of its records that
+    no part of the call reads."""
     records = all(isinstance(entry, Stream) for entry in entries.values())
     if len(entries) > 1:
         check_clocks(OrderedDict((name, (s.data, s.time, s.processor, s.params)) for name, s in entries.items())
-                     if records else entries, repr)
-    streams = (OrderedDict(entries) if records
-               else resolve_streams(entries))
+                     if records else entries, signal_name)
+    streams = OrderedDict(entries) if records else resolve_streams(entries)
     refuse_values_that_are_not_finite(streams)
     plan = RowPlan(streams, shift=shift, keep_every_window=keep_every_window,
                    in_single_precision=in_single_precision)
@@ -220,11 +228,12 @@ def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_dev
     report_dropped(plan.rows())
     if not over_time:
         warn_filled(plan)
+        warn_unread_record_settings([plan])
+    warn_long_bins(plan, over_time)
     warn_labels_off_clock(plan)
     warn_spikes_at_window_start(plan)
     warn_spikes_beyond_the_cap(plan)
     say_unread_samples(plan)
-    warn_unread_record_settings(plan)
     return prepared
 
 

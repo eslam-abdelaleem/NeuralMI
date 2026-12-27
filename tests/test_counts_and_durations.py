@@ -104,7 +104,7 @@ class TestACountIsAWholeNumber:
          r"transfer_entropy\(stride=\.\.\.\) must be a whole number of at least 1\. It is True\."),
         (lambda: nmi.mi(X, Y, n_repeats=1.5, **KSG), r"n_repeats=\.\.\. must be a whole number of at least 1\. It is 1\.5\."),
         (lambda: nmi.custom_quantity({'x': X, 'y': Y}, {'A': [('x', -0.5)], 'B': [('y', 0)]}, **KSG),
-         r"The offset of 'x' in group 'A' must be a whole number\. It is -0\.5\. An offset counts time steps\."),
+         r"The offset of `x` in group 'A' must be a whole number\. It is -0\.5\. An offset counts time steps\."),
     ], ids=['history_window', 'stride', 'n_repeats', 'offset of a spec'])
     def test_a_fraction_is_refused_with_one_text(self, call, text):
         with pytest.raises(TypeError, match=text):

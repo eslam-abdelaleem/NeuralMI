@@ -65,6 +65,18 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the library names the signal and the record in each message about the data, names every setting of a record that a call does not read, refuses in the functions that build rows what a call refuses and runs the pairs of a conditional quantity under a lag (F-91)
+
+- **Each message about the data names its signal.** The message has the name that the call uses, such as `source`, `target` or a key of `data`, in backticks. Two signals with the same case both get their warning. A bin that is longer than the window gives one warning in place of two.
+- **A setting of a record that a call does not read is named.** A call warns about each setting that the caller wrote in `nmi.Continuous`, `nmi.Spikes` or `nmi.Categorical` and that no part of the call reads, such as `warn_period_deviation_above` without time stamps. The warning says what the setting does and why the call does not read it. Signals whose records write the same settings share one warning.
+- **`build_offset_arrays` and `create_dataset` refuse what a call refuses.** `build_offset_arrays` had returned rows for NaN, infinite and complex values. Both functions had returned rows without a value for a signal without data. They stop with the message of a call. They also refuse None, a number and a tuple of arrays with the reason. They read arrays of objects, big-endian floats and long doubles, as a call does. A spec of another form is refused with the form of a spec.
+- **The pairs of a conditional quantity take a lag.** `nmi.conditional_mi(x, y, given=w, pairwise=True, lag=2)` stopped for arrays. Each pair has the value of its two channels as two signals.
+- **The setting of `channel_dropout` is `prob`.** It was `p`. The three other augmentations with a probability say `prob`.
+- **A refusal names what the call gave.** A step without a window, a series of one axis in a function over time and the key `pairwise` in a grid get a text that names what the call wrote and what the library needs.
+- **The data check gives a constant signal the scale 0.** It gave a signal of the value 0.1 the scale 1.49e-08.
+- **The random offset of a window without a seed comes from torch.** It came from numpy.
+- **No estimate, no p-value and no row of a call that ran before changes.**
+
 ### Fixed: the library removes code that nothing reads, writes each number and each text in one place, gives a network, a setting and a time stamp one name each and describes what it does in its docstrings (F-93)
 
 - **Code that no call reaches is gone.** This is the function `whole_at_most`, the attribute `slipped_windows`, the times and the method `resolve_step` of `WindowManager`, a branch for data of three dimensions and three refusals that another check reaches first. `run_dimensionality_analysis` is gone as well, because only the tests called it. Arguments, imports and variables that no line reads are gone.

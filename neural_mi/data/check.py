@@ -147,8 +147,8 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         processor = processors.get(name)
         if builds_its_rows(processor, data):
             if name in firsts:
-                parts.append(f"{signal_name(name)}: the rows that nmi.{SIGNALS[processor or 'spike'].__name__}() "
-                             f"builds")
+                parts.append(f"{signal_name(name)}: " + ("rows in a list" if processor is None else
+                                                         f"the rows that nmi.{SIGNALS[processor].__name__}() builds"))
             continue
         series = np.ndim(data) <= 2
         marks = None if missing is None else missing.get(name)
@@ -189,9 +189,11 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             far = live_index[np.abs(live_mean) > warn_offset_above * live].tolist()
             if far:
                 warnings.warn(
-                    f"{_channels(far).capitalize()} of the signal {signal_name(name)} lie more than Preprocessing(warn_offset_above="
-                    f"{warn_offset_above:g}) of their standard deviations from zero. The networks receive the rows in "
-                    f"single precision. Single precision resolves the variation of such a channel only coarsely, "
+                    f"{_channels(far).capitalize()} of the signal {signal_name(name)} "
+                    f"{'lies' if len(far) == 1 else 'lie'} more than Preprocessing(warn_offset_above="
+                    f"{warn_offset_above:g}) of {'its' if len(far) == 1 else 'their'} standard deviations from zero. "
+                    f"The networks receive the rows in single precision. Single precision resolves the variation of "
+                    f"such a channel only coarsely, "
                     f"so no scaling inside a network can recover what is lost. Subtract each channel's mean before the call, "
                     f"while the data are in double precision, or set Preprocessing(channel_transform='std'), which "
                     f"centres each channel before the rows are built.",

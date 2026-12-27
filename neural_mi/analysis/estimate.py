@@ -40,7 +40,7 @@ from neural_mi.data.rows import PHASES_KEY, ROWS_AT_MOST_KEY, Roles, kept_rows, 
 from neural_mi.data.streams import missing_after, prepare
 from neural_mi.defaults import setting
 from neural_mi.estimators import trains_network
-from neural_mi.messages import logger, user_stacklevel
+from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.places import listed_as
 from neural_mi.transforms import RATE_QUANTITIES
 from neural_mi.models.io import with_model_labels
@@ -550,25 +550,26 @@ def produce_estimates(plan, settings, grid, *, ctx, to_bits):
     return produced
 
 
-def stream_records(plan: RowPlan) -> Tuple[Stream, Optional[Stream]]:
-    """The records of the streams X and Y of a plan (:class:`neural_mi.data.plan.Stream`): the rows of a plan of
+def stream_records(plan: RowPlan) -> Tuple[Stream, Optional[Stream], Optional[Stream]]:
+    """The records of the streams X, Y and W of a plan (:class:`neural_mi.data.plan.Stream`): the rows of a plan of
     rows built already, or the raw streams of a plan that its tasks window, with their clocks and settings. A plan
-    without Y gives None for it."""
+    without Y or without W gives None for it."""
+    streams = plan.streams
     if plan.route == 'rows':
-        windows = plan.rows()['windows']
-        return Stream(windows['x']), (Stream(windows['y']) if windows.get('y') is not None else None)
-    return plan.streams['x'], plan.streams.get('y')
+        # A lag pairs row i of X with a later row of every other stream, and the rows of the plan are those pairs.
+        streams = {name: Stream(rows) for name, rows in plan.rows()['windows'].items()}
+    return streams['x'], streams.get('y'), streams.get('w')
 
 
 def _series_of(data, name: str, where: str):
-    """One stream as a ``(T, C)`` series, or a one-dimensional one: the form that rows by offset are built
+    """The stream ``name`` as a ``(T, C)`` series, or a one-dimensional one: the form that rows by offset are built
     from. A ``(T, C, 1)`` array counts as ``(T, C)``."""
-    tensor = as_tensor(data)
+    tensor = as_tensor(data, f"the signal {signal_name(name)}")
     if tensor.ndim == 3 and tensor.shape[-1] == 1:
         tensor = tensor.reshape(tensor.shape[0], tensor.shape[1])
     if tensor.ndim not in (1, 2):
         raise ValueError(
-            f"{where} builds its rows from (n_samples, n_channels) series, and the signal `{name}` has "
+            f"{where} builds its rows from (n_samples, n_channels) series, and the signal {signal_name(name)} has "
             f"shape {tuple(tensor.shape)}. Pass the series unwindowed, or put spike times and "
             f"signals on separate clocks onto one grid with records of signals, as in "
             f"nmi.Spikes(spike_times, bin_size=...). Rows built elsewhere go to nmi.mi()."
@@ -582,8 +583,8 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
 
     With a processor, every stream goes onto one grid of rows one step wide that tile time
     (:func:`neural_mi.data.offsets.one_step_series`). Each stream is read with its own processor, and Y and W
-    read with X's when they have none. Without one, each stream is a regularly sampled series already,
-    ``(n_samples, n_channels)`` or one-dimensional. ``Preprocessing(...)`` and the check of the streams act on the series
+    read with X's when they have none. Without one, each stream is a regularly sampled series already, of shape
+    ``(n_samples, n_channels)``. ``Preprocessing(...)`` and the check of the streams act on the series
     (:func:`neural_mi.data.streams.prepare`). A rate quantity (``transforms.RATE_QUANTITIES``) takes no time
     transform. The data check counts the rows of the plan. The plan is returned with the settings of the producer
     (its ctx). With ``both_directions`` the plan of the reverse direction of transfer entropy is ``ctx['reverse']``.
@@ -623,15 +624,17 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
         plan = plan.cut(np.arange(cap))
         if ctx.get('reverse') is not None:
             ctx['reverse'] = ctx['reverse'].cut(np.arange(min(cap, len(ctx['reverse']))))
-    report_offset_rows(plan, kind, params, call)
+    report_offset_rows(plan, kind, params, call, series, kinds)
     return plan, ctx
 
 
-def report_offset_rows(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], call,
-                       of_each_pair: bool = False) -> None:
+def report_offset_rows(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], call, series: Dict[str, Any],
+                       kinds: Dict[str, str], of_each_pair: bool = False) -> None:
     """Say once for a call how many rows its quantity builds by offset, which rows it dropped and whether few rows
-    reach the estimator. ``plan`` holds the rows that the estimator reads. With ``of_each_pair`` it holds the rows
-    of one pair of channels, and the line of the count says so
+    reach the estimator. ``plan`` is the plan of the rows that the estimator reads. ``series`` gives the series that
+    these rows are built from and ``kinds`` the kind of each. The data check gives the scale of each series that the
+    quantity reads, because one group of its rows can contain the values of several signals. With ``of_each_pair``
+    the plan gives the rows of one pair of channels. The line of the count says so
     (:func:`neural_mi.analysis.pairwise.report_pair_rows`)."""
     rows = plan.rows()
     n_rows = kept_rows(len(plan), params)
@@ -640,8 +643,11 @@ def report_offset_rows(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any]
     # The rows that read a row of the grid without a sample of its own are dropped, and the call says so once.
     report_dropped(rows, setting(params, 'warn_retained_window_fraction_below'), unit='rows', over_time=True)
     warn_filled(plan, unit='rows')
-    report.warn_small_sample(n_rows, 'rows', params, rows=dict(rows['windows']), streams=call.streams,
-                             sweep_grid=call.grid, encoder_scales=scaled_inputs(params),
+    groups = offsets_of(kind, call.quantity_parameters, 'w' in series).values()
+    read = {name for pairs in groups for name, _ in pairs or ()}
+    report.warn_small_sample(n_rows, 'rows', params, rows={name: series[name] for name in series if name in read},
+                             streams=call.streams, sweep_grid=call.grid,
+                             encoder_scales=scaled_inputs(params, scaled_streams(params, kinds)),
                              dropped=drop_note(rows, unit='rows'), advise_rigorous=call.can_add_rigorous())
 
 
@@ -659,10 +665,7 @@ def _offset_series(call, where: str):
         series, missing, reach = one_step_series(OrderedDict((name, replace(stream, lag=0.0))
                                                              for name, stream in streams.items()), where)
     else:
-        # A message names each stream with the word of the call (QuantityKind.signals).
-        signal = dict(zip(('x', 'y', 'w'), kind.signals))
-        series = OrderedDict((name, _series_of(stream.data, signal.get(name, name), where))
-                             for name, stream in streams.items())
+        series = OrderedDict((name, _series_of(stream.data, name, where)) for name, stream in streams.items())
         # Series of different length are read on one clock from their first samples, and the call says so.
         lengths = OrderedDict((name, len(values)) for name, values in series.items())
         if len(set(lengths.values())) > 1:

@@ -97,8 +97,8 @@ def test_a_value_beyond_the_range_of_32_bits_stops_the_call(name):
 @pytest.mark.parametrize('augmentation, text', [
     ({'gaussian_noise': {'std': 'a'}}, r"augmentation_params=\{'gaussian_noise': \{'std': \.\.\.\}\}\) must be a number "
                                        r"of at least 0\.0\. It is 'a'\."),
-    ({'channel_dropout': {'p': 1.5}}, r"\{'channel_dropout': \{'p': \.\.\.\}\}\) must be a number of at least 0\.0 and at "
-                                      r"most 1\.0\. It is 1\.5\."),
+    ({'channel_dropout': {'prob': 1.5}}, r"\{'channel_dropout': \{'prob': \.\.\.\}\}\) must be a number of at least "
+                                         r"0\.0 and at most 1\.0\. It is 1\.5\."),
     ({'random_erase': {'scale': (0.5, 0.1)}}, r"must be a pair of shares from 0 to 1, the first no larger than the "
                                               r"second"),
     ({'intensity_scale': {'lo': 2.0}}, r"lo must be no larger than hi\. It has lo=2\.0 and hi=1\.2\."),

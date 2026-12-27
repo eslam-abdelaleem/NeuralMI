@@ -3231,6 +3231,7 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-88 A message counts the rows, windows, samples and spikes that the call has, names them in the unit of the call and gives the reason that applies
 - [x] F-89 A call names the settings of Y for the encoder of Y, counts the weights of the first layer that it builds, warns about an encoder setting that it does not read and checks the encoder of each side
 - [x] F-90 A training skips an epoch with NaN for early stopping, counts every epoch from 0, warns when mixed precision has no effect and applies the custom augmentations of a pair last
+- [x] F-91 The library names the signal and the record in each message about the data, names every setting of a record that a call does not read, refuses in the functions that build rows what a call refuses and runs the pairs of a conditional quantity under a lag
 - [x] F-92 The library warns about a device that a call does not read, writes each text of the results in one place, removes code that no call reaches and describes what it does in its docstrings and pages
 - [x] F-93 The library removes code that nothing reads, writes each number and each text in one place, gives a network, a setting and a time stamp one name each and describes what it does in its docstrings
 - [x] F-94 The tests use the one word for an analysis, say what they check and import only what they read

@@ -221,7 +221,7 @@ def report_pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Di
     Its rows of X are as many as a permutation trial moves for each pair."""
     series, pairs, _, cross = _pairs_by_offset(series_plan, ctx)
     plan, _, built = _plan_of_a_pair(series, pairs[0], cross, kind, params, ctx)
-    report_offset_rows(plan, kind, {**params, **built}, call, of_each_pair=True)
+    report_offset_rows(plan, kind, {**params, **built}, call, series, ctx['offsets'][1], of_each_pair=True)
     return plan
 
 
@@ -254,9 +254,8 @@ def produce_pairwise(plan, settings, grid, *, ctx, to_bits):
         plans = [(i, j, plan) for i, j, plan, _, _ in offset_plans]
         reverses = {(i, j): reverse for i, j, _, reverse, _ in offset_plans}
     else:
-        x_record, y_record = stream_records(plan)
-        plans, shape, cross = pair_plans(x_record, y_record, settings, ctx.get('pairs'),
-                                         w=plan.streams.get('w'),
+        x_record, y_record, w_record = stream_records(plan)
+        plans, shape, cross = pair_plans(x_record, y_record, settings, ctx.get('pairs'), w=w_record,
                                          one_signal=bool(ctx.get('one_signal')))
         reverses = {}
     parts = [Part(plan, with_model_labels(settings, **{first: i, second: j}), {first: i, second: j},

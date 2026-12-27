@@ -39,7 +39,7 @@ def test_empty_params_returns_same_tensor(batch_3d):
 @pytest.mark.parametrize("aug_params", [
     {'gaussian_noise': {'std': 0.1}},
     {'intensity_scale': {'lo': 0.8, 'hi': 1.2}},
-    {'channel_dropout': {'p': 0.2}},
+    {'channel_dropout': {'prob': 0.2}},
 ])
 def test_non_spatial_preserves_shape_3d(batch_3d, aug_params):
     out = apply_augmentations(batch_3d, aug_params)
@@ -49,7 +49,7 @@ def test_non_spatial_preserves_shape_3d(batch_3d, aug_params):
 @pytest.mark.parametrize("aug_params", [
     {'gaussian_noise': {'std': 0.1}},
     {'intensity_scale': {'lo': 0.8, 'hi': 1.2}},
-    {'channel_dropout': {'p': 0.2}},
+    {'channel_dropout': {'prob': 0.2}},
     {'random_flip_vertical': True},
     {'random_flip_horizontal': True},
     {'random_rotation_90': True},
@@ -102,13 +102,13 @@ def test_intensity_scale_bounded(batch_4d):
 # ---------------------------------------------------------------------------
 
 def test_channel_dropout_zeros_channels(batch_4d):
-    # With p=1.0 every channel should be zeroed
-    out = apply_augmentations(batch_4d.clone(), {'channel_dropout': {'p': 1.0}})
+    # With prob=1.0 every channel should be zeroed
+    out = apply_augmentations(batch_4d.clone(), {'channel_dropout': {'prob': 1.0}})
     assert torch.all(out == 0.0)
 
 
 def test_channel_dropout_p0_identity(batch_4d):
-    out = apply_augmentations(batch_4d.clone(), {'channel_dropout': {'p': 0.0}})
+    out = apply_augmentations(batch_4d.clone(), {'channel_dropout': {'prob': 0.0}})
     assert torch.allclose(out, batch_4d)
 
 

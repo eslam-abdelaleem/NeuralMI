@@ -273,20 +273,21 @@ def with_window_axis(t: torch.Tensor) -> torch.Tensor:
     return t.unsqueeze(-1) if t.ndim == 2 else t
 
 
-def as_tensor(data) -> torch.Tensor:
+def as_tensor(data, signal: str = 'the signal') -> torch.Tensor:
     """The series of a quantity over time as a tensor. A tensor stays as it is. An array becomes floats of the type
     that keeps every value of it (:func:`float_type_of`), because the preprocessing and the check of the signals
-    read the series before the rows of 32 bits are built. Raw spike times are no series, so they are refused."""
+    read the series before the rows of 32 bits are built. Raw spike times are no series, so they are refused.
+    ``signal`` is the signal in that message, as in "the signal `x`"."""
     if isinstance(data, torch.Tensor):
         return data
     if is_spike_input(data):
         raise TypeError(
-            "Raw spike times were passed to a quantity that indexes by integer "
-            "time offset. That needs a regularly sampled (n_samples, "
-            "n_channels) series. nmi.Spikes(x, bin_size=b) puts the spikes on a "
-            "grid of one bin per row first, keeping silent bins so that consecutive "
-            "rows stay one bin apart. mi() with a window_size cuts windows of the "
-            "spike times of nmi.Spikes(x) itself."
+            f"The data of {signal} are raw spike times. A quantity that indexes by integer "
+            f"time offset needs a regularly sampled (n_samples, "
+            f"n_channels) series. nmi.Spikes(data, bin_size=b) puts the spikes on a "
+            f"grid of one bin per row first, keeping silent bins so that consecutive "
+            f"rows stay one bin apart. mi() with a window_size cuts windows of the "
+            f"spike times of nmi.Spikes(data) itself."
         )
     array = np.asarray(data)
     return _tensor_of(array, float_type_of(array))

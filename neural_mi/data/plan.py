@@ -32,10 +32,11 @@ every stream for that epoch. Evaluation reads the unmoved rows.
 
 Besides the plan, the module holds two blocks. The first checks the records of the signals
 of a call and turns each into a stream (:func:`check_record`, :func:`signal_entry`, :func:`check_clocks`,
-:func:`resolve_stream` and :func:`resolve_streams`, with the refusals :func:`refuse_spike_times`,
-:func:`window_without_signal` and :func:`record_without_window`). The second says which windows a plan dropped and
-why (:func:`drop_message`, :func:`drop_details`, :func:`drop_note` and :func:`report_dropped`), and it warns about
-filled values, labels off their clock and spikes at the start of a window.
+:func:`resolve_stream` and :func:`resolve_streams`, with the refusals :func:`no_signal`, :func:`refuse_no_axis`,
+:func:`refuse_no_data`, :func:`refuse_string`, :func:`refuse_spike_times`, :func:`refuse_step_without_window`,
+:func:`window_without_signal` and :func:`record_without_window`). The second says
+which windows a plan dropped and why (:func:`drop_message`, :func:`drop_details`, :func:`drop_note` and
+:func:`report_dropped`), and it warns about filled values, labels off their clock and spikes at the start of a window.
 """
 import hashlib
 import math
@@ -87,7 +88,8 @@ class Stream:
     much later the windows of the stream start than the windows of the first stream, in the unit of the window. A
     lag of a call gives it to every stream but X. On rows built already it counts rows. ``written`` names the
     settings that the caller wrote in the record of the signal, so that a warning about a setting that the call does
-    not read asks whether the caller wrote it.
+    not read asks whether the caller wrote it. ``name`` is the name of the stream in its plan (:class:`RowPlan`), so
+    that a message of its reader names the signal (:attr:`signal`).
     """
     data: Any
     time: Any = None
@@ -97,6 +99,13 @@ class Stream:
     width: Optional[Dict[str, Any]] = None
     lag: float = 0.0
     written: frozenset = frozenset()
+    name: Optional[str] = None
+
+    @property
+    def signal(self) -> str:
+        """The signal of the stream in a message, as in "the signal `x`" (:func:`neural_mi.messages.signal_name`), or
+        "the signal" for a stream that is in no plan."""
+        return "the signal" if self.name is None else f"the signal {signal_name(self.name)}"
 
 
 def select_channels(stream: Stream, indices) -> Stream:
@@ -132,17 +141,17 @@ def check_record_settings(record, where: str) -> None:
         check_value(where.replace('()', f"({name}=...)", 1), entries[name], value, RECORD_CHOICES.get(name))
 
 
-def resolve_stream(data, time=None, processor=None, params=None) -> Stream:
+def resolve_stream(data, time=None, processor=None, params=None, name=None) -> Stream:
     """A stream with every setting its processor takes, from ``params`` or the schema's default.
 
     A setting that the processor does not take is refused with the message of the record of its kind. The values of
     the settings were checked where the call first read them (:func:`check_record_settings`, :func:`check_window` and
     ``validation.check_values``). The data of the stream have a form that numpy reads
-    (:func:`neural_mi.data.arrays.plain_numbers`).
+    (:func:`neural_mi.data.arrays.plain_numbers`). ``name`` is the name of the stream in its plan.
     """
     data = plain_numbers(data)
     if processor is None:
-        return Stream(data, time, None, dict(params or {}))
+        return Stream(data, time, None, dict(params or {}), name=name)
     record = PROCESSORS.get(processor)
     if record is None:
         raise ValueError(f"Unknown processor type: '{processor}'.")
@@ -152,9 +161,10 @@ def resolve_stream(data, time=None, processor=None, params=None) -> Stream:
     # A count given as a float with a whole value is read as the whole number (places.read_as).
     entries = PROCESSOR_SETTINGS.get(processor, {})
     settings = {key: read_as(entries.get(key), value) for key, value in record.resolve(params).items()}
+    stream = Stream(data, time, processor, settings, written=frozenset(params or {}), name=name)
     if processor == 'continuous':
-        check_interpolation(settings['interpolation_method'], settings['gap_factor'])
-    return Stream(data, time, processor, settings, written=frozenset(params or {}))
+        check_interpolation(settings['interpolation_method'], settings['gap_factor'], stream.signal)
+    return stream
 
 
 def _ragged(data) -> bool:
@@ -288,24 +298,7 @@ def _column(data):
     return data.reshape(-1, 1) if hasattr(data, 'reshape') else np.asarray(data).reshape(-1, 1)
 
 
-def _warn_long_bin(bin_size, window_size, where: str, over_time: bool) -> None:
-    """Warn when the bin of a spike record is longer than the window that the call reads it with. The window then
-    holds one bin as wide as itself."""
-    if bin_size is None or window_size is None or isinstance(window_size, (list, tuple)) \
-            or bin_size <= window_size * (1 + 1e-9):
-        return
-    if over_time:
-        warnings.warn(f"bin_size={bin_size:g} in {where} is longer than {window_size:g}, the shortest time step of the "
-                      f"signals. A function over time reads every signal at that step, so it counts the spikes in bins "
-                      f"of {window_size:g}.", UserWarning, stacklevel=user_stacklevel())
-    else:
-        warnings.warn(f"bin_size={bin_size:g} in {where} is longer than window_size={window_size:g}, so each window "
-                      f"holds one bin of {window_size:g}. A window_size of at least the bin_size keeps the bins of the "
-                      f"record.", UserWarning, stacklevel=user_stacklevel())
-
-
-def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None,
-                 over_time: bool = False) -> Optional[tuple]:
+def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None) -> Optional[tuple]:
     """The stream that a signal of a call describes, as ``(data, clock, processor, settings)``.
 
     A record of a signal (``nmi.Continuous``, ``nmi.Spikes``, ``nmi.Categorical``) gives its data, its clock, its
@@ -314,9 +307,7 @@ def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None,
     a record that are a list become an array, so the data of a stream are an array, a tensor or a list of spike
     trains. None for a signal whose rows the call takes as given.
 
-    A record is checked first (:func:`check_record`). ``where`` names it in a message. A spike record whose bin is
-    longer than the window warns. ``over_time`` says that the window is the shortest time step of the signals of a
-    function over time.
+    A record is checked first (:func:`check_record`). ``where`` names it in a message.
     """
     if isinstance(signal, tuple(SIGNALS.values())):
         where = where or f"nmi.{type(signal).__name__}()"
@@ -326,7 +317,6 @@ def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None,
             # numpy subtracts no bools, so an array of bools becomes an array of floats, as a list of times does.
             data = [train if isinstance(train, np.ndarray) and train.dtype != bool else np.asarray(train, dtype=float)
                     for train in data]
-            _warn_long_bin(signal.bin_size, window.get('window_size'), where, over_time)
         else:
             # A list of samples is read as an array, so that a list is a list of spike trains for every later
             # reader. numpy reads the labels and the time stamps. A column of time stamps gives one time for each
@@ -357,7 +347,8 @@ def check_clocks(entries, label, over_time: bool = False, lagged: bool = False) 
              and (settings or {}).get('sample_rate') is None]
     if not clocked or not plain:
         return
-    fix = "Give it time stamps or a sample_rate, as in nmi.Continuous(data, sample_rate=...)."
+    fix = (f"Give it time stamps or a sample_rate, as in nmi.{SIGNALS[entries[plain[0]][2]].__name__}(data, "
+           f"sample_rate=...).")
     if over_time:
         raise ValueError(f"A function over time puts every signal on one grid in time. The signal "
                          f"{label(clocked[0])} has a clock. The signal {label(plain[0])} has none, so its samples "
@@ -368,10 +359,22 @@ def check_clocks(entries, label, over_time: bool = False, lagged: bool = False) 
                   f"alignment can be meaningless. {fix}", UserWarning, stacklevel=user_stacklevel())
 
 
-def window_without_signal() -> ValueError:
-    """The refusal of a window in a call whose signals all hold rows that are built already."""
-    return ValueError("window_size cuts the rows of a raw signal. Every signal of this call holds rows that are "
-                      "built already, so the window has no signal to cut.")
+def refuse_step_without_window(window: Dict[str, Any]) -> None:
+    """Refuse a step of the window in a call without window_size. ``window`` maps each setting of the window that the
+    call gives to its value."""
+    moved = [key for key in ('step_size', 'step_fraction') if key in window]
+    if moved and 'window_size' not in window:
+        raise ValueError(f"The call gives {listed_as(moved)} without window_size. {listed_as(moved)} "
+                         f"{'moves' if len(moved) == 1 else 'move'} the window that window_size sets, so pass "
+                         f"window_size=... with {'it' if len(moved) == 1 else 'them'}.")
+
+
+def window_without_signal(window: Dict[str, Any]) -> ValueError:
+    """The refusal of a window in a call whose signals are all given as rows that are built already. ``window`` maps
+    each setting of the window that the call gives to its value."""
+    return ValueError(f"{listed_as(list(window))} {'sets' if len(window) == 1 else 'set'} the window that cuts the "
+                      f"rows of a raw signal. Every signal of this call holds rows that are built already, so the "
+                      f"window has no signal to cut.")
 
 
 def record_without_window(label: str, record, function: str) -> ValueError:
@@ -381,32 +384,54 @@ def record_without_window(label: str, record, function: str) -> ValueError:
                       f"has no window_size. Pass window_size=... to {function}.")
 
 
-def refuse_spike_times(argument: str, data) -> None:
-    """Refuse a signal that is a list of arrays with different lengths, because such a list has no rows."""
+def no_signal(named: str, data) -> TypeError:
+    """The refusal of data of a type that no signal has. ``named`` is the signal as the message writes it."""
+    return TypeError(f"{named} must be an np.ndarray, a torch.Tensor, a list or a record of a signal, such as "
+                     f"nmi.Continuous(data). It is of the type {type(data).__name__}.")
+
+
+def refuse_no_axis(name: str, data) -> None:
+    """Refuse data without an axis of samples: an array or a tensor of a single value, and an object such as None, a
+    number, a dict or a set. ``name`` is the name of its stream."""
+    if isinstance(data, (list, tuple)) or np.ndim(data) > 0:
+        return
+    if isinstance(data, (np.ndarray, torch.Tensor)):
+        raise DataShapeError(f"{signal_name(name)} is a 0-D array, so it has no rows. A signal has the shape "
+                             f"(n_samples, n_channels).")
+    raise no_signal(signal_name(name), data)
+
+
+def refuse_no_data(named: str, data) -> None:
+    """Refuse a signal without a value. ``named`` is the signal as the message writes it."""
+    if (data.numel() if isinstance(data, torch.Tensor) else np.size(data) if isinstance(data, np.ndarray)
+            else len(data)) == 0:
+        raise ValueError(f"{named} holds no data.")
+
+
+def refuse_string(name: str, data) -> None:
+    """Refuse a signal that is a string, because a string has no samples. ``name`` is the name of its stream."""
+    if isinstance(data, str):
+        raise ValueError(f"The signal {signal_name(name)} is the string {data!r}. A signal is array-like (a list, a "
+                         f"numpy array or a torch.Tensor) or a record of its kind, as in nmi.Continuous(data).")
+
+
+def refuse_spike_times(name: str, data) -> None:
+    """Refuse a signal that is a list of arrays with different lengths, because such a list has no rows. ``name`` is
+    the name of its stream."""
     if _ragged(plain_numbers(data)):
-        raise DataShapeError(f"`{argument}` is a list of {len(data)} arrays with different lengths, so it has no rows. "
+        named = signal_name(name)
+        raise DataShapeError(f"{named} is a list of {len(data)} arrays with different lengths, so it has no rows. "
                              f"If each array contains the spike times of one neuron, pass "
-                             f"nmi.Spikes({argument}, bin_size=...).")
+                             f"nmi.Spikes({named.strip('`')}, bin_size=...).")
 
 
 def resolve_streams(entries) -> 'OrderedDict[str, Stream]':
     """Every stream of a call with every setting of its processor, resolved once.
 
     ``entries`` maps the name of each stream to its data, its clock, its processor and the settings that the
-    caller gave, X first. Each processor then warns about what it does not read of the settings and the clock of a
-    stream. Two streams with the same processor, settings and kind of clock warn once.
+    caller gave, X first.
     """
-    streams = OrderedDict()
-    for name, (data, time, processor, params) in OrderedDict(entries).items():
-        streams[name] = resolve_stream(data, time, processor, params)
-    warned = []
-    for stream in streams.values():
-        record = PROCESSORS.get(stream.processor)
-        key = (stream.processor, stream.params, stream.time is None, stream.written)
-        if record is not None and record.warn is not None and key not in warned:
-            warned.append(key)
-            record.warn(stream.params, stream.written)
-    return streams
+    return OrderedDict((name, resolve_stream(*entry, name)) for name, entry in OrderedDict(entries).items())
 
 
 class RowPlan:
@@ -454,7 +479,7 @@ class RowPlan:
     def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None,
                  row_geometry=None, phases: int = 1, kinds=None, keep_every_window: bool = False,
                  in_single_precision: bool = True):
-        self.streams = OrderedDict(streams)
+        self.streams = OrderedDict((name, replace(s, name=name)) for name, s in OrderedDict(streams).items())
         if not self.streams:
             raise ValueError("A call needs at least one signal.")
         self.shift = bool(shift)
@@ -727,7 +752,7 @@ class RowPlan:
         for name, s in self.streams.items():
             period = self._period(name)
             raw, encoder = prep_shift_side(s.data, s.processor, s.params, s.width,
-                                           in_single_precision=self.in_single_precision)
+                                           in_single_precision=self.in_single_precision, signal=s.signal)
             window, step = samples_in(self.window, period), samples_in(self.step, period)
             # A lag moves the windows of a stream to the sample that a start at that time reads.
             offsets[name] = nearest_index(s.lag / period) if s.lag else 0
@@ -735,7 +760,7 @@ class RowPlan:
                 widths[name] = category_width(s.data, raw.numpy(), s.width)
                 if s.params.get('encoding_method') == 'full_trajectory':
                     warn_if_encoding_is_wide(widths[name]['n_categories'], window,
-                                             s.params['warn_encoding_width_above'])
+                                             s.params['warn_encoding_width_above'], s.signal)
             specs[name] = stream_spec(raw, window, step, encoder, period)
         # One note for each signal. A signal that several streams read (messages.streams_of_each_signal) has the note
         # of the stream that the lag moves, because that note names the lag as well.
@@ -949,9 +974,9 @@ class RowPlan:
         needed = [*roles.x, roles.y]
         if any(name not in self.streams for name in needed):
             raise ValueError(f"The rows of a training read the signals "
-                             f"{' and '.join(map(repr, needed))}. This plan has the signals "
-                             f"{', '.join(map(repr, self.streams))}. create_dataset(x, y, ...) names its two signals "
-                             f"'x' and 'y'.")
+                             f"{listed_as([signal_name(name) for name in needed])}. This plan has the signals "
+                             f"{listed_as([signal_name(name) for name in self.streams])}. create_dataset(x, y, ...) "
+                             f"names its two signals `x` and `y`.")
         rows = self.rows()
         x, y = pack(rows['windows'], roles)
         shifter = None
@@ -1094,9 +1119,10 @@ def _samples_note(stream: Stream, window: float, step: float, period: float, ste
 def _bins_note(window: float, bin_size: float) -> Optional[Tuple[str, str, str, str, str]]:
     """What :func:`_say_samples` says of a spike stream with ``bin_size`` whose window is no whole number of bins, or
     None. The window keeps its length and takes the next whole number of bins, each that share of the window
-    (:mod:`neural_mi.data.processors.binned`)."""
+    (:mod:`neural_mi.data.processors.binned`). A bin that is longer than the window has a warning of its own
+    (:func:`warn_long_bins`)."""
     in_window = window / bin_size
-    if whole_number(in_window) is not None:
+    if whole_number(in_window) is not None or _longer_bin(bin_size, window):
         return None
     takes = samples_in(window, bin_size)
     return 'bins', f"window_size={window:g}", 'is', f"{in_window:g}", (f" Each window takes {takes} "
@@ -1154,7 +1180,8 @@ def _longer_than_a_stream(datasets, streams, window: float, step: float, lags) -
             rate = streams[name].params.get('sample_rate')
             needed = samples_in(window, period)
             text += (f" A window takes {needed} {'sample' if needed == 1 else 'samples'} of the signal {signal_name(name)} at its "
-                     f"sample period of {period:g}" + (f", from nmi.Continuous(sample_rate={rate:g})" if rate else "")
+                     f"sample period of {period:g}"
+                     + (f", from nmi.{SIGNALS[streams[name].processor].__name__}(sample_rate={rate:g})" if rate else "")
                      + f". The signal holds {len(ds.timestamps)} samples.")
     return text
 
@@ -1175,9 +1202,10 @@ def _warn_lag_on_windows(streams, lags) -> None:
         return
     lag = next(value for value in lags.values() if value)
     warnings.warn(
-        f"Lag on rows built already with shape {tuple(np.shape(streams[built[0]].data))}. Axis 0 counts windows. "
-        f"lag={lag} shifts by {lag} windows ({lag} x step_size samples). Pass the recording itself with a window of "
-        f"the call, as in mi(x, y, window_size=..., lag=...), for a lag in samples.",
+        f"The signal {signal_name(built[0])} holds rows that are built already. Axis 0 of its shape "
+        f"{tuple(np.shape(streams[built[0]].data))} counts windows. lag={lag} shifts by {lag} windows ({lag} x "
+        f"step_size samples). Pass the recording itself with a window of the call, as in "
+        f"mi(x, y, window_size=..., lag=...), for a lag in samples.",
         UserWarning, stacklevel=user_stacklevel())
 
 
@@ -1216,7 +1244,7 @@ def _cut_in_time(stream: Stream, start: float, end: float, window: float, clock=
     times of its own samples on that clock."""
     if stream.processor == 'spike':
         first = start - float(edge_tolerance(window, start))
-        neurons = sorted_trains(stream.data)
+        neurons = sorted_trains(stream.data, stream.signal)
         return replace(stream, data=[neuron[np.searchsorted(neuron, first, side='left'):
                                             np.searchsorted(neuron, end, side='left')] for neuron in neurons])
     stamps = _stamps(stream)
@@ -1750,33 +1778,108 @@ def _stamps(stream: Stream) -> np.ndarray:
     return sample_clock(len(stream.data), stream.time, stream.params.get('sample_rate'))[0]
 
 
-def warn_unread_record_settings(plan: 'RowPlan') -> None:
-    """Warn about each setting that the caller wrote in the record of a continuous signal and that the call does not
-    read. ``gap_factor`` sets which pause between two time stamps is a hole. A signal without time stamps has no
-    pause. Neither has a signal that the call cuts by sample number, because the time stamps of every signal then lie
-    on one regular clock. ``warn_bridged_fraction_above`` counts the values that an interpolation fills, so a signal
-    without an interpolation does not read it. A call plans its rows once and warns there."""
+def _reasons_unread(plan: 'RowPlan', stream: Stream) -> Dict[str, list]:
+    """The settings of the record of ``stream`` that the rows of ``plan`` do not read. Each has one pair of sentences
+    for every reason that is true: what the setting does and why the rows do not read it.
+    :func:`warn_unread_record_settings` fills the braces of the sentences.
+
+    A pause and a first interval are read from time stamps. A signal without time stamps has neither. Windows that are
+    cut by sample number read neither, because the time stamps of every signal then lie on one regular clock. Each slot
+    of such a window holds a label. A plan that keeps every window of its grid leaves out no window with few labels or
+    without a spike."""
+    settings, by_number = stream.params, plan.route == 'unfold'
+    no_stamps = "{signals} no time stamps."
+    stamps = ([no_stamps] if stream.time is None else
+              ["The call cuts the windows by sample number, because the time stamps of every signal lie on one regular "
+               "clock."] if by_number else [])
+    keeps = ["create_dataset(keep_every_window=True) keeps every window of the grid."] if plan.keep_every_window else []
+    if stream.processor == 'continuous':
+        counts = "warn_bridged_fraction_above counts the values that an interpolation fills"
+        filled = [] if settings['interpolation_method'] is not None else [
+            (f"{counts}.", "{signals} no interpolation_method.")]
+        if stream.time is None:
+            filled.append((f"{counts} in a pause between two time stamps.", no_stamps))
+        return {'gap_factor': [("gap_factor sets which pause between two time stamps is a hole.", why)
+                               for why in stamps],
+                'warn_period_deviation_above': [("warn_period_deviation_above compares the first interval between two "
+                                                 "time stamps with the median interval.", why) for why in stamps],
+                'warn_bridged_fraction_above': filled}
+    if stream.processor == 'categorical':
+        full = ["The call cuts the windows by sample number, so every slot holds a label."] if by_number else keeps
+        return {'min_coverage_fraction': [("min_coverage_fraction sets the share of the slots of a window that must "
+                                           "hold a label.", why) for why in full],
+                'warn_encoding_width_above': [] if settings['encoding_method'] == 'full_trajectory' else [
+                    ("warn_encoding_width_above counts the columns of a window under "
+                     "encoding_method='full_trajectory'.", "{signals} another encoding_method.")]}
+    other_form = (("{settings} {are} read only without bin_size, where each window holds the spike times.",
+                   "With bin_size a window holds the counts of its bins, so nmi.Spikes() does not read {them}.")
+                  if settings['bin_size'] is not None else
+                  ("{settings} {are} read only with bin_size.",
+                   "Without bin_size a window holds the spike times and bins nothing."))
+    return {**{setting: [other_form] for setting in PROCESSORS['spike'].unread(settings)},
+            'drop_empty_windows': [("drop_empty_windows leaves out the windows without a spike.", why)
+                                   for why in keeps if settings['drop_empty_windows']]}
+
+
+def warn_unread_record_settings(plans) -> None:
+    """Warn about each setting that the caller wrote in the record of a signal and that the call does not read, with
+    what the setting does and why the call does not read it (:func:`_reasons_unread`). ``plans`` lists the plan of the
+    call, or the plan of each part of a call that prepares its rows once for each value of a grid. A setting that one
+    of these plans reads is read by the call. Signals whose records write the same unread settings share one
+    warning. A call warns once."""
+    alike = OrderedDict()
+    for name in streams_of_each_signal(plans[0].streams):
+        stream = plans[0].streams[name]
+        if stream.processor is None:
+            continue
+        reasons, *others = [_reasons_unread(plan, plan.streams[name]) for plan in plans if name in plan.streams]
+        shared = [(setting, next((pair for pair in pairs if all(pair in other.get(setting, ()) for other in others)),
+                                 None)) for setting, pairs in reasons.items() if setting in stream.written]
+        unread = tuple((setting, *pair) for setting, pair in shared if pair is not None)
+        if unread:
+            alike.setdefault((stream.processor, unread), []).append(name)
+    for (processor, unread), names in alike.items():
+        plural = '' if len(names) == 1 else 's'
+        by_reason, text = OrderedDict(), []
+        for setting, what, why in unread:
+            by_reason.setdefault(why, OrderedDict()).setdefault(what, []).append(setting)
+        for why, whats in by_reason.items():
+            text += [what.format(settings=listed_as(of), are='is' if len(of) == 1 else 'are')
+                     for what, of in whats.items()]
+            text.append(why.format(signals='The signals have' if plural else 'The signal has',
+                                   them='it' if sum(map(len, whats.values())) == 1 else 'them'))
+        warnings.warn(f"Settings of nmi.{SIGNALS[processor].__name__}() of the signal{plural} "
+                      f"{listed_as([signal_name(name) for name in names])} given but not used: "
+                      f"{listed_as([setting for setting, _, _ in unread])}. {' '.join(text)} Remove "
+                      f"{'it' if len(unread) == 1 else 'them'} from the record{plural}.", UserWarning,
+                      stacklevel=user_stacklevel())
+
+
+def _longer_bin(bin_size: Optional[float], window: Optional[float]) -> bool:
+    """Whether the bin of a spike record is longer than the window. A difference of a billionth of the window is the
+    rounding of the two numbers."""
+    return bin_size is not None and window is not None and bin_size > window * (1 + 1e-9)
+
+
+def warn_long_bins(plan: 'RowPlan', over_time: bool = False) -> None:
+    """Warn when the bin of a spike record is longer than the window that the call reads it with. The window then
+    holds one bin as wide as itself. ``over_time`` says that the window is the shortest time step of the signals of a
+    function over time. One warning names every signal with the same bin. A call plans its rows once and warns
+    there."""
+    alike, window = OrderedDict(), plan.window
     for name in streams_of_each_signal(plan.streams):
         stream = plan.streams[name]
-        if stream.processor != 'continuous':
-            continue
-        reasons = []
-        if 'gap_factor' in stream.written and stream.time is None:
-            reasons.append(('gap_factor', "gap_factor sets which pause between two time stamps is a hole. The signal "
-                                          "has no time stamps."))
-        elif 'gap_factor' in stream.written and plan.route == 'unfold':
-            reasons.append(('gap_factor', "gap_factor sets which pause between two time stamps is a hole. The call "
-                                          "cuts the windows by sample number, because the time stamps of every signal "
-                                          "lie on one regular clock."))
-        if 'warn_bridged_fraction_above' in stream.written and stream.params.get('interpolation_method') is None:
-            reasons.append(('warn_bridged_fraction_above', "warn_bridged_fraction_above counts the values that an "
-                                                           "interpolation fills. The signal has no interpolation_method."))
-        if reasons:
-            warnings.warn(f"Settings of nmi.Continuous() of the signal {signal_name(name)} given but not used: "
-                          f"{listed_as([setting for setting, _ in reasons])}. "
-                          f"{' '.join(reason for _, reason in reasons)} Remove "
-                          f"{'it' if len(reasons) == 1 else 'them'} from the record.", UserWarning,
-                          stacklevel=user_stacklevel())
+        if stream.processor == 'spike' and _longer_bin(stream.params['bin_size'], window):
+            alike.setdefault(stream.params['bin_size'], []).append(signal_name(name))
+    for bin_size, names in alike.items():
+        if over_time:
+            than = (f"{window:g}, the shortest time step of the signals. A function over time reads every signal at "
+                    f"that step, so it counts the spikes in bins of {window:g}.")
+        else:
+            than = (f"window_size={window:g}, so each window holds one bin of {window:g}. A window_size of at least "
+                    f"the bin_size keeps the bins of the record.")
+        warnings.warn(f"bin_size={bin_size:g} in nmi.Spikes() of {listed_as(names)} is longer than {than}",
+                      UserWarning, stacklevel=user_stacklevel())
 
 
 def warn_spikes_beyond_the_cap(plan: 'RowPlan') -> None:

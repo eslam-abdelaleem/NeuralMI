@@ -24,7 +24,7 @@ Spatial (4-D input only, warns and skips for lower-dimensional input):
 Non-spatial (any ndim):
   gaussian_noise       : {'std': float}
   intensity_scale      : {'lo': float, 'hi': float}
-  channel_dropout      : {'p': float}
+  channel_dropout      : {'prob': float}
 
 Custom (any ndim):
   custom               : callable | list[callable]
@@ -65,7 +65,8 @@ def check_augmentations(setting: str, params) -> None:
     of an augmentation other than True or a dict of its settings and a value of a setting that the augmentation cannot
     use, before any work. ``setting`` is the setting of the call that holds ``params``, such as
     ``augmentation_params_x``. The custom augmentation takes a function or a list of functions. An unknown name gets
-    the message of the rule on a name (``places.name_error``). A value of a setting takes the one check of its entry
+    the message of the rule on a name (``places.name_error``). The message about a setting names the augmentations
+    that have it. A value of a setting takes the one check of its entry
     (``defaults.AUGMENTATION_SETTINGS``). The range of the area of an erased rectangle and the range of a scale are
     pairs whose first value is no larger than the second. A blur with a kernel of an even size runs with a kernel
     one larger (:func:`_gaussian_blur`), and the check warns that it does."""
@@ -88,7 +89,11 @@ def check_augmentations(setting: str, params) -> None:
                          tuple(AUGMENTATION_DEFAULTS[key]), "reference/USING.md lists the settings of each augmentation.")
         for name, item in value.items():
             if name not in AUGMENTATION_DEFAULTS[key]:
-                raise name_error(settings, name)
+                takers = [other for other, own in AUGMENTATION_DEFAULTS.items() if name in own]
+                told = (f"It is a setting of the augmentation{'' if len(takers) == 1 else 's'} "
+                        f"{listed_as([repr(taker) for taker in takers])}, as in {_place(where, takers[0], name)}."
+                        if takers else '')
+                raise name_error(settings, name, told)
             check_value(_place(where, key, name), AUGMENTATION_SETTINGS[key][name], item)
         if key == 'random_erase' and 'scale' in value and (len(value['scale']) != 2
                                                            or value['scale'][0] > value['scale'][1]):
@@ -211,7 +216,7 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
         x = x * scale
 
     if 'channel_dropout' in aug_params:
-        x = _channel_dropout(x, _settings('channel_dropout', aug_params['channel_dropout'])['p'])
+        x = _channel_dropout(x, _settings('channel_dropout', aug_params['channel_dropout'])['prob'])
 
     # --- Custom augmentation(s) ---
     if 'custom' in aug_params:
@@ -331,9 +336,9 @@ def _gaussian_blur(x: torch.Tensor, kernel_size: int, sigma: float) -> torch.Ten
     return F.conv2d(x, kernel_2d, padding=kernel_size // 2, groups=C)
 
 
-def _channel_dropout(x: torch.Tensor, p: float) -> torch.Tensor:
-    """Zero each channel independently with probability *p*."""
+def _channel_dropout(x: torch.Tensor, prob: float) -> torch.Tensor:
+    """Zero each channel independently with probability *prob*."""
     N, C = x.shape[0], x.shape[1]
-    mask = (torch.rand(N, C, device=x.device) > p).to(x.dtype)
+    mask = (torch.rand(N, C, device=x.device) > prob).to(x.dtype)
     mask = mask.view(N, C, *([1] * (x.ndim - 2)))
     return x * mask

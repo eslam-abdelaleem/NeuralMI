@@ -208,7 +208,7 @@ def test_a_function_over_time_refuses_a_signal_without_a_clock_beside_one_with_a
 
 def test_a_function_that_cuts_windows_warns_about_a_signal_without_a_clock_beside_one_with_a_clock():
     caught = _warned(lambda: create_dataset(nmi.Continuous(_C, timestamps=_T), _C, window_size=0.5))
-    assert any("The signal 'x' has a clock. The signal 'y' has none, so its window counts samples" in w
+    assert any("The signal `x` has a clock. The signal `y` has none, so its window counts samples" in w
                for w in caught)
     caught = _warned(lambda: nmi.mi(nmi.Spikes(_SPIKES, bin_size=0.1), _C, window_size=0.5, **_GAUSSIAN))
     assert any("The signal `x` has a clock. The signal `y` has none" in w for w in caught)
@@ -286,7 +286,7 @@ def test_a_record_reads_a_list_of_samples_and_of_time_stamps_as_the_array():
 
 def test_a_spike_bin_longer_than_the_window_warns():
     caught = _warned(lambda: create_dataset(nmi.Spikes(_SPIKES, bin_size=0.05), window_size=0.01))
-    assert any("bin_size=0.05 in nmi.Spikes() of 'x' is longer than window_size=0.01" in w for w in caught)
+    assert any("bin_size=0.05 in nmi.Spikes() of `x` is longer than window_size=0.01" in w for w in caught)
     caught = _warned(lambda: nmi.transfer_entropy(source=nmi.Spikes(_SPIKES, bin_size=0.05),
                                                   target=nmi.Continuous(_C, timestamps=_T), history_window=1,
                                                   **_GAUSSIAN))
@@ -296,7 +296,8 @@ def test_a_spike_bin_longer_than_the_window_warns():
 def test_a_plan_names_the_signals_that_its_dataset_needs():
     built = create_dataset({'spikes': nmi.Spikes(_SPIKES, bin_size=0.1), 'position': nmi.Continuous(_C, timestamps=_T)},
                            window_size=0.5)
-    with pytest.raises(ValueError, match="read the signals 'x' and 'y'. This plan has the signals 'spikes', 'position'"):
+    with pytest.raises(ValueError, match="read the signals `x` and `y`. This plan has the signals `spikes` and "
+                                         "`position`"):
         built.plan.build()
 
 
@@ -306,7 +307,7 @@ def test_a_step_without_a_window_is_named():
 
 
 def test_the_data_check_names_the_signal_as_the_function_does():
-    with pytest.raises(DataShapeError, match="^x holds the rows of the call as given"):
+    with pytest.raises(DataShapeError, match="^`x` holds the rows of the call as given"):
         nmi.mi(_C[:, 0], _C, **_GAUSSIAN)
 
 

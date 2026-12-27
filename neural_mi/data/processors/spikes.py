@@ -81,14 +81,15 @@ def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float
     return window, place, np.maximum(since_start, 0.0)
 
 
-def sorted_trains(spike_times) -> list:
+def sorted_trains(spike_times, signal: str = 'the signal') -> list:
     """One array of spike times for each neuron, in the order of time. A train that is not sorted is sorted, and the
-    log says so. Every reader of spike times searches the trains in this order: the two datasets of spike times
-    (:class:`SpikeTrains`) and the cut of a plan (:func:`neural_mi.data.plan._cut_in_time`)."""
+    log says so. ``signal`` is the signal in that line, as in "the signal `x`". Every reader of spike times searches the
+    trains in this order: the two datasets of spike times (:class:`SpikeTrains`) and the cut of a plan
+    (:func:`neural_mi.data.plan._cut_in_time`)."""
     trains = [np.array(train) for train in spike_times]
     for i, train in enumerate(trains):
         if len(train) > 1 and not np.all(train[:-1] <= train[1:]):
-            logger.debug(f"Neuron {i}: its spike times are not sorted. The library sorts them.")
+            logger.debug(f"The spike times of neuron {i} of {signal} are not sorted. The library sorts them.")
             trains[i] = np.sort(train)
     return trains
 
@@ -97,9 +98,11 @@ class SpikeTrains:
     """What the two datasets of spike times share (:class:`SpikeWindowDataset`, and ``BinnedSpikeDataset`` of
     binned.py): the sorted trains, the extent of the population and the windows that hold a spike."""
 
-    def _set_trains(self, spike_times) -> None:
-        """One sorted array of spike times for each neuron (:func:`sorted_trains`)."""
-        self.data_orig = sorted_trains(spike_times)
+    def _set_trains(self, stream) -> None:
+        """One sorted array of spike times for each neuron of ``stream`` (:func:`sorted_trains`). ``signal`` is the
+        signal of the stream in a message."""
+        self.signal = stream.signal
+        self.data_orig = sorted_trains(stream.data, self.signal)
 
     def get_temporal_extent(self):
         """``(t_start, t_end)`` of the spikes (:func:`spike_population_extent`). With ``duration`` the extent ends
@@ -132,7 +135,7 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
         """
         super().__init__()
         settings = stream.params
-        self._set_trains(stream.data)
+        self._set_trains(stream)
         self.drop_empty_windows = settings['drop_empty_windows']
         self.padding_value = settings['padding_value']
         self.drop_bursty_neurons = settings['drop_bursty_neurons']
@@ -174,9 +177,9 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
                 self._excluded_neurons = bursty.tolist()
                 logger.info(
                     f"nmi.Spikes(drop_bursty_neurons=True) leaves out {len(bursty)} "
-                    f"{'neuron' if len(bursty) == 1 else 'neurons'} (indices {bursty.tolist()}). The fullest "
-                    f"window of each holds more than nmi.Spikes(burst_factor={self.burst_factor:g}) times the "
-                    f"median of {median_max:.1f} spikes over the neurons. {len(self.data_orig) - len(bursty)} "
+                    f"{'neuron' if len(bursty) == 1 else 'neurons'} of {self.signal} (indices {bursty.tolist()}). "
+                    f"The fullest window of each holds more than nmi.Spikes(burst_factor={self.burst_factor:g}) times "
+                    f"the median of {median_max:.1f} spikes over the neurons. {len(self.data_orig) - len(bursty)} "
                     f"neurons remain."
                 )
                 # Filter data_orig in-place for this instance
@@ -197,7 +200,7 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
         if median_max > 0 and self.max_samples_per_window > self.burst_factor * median_max:
             worst_neuron = int(np.argmax(per_neuron_max))
             warnings.warn(
-                f"Neuron {worst_neuron} sets the width of the rows. The rows give every neuron "
+                f"Neuron {worst_neuron} of {self.signal} sets the width of the rows. The rows give every neuron "
                 f"{self.max_samples_per_window} slots in a window, more than nmi.Spikes(burst_factor="
                 f"{self.burst_factor:g}) times the median of {median_max:.1f} spikes that the neurons reach in "
                 f"their fullest window. nmi.Spikes(drop_bursty_neurons=True) leaves such neurons out.",

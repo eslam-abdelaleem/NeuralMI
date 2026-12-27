@@ -216,7 +216,7 @@ class TestApplying:
             {'x': rows}, {}, nmi.Preprocessing(channel_transform='std', time_transform='ar'), quantity='q', rate=True).values())
         assert torch.is_tensor(out) and out.shape == rows.shape
         assert np.allclose(out.permute(0, 2, 1).reshape(-1, 2).std(dim=0, unbiased=False).numpy(), 1, atol=1e-4)
-        assert any('leaves x as it is in time' in m for m in messages)
+        assert any('leaves `x` as it is in time' in m for m in messages)
 
     def test_spike_and_categorical_streams_take_nothing(self):
         spikes = [np.sort(np.random.default_rng(8).uniform(0, 10, 50))]
@@ -236,7 +236,7 @@ class TestApplying:
         x = np.random.default_rng(9).standard_normal((300, 4))
         out, messages = _caught(apply_preprocessing, {'x': x}, {}, nmi.Preprocessing(channel_transform=PCA(n_components=2)),
                                 quantity='q', rate=False)
-        assert out['x'].shape == (300, 2) and any('PCA keeps 2 of the 4 components of x' in m for m in messages)
+        assert out['x'].shape == (300, 2) and any('PCA keeps 2 of the 4 components of `x`' in m for m in messages)
 
     def test_a_transform_of_your_own(self):
         class Square(Transform):
@@ -357,7 +357,7 @@ class TestTheRowsPartOfTheCheck:
         # 30 held-out rows are fewer than one default batch of 128, which the line says.
         assert ('Data check: 300 rows reach the estimator, 30 of them held out in 5 blocks of 6 rows, with a gap '
                 'of 3 rows on each side of each block, fewer than one training batch (Training(batch_size=128)). '
-                'Their scale is x 1') in caplog.text
+                'Their scale is `x` 1') in caplog.text
 
     def test_spike_times_far_from_unit_scale_warn(self):
         messages = self._spike_call({'window_size': 0.01})
@@ -378,7 +378,7 @@ class TestTheRowsPartOfTheCheck:
             warnings.simplefilter('always')
             nmi.mi(nmi.Spikes(spikes), nmi.Spikes(spikes), window_size=0.01, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_input_scaling=False), training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
         assert any('spike times within each window' in str(w.message) for w in caught)
-        assert 'Their scale is x ' in caplog.text
+        assert 'Their scale is `x` ' in caplog.text
 
 
 class TestTheCheckFindsAChannelOfOneValue:

@@ -511,10 +511,10 @@ class TestCreateDatasetDiagnostics:
         with pytest.raises(ValueError) as exc:
             create_dataset(np.random.randn(100, 2), 'continuous')
         msg = str(exc.value)
-        assert "The signal 'y' is the string 'continuous'" in msg and 'nmi.Continuous(data)' in msg
+        assert "The signal `y` is the string 'continuous'" in msg and 'nmi.Continuous(data)' in msg
 
     def test_a_string_as_the_first_signal_is_caught_too(self):
-        with pytest.raises(ValueError, match="The signal 'x' is the string"):
+        with pytest.raises(ValueError, match="The signal `x` is the string"):
             create_dataset('continuous', np.random.randn(100, 2))
 
     def test_legitimate_calls_are_unaffected(self):
@@ -669,7 +669,7 @@ _SPIKE_FORM_SETTINGS = [
     ('burst_factor', 2.0, 'bin_size', 0.1),
     ('convert_counts_to_rates', True, None, None),
 ]
-_SETTING_NOT_READ = "Settings of nmi.Spikes() given but not used"
+_SETTING_NOT_READ = "Settings of nmi.Spikes() of the signals `x` and `y` given but not used"
 
 
 def _setting_warnings(caught):

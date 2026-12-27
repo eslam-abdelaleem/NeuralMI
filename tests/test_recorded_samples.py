@@ -511,7 +511,7 @@ class TestLabelsReadAtTheirTimeStamps:
 
     def test_a_reading_method_that_the_library_does_not_know_is_refused(self):
         t = np.arange(2000) / 100.0
-        with pytest.raises(ValueError, match=r"nmi.Categorical\(reading_method=...\) of 'y' must be one of 'clock' or "
+        with pytest.raises(ValueError, match=r"nmi.Categorical\(reading_method=...\) of `y` must be one of 'clock' or "
                                              r"'timestamps'. It is 'stamps'."):
             self._rows(t, t, np.arange(2000) % 3, reading_method='stamps')
 

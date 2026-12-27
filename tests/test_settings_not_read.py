@@ -68,7 +68,8 @@ def test_a_setting_of_spikes_written_at_its_default_counts():
     spikes = [np.sort(_rng.uniform(0, 30, 300))]
     said = _said(lambda: nmi.mi(nmi.Spikes(spikes, bin_size=0.5, padding_value=0.0), nmi.Spikes(spikes, bin_size=0.5),
                                 window_size=1.0, **KSG))
-    assert any(text.startswith("Settings of nmi.Spikes() given but not used: padding_value.") for text in said)
+    assert any(text.startswith("Settings of nmi.Spikes() of the signal `x` given but not used: padding_value.")
+               for text in said)
 
 
 class TestTheGroups:

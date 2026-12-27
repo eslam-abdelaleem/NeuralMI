@@ -48,7 +48,7 @@ EARLIER = {
     'min_reliable_samples': 'warn_chunk_rows_below', 'n_epochs': 'max_epochs', 'n_noise_samples': 'n_noise_draws',
     'n_seconds': 'duration', 'n_splits': 'n_channel_splits', 'nan_streak': 'max_nan_epochs',
     'no_spike_value': 'padding_value', 'normalize_bins': 'convert_counts_to_rates',
-    'offset_band': 'warn_offset_above', 'period_tolerance': 'warn_period_deviation_above',
+    'offset_band': 'warn_offset_above', 'p': 'prob', 'period_tolerance': 'warn_period_deviation_above',
     'predicted_share': 'warn_predictable_fraction_above', 'residual_threshold': 'warn_residual_above',
     'resolved_noise': 'resolved_above_noise', 'restart_spread': 'warn_restart_spread_above',
     'rising_epochs': 'still_rising_epochs', 'rising_noise': 'still_rising_noise',

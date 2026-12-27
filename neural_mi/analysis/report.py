@@ -18,10 +18,11 @@ from neural_mi.data.arrays import as_array
 from neural_mi.data.rows import PHASES_KEY, row_geometry
 from neural_mi.defaults import norm_layer_of, setting
 from neural_mi.estimators import trains_network
-from neural_mi.messages import logger, user_stacklevel
+from neural_mi.messages import logger, signal_name, streams_of_each_signal, user_stacklevel
 from neural_mi.models.factory import encoders_scale
 from neural_mi.places import listed_as
 from neural_mi.training.split import block_layout, held_out_rows, index_array, too_few_held_out
+from neural_mi.transforms import constant_channels
 
 
 def scaled_inputs(settings: dict, scaled: Optional[Dict[str, Optional[str]]] = None) -> Dict[str, bool]:
@@ -63,11 +64,26 @@ def held_out_count(n_rows: int, settings: dict) -> int:
     return held_out_rows(n_rows, setting(settings, 'train_fraction'))
 
 
+def _scale_of(rows) -> Optional[float]:
+    """The standard deviation of the values of ``rows``, computed in 64 bits. The channels are the second axis of
+    ``rows``. When every channel is constant (:func:`neural_mi.transforms.constant_channels`), the scale is 0. A row of
+    a series without a sample of its own is NaN and is left out. None when no row is left."""
+    values = as_array(rows, float)
+    values = values[np.isfinite(values.reshape(len(values), -1)).all(axis=1)]
+    if not len(values):
+        return None
+    others = tuple(axis for axis in range(values.ndim) if axis != 1)
+    constant = constant_channels(values.std(axis=others), values.min(axis=others), values.max(axis=others))
+    return 0.0 if constant.all() else float(values.std())
+
+
 def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
                 streams: Optional[dict], sweep_grid: Optional[dict] = None,
                 encoder_scales: Optional[Dict[str, bool]] = None) -> None:
     """The part of the data check that needs the rows: how many reach the estimator, how many are held out,
-    and their scale. The held-out rows are counted for every configuration of `sweep_grid`. Rows a spike
+    and their scale (:func:`_scale_of`). ``rows`` maps the name of each stream to its rows, or to its series in a
+    function over time. A signal that several streams read (:func:`neural_mi.messages.streams_of_each_signal`) is
+    given once. The held-out rows are counted for every configuration of `sweep_grid`. Rows a spike
     processor built far from unit scale warn when the encoders leave them as they are; a continuous
     stream's scale was checked before its rows were built (neural_mi/transforms.py). A categorical
     processor's rows are one-hot vectors, probabilities or the number of the labels of each category in each slot,
@@ -95,13 +111,15 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
         held += (f", fewer than one training batch (Training(batch_size={batch}))"
                  + (" in some configurations of the grid" if len(short) < len(trained) else ""))
     scales = []
-    for name, data in (rows or {}).items():
+    for name in streams_of_each_signal(rows or {}):
+        data = rows[name]
         if not (torch.is_tensor(data) or isinstance(data, np.ndarray)) or len(data) == 0:
             continue
         # The first rows tell the scale; reading every row would copy a large dataset.
-        sample = data[:check_first_rows]
-        scale = float(np.std(as_array(sample) if torch.is_tensor(sample) else sample))
-        scales.append(f"{name} {scale:.3g}")
+        scale = _scale_of(data[:check_first_rows])
+        if scale is None:
+            continue
+        scales.append(f"{signal_name(name)} {scale:.3g}")
         stream = (streams or {}).get(name)
         kind = stream.processor if stream is not None else None
         if (kind == 'spike' and not 1.0 / warn_scale_factor_above <= scale <= warn_scale_factor_above
@@ -114,7 +132,7 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
             else:
                 held_in = "They hold spike times within each window, in the time unit of the signal."
             warnings.warn(
-                f"The rows of the spike signal {name} have a typical scale of {scale:.3g}, more than "
+                f"The rows of the spike signal {signal_name(name)} have a typical scale of {scale:.3g}, more than "
                 f"a factor of Preprocessing(warn_scale_factor_above={warn_scale_factor_above:g}) from unit scale, where the networks start. "
                 f"{held_in} Model(use_input_scaling=True), the default, divides them by one number for the whole "
                 f"signal. That removes the unit and keeps the neurons' relative scales.",

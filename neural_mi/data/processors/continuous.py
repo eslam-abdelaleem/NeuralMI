@@ -67,15 +67,16 @@ def interpolation_kind(method):
     return KINDS[method]
 
 
-def check_interpolation(method, gap_factor: float) -> None:
+def check_interpolation(method, gap_factor: float, signal: str = 'the signal') -> None:
     """Refuse an interpolation that the windower cannot read: a name that is no kind of the library
     (:func:`interpolation_kind`), and ``'sinc'`` with a ``gap_factor`` of 2 or more, because its kernel cannot
-    read around a missing sample. A call checks it where it resolves the settings of a stream."""
+    read around a missing sample. A call checks it where it resolves the settings of a stream. ``signal`` is the
+    signal in the message, as in "the signal `x`"."""
     interpolation_kind(method)
     if method == 'sinc' and gap_factor >= 2:
         raise ValueError(
-            f"nmi.Continuous(interpolation_method='sinc') cannot read around a missing sample, because its kernel "
-            f"weighs {SINC_HALF_WIDTH} samples on each side of a value as samples of a regular clock. "
+            f"nmi.Continuous(interpolation_method='sinc') cannot read around a missing sample of {signal}, because "
+            f"its kernel weighs {SINC_HALF_WIDTH} samples on each side of a value as samples of a regular clock. "
             f"nmi.Continuous(gap_factor={gap_factor:g}) lets a value lie in a pause of {gap_factor:g} periods. "
             f"nmi.Continuous(interpolation_method='linear') fills missing samples. With 'sinc', keep gap_factor "
             f"below 2.")
@@ -126,6 +127,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         """
         super().__init__()
         data, settings = stream.data, stream.params
+        self.signal = stream.signal
         warn_period_deviation_above = settings['warn_period_deviation_above']
 
         if isinstance(data, list):
@@ -150,7 +152,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             first_two = float(diffs[0])
             if not np.isclose(first_two, median, rtol=warn_period_deviation_above):
                 warnings.warn(
-                    f"The first inter-sample interval "
+                    f"The first inter-sample interval of {self.signal} "
                     f"({first_two:.6g}) differs from the median ({median:.6g}) by more "
                     f"than nmi.Continuous(warn_period_deviation_above={warn_period_deviation_above:g}) of the median. The windows read "
                     f"the period {self.period:.6g}, the mean of the intervals of one period. Check your time "
@@ -159,7 +161,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
                 )
 
         self.interpolation_method = settings['interpolation_method']
-        check_interpolation(self.interpolation_method, self.gap_factor)
+        check_interpolation(self.interpolation_method, self.gap_factor, self.signal)
         self._kind = interpolation_kind(self.interpolation_method)
         self._set_clock(stream, self.gap_factor)
         if self.interpolation_method == 'sinc':
@@ -175,8 +177,8 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             off = float(np.max(np.abs(self.timestamps - self.clock))) / self.period
             if off > 0.1:
                 warnings.warn(
-                    f"nmi.Continuous(interpolation_method='sinc') reads a signal whose time stamps lie up to {off:.2g} "
-                    f"periods off a "
+                    f"nmi.Continuous(interpolation_method='sinc') reads {self.signal} at time stamps that lie up to "
+                    f"{off:.2g} periods off a "
                     f"regular clock. The kernel weighs the samples as samples of a regular clock. Up to a tenth of a "
                     f"period off that clock it reads as on a regular clock. With stamps 0.25 periods off, the error "
                     f"of a value is up to 1.5 times that of a recorded sample. "
@@ -340,13 +342,13 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
                                 dtype=float)
             if values.shape != (len(targets), channels):
                 raise ValueError(
-                    f"nmi.Continuous(interpolation_method={self.interpolation_method!r}) returned an array of shape "
-                    f"{values.shape}. The call needs an array of shape {(len(targets), channels)}, with one row for "
-                    f"each target time and one column for each channel.")
+                    f"nmi.Continuous(interpolation_method={self.interpolation_method!r}) of {self.signal} returned an "
+                    f"array of shape {values.shape}. The call needs an array of shape {(len(targets), channels)}, with "
+                    f"one row for each target time and one column for each channel.")
             count, where = not_finite(values)
             if count:
                 raise ValueError(
-                    f"nmi.Continuous(interpolation_method={self.interpolation_method!r}) returned "
+                    f"nmi.Continuous(interpolation_method={self.interpolation_method!r}) of {self.signal} returned "
                     f"{not_finite_text(count, where)}. The call needs a finite value for each target time and each "
                     f"channel.")
             data[rows] = values.reshape(len(rows), n, channels).transpose(0, 2, 1)

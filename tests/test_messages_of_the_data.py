@@ -1,0 +1,682 @@
+# tests/test_messages_of_the_data.py
+"""A message about a signal says what the call received and what the library needs, in the names of the call.
+
+- A setting that the record of a signal writes and that the call does not read gets a warning with the reason.
+- A step without a window and a window without a raw signal are refused with the settings of the call and the reason.
+- Each message names a signal by the argument that took it. A bin that is longer than the window gives one warning.
+- ``create_dataset`` and ``build_offset_arrays`` refuse a signal without data and an object that is no signal with the
+  message of a call. ``build_offset_arrays`` refuses what ``create_dataset`` refuses and reads the forms that a call
+  reads.
+- The text of a record counts the samples and the channels of its data, for a list as for an array.
+- The shift of the windows on a grid in time is a draw of torch.
+- The probability of ``channel_dropout`` is called ``prob``. A refused setting names the augmentations that have it.
+- A signal of one axis is refused with the form that the function of the call reads.
+- A hint is another name than the one that the call writes.
+- The line of the data check gives a constant signal the scale 0.
+- A spec of another form is refused with the form of a spec.
+- The pairs of a conditional quantity read the third signal at the lag of the call.
+"""
+import io
+import logging
+import warnings
+
+import numpy as np
+import pytest
+import torch
+
+import neural_mi as nmi
+from neural_mi.data import build_offset_arrays, create_dataset
+from neural_mi.data.shifters import GridShifter
+from neural_mi.defaults import AUGMENTATION_DEFAULTS
+from neural_mi.places import class_place, function_place, grid_place, name_error
+from neural_mi.transforms import PCA
+from neural_mi.validation import DataValidator
+
+GAUSSIAN = dict(estimator=nmi.Estimator('gaussian'), show_progress=False, seed=0)
+KSG = dict(estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
+SMALL = dict(model=nmi.Model(hidden_dim=4, n_layers=1, embedding_dim=2), show_progress=False, seed=0, device='cpu')
+_rng = np.random.default_rng(0)
+X = _rng.normal(size=(400, 2))
+Y = X @ np.array([[1.0, 0.3], [0.2, 1.0]]) + _rng.normal(size=(400, 2))
+W = X[:, :1] + _rng.normal(size=(400, 1))
+ROWS = X[:, :, None]
+LABELS = _rng.integers(0, 3, (400, 1))
+CLOCK = np.arange(400) / 100
+JITTER = CLOCK + _rng.uniform(-1e-3, 1e-3, 400)
+FIRST = np.concatenate([[-0.05], CLOCK[1:]])
+SPIKES = [np.sort(_rng.uniform(0, 4, 60)) for _ in range(3)]
+BURST = SPIKES + [np.sort(_rng.uniform(0, 4, 900))]
+STANDARD = nmi.Preprocessing(channel_transform='std')
+SPEC = {'A': [('x', -1)], 'B': [('x', 0)]}
+
+
+def _said(fn):
+    """The result of ``fn()``, the lines of the log and the texts of the warnings."""
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    nmi.logger.addHandler(handler)
+    nmi.set_verbosity('debug')
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = fn()
+    finally:
+        nmi.set_verbosity('warning')
+        nmi.logger.removeHandler(handler)
+    return result, stream.getvalue().splitlines(), [str(w.message) for w in caught]
+
+
+def _unread(fn):
+    return [text for text in _said(fn)[2] if 'given but not used' in text]
+
+
+def _scales(fn):
+    """What the line of the data check says about the scale of the signals of ``fn()``."""
+    return [line.split('Their scale is ')[1] for line in _said(fn)[1] if 'Their scale is ' in line]
+
+
+def _refusal(fn):
+    """The type and the text of the error of ``fn()``."""
+    with pytest.raises(Exception) as error:
+        fn()
+    return type(error.value).__name__, str(error.value)
+
+
+class TestTheSettingsOfARecordThatACallDoesNotRead:
+    """A setting that is accepted is read. A setting that the call does not read gets a warning that names it. The
+    warning says what the setting does and why the call does not read it (``reference/MESSAGES.md``)."""
+
+    FIRST_INTERVAL = ("warn_period_deviation_above. warn_period_deviation_above compares the first interval between "
+                      "two time stamps with the median interval.")
+
+    @pytest.mark.parametrize('record, text', [
+        (nmi.Continuous(X, warn_period_deviation_above=0.01),
+         f"nmi.Continuous() of the signal `x` given but not used: {FIRST_INTERVAL} The signal has no time stamps."),
+        (nmi.Continuous(X, interpolation_method='linear', warn_bridged_fraction_above=0.2),
+         "nmi.Continuous() of the signal `x` given but not used: warn_bridged_fraction_above. "
+         "warn_bridged_fraction_above counts the values that an interpolation fills in a pause between two time "
+         "stamps. The signal has no time stamps."),
+        (nmi.Categorical(LABELS, warn_encoding_width_above=1),
+         "nmi.Categorical() of the signal `x` given but not used: warn_encoding_width_above. "
+         "warn_encoding_width_above counts the columns of a window under encoding_method='full_trajectory'. The "
+         "signal has another encoding_method."),
+        (nmi.Categorical(LABELS, min_coverage_fraction=0.5),
+         "nmi.Categorical() of the signal `x` given but not used: min_coverage_fraction. min_coverage_fraction sets "
+         "the share of the slots of a window that must hold a label. The call cuts the windows by sample number, so "
+         "every slot holds a label."),
+    ], ids=['the first interval', 'filled values', 'a wide encoding', 'the share of the labels'])
+    def test_a_signal_without_time_stamps(self, record, text):
+        said = _unread(lambda: nmi.mi(record, nmi.Continuous(Y), window_size=5, **KSG))
+        assert said == [f"Settings of {text} Remove it from the record."]
+
+    def test_time_stamps_on_one_regular_clock(self):
+        x = nmi.Continuous(X, timestamps=CLOCK, warn_period_deviation_above=0.01)
+        said = _unread(lambda: nmi.mi(x, nmi.Continuous(Y, timestamps=CLOCK), window_size=0.05, **KSG))
+        assert said == [f"Settings of nmi.Continuous() of the signal `x` given but not used: {self.FIRST_INTERVAL} The "
+                        f"call cuts the windows by sample number, because the time stamps of every signal lie on one "
+                        f"regular clock. Remove it from the record."]
+
+    @pytest.mark.parametrize('record', [
+        nmi.Continuous(X, timestamps=JITTER, warn_period_deviation_above=0.5, gap_factor=2.5),
+        nmi.Continuous(X, timestamps=JITTER, interpolation_method='linear', warn_bridged_fraction_above=0.2),
+        nmi.Categorical(LABELS, timestamps=JITTER, encoding_method='full_trajectory', warn_encoding_width_above=100,
+                        min_coverage_fraction=0.5),
+        nmi.Spikes(SPIKES, padding_value=-1.0, burst_factor=9.0, drop_empty_windows=True),
+        nmi.Spikes(SPIKES, bin_size=0.01, convert_counts_to_rates=True, drop_empty_windows=False),
+    ], ids=['time stamps', 'an interpolation', 'labels', 'spike times', 'counts'])
+    def test_a_setting_that_the_call_reads_gets_no_warning(self, record):
+        """This test pins calls without the warning."""
+        assert _unread(lambda: nmi.mi(record, nmi.Continuous(Y, timestamps=CLOCK), window_size=0.05, **KSG)) == []
+
+    def test_signals_with_the_same_unread_settings_share_one_warning(self):
+        said = _unread(lambda: nmi.conditional_mi(nmi.Continuous(X, gap_factor=3), nmi.Continuous(Y, gap_factor=3),
+                                                  given=nmi.Continuous(W), window_size=5, **KSG))
+        assert said == ["Settings of nmi.Continuous() of the signals `x` and `y` given but not used: gap_factor. "
+                        "gap_factor sets which pause between two time stamps is a hole. The signals have no time "
+                        "stamps. Remove it from the records."]
+
+    def test_the_settings_of_the_other_form_of_a_spike_record(self):
+        x = nmi.Spikes(SPIKES, bin_size=0.05, padding_value=0.0, burst_factor=9.0)
+        said = _unread(lambda: nmi.mi(x, nmi.Spikes(SPIKES, bin_size=0.05), window_size=0.1, **KSG))
+        assert said == ["Settings of nmi.Spikes() of the signal `x` given but not used: padding_value and "
+                        "burst_factor. padding_value and burst_factor are read only without bin_size, where each "
+                        "window holds the spike times. With bin_size a window holds the counts of its bins, so "
+                        "nmi.Spikes() does not read them. Remove them from the record."]
+
+    @pytest.mark.parametrize('record, grid', [
+        (nmi.Continuous(X, timestamps=JITTER, warn_bridged_fraction_above=0.2),
+         {'interpolation_method': [None, 'linear']}),
+        (nmi.Spikes(SPIKES, convert_counts_to_rates=True), {'bin_size': [0.01, 0.025]}),
+    ], ids=['an interpolation in one configuration', 'a bin in every configuration'])
+    def test_a_configuration_of_a_grid_that_reads_the_setting(self, record, grid):
+        """``reference/MESSAGES.md`` says "a setting is listed when no configuration reads it"."""
+        assert _unread(lambda: nmi.mi(record, nmi.Continuous(Y, timestamps=JITTER), window_size=0.05, sweep_grid=grid,
+                                      **KSG)) == []
+
+    def test_a_grid_without_a_configuration_that_reads_the_setting(self):
+        said = _unread(lambda: nmi.mi(nmi.Spikes(SPIKES, padding_value=-1.0), nmi.Continuous(Y, timestamps=CLOCK),
+                                      window_size=0.05, sweep_grid={'bin_size': [0.01, 0.025]}, **KSG))
+        assert len(said) == 1
+        assert said[0].startswith("Settings of nmi.Spikes() of the signal `x` given but not used: padding_value. ")
+
+    def test_create_dataset_that_keeps_every_window(self):
+        def said(drop):
+            return _unread(lambda: create_dataset(nmi.Spikes(SPIKES, drop_empty_windows=drop), window_size=0.05,
+                                                  keep_every_window=True))
+        assert said(False) == []
+        assert said(True) == ["Settings of nmi.Spikes() of the signal `x` given but not used: drop_empty_windows. "
+                              "drop_empty_windows leaves out the windows without a spike. "
+                              "create_dataset(keep_every_window=True) keeps every window of the grid. Remove it from "
+                              "the record."]
+
+
+class TestAStepAndAWindowWithoutUse:
+    """The message of a refusal says what the call received and what the library needs. It gives the reason."""
+
+    @pytest.mark.parametrize('step', [{'step_size': 2}, {'step_fraction': 0.5}])
+    @pytest.mark.parametrize('call', [lambda **step: create_dataset(X, X, **step),
+                                      lambda **step: create_dataset(nmi.Continuous(X), **step),
+                                      lambda **step: nmi.mi(X, Y, **step, **GAUSSIAN)],
+                             ids=['create_dataset on rows', 'create_dataset on a record', 'mi'])
+    def test_a_step_without_a_window(self, call, step):
+        """The case of ``mi`` pins the text of a call."""
+        name, = step
+        assert _refusal(lambda: call(**step)) == (
+            'ValueError', f"The call gives {name} without window_size. {name} moves the window that window_size sets, "
+                          f"so pass window_size=... with it.")
+
+    @pytest.mark.parametrize('window, given', [({'window_size': 5}, 'window_size sets'),
+                                               ({'window_size': 5, 'step_size': 2}, 'window_size and step_size set')])
+    @pytest.mark.parametrize('call', [lambda **window: create_dataset(ROWS, **window),
+                                      lambda **window: nmi.mi(ROWS, ROWS, **window, **GAUSSIAN)],
+                             ids=['create_dataset', 'mi'])
+    def test_a_window_without_a_raw_signal(self, call, window, given):
+        assert _refusal(lambda: call(**window)) == (
+            'ValueError', f"{given} the window that cuts the rows of a raw signal. Every signal of this call holds "
+                          f"rows that are built already, so the window has no signal to cut.")
+
+
+class TestTheNameOfASignal:
+    """A message says what the call received in the names of the call. A signal has the name of the argument that took
+    it. One recording is the argument ``x``."""
+
+    MESSAGES = {
+        'a spike record under a transform': (
+            lambda: nmi.transfer_entropy(source=nmi.Spikes(SPIKES, bin_size=0.05), history_window=1, **GAUSSIAN,
+                                         target=nmi.Spikes(SPIKES, bin_size=0.05), preprocessing=STANDARD),
+            "Preprocessing leaves `source`, a nmi.Spikes() signal, as it is."),
+        'labels under a transform': (
+            lambda: nmi.conditional_mi(X, Y, given=nmi.Categorical(LABELS), window_size=2, preprocessing=STANDARD,
+                                       **GAUSSIAN),
+            "Preprocessing leaves `given`, a nmi.Categorical() signal, as it is."),
+        'a list under a transform': (
+            lambda: nmi.mi(X.tolist(), Y, preprocessing=STANDARD, **GAUSSIAN),
+            "Preprocessing leaves `x` as it is, because its rows are a list. A transform reads an array, as in "
+            "np.asarray(data)."),
+        'rows under a filter in time': (
+            lambda: nmi.conditional_mi(X[..., None], Y[..., None], given=W[..., None], **GAUSSIAN,
+                                       preprocessing=nmi.Preprocessing(time_transform='ar')),
+            "Preprocessing(time_transform=...) leaves `given` as it is in time"),
+        'fewer components': (
+            lambda: nmi.transfer_entropy(source=X, target=Y, history_window=1, **GAUSSIAN,
+                                         preprocessing=nmi.Preprocessing(channel_transform=PCA(n_components=1))),
+            "PCA keeps 1 of the 2 components of `source`, those of largest variance."),
+        'a burst': (
+            lambda: nmi.mi(nmi.Continuous(Y, timestamps=CLOCK), nmi.Spikes(BURST), window_size=0.1, **KSG),
+            "Neuron 3 of the signal `y` sets the width of the rows."),
+        'a burst left out': (
+            lambda: nmi.mi(nmi.Continuous(Y, timestamps=CLOCK), nmi.Spikes(BURST, drop_bursty_neurons=True),
+                           window_size=0.1, **KSG),
+            "nmi.Spikes(drop_bursty_neurons=True) leaves out 1 neuron of the signal `y` (indices [3])."),
+        'the sinc kernel': (
+            lambda: nmi.mi(nmi.Continuous(Y, timestamps=CLOCK),
+                           nmi.Continuous(X, timestamps=CLOCK + 0.004 * (np.arange(400) % 2),
+                                          interpolation_method='sinc'), window_size=0.05, **KSG),
+            "nmi.Continuous(interpolation_method='sinc') reads the signal `y` at time stamps that lie up to"),
+        'labels that are no integers': (
+            lambda: nmi.mi(nmi.Continuous(Y), nmi.Categorical(LABELS.astype(float)), window_size=2, **KSG),
+            "The labels of the signal `y` have the dtype float64, not an integer type."),
+        'a wide encoding': (
+            lambda: nmi.mi(nmi.Continuous(Y), nmi.Categorical(LABELS, encoding_method='full_trajectory',
+                                                              warn_encoding_width_above=5), window_size=2, **KSG),
+            "nmi.Categorical(encoding_method='full_trajectory') gives each window of the signal `y` 6 columns"),
+        'spikes out of order': (
+            lambda: nmi.mi(nmi.Continuous(Y, timestamps=CLOCK), nmi.Spikes([SPIKES[0][::-1]]), window_size=0.1, **KSG),
+            "The spike times of neuron 0 of `y` are not sorted. The library sorts them."),
+        'a lag on rows': (
+            lambda: nmi.mi(X[..., None], Y, lag=2, **GAUSSIAN), "The signal `x` holds rows that are built already."),
+        'the scale of spikes': (
+            lambda: nmi.mi(nmi.Spikes(SPIKES), nmi.Continuous(Y, timestamps=CLOCK), window_size=0.5,
+                           preprocessing=nmi.Preprocessing(warn_scale_factor_above=1.5),
+                           **{**SMALL, 'model': nmi.Model(hidden_dim=4, n_layers=1, use_input_scaling=False),
+                              'training': nmi.Training(max_epochs=1)}),
+            "The rows of the spike signal `x` have a typical scale of"),
+    }
+
+    @pytest.mark.parametrize('case', MESSAGES)
+    def test_a_warning_and_a_line_of_the_log(self, case):
+        call, text = self.MESSAGES[case]
+        _, lines, said = _said(call)
+        assert [entry for entry in lines + said if text in entry] != []
+
+    def test_each_of_two_signals_has_its_own_warning(self):
+        _, _, said = _said(lambda: nmi.mi(nmi.Continuous(X, timestamps=FIRST, gap_factor=20),
+                                          nmi.Continuous(Y, timestamps=FIRST, gap_factor=20), window_size=0.05, **KSG))
+        assert [text.split(' (')[0] for text in said if 'first inter-sample' in text] == [
+            "The first inter-sample interval of the signal `x`", "The first inter-sample interval of the signal `y`"]
+
+    REFUSALS = {
+        'negative spike times': (
+            lambda: nmi.active_information_storage(nmi.Spikes([np.array([-1.0, 2.0])], bin_size=0.1), history_window=1,
+                                                   **KSG),
+            "The spike times of neuron 0 of `x` contain negative values."),
+        'raw spike times': (
+            lambda: nmi.transfer_entropy(source=[np.arange(3.0), np.arange(3.0)], target=Y, history_window=1, **KSG),
+            "The data of the signal `source` are raw spike times."),
+        'negative labels': (
+            lambda: create_dataset({'position': nmi.Continuous(X), 'state': nmi.Categorical(LABELS - 1)},
+                                   window_size=2),
+            "The integer labels of the signal `state` must not be negative"),
+        'a training of named signals': (
+            lambda: create_dataset({'position': X, 'speed': Y}, window_size=2).plan.build(),
+            "The rows of a training read the signals `x` and `y`. This plan has the signals `position` and `speed`."),
+        'signals of different lengths': (
+            lambda: build_offset_arrays({'x': X, 'y': Y[:300]}, SPEC),
+            "Every signal must have the same number of samples. `x` has 400 and `y` has 300."),
+        'a signal that the data lack': (
+            lambda: build_offset_arrays({'x': X}, {'A': [('z', 0)], 'B': [('x', 0)]}),
+            "spec references `z`. data provides only `x`."),
+        'four axes': (
+            lambda: DataValidator(np.zeros((5, 2, 2, 2)), None, 'continuous', None, names=('source', 'y')).validate(),
+            "`source` must be a 2D array of shape (n_samples, n_channels) or rows built already of three dimensions."),
+    }
+
+    @pytest.mark.parametrize('case', REFUSALS)
+    def test_a_refusal(self, case):
+        call, text = self.REFUSALS[case]
+        assert text in _refusal(call)[1]
+
+    WINDOW = ("window_size=0.1, so each window holds one bin of 0.1. A window_size of at least the bin_size keeps the "
+              "bins of the record.")
+    STEP = ("0.01, the shortest time step of the signals. A function over time reads every signal at that step, so it "
+            "counts the spikes in bins of 0.01.")
+
+    @pytest.mark.parametrize('call, signals, longer', [
+        (lambda x, y: create_dataset(x, y, window_size=0.1), '`x`', WINDOW),
+        (lambda x, y: nmi.mi(x, x, window_size=0.1, **KSG), '`x` and `y`', WINDOW),
+        (lambda x, y: nmi.transfer_entropy(source=x, target=y, history_window=1, **KSG), '`source`', STEP),
+    ], ids=['create_dataset', 'mi of two signals', 'a function over time'])
+    def test_a_bin_that_is_longer_than_the_window_gives_one_warning(self, call, signals, longer):
+        said = _said(lambda: call(nmi.Spikes(SPIKES, bin_size=0.5), nmi.Continuous(Y, timestamps=CLOCK)))[2]
+        assert [text for text in said if 'bin' in text] == [
+            f"bin_size=0.5 in nmi.Spikes() of {signals} is longer than {longer}"]
+
+    @pytest.mark.parametrize('offset, far, whose', [([1e7, 0.0], "Channel 0 of the signal `y` lies", "its"),
+                                                    ([1e7, 1e7], "Channels [0, 1] of the signal `y` lie", "their")],
+                             ids=['one channel', 'two channels'])
+    def test_the_verb_agrees_with_the_number_of_the_channels(self, offset, far, whose):
+        """The case of two channels pins the text."""
+        said = _said(lambda: nmi.mi(X, Y + np.array(offset), **GAUSSIAN))[2]
+        assert [text for text in said if text.startswith(f"{far} more than Preprocessing(warn_offset_above=100000) of "
+                                                         f"{whose} standard deviations from zero.")] != []
+
+    @pytest.mark.parametrize('call, scales', [
+        (lambda: nmi.mi(X, 3 * X, **GAUSSIAN), "`x` 1 and `y` 3."),
+        (lambda: nmi.conditional_mi(X, 3 * X, given=9 * X, **GAUSSIAN), "`x` 1, `given` 9 and `y` 3."),
+        (lambda: nmi.transfer_entropy(source=X, target=3 * X, history_window=1, **GAUSSIAN),
+         "`source` 1 and `target` 3."),
+        (lambda: nmi.mi(X, pairwise=True, **GAUSSIAN), "`x` 1."),
+    ], ids=['mi', 'conditional_mi', 'transfer_entropy', 'the pairs of one recording'])
+    def test_the_line_of_the_data_check_gives_the_scale_of_each_signal(self, call, scales):
+        assert _scales(call) == [scales]
+
+
+class TestTheFormsOfASignal:
+    """``reference/USING.md`` says "A call refuses a signal that holds a value that is NaN or infinite before any work.
+    The message gives the argument, the count of such values and their channels." The two public functions of
+    ``neural_mi.data`` read and refuse what a call reads and refuses."""
+
+    @staticmethod
+    def _with(value):
+        rows = X.astype(object if isinstance(value, str) else float)
+        rows[3, 1] = value
+        return rows
+
+    @pytest.mark.parametrize('make', [
+        lambda f: f(np.nan), lambda f: f(np.inf), lambda f: f(1e300), lambda f: f('abc'), lambda f: X + 1j,
+        lambda f: torch.tensor(X + 1j), lambda f: [np.zeros(3), np.zeros(4)], lambda f: 'abc',
+    ], ids=['NaN', 'infinite', 'beyond 32 bits', 'text among objects', 'complex', 'a complex tensor',
+            'lists of different lengths', 'a string'])
+    def test_build_offset_arrays_refuses_what_create_dataset_refuses(self, make):
+        rows = make(self._with)
+        assert _refusal(lambda: build_offset_arrays({'x': rows}, SPEC)) == _refusal(lambda: create_dataset(rows))
+
+    def test_a_value_that_is_no_number_gives_its_channel(self):
+        assert _refusal(lambda: build_offset_arrays({'x': self._with(np.nan)}, SPEC)) == (
+            'ValueError', "`x` holds 1 value that is NaN or infinite, in channel 1. Remove or fill each such value "
+                          "before the call.")
+
+    @pytest.mark.parametrize('form', [
+        lambda v: v.astype(np.longdouble), lambda v: v.astype('>f8'), lambda v: v[::-1].copy()[::-1],
+        lambda v: v.astype(object), lambda v: v.astype(str), lambda v: v.tolist(), torch.tensor,
+        lambda v: torch.tensor(v, requires_grad=True), lambda v: [torch.tensor(row) for row in v],
+    ], ids=['long doubles', 'big endian', 'a view with a negative stride', 'objects', 'text of numbers', 'a list',
+            'a tensor', 'a tensor that requires grad', 'a list of tensors'])
+    def test_build_offset_arrays_reads_the_forms_that_a_call_reads(self, form):
+        """The cases of a list and of a tensor pin the forms that need no conversion of the library."""
+        plain, read = build_offset_arrays({'x': X}, SPEC), build_offset_arrays({'x': form(X)}, SPEC)
+        assert torch.equal(plain[0], read[0]) and torch.equal(plain[1], read[1])
+        assert torch.equal(plain[0][:, :, 0], torch.tensor(X[:-1], dtype=torch.float32))
+
+    @pytest.mark.parametrize('empty', [
+        lambda: np.zeros((0, 2)), lambda: np.zeros((400, 0)), lambda: np.zeros((400, 2, 0)), lambda: [],
+        lambda: torch.zeros(0, 2),
+    ], ids=['no row', 'no channel', 'no sample in a row', 'an empty list', 'an empty tensor'])
+    def test_a_signal_without_data(self, empty):
+        text = "holds no data."
+        assert _refusal(lambda: nmi.mi(empty(), Y, **GAUSSIAN)) == ('ValueError', f"`x` {text}")
+        assert _refusal(lambda: create_dataset(empty())) == ('ValueError', f"`x` {text}")
+        assert _refusal(lambda: create_dataset(X, empty())) == ('ValueError', f"`y` {text}")
+        assert _refusal(lambda: create_dataset({'x': X, 'w': empty()})) == ('ValueError', f"`w` {text}")
+        assert _refusal(lambda: build_offset_arrays({'x': empty()}, SPEC)) == ('ValueError', f"`x` {text}")
+
+    @pytest.mark.parametrize('record', [
+        lambda: nmi.Continuous(np.zeros((0, 2))), lambda: nmi.Continuous(np.zeros((400, 0))),
+        lambda: nmi.Continuous([]), lambda: nmi.Categorical(np.zeros((0, 1), dtype=int)),
+    ], ids=['no sample', 'no channel', 'an empty list', 'no label'])
+    def test_a_record_without_data(self, record):
+        for call in (lambda: nmi.mi(record(), nmi.Continuous(Y), window_size=5, **GAUSSIAN),
+                     lambda: create_dataset(record(), window_size=5)):
+            assert _refusal(call) == ('ValueError', '`x` holds no data.')
+
+    @pytest.mark.parametrize('thing, kind', [(None, 'NoneType'), (3.0, 'float'), ({1, 2}, 'set'), ({'a': 1}, 'dict')],
+                             ids=['None', 'a number', 'a set', 'a dict'])
+    def test_an_object_that_is_no_signal(self, thing, kind):
+        text = ("must be an np.ndarray, a torch.Tensor, a list or a record of a signal, such as nmi.Continuous(data). "
+                f"It is of the type {kind}.")
+        assert _refusal(lambda: nmi.custom_quantity({'x': thing, 'y': Y}, {'A': [('x', 0)], 'B': [('y', 0)]},
+                                                    **GAUSSIAN)) == ('TypeError', f"`x` {text}")
+        assert _refusal(lambda: create_dataset({'x': X, 'w': thing})) == ('TypeError', f"`w` {text}")
+        assert _refusal(lambda: build_offset_arrays({'x': thing}, SPEC)) == ('TypeError', f"`x` {text}")
+
+    @pytest.mark.parametrize('value', [np.array(3.0), torch.tensor(3.0)], ids=['an array', 'a tensor'])
+    def test_an_array_of_a_single_value(self, value):
+        text = "`x` is a 0-D array, so it has no rows. A signal has the shape (n_samples, n_channels)."
+        assert _refusal(lambda: create_dataset(value)) == ('DataShapeError', text)
+        assert _refusal(lambda: build_offset_arrays({'x': value}, SPEC)) == ('DataShapeError', text)
+
+    @pytest.mark.parametrize('form', [
+        lambda v: v, lambda v: v.tolist(), torch.tensor, lambda v: [torch.tensor(row) for row in v],
+    ], ids=['an array', 'a list', 'a tensor', 'a list of tensors'])
+    def test_the_text_of_a_record_counts_its_samples(self, form):
+        assert repr(nmi.Continuous(form(X))) == 'nmi.Continuous(400 samples × 2 channels)'
+        assert repr(nmi.Continuous(form(X[:, 0]))) == 'nmi.Continuous(400 samples)'
+        assert repr(nmi.Categorical(form(LABELS))) == 'nmi.Categorical(400 samples × 1 channel)'
+
+    def test_a_record_goes_to_custom_quantity(self):
+        assert _refusal(lambda: build_offset_arrays({'x': nmi.Continuous(X)}, SPEC)) == (
+            'TypeError', "The signal `x` must be an array of shape (n_samples, n_channels). It is nmi.Continuous(400 "
+                         "samples × 2 channels). nmi.custom_quantity() puts the records of signals on one grid of "
+                         "rows and takes the same spec.")
+
+    @pytest.mark.filterwarnings('ignore')
+    def test_a_call_reads_a_recording_with_a_pause(self):
+        """The grid of such a recording holds NaN in the rows of the pause. This test pins the call."""
+        kept = np.delete(np.arange(400), np.arange(100, 110))
+        paused = nmi.Continuous(X[kept], timestamps=CLOCK[kept])
+        result = nmi.active_information_storage(paused, history_window=1, **GAUSSIAN)
+        assert result.repeats.iloc[0]['retained_window_fraction'] == pytest.approx(388 / 399)
+
+    @pytest.mark.parametrize('rows', [(X, Y), (1.0, 2.0), ()], ids=['two arrays', 'numbers', 'nothing'])
+    def test_a_tuple_is_no_signal(self, rows):
+        text = ("must be an np.ndarray, a torch.Tensor, a list or a record of a signal, such as nmi.Continuous(data). "
+                "It is of the type tuple.")
+        assert _refusal(lambda: create_dataset(rows)) == ('TypeError', f"`x` {text}")
+        assert _refusal(lambda: create_dataset(X, rows)) == ('TypeError', f"`y` {text}")
+        assert _refusal(lambda: nmi.mi(rows, Y, **GAUSSIAN)) == ('TypeError', f"`x` {text}")
+
+    def test_a_tuple_of_tensors_is_the_pair_of_a_joint_term(self):
+        """This test pins the rows of the X side of a joint term."""
+        pair = (torch.tensor(X)[..., None], torch.tensor(Y)[..., None])
+        assert [part.shape for part in create_dataset(pair).x_data] == [(400, 2, 1), (400, 2, 1)]
+
+
+class TestTheShiftOnTheGridInTime:
+    """The draws of ``neural_mi/data/shifters.py`` come from torch, with and without a generator. The seed of torch then
+    sets each of them."""
+
+    GRID = GridShifter({}, {}, np.arange(3.0), {}, 0.5, offsets=None)
+
+    def test_the_seed_of_torch_gives_the_shift(self):
+        shifts = []
+        for torch_seed, numpy_seed in ((3, 5), (3, 6), (4, 5)):
+            torch.manual_seed(torch_seed)
+            np.random.seed(numpy_seed)
+            shifts.append([self.GRID.random_shift() for _ in range(3)])
+        assert shifts[0] == shifts[1] != shifts[2]
+        assert all(0.0 <= shift < 0.5 for shift in shifts[0] + shifts[2])
+
+    def test_a_draw_with_a_generator(self):
+        """This test pins the number of a draw with a generator."""
+        assert self.GRID.random_shift(torch.Generator().manual_seed(7)) == 0.26746127009391785
+
+
+class TestTheProbabilityOfAChannelDropout:
+    """A setting has one name everywhere. The probability of an augmentation is called ``prob``."""
+
+    def test_every_augmentation_with_a_probability_calls_it_prob(self):
+        names = {name for settings in AUGMENTATION_DEFAULTS.values() for name in settings}
+        assert {name for name in names if name.startswith('p')} == {'prob', 'padding'}
+
+    @pytest.mark.filterwarnings('ignore')
+    def test_the_setting_of_a_call(self):
+        """With the probability 1 the network trains on rows of zeros, so it learns nothing."""
+        def estimate(prob):
+            training = nmi.Training(max_epochs=20, learning_rate=1e-2,
+                                    augmentation_params={'channel_dropout': {'prob': prob}})
+            return nmi.mi(X, Y, training=training, **SMALL).estimate
+        assert estimate(0.0) > 0.3 and estimate(1.0) < 0.05
+
+    @pytest.mark.parametrize('params, reason', [
+        ({'channel_dropout': {'p': 0.5}},
+         "`p`. No other part of the library has it. reference/USING.md lists the settings of each augmentation."),
+        ({'gaussian_noise': {'prob': 0.5}},
+         "`prob`. It is a setting of the augmentations 'random_flip_vertical', 'random_flip_horizontal', "
+         "'random_erase' and 'channel_dropout', as in nmi.Training(augmentation_params={'random_flip_vertical': "
+         "{'prob': ...}})."),
+        ({'random_crop': {'std': 1.0}},
+         "`std`. It is a setting of the augmentation 'gaussian_noise', as in "
+         "nmi.Training(augmentation_params={'gaussian_noise': {'std': ...}})."),
+    ], ids=['no augmentation has it', 'four have it', 'one has it'])
+    def test_a_setting_that_the_augmentation_does_not_have(self, params, reason):
+        key, = params
+        assert _refusal(lambda: nmi.mi(X, Y, training=nmi.Training(augmentation_params=params), **SMALL)) == (
+            'TypeError', f"The augmentation {key!r} of nmi.Training(augmentation_params=...) has no setting {reason}")
+
+    def test_a_near_name_is_the_hint(self):
+        """This test pins the hint."""
+        training = nmi.Training(augmentation_params={'gaussian_noise': {'std_': 1.0}})
+        assert _refusal(lambda: nmi.mi(X, Y, training=training, **SMALL))[1].endswith("Did you mean `std`?")
+
+
+class TestASignalOfOneAxis:
+    """``reference/USING.md`` says about the functions over time "Plain arrays passed on their own are series of shape
+    `(n_samples, n_channels)`". It says that the five functions that cut windows "take the window as their argument
+    `window_size`"."""
+
+    ONE = X[:, 0]
+
+    @pytest.mark.parametrize('call, name', [
+        (lambda v: nmi.transfer_entropy(source=v, target=Y, history_window=1, **GAUSSIAN), 'source'),
+        (lambda v: nmi.transfer_entropy(source=X, target=v, history_window=1, **GAUSSIAN), 'target'),
+        (lambda v: nmi.active_information_storage(v, history_window=1, **GAUSSIAN), 'x'),
+        (lambda v: nmi.mi_rate(X, v, history_window=1, half_window_x=1, **GAUSSIAN), 'y'),
+        (lambda v: nmi.custom_quantity({'a': v}, spec={'A': [('a', -1)], 'B': [('a', 0)]}, **GAUSSIAN), 'a'),
+    ], ids=['the source', 'the target', 'storage', 'mi_rate', 'custom_quantity'])
+    def test_a_function_over_time(self, call, name):
+        assert _refusal(lambda: call(self.ONE)) == (
+            'DataShapeError', f"`{name}` is a 1-D array. A function over time reads a plain array as a series of shape "
+                              f"(n_samples, n_channels). The series of one channel is the column data[:, None].")
+        assert np.isfinite(_said(lambda: call(self.ONE[:, None]))[0].estimate)
+
+    @pytest.mark.filterwarnings('ignore')
+    @pytest.mark.parametrize('call, name', [
+        (lambda v: nmi.mi(v, Y, **GAUSSIAN), 'x'),
+        (lambda v: nmi.conditional_mi(X, Y, given=v, **GAUSSIAN), 'given'),
+        (lambda v: nmi.interaction_information(X, Y, v, **GAUSSIAN), 'w'),
+        (lambda v: nmi.dimensionality(v, **SMALL), 'x'),
+        (lambda v: nmi.coding_precision(X, v, corruption_levels=[0.1], **SMALL), 'y'),
+    ], ids=['mi', 'conditional_mi', 'interaction_information', 'dimensionality', 'coding_precision'])
+    def test_a_function_that_takes_a_window(self, call, name):
+        kind, text = _refusal(lambda: call(self.ONE))
+        assert kind == 'DataShapeError' and text.startswith(f"`{name}` holds the rows of the call as given")
+        assert text.endswith("window_size=... cuts a signal of one channel into rows.")
+
+
+class TestAHint:
+    """``reference/MESSAGES.md`` says about a name that a place does not have "The message says where the library has
+    the name, with the form to write". A hint is another name than the one that the call writes."""
+
+    def test_an_argument_of_the_function_as_a_key_of_its_grid(self):
+        assert _refusal(lambda: nmi.mi(X, Y, sweep_grid={'pairwise': [True]}, **GAUSSIAN)) == (
+            'TypeError', "sweep_grid of mi() takes no key `pairwise`. It is an argument of mi(), conditional_mi(), "
+                         "transfer_entropy() and conditional_transfer_entropy(), as in mi(..., pairwise=...).")
+
+    def test_no_hint_repeats_the_name(self):
+        places = [grid_place('mi'), grid_place('transfer_entropy'), function_place('mi'), class_place('Training')]
+        names = {name for place in places for name in place.has}
+        texts = {(place.start, name): str(name_error(place, name)) for place in places for name in names}
+        assert [key for key, text in texts.items() if f"Did you mean `{key[1]}`?" in text] == []
+
+    @pytest.mark.parametrize('name, near', [('embeding_dim', 'embedding_dim'), ('n_layer', 'n_layers')])
+    def test_a_near_name_is_the_hint(self, name, near):
+        """This test pins the hint on a misspelt name."""
+        assert f"Did you mean `{near}`?" in _refusal(lambda: nmi.mi(X, Y, sweep_grid={name: [2]}, **SMALL))[1]
+
+
+class TestTheScaleOfTheDataCheck:
+    """``constant_channels`` of ``neural_mi/transforms.py`` decides which channel is constant. The rounding of a mean
+    gives such a channel a standard deviation above 0. The line of the data check follows the decision."""
+
+    @pytest.mark.parametrize('kind', [np.float64, np.float32])
+    @pytest.mark.parametrize('value', [0.1, 0.7, 5.0, 0.0])
+    def test_a_constant_signal_has_the_scale_0(self, value, kind):
+        """The rounding gives no scale above 0 for 5.0 and for 0.0. These cases pin the 0."""
+        (scales,) = _scales(lambda: nmi.mi(np.full((400, 1), value, dtype=kind), Y, **GAUSSIAN))
+        assert scales.startswith("`x` 0 and `y` ")
+
+    def test_rows_whose_squares_exceed_32_bits(self):
+        (scales,) = _scales(lambda: nmi.mi(X * 1e30, Y, **GAUSSIAN))
+        assert scales.startswith("`x` 1e+30 and `y` ")
+        assert not any('overflow' in text for text in _said(lambda: nmi.mi(X * 1e30, Y, **GAUSSIAN))[2])
+
+    def test_a_constant_channel_beside_one_that_varies(self):
+        """The scale is that of every value of the signal."""
+        rows = np.column_stack([X[:, 0], np.full(400, 0.1)])
+        (scales,) = _scales(lambda: nmi.mi(rows, Y, **GAUSSIAN))
+        assert scales.startswith(f"`x` {np.std(rows):.3g} and `y` ")
+
+
+class TestTheFormOfASpec:
+    """The message of a refusal says what the call received and what the library needs."""
+
+    DATA = {'x': X, 'y': Y}
+    PAIRS = [('x', 0), ('x', 1)]
+
+    def _rows(self, group, **others):
+        return build_offset_arrays(self.DATA, {'A': group, 'B': [('y', 0)], **others})
+
+    @pytest.mark.parametrize('group', [['x'], ['xy'], [('x', 0, 1)], [3], 5, [(['x'], 0)], 'x', ('x', 0), {'x': 0},
+                                       [None]], ids=repr)
+    @pytest.mark.parametrize('of', ['A', 'B', 'C'])
+    def test_a_group_of_another_form(self, of, group):
+        spec = {'A': [('x', 0)], 'B': [('y', 0)], of: group}
+        refused = ('TypeError', f"Group {of!r} of the spec must be a list of pairs (name, offset), as in {{'A': [('x', "
+                                f"0)], 'B': [('y', 0)]}}. It is {group!r}.")
+        assert _refusal(lambda: build_offset_arrays(self.DATA, spec)) == refused
+        assert _refusal(lambda: nmi.custom_quantity(self.DATA, spec=spec, **GAUSSIAN)) == refused
+
+    @pytest.mark.parametrize('offset', [0.5, 'a', None, True])
+    def test_an_offset_that_is_no_whole_number(self, offset):
+        assert _refusal(lambda: self._rows([('x', offset)])) == (
+            'TypeError', f"The offset of `x` in group 'A' must be a whole number. It is {offset!r}. An offset counts "
+                         f"time steps.")
+
+    @pytest.mark.parametrize('group', [
+        tuple(PAIRS), [['x', 0], ['x', 1]], [('x', np.int64(0)), ('x', np.int32(1))], [('x', 0.0), ('x', 1.0)],
+        dict.fromkeys(PAIRS),
+    ], ids=['a tuple of pairs', 'pairs as lists', 'NumPy integers', 'whole floats', 'the keys of a dict'])
+    def test_the_other_forms_of_a_group_run(self, group):
+        """This test pins the forms that a group can have."""
+        wanted = self._rows(self.PAIRS)
+        for read in (self._rows(group), self._rows(iter(group), C=None), self._rows(group, C=())):
+            assert torch.equal(read[0], wanted[0]) and torch.equal(read[1], wanted[1]) and read[2] is None
+
+    def test_an_array_of_pairs_runs(self):
+        assert torch.equal(self._rows(np.array(self.PAIRS, dtype=object))[0], self._rows(self.PAIRS)[0])
+
+
+@pytest.mark.filterwarnings('ignore')
+class TestThePairsOfAConditionalQuantityUnderALag:
+    """The library refuses only what it cannot do. A pair of channels under a lag has the value of its two channels as
+    two signals with the same lag and the same third signal."""
+
+    # The first channel of Y follows the first channel of X by 2 rows. The second one leads the second channel of X.
+    DRIVE = np.random.default_rng(1).normal(size=(400, 1))
+    XS = np.random.default_rng(2).normal(size=(400, 2)) + 0.6 * DRIVE
+    YS = (np.column_stack([np.roll(XS[:, 0], 2), np.roll(XS[:, 1], -2)])
+          + 0.5 * np.random.default_rng(3).normal(size=(400, 2)))
+    NETWORK = dict(model=nmi.Model(hidden_dim=16, n_layers=1, embedding_dim=2), show_progress=False, seed=3,
+                   device='cpu', training=nmi.Training(max_epochs=25, batch_size=64, learning_rate=5e-3))
+
+    @staticmethod
+    def _of_each(result, *keys):
+        """The estimate of each row of ``result`` under the values of ``keys``."""
+        return {tuple(int(row[key]) for key in keys): row['estimate_mean'] for _, row in result.dataframe.iterrows()}
+
+    def _of_each_pair(self, *signals, **settings):
+        return self._of_each(nmi.conditional_mi(*signals, given=self.DRIVE, **{'pairwise': True, **settings}),
+                             'channel_x', 'channel_y')
+
+    def _alone(self, i, j, second, **settings):
+        return nmi.conditional_mi(self.XS[:, [i]], second[:, [j]], given=self.DRIVE, **settings).estimate
+
+    @pytest.mark.parametrize('window', [{}, {'window_size': 1}], ids=['rows as given', 'windows of one sample'])
+    @pytest.mark.parametrize('lag, related', [(2, (0, 0)), (-2, (1, 1))])
+    @pytest.mark.parametrize('settings', [GAUSSIAN, KSG], ids=['gaussian', 'ksg'])
+    def test_two_signals(self, settings, lag, related, window):
+        """The case with ``window_size=1`` pins the values of a call that cuts windows. ``related`` is the pair whose
+        second channel follows the first one at the lag."""
+        settings = dict(settings, lag=lag, **window)
+        values = self._of_each_pair(self.XS, self.YS, **settings)
+        assert values == {(i, j): self._alone(i, j, self.YS, **settings) for i in (0, 1) for j in (0, 1)}
+        assert values.pop(related) > 1.0 and max(values.values()) < 0.2
+
+    @pytest.mark.parametrize('settings', [GAUSSIAN, KSG], ids=['gaussian', 'ksg'])
+    def test_one_recording(self, settings):
+        values = self._of_each_pair(self.XS, lag=2, **settings)
+        assert values and values == {pair: self._alone(*pair, self.XS, lag=2, **settings) for pair in values}
+
+    @pytest.mark.parametrize('settings', [GAUSSIAN, KSG], ids=['gaussian', 'ksg'])
+    def test_a_list_of_lags(self, settings):
+        result = nmi.conditional_mi(self.XS, self.YS, given=self.DRIVE, pairwise=True, lag=[-2, 0, 2], **settings)
+        assert self._of_each(result, 'channel_x', 'channel_y', 'lag') == {
+            (i, j, lag): self._alone(i, j, self.YS, lag=lag, **settings)
+            for i in (0, 1) for j in (0, 1) for lag in (-2, 0, 2)}
+
+    @pytest.mark.parametrize('lag, related', [(2, (0, 0)), (-2, (1, 1))])
+    def test_a_network(self, lag, related):
+        settings = dict(self.NETWORK, lag=lag)
+        values = self._of_each_pair(self.XS, self.YS, pairwise=[related, (0, 1)], **settings)
+        assert values == {pair: self._alone(*pair, self.YS, **settings) for pair in (related, (0, 1))}
+        assert values[related] > 0.5 > values[(0, 1)]
+
+    @pytest.mark.parametrize('window', [{}, {'window_size': 1}], ids=['rows as given', 'windows of one sample'])
+    def test_a_permutation_test(self, window):
+        """The case with ``window_size=1`` pins the p-values of a call that cuts windows."""
+        settings = dict(lag=2, permutation=nmi.Permutation(n_permutations=19), **window, **GAUSSIAN)
+        table = nmi.conditional_mi(self.XS, self.YS, given=self.DRIVE, pairwise=True, **settings).dataframe
+        alone = [nmi.conditional_mi(self.XS[:, [int(i)]], self.YS[:, [int(j)]], given=self.DRIVE, **settings)
+                 for i, j in zip(table['channel_x'], table['channel_y'])]
+        assert table['p_value'].tolist() == [result.dataframe['p_value'].iloc[0] for result in alone]
+        assert table['p_value'].min() == pytest.approx(0.05) and table['p_value'].max() > 0.05

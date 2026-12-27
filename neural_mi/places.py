@@ -431,29 +431,34 @@ def grid_place(function: str) -> Place:
                  "reference/PARAMETERS.md lists the settings that a grid can vary.")
 
 
-def name_error(place: Place, name: str) -> TypeError:
-    """The error for ``name`` in a place that does not have it. A name that is no string is no name of any place."""
+def name_error(place: Place, name: str, told: str = '') -> TypeError:
+    """The error for ``name`` in a place that does not have it. A name that is no string is no name of any place.
+    ``told`` says where the name belongs when it belongs to a place that has no register here, such as another
+    augmentation."""
     if not isinstance(name, str):
         return TypeError(f"{place.start.format(name=repr(name))} A name is a string. {place.listed_by}")
     start = place.start.format(name=name)
     reason = REFUSED.get(place.function or '', {}).get(name)
     if reason:
         start = f"{start[:-1]}, because {reason}."
-    told = where(name, place.function)
+    told = ' '.join(filter(None, [where(name, place.function), told]))
     if place.start.startswith('sweep_grid') and name in GRID_NAMES:
         told += f" In a grid it is the key `{GRID_NAMES[name]}`."
     # A near name of the place itself comes before the other places. A name that another place has comes near only
     # when it differs in a letter or two, as `embedding_dim` from `embedding_dims`. A name that no place has comes
-    # near when it differs in a few letters, or when one of its words is the name, as `x` in `x_data`.
+    # near when it differs in a few letters, or when one of its words is the name, as `x` in `x_data`. The name itself
+    # is no hint. A grid refuses `pairwise` although it is an argument of the function that the grid belongs to.
+    def near(names: Sequence[str], cutoff: float) -> list:
+        return difflib.get_close_matches(name, [own for own in names if own != name], n=1, cutoff=cutoff)
+
     words = set(name.split('_'))
-    same = (difflib.get_close_matches(name, place.has, n=1, cutoff=0.9) if told else
-            (difflib.get_close_matches(name, place.has, n=1, cutoff=0.7)
-             or [own for own in place.has if own in words and own != name][:1]))
+    same = (near(place.has, 0.9) if told else
+            near(place.has, 0.7) or [own for own in place.has if own in words and own != name][:1])
     if same and not reason:
         return TypeError(f"{start} Did you mean `{same[0]}`?" + (f" {told}" if told else ''))
     if told:
         return TypeError(f"{start} {told}")
-    close = difflib.get_close_matches(name, all_names(), n=1, cutoff=0.75)
+    close = near(all_names(), 0.75)
     if close:
         elsewhere = '' if close[0] in place.has else f" {where(close[0], place.function)}"
         return TypeError(f"{start} Did you mean `{close[0]}`?{elsewhere}")

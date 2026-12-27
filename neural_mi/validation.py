@@ -35,7 +35,7 @@ from neural_mi.models.embeddings import (ENCODERS, MLP, TorchvisionEncoder, enco
 from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_CHOICES, MODEL_SETTINGS, SIDE_ENCODER_SETTINGS,
                                       accepts_kwarg, names, critic_recipe_takes, side_encoders, takes_width_list)
 from neural_mi.data.arrays import refuse_values_that_are_no_numbers
-from neural_mi.data.plan import RECORD_CHOICES, check_window
+from neural_mi.data.plan import RECORD_CHOICES, check_window, no_signal, refuse_no_data
 from neural_mi.data.rows import ROWS_AT_MOST_KEY
 from neural_mi.models.io import MODEL_LABELS
 from neural_mi.training.augmentations import check_augmentations
@@ -87,13 +87,10 @@ def check_signal(name: str, data: Any, labels: bool = False) -> None:
     of a categorical signal (``data.arrays.refuse_values_that_are_no_numbers``). A record checks its own data
     (``data.plan.check_record``)."""
     if not isinstance(data, (*ARRAY_KINDS, *SIGNALS.values())):
-        raise TypeError(f"{name} must be an np.ndarray, a torch.Tensor, a list or a record of a signal, such as "
-                        f"nmi.Continuous(data). It is of the type {type(data).__name__}.")
+        raise no_signal(name, data)
     if isinstance(data, tuple(SIGNALS.values())):
         return
-    if (data.numel() if isinstance(data, torch.Tensor) else np.size(data) if isinstance(data, np.ndarray)
-            else len(data)) == 0:
-        raise ValueError(f"{name} holds no data.")
+    refuse_no_data(name, data)
     refuse_values_that_are_no_numbers(name, data, labels=labels)
     if isinstance(data, np.ndarray) and not holds_numbers(data):
         raise TypeError(f"{name} must contain numeric data and holds type {data.dtype}.")
@@ -102,7 +99,8 @@ def check_signal(name: str, data: Any, labels: bool = False) -> None:
 class DataValidator:
     """Validates the type, the shape and the content of each stream of a call, and X and Y against each other."""
     def __init__(self, x_data: Any, y_data: Any, processor_x: Optional[str], processor_y: Optional[str],
-                 names: Tuple[str, str] = ('x', 'y'), others: Sequence[Tuple[Any, Optional[str], str]] = ()):
+                 names: Tuple[str, str] = ('x', 'y'), others: Sequence[Tuple[Any, Optional[str], str]] = (),
+                 over_time: bool = False):
         """
         Parameters
         ----------
@@ -115,15 +113,19 @@ class DataValidator:
         processor_y : str, optional
             The processor of Y ('continuous', 'spike', 'categorical').
         names : tuple of str, optional
-            The names of the two signals in a message, as the function names its arguments.
+            The names of the two streams. A message gives the signal of each (:func:`neural_mi.messages.signal_name`).
         others : sequence of (data, processor, name), optional
             Every further stream of the call, such as the signal that a quantity conditions on. Each one passes the
             checks of one stream, as X and Y do.
+        over_time : bool, optional
+            Whether the call is a function over time. Such a function reads a plain array as a series and has no
+            window_size.
         """
         self.x_data, self.y_data = x_data, y_data
         self.names = tuple(names)
         self.proc_type_x, self.proc_type_y = processor_x, processor_y
         self.others = tuple(others)
+        self.over_time = over_time
 
     def validate(self):
         """Runs the checks of one stream for every stream, then the checks of X against Y."""
@@ -136,13 +138,14 @@ class DataValidator:
     def _validate_stream(self, data: Any, name: str, proc_type: Optional[str]):
         """Runs a full validation suite on a single data stream."""
         if data is None: return
+        name = signal_name(name)
         self._validate_type(data, name, proc_type)
         self._validate_shape(data, name, proc_type)
         self._validate_values(data, name, proc_type)
 
     def _validate_type(self, data: Any, name: str, proc_type: Optional[str]):
         """Validates the base type and dtype of a data stream."""
-        check_signal(signal_name(name), data, labels=proc_type == 'categorical')
+        check_signal(name, data, labels=proc_type == 'categorical')
 
         if proc_type in ['continuous', 'categorical']:
             is_numeric = False
@@ -184,6 +187,11 @@ class DataValidator:
                     f"or rows built already of three dimensions. It is a {data.ndim}D array."
                 )
         elif proc_type is None and isinstance(data, (np.ndarray, torch.Tensor)) and data.ndim < 2:
+            if self.over_time:
+                raise DataShapeError(
+                    f"{name} is a {data.ndim}-D array. A function over time reads a plain array as a series of shape "
+                    f"(n_samples, n_channels). The series of one channel is the column data[:, None]."
+                )
             raise DataShapeError(
                 f"{name} holds the rows of the call as given, of shape (samples, channels) or (samples, channels, "
                 f"window). It is a {data.ndim}-D array. The rows of one channel are the column data[:, None], and "
@@ -194,7 +202,7 @@ class DataValidator:
                 raise TypeError(f"{name} must be a non-empty list of arrays for spike data.")
             for i, spikes in enumerate(data):
                 if not isinstance(spikes, np.ndarray) or spikes.ndim != 1:
-                    raise TypeError(f"{name}[{i}] must be a 1D np.ndarray.")
+                    raise TypeError(f"The spike times of neuron {i} of {name} must be a 1D np.ndarray.")
 
     def _validate_values(self, data: Any, name: str, proc_type: Optional[str]):
         """Refuses a spike time below 0 and logs a line when the spike times of a neuron are not sorted. Every
@@ -203,12 +211,9 @@ class DataValidator:
         if proc_type == 'spike':
             for i, spikes in enumerate(data):
                 if len(spikes) > 0 and np.any(spikes < 0):
-                    raise ValueError(f"{name}[{i}] contains negative spike times.")
+                    raise ValueError(f"The spike times of neuron {i} of {name} contain negative values.")
                 if len(spikes) > 1 and not np.all(spikes[:-1] <= spikes[1:]):
-                    logger.info(
-                        f"{name}[{i}] spike times are not sorted. "
-                        "The dataset sorts them."
-                    )
+                    logger.info(f"The spike times of neuron {i} of {name} are not sorted. The library sorts them.")
 
     def _validate_compatibility(self):
         """Validates that the two data streams are compatible."""
@@ -219,8 +224,8 @@ class DataValidator:
         
         if self.proc_type_x == 'spike' and self.proc_type_y == 'spike':
             if is_x_list and is_y_list and len(self.x_data) != len(self.y_data):
-                logger.debug(f"{self.names[0]} has {len(self.x_data)} channels, {self.names[1]} has "
-                             f"{len(self.y_data)}.")
+                logger.debug(f"{signal_name(self.names[0])} has {len(self.x_data)} channels. "
+                             f"{signal_name(self.names[1])} has {len(self.y_data)}.")
         elif not is_x_list and not is_y_list:
             if self.x_data.ndim == 3 and self.y_data.ndim == 3:
                 rows_line_up({'x': self.x_data.shape[0], 'y': self.y_data.shape[0]})

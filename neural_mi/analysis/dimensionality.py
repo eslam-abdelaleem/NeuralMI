@@ -868,7 +868,7 @@ def produce_dimensionality(plan, settings, grid, *, ctx, to_bits):
     the best restart (``best_restart_mi``) and the curve (``mi_running_max``), the running
     maximum of the best restarts over increasing dimension.
     """
-    x, y = stream_records(plan)
+    x, y, _ = stream_records(plan)
     dim_kwargs, user_set = ctx['dim_kwargs'], set(ctx['user_set_keys'])
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'repeat_id']

@@ -15,16 +15,14 @@ The defaults of the settings are written in ``neural_mi.defaults.PROCESSOR_DEFAU
 takes its settings from there, and the dataset classes read every setting from ``stream.params``, the settings of
 the stream with its defaults resolved.
 """
-import warnings
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Mapping, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 from neural_mi.data.processors.binned import BinnedSpikeDataset
 from neural_mi.data.processors.categorical import CategoricalWindowDataset
 from neural_mi.data.processors.continuous import ContinuousWindowDataset
 from neural_mi.data.processors.spikes import SpikeWindowDataset
 from neural_mi.defaults import PROCESSOR_DEFAULTS, processor_setting, setting
-from neural_mi.messages import user_stacklevel
 
 # The names that the rest of the library takes from the processors. No page documents the package for a user.
 __all__ = ['PROCESSORS', 'create_single_dataset', 'builds_its_rows', 'stream_kind_of', 'stream_scaling',
@@ -63,15 +61,12 @@ class Processor:
     ``settings`` holds every setting that the processor takes, with its default. ``regular_clock`` says whether
     the samples of a stream sit on a regular clock, one sample per period. The windows of streams on a regular
     clock can be cut by unfolding their samples (``RowPlan.route``). ``forms`` holds the forms in which the
-    processor builds its rows (``Processor.form``). ``warn``, when it is set, gives the warnings of the
-    processor about the settings of a stream. The streams of a call are resolved once, and
-    each stream warns there (``data.plan.resolve_streams``).
+    processor builds its rows (``Processor.form``).
     """
     name: str
     settings: Mapping[str, Any]
     regular_clock: bool
     forms: Tuple[Form, ...]
-    warn: Optional[Callable[[Mapping[str, Any], Any, frozenset], None]] = None
 
     def resolve(self, params: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
         """Every setting of the processor, from ``params`` or from its default."""
@@ -85,35 +80,13 @@ class Processor:
 
     def unread(self, settings: Mapping[str, Any]) -> Tuple[str, ...]:
         """The settings that another form reads and the form chosen under ``settings`` does not, in the order
-        of the settings of the processor. The setting that chooses a form is left out."""
+        of the settings of the processor. The setting that chooses a form is left out. A call warns about those that
+        the record of a signal writes (``data.plan.warn_unread_record_settings``)."""
         chosen = self.form(settings)
         read = set(chosen.reads(self.settings))
         others = {name for form in self.forms if form is not chosen for name in form.reads(self.settings)
                   if name != form.chosen_by}
         return tuple(name for name in self.settings if name in others and name not in read)
-
-
-# The spike processor has two forms, and each reads only some of its settings (Processor.unread). The record of a
-# signal holds the settings that the caller wrote, so a setting written at its default value counts as given.
-def _warn_spike_stream(s: Mapping[str, Any], written: frozenset = frozenset()) -> None:
-    """Warn about what the spike processor does not read of a stream: the settings that only the other form
-    reads, when the caller wrote them in the record (``written``), also at their default value."""
-    binned = s['bin_size'] is not None
-    given = [n for n in PROCESSORS['spike'].unread(s) if n in written]
-    if given:
-        names = ', '.join(given)
-        verb, pronoun = ('are', 'They') if len(given) > 1 else ('is', 'It')
-        if binned:
-            advice = (f"With bin_size a window holds the counts of its bins, so nmi.Spikes() "
-                      f"{'reads none of them' if len(given) > 1 else 'does not read it'}. "
-                      f"{pronoun} {verb} read only without bin_size, where each window holds the spike times. "
-                      f"Remove {'them' if len(given) > 1 else 'it'} or remove bin_size.")
-        else:
-            advice = (f"Without bin_size a window holds the spike times and bins nothing. "
-                      f"{pronoun} {verb} read only with bin_size. "
-                      f"Remove {'them' if len(given) > 1 else 'it'} or set bin_size.")
-        warnings.warn(f"Settings of nmi.Spikes() given but not used: {names}. {advice}",
-                      UserWarning, stacklevel=user_stacklevel())
 
 
 # Silence is only discarded on the spike side. drop_empty_windows leaves the windows of a continuous partner
@@ -132,8 +105,7 @@ PROCESSORS = {processor.name: processor for processor in (
                                                'drop_bursty_neurons', 'burst_factor',
                                                'drop_empty_windows', 'warn_window_start_spike_fraction_above',
                                                'start_pad_fraction'),
-                          kind='spike_times', scaling='times')),
-              warn=_warn_spike_stream),
+                          kind='spike_times', scaling='times'))),
     Processor('categorical', PROCESSOR_DEFAULTS['categorical'], regular_clock=True,
               forms=(Form(CategoricalWindowDataset, ('sample_rate', 'min_coverage_fraction', 'encoding_method',
                                                      'reading_method', 'warn_encoding_width_above'),

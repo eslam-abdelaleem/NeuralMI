@@ -12,7 +12,7 @@ from neural_mi.data.grid import (LABEL_GAP, sample_clock, samples_in, slotted_sa
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import logger, user_stacklevel
 
-def relabel_categorical_data(data, labels=None) -> np.ndarray:
+def relabel_categorical_data(data, labels=None, signal: str = 'the signal') -> np.ndarray:
     """Coerce ``data`` to non-negative, consecutive integer category codes.
 
     Labels that are integers are kept. Other values are numbered 0, 1, 2 and so
@@ -26,6 +26,8 @@ def relabel_categorical_data(data, labels=None) -> np.ndarray:
     data : array-like
         Categorical data of shape ``(n_samples, n_channels)`` (or
         ``(n_samples,)``, treated as one channel).
+    signal : str, optional
+        The signal in a message, as in "the signal `x`".
 
     Returns
     -------
@@ -46,7 +48,7 @@ def relabel_categorical_data(data, labels=None) -> np.ndarray:
         unique_labels, indices = np.unique(arr, return_inverse=True)
         arr = indices.reshape(arr.shape)
         logger.info(
-            f"The labels of a categorical signal have the dtype {original_dtype}, not an "
+            f"The labels of {signal} have the dtype {original_dtype}, not an "
             f"integer type. The library relabels them to the codes 0..{len(unique_labels) - 1}, "
             f"in the ascending order of the {len(unique_labels)} distinct values ({unique_labels[:10].tolist()}"
             f"{', ...' if len(unique_labels) > 10 else ''}). Pass integer codes, as in "
@@ -57,7 +59,7 @@ def relabel_categorical_data(data, labels=None) -> np.ndarray:
         # label would otherwise reach np.bincount downstream (via
         # n_categories = data.max() + 1) and raise an opaque error there.
         raise ValueError(
-            f"The integer labels of a categorical signal must not be negative, because each label "
+            f"The integer labels of {signal} must not be negative, because each label "
             f"counts as the code of its category. The smallest label is {arr.min()}. Labels that are "
             f"no integers, such as strings or floats, are relabelled to consecutive codes "
             f"automatically. Remap category codes to the range from 0 to the number of categories first."
@@ -78,13 +80,15 @@ def category_width(data, codes, width=None) -> Dict[str, Any]:
     return {'labels': labels, 'n_categories': int(codes.max()) + 1 if np.size(codes) else 1}
 
 
-def warn_if_encoding_is_wide(n_categories: int, samples: int, warn_encoding_width_above: int) -> None:
+def warn_if_encoding_is_wide(n_categories: int, samples: int, warn_encoding_width_above: int,
+                             signal: str = 'the signal') -> None:
     """Warn when ``encoding_method='full_trajectory'`` gives a window more columns than ``warn_encoding_width_above``. The
-    window has one column for each category and sample. Both routes of a row plan call it."""
+    window has one column for each category and sample. ``signal`` is the signal in the warning, as in "the signal
+    `x`". Both routes of a row plan call it."""
     width = n_categories * samples
     if width > warn_encoding_width_above:
         warnings.warn(
-            f"nmi.Categorical(encoding_method='full_trajectory') gives each window {width} columns "
+            f"nmi.Categorical(encoding_method='full_trajectory') gives each window of {signal} {width} columns "
             f"({n_categories} categories × about {samples} samples). That is more than "
             f"nmi.Categorical(warn_encoding_width_above={warn_encoding_width_above}). "
             f"nmi.Categorical(encoding_method='majority_vote') gives a long window fewer columns.",
@@ -150,7 +154,8 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         super().__init__()
         data, settings = stream.data, stream.params
         given = getattr(stream, 'width', None)
-        self.data_orig = relabel_categorical_data(data, None if given is None else given['labels'])
+        self.signal = stream.signal
+        self.data_orig = relabel_categorical_data(data, None if given is None else given['labels'], self.signal)
         self._width = category_width(data, self.data_orig, given)
 
         self.timestamps, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
@@ -181,11 +186,11 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         or shares of shape ``(n_windows, n_channels, n_categories)``, or the number of the labels of each
         category in each slot of a window under ``'full_trajectory'``. Requires an attached window manager."""
         self._require_grid()
-        logger.debug(f"A categorical signal is encoded with encoding_method='{self.encoding_method}'.")
+        logger.debug(f"The labels of {self.signal} are encoded with encoding_method='{self.encoding_method}'.")
         by_slot = self.encoding_method == 'full_trajectory'
         if by_slot:
             warn_if_encoding_is_wide(self.n_categories, samples_in(self.window_manager.window_size, self.period),
-                                     self.warn_encoding_width_above)
+                                     self.warn_encoding_width_above, self.signal)
         labels, self.filled_slots = self._window_labels(by_slot)
         self.data = encode_categories(torch.as_tensor(labels), self.n_categories, self.encoding_method)
 

@@ -448,20 +448,25 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
             continue
         processor = processors.get(name)
         if builds_its_rows(processor, data):
-            kind = processor or 'spike'
-            settings = ("its bin_size and convert_counts_to_rates" if kind == 'spike' else "its encoding_method")
+            if processor is None:
+                warnings.warn(
+                    f"Preprocessing leaves {signal_name(name)} as it is, because its rows are a list. A transform "
+                    f"reads an array, as in np.asarray(data).",
+                    UserWarning, stacklevel=user_stacklevel())
+                continue
+            settings = ("its bin_size and convert_counts_to_rates" if processor == 'spike' else "its encoding_method")
             warnings.warn(
-                f"Preprocessing leaves {name}, a nmi.{SIGNALS[kind].__name__}() signal, as it is. The "
-                f"settings of its record ({settings}) set the values of its rows."
+                f"Preprocessing leaves {signal_name(name)}, a nmi.{SIGNALS[processor].__name__}() signal, as it is. "
+                f"The settings of its record ({settings}) set the values of its rows."
                 + (" Model(use_input_scaling=True), the default, divides the rows of a spike signal by one "
-                   "number for the whole signal inside the network." if kind == 'spike' else ""),
+                   "number for the whole signal inside the network." if processor == 'spike' else ""),
                 UserWarning, stacklevel=user_stacklevel())
             continue
         array = _as_array(data)
         if array.ndim > 2 and transforms['time'] is not None:
             warnings.warn(
-                f"Preprocessing(time_transform=...) leaves {name} as it is in time: it arrived as rows built "
-                f"already, {tuple(array.shape)}, and has no single series to filter. Pass the series, so "
+                f"Preprocessing(time_transform=...) leaves {signal_name(name)} as it is in time: it arrived as rows "
+                f"built already, {tuple(array.shape)}, and has no single series to filter. Pass the series, so "
                 f"that the window of the call or a named quantity builds the rows.",
                 UserWarning, stacklevel=user_stacklevel())
         columns, layout = _channels_last(array)
@@ -485,7 +490,7 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
             if isinstance(fitted, PCA) and not fitted.invertible:
                 warnings.warn(
                     f"PCA keeps {fitted.components_.shape[1]} of the {columns.shape[1]} components of "
-                    f"{name}, those of largest variance. The information need not lie in them: a signal "
+                    f"{signal_name(name)}, those of largest variance. The information need not lie in them: a signal "
                     f"shared under larger private ones is cut first. n_components=None keeps every "
                     f"component and leaves every quantity unchanged.",
                     UserWarning, stacklevel=user_stacklevel())

@@ -341,6 +341,16 @@ def _shown(value: Any) -> str:
     return repr(value)
 
 
+def _shape(data: Any) -> Optional[tuple]:
+    """The shape of the data of a record. A list has the shape of the array of its values. A list whose parts have
+    different shapes has none."""
+    if not isinstance(data, (list, tuple)):
+        return tuple(getattr(data, 'shape', ()))
+    shapes = {_shape(part) for part in data} or {()}
+    shape = shapes.pop()
+    return None if shapes or shape is None else (len(data), *shape)
+
+
 class _Signal:
     """What the three classes of a signal share: the settings that are set, and how a record prints itself."""
 
@@ -350,14 +360,12 @@ class _Signal:
                 if f.name not in ('data', 'timestamps', 'channel_names') and getattr(self, f.name) is not None}
 
     def _size(self) -> str:
-        shape = getattr(self.data, 'shape', None)
+        shape = _shape(self.data)
         if shape is not None and len(shape) == 2:
             return (f"{shape[0]} {'sample' if shape[0] == 1 else 'samples'} × {shape[1]} "
                     f"{'channel' if shape[1] == 1 else 'channels'}")
         if shape is not None and len(shape) == 1:
             return f"{shape[0]} {'sample' if shape[0] == 1 else 'samples'}"
-        if isinstance(self.data, (list, tuple)):
-            return f"{len(self.data)} {'channel' if len(self.data) == 1 else 'channels'}"
         return f"data of type {type(self.data).__name__}"
 
     def __repr__(self) -> str:

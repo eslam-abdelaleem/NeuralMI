@@ -32,10 +32,11 @@ from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Per
                               Split, Training)
 from neural_mi.data.check import data_check_settings, refuse_values_that_are_not_finite
 from neural_mi.data.grid import refuse_mixed_streams, sample_clock
-from neural_mi.data.plan import (Stream, check_clocks, check_rate, check_record, clock_of, drop_note, record_without_window,
-                                 refuse_spike_times, report_dropped, resolve_streams, signal_entry,
-                                 say_unread_samples, warn_filled, warn_labels_off_clock, warn_spikes_at_window_start,
-                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
+from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_rate, check_record, clock_of, drop_note,
+                                 record_without_window, refuse_spike_times, refuse_step_without_window, report_dropped,
+                                 resolve_streams, signal_entry, say_unread_samples, warn_filled, warn_labels_off_clock,
+                                 warn_long_bins, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
+                                 warn_unread_record_settings, window_without_signal)
 from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import ROWS_AT_MOST_KEY, SPAN_KEY, STEP_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams
@@ -244,6 +245,7 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     for _, part in records:
         _seed(part.seed)
         values.append(_prepare(part))
+    _warn_unread_settings([part for _, part in records])
     parts = [(fixed, result) for (fixed, _), result in zip(records, _results(values))]
     # The record of the merged result holds the values of the whole grid, as the record of a call without
     # preparation does, and the record of the rows that every part read.
@@ -396,11 +398,11 @@ def _argument_of(name: str, kind) -> str:
     return dict(zip(('x', 'y', 'w'), kind.signals)).get(name, name)
 
 
-def _where_described(name: str, signal, kind) -> str:
+def _where_described(name: str, signal) -> str:
     """Where a call wrote the settings of the stream ``name`` that a signal of the call describes."""
     if isinstance(signal, tuple(SIGNALS.values())):
-        return f"nmi.{type(signal).__name__}() of `{_argument_of(name, kind)}`"
-    return f"the window of the call for `{_argument_of(name, kind)}`"
+        return f"nmi.{type(signal).__name__}() of {signal_name(name)}"
+    return f"the window of the call for {signal_name(name)}"
 
 
 def _step_of(record) -> Optional[float]:
@@ -472,20 +474,19 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
     if over_time:
         steps = OrderedDict()
         for name, record in records.items():
-            argument = _argument_of(name, kind)
             if record.kind == 'categorical':
-                raise ValueError(f"The signal `{argument}` is a nmi.Categorical() signal. A function over time reads "
-                                 f"one row for each time step. A categorical signal spends the last axis of its rows "
-                                 f"on its categories, so a function over time cannot read it.")
-            check_record(record, _where_described(name, record, kind))
+                raise ValueError(f"The signal {signal_name(name)} is a nmi.Categorical() signal. A function over time "
+                                 f"reads one row for each time step. A categorical signal spends the last axis of its "
+                                 f"rows on its categories, so a function over time cannot read it.")
+            check_record(record, _where_described(name, record))
             step = _step_of(record)
             if step is None and (grid or {}).get('bin_size'):
                 # The grid gives the bin. Each part of the preparation loop reads its own (_run_preparation_grid).
                 step = list(grid['bin_size'])[0]
             if step is None:
-                raise ValueError(f"The signal `{argument}` is a nmi.Spikes() signal without bin_size. A function over "
-                                 f"time reads one row for each time step. The step of a spike signal is its bin_size. "
-                                 f"Pass nmi.Spikes(data, bin_size=...).")
+                raise ValueError(f"The signal {signal_name(name)} is a nmi.Spikes() signal without bin_size. A "
+                                 f"function over time reads one row for each time step. The step of a spike signal is "
+                                 f"its bin_size. Pass nmi.Spikes(data, bin_size=...).")
             steps[name] = step
         cut = {'window_size': min(steps.values())} if steps else {}
     else:
@@ -493,28 +494,25 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
         for key in WINDOW_KEYS:
             if key not in cut and key in (grid or {}):
                 cut[key] = list(grid[key])[0]
-        moved = [key for key in ('step_size', 'step_fraction') if key in cut]
-        if moved and 'window_size' not in cut:
-            raise ValueError(f"The call gives {moved[0]} without window_size. {moved[0]} moves the window that "
-                             f"window_size sets, so pass window_size=... with it.")
+        refuse_step_without_window(cut)
         if records and 'window_size' not in cut:
             name, record = next(iter(records.items()))
-            raise record_without_window(f"`{_argument_of(name, kind)}`", record, 'the function')
+            raise record_without_window(signal_name(name), record, 'the function')
     described = OrderedDict()
     for name, signal in data_of.items():
-        entry = (signal_entry(signal, cut, where=_where_described(name, signal, kind), over_time=over_time)
+        entry = (signal_entry(signal, cut, where=_where_described(name, signal))
                  if not over_time or records else None)
         if entry is not None:
             described[name] = entry
         else:
-            refuse_spike_times(_argument_of(name, kind), signal)
+            refuse_spike_times(name, signal)
     # A grid over sample_rate gives each record that holds time stamps each of its values (data.plan.check_rate).
     for value in (grid or {}).get('sample_rate') or ():
         for name, record in records.items():
-            check_rate(record, _where_described(name, record, kind), value)
-    check_clocks(described, lambda name: f"`{_argument_of(name, kind)}`", over_time, lagged='lag' in (grid or {}))
+            check_rate(record, _where_described(name, record), value)
+    check_clocks(described, signal_name, over_time, lagged='lag' in (grid or {}))
     if window and not over_time and not described:
-        raise window_without_signal()
+        raise window_without_signal(window)
     channels = {f"channel_names_{name}": records[name].channel_names for name in ('x', 'y')
                 if name in records and records[name].channel_names is not None}
     return described, channels
@@ -1005,7 +1003,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         for name, signal in data_of.items():
             if isinstance(signal, SIGNALS['spike']) and signal.drop_empty_windows is True:
                 warnings.warn(
-                    f"drop_empty_windows=True in {_where_described(name, signal, kind)} has no effect here. A "
+                    f"drop_empty_windows=True in {_where_described(name, signal)} has no effect here. A "
                     f"quantity defined by time offsets keeps every bin of a spike signal, because dropping a bin would "
                     f"put two distant bins next to each other and change what an offset means.",
                     UserWarning, stacklevel=user_stacklevel(),
@@ -1115,7 +1113,22 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     """One preparation of the data of a call and its result (:func:`_prepare` and :func:`_results`). With
     ``rows_only`` it returns the number of rows of the plan and trains nothing (:func:`_equalized`)."""
     value = _prepare(call, rows_only)
-    return value if rows_only else _results([value])[0]
+    if rows_only:
+        return value
+    _warn_unread_settings([call])
+    return _results([value])[0]
+
+
+def _warn_unread_settings(parts) -> None:
+    """Warn once for a call about the settings of its records that no configuration reads
+    (:func:`neural_mi.data.plan.warn_unread_record_settings`). ``parts`` lists the call, or its part for each value of
+    a grid that changes the rows. A setting that the grid sets as well is named with the settings that have no effect
+    (:func:`neural_mi.validation.warn_ineffective_settings`)."""
+    plans = [RowPlan(OrderedDict((name, replace(s, written=s.written - frozenset(part.grid_part or {})))
+                                 for name, s in part.streams.items()))
+             for part in parts if all(s.processor is not None for s in part.streams.values())]
+    if plans:
+        warn_unread_record_settings(plans)
 
 
 def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
@@ -1153,10 +1166,10 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
     # Every stream of the call passes the checks of one stream, under the word of the call for it. The first stream
     # of a mapping without a stream 'x' has the name that the caller gave it.
     first = 'x' if 'x' in call.streams else next(iter(call.streams))
-    others = [(stream.data, stream.processor, _argument_of(name, kind)) for name, stream in call.streams.items()
+    others = [(stream.data, stream.processor, name) for name, stream in call.streams.items()
               if name not in (first, 'y')]
-    DataValidator(x_data, y_data, processor_of['x'], processor_of['y'],
-                  names=(_argument_of(first, kind), kind.signals[1]), others=others).validate()
+    DataValidator(x_data, y_data, processor_of['x'], processor_of['y'], names=(first, 'y'), others=others,
+                  over_time=offsets).validate()
     # Checked per signal, since the two sides can name different encoders and each signal is read through its own
     # processor. Each signal is checked against the encoder of the library that embeds it (library_encoders), in
     # every configuration that a grid over the critic or over an encoder gives. The encoder of X also embeds the
@@ -1282,11 +1295,11 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         report_dropped(plan.rows(), setting(settings, 'warn_retained_window_fraction_below'))
         dropped = drop_note(plan.rows())
         warn_filled(plan)
+        warn_long_bins(plan)
         warn_labels_off_clock(plan)
         warn_spikes_at_window_start(plan)
         warn_spikes_beyond_the_cap(plan)
         say_unread_samples(plan, moves=trains)
-        warn_unread_record_settings(plan)
         # The lag that each signal read (data.plan.RowPlan), recorded beside the lag of the call.
         _record_lags(call, settings, plan.rows().get('lags'))
         if not shifts and plan.route != 'rows':
