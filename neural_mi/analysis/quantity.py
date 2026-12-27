@@ -491,7 +491,10 @@ def rung(raw: Dict[str, Any], terms, joint: str) -> Dict[str, Any]:
 
     The rung reports the ceiling of its rows under ``'train_mi_ceiling'`` and the saturation of its joint term under
     ``'train_ceiling_fraction'``. Every term of a rung reads the same rows, so the terms share one ceiling. The joint
-    term has the largest value, so it comes nearest to that ceiling."""
+    term has the largest value, so it comes nearest to that ceiling.
+
+    A rung with a term whose estimate stopped is NaN and gives the reason of the first such term under
+    ``'training_error'``."""
     value = float(sum(sign * raw[key] for key, sign in terms))
     networks = [r for r in raw.get(joint) or [] if isinstance(r, dict)]
     diagnoses = [r.get('curve_diagnosis') for r in networks]
@@ -501,6 +504,10 @@ def rung(raw: Dict[str, Any], terms, joint: str) -> Dict[str, Any]:
         values = [r[key] for r in networks if r.get(key) is not None]
         if values:
             out[key] = float(np.mean(values))
+    reasons = [record['training_error'] for value in raw.values() if isinstance(value, list) for record in value
+               if isinstance(record, dict) and record.get('training_error')]
+    if reasons:
+        out['training_error'] = reasons[0]
     paths = saved_paths(raw)
     if paths:
         out['model_path'] = tuple(paths)

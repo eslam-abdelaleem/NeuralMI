@@ -15,6 +15,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
+from neural_mi.data.grid import offsets_inside, sample_clock
 from neural_mi.data.plan import RowPlan, resolve_stream
 from neural_mi.data.shifters import RowPhaseShifter
 
@@ -194,6 +195,82 @@ class TestRowsOneSampleApart:
         plan, rows = _plan(streams, 0.01)
         assert plan.route == 'unfold'
         assert plan.offsets() == [0.0] and not plan.shift and rows['shifter'] is None
+
+
+class TestTheNumberOfTheOffsets:
+    """A plan draws as many offsets as a window of one step contains samples (``grid.samples_in``). A step within a
+    hundredth of a period of a whole number of periods counts as that number, because the period of time stamps with
+    jitter is measured. Such stamps therefore draw the offsets of exact stamps."""
+
+    @pytest.mark.parametrize('unit, step, count', [
+        (1.0, 1.0, 1), (0.9996, 1.0, 1), (1.0004, 1.0, 1), (0.9996, 5.0, 5), (1.0, 5.009, 5), (1.0, 5.02, 6),
+        (0.04, 0.5, 13), (1.0, 0.5, 1), (0.01, 0.1, 10)])
+    def test_they_are_the_samples_of_one_step(self, unit, step, count):
+        assert offsets_inside(unit, step) == [k * unit for k in range(count)]
+
+    @pytest.mark.parametrize('step', [1.0, 2.0, 2.5, 5.0])
+    @pytest.mark.parametrize('two', [False, True], ids=['one signal', 'two signals'])
+    def test_stamps_with_jitter_draw_the_offsets_of_exact_stamps(self, step, two):
+        """One sample for each unit of time, with a jitter of up to 0.2. The measured periods lie on both sides of 1.
+        The two recordings have a jitter of their own."""
+        names, periods = ('x', 'y') if two else ('x',), []
+
+        def plan_of(jitter, seed=0):
+            rng = np.random.default_rng(seed)
+            stamps = {name: np.arange(1000.0) + rng.uniform(-jitter, jitter, 1000) for name in names}
+            periods.extend(sample_clock(1000, each)[1] for each in stamps.values() if jitter)
+            return _plan(OrderedDict((name, ('continuous', each[:, None], each, {})) for name, each in stamps.items()),
+                         5.0, step)[0]
+
+        exact = plan_of(0.0)
+        for seed in range(8):
+            measured = plan_of(0.2, seed)
+            assert measured.route == 'grid'
+            assert len(measured.offsets()) == len(exact.offsets()) == int(np.ceil(step))
+            assert np.allclose(measured.offsets(), exact.offsets(), rtol=1e-3)
+            assert measured.shift == exact.shift == (step > 1)
+        assert min(periods) < 1.0 < max(periods)
+
+    def test_a_call_on_stamps_with_jitter_has_the_windows_of_exact_stamps(self):
+        """1000 samples have 996 windows of 5 that start one sample apart. Such windows do not move, so the call keeps
+        no step at its end, as with use_random_window_offset=False. Two recordings with a jitter of their own can share
+        one window less, because the grid starts on the first sample of `x` that `y` covers."""
+        values = np.random.default_rng(0).normal(size=(2, 1000, 1))
+
+        def built(*stamps, **settings):
+            x, y = (nmi.Continuous(data, timestamps=each) for data, each in zip(values, stamps))
+            result = nmi.mi(x, y, window_size=5, step_size=1, estimator=nmi.Estimator('gaussian'),
+                            show_progress=False, seed=0, **settings)
+            return int(result.repeats['n_windows_built'][0])
+
+        still = nmi.Training(use_random_window_offset=False)
+        assert built(np.arange(1000.0), np.arange(1000.0)) == 996
+        for seed in range(6):
+            first, second = np.arange(1000.0) + np.random.default_rng(seed).uniform(-0.2, 0.2, (2, 1000))
+            assert built(first, first) == 996
+            assert built(first, second) == built(first, second, training=still)
+
+    @pytest.mark.parametrize('count', [2, 3, 5])
+    def test_no_offset_moves_the_signals_apart(self, count):
+        """One signal has a sample at every unit of time and the other one at every 1.9925 units. A step of ``count``
+        periods of the slower signal is no whole number of samples of the faster one, so the faster one steps by the
+        next whole number. The offsets are the whole periods of the slower signal below the step, in both orders of the
+        signals. Each of them moves both signals by the same time, up to the 0.0075 units by which a period of the
+        slower signal misses two units."""
+        period = 1.9925
+        windows = {'window_size': 3.985, 'step_size': count * period}
+        fast = resolve_stream(np.arange(60.0)[:, None], None, 'continuous', {**windows, 'sample_rate': 1.0})
+        slow = resolve_stream(period * np.arange(30.0)[:, None], None, 'continuous',
+                              {**windows, 'sample_rate': 1.0 / period})
+        for x, y in ((fast, slow), (slow, fast)):
+            plan = RowPlan(OrderedDict(x=x, y=y), shift=True)
+            shifter = plan.rows()['shifter']
+            assert plan.route == 'unfold' and np.allclose(plan.offsets(), period * np.arange(count))
+            base = shifter.windows_at(0)
+            for k, shift in enumerate(shifter.offsets):
+                moved = shifter.windows_at(shift)
+                by = [float((moved[name] - base[name])[:, 0, 0].mean()) for name in ('x', 'y')]
+                assert by[0] == pytest.approx(by[1], abs=0.0075 * k + 1e-4)
 
 
 class TestWhatTheCallSays:

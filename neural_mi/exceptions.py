@@ -18,9 +18,10 @@ class InsufficientDataError(NeuralMIError, ValueError):
     """Exception raised when there is too little data for the request.
 
     The signals leave the call too few samples, windows or rows. A recording
-    can be shorter than one window, for example, or a chunk of the rigorous
-    correction can have fewer rows than the estimator needs. The correction
-    also raises it when no rung of its ladder has a value.
+    can be shorter than one window, for example, or have fewer rows than the
+    estimator needs. The rigorous correction leaves a chunk with too few rows
+    out of its fit. It raises the exception when no rung of its ladder has a
+    value.
     """
     pass
 

@@ -163,13 +163,10 @@ class DataValidator:
             )
 
     def _validate_values(self, data: Any, name: str, proc_type: Optional[str]):
-        """Refuses a spike time below 0 and logs a line when the spike times of a neuron are not sorted. Every
-        signal was checked for values that are not finite before
-        (:func:`neural_mi.data.check.refuse_values_that_are_not_finite`)."""
+        """Logs a line when the spike times of a neuron are not sorted. Every signal was checked for values that are
+        not finite before (:func:`neural_mi.data.check.refuse_values_that_are_not_finite`)."""
         if proc_type == 'spike':
             for i, spikes in enumerate(data):
-                if len(spikes) > 0 and np.any(spikes < 0):
-                    raise ValueError(f"The spike times of neuron {i} of {name} contain negative values.")
                 if len(spikes) > 1 and not np.all(spikes[:-1] <= spikes[1:]):
                     logger.info(f"The spike times of neuron {i} of {name} are not sorted. The library sorts them.")
 

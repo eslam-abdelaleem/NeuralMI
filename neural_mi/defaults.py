@@ -342,7 +342,8 @@ _WINDOW = {'window_size': _POSITIVE, 'step_size': _POSITIVE, 'step_fraction': _P
 
 # The settings of each processor, with their entries. A default of None means unset: a window_size has to be given,
 # a step_size of None is one window, and so on. A share of the slots, of the spikes or of the values of a window lies
-# between 0 and 1. A pause is never shorter than one period of the clock, so gap_factor is at least 1.
+# between 0 and 1. A pause is never shorter than one period of the clock, so gap_factor is at least 1. The duration of
+# spike times is the time at which their recording ends. It has any sign, as a spike time has.
 PROCESSOR_SETTINGS = {
     'continuous': {**_WINDOW, 'sample_rate': _POSITIVE,
                    'warn_period_deviation_above': {'type': float, 'min': 0.0, 'infinite': True, 'default': 0.05},
@@ -350,7 +351,7 @@ PROCESSOR_SETTINGS = {
                    'warn_bridged_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.3},
                    'interpolation_method': {'type': (str, Callable, type(None)), 'default': None}},
     'spike': {**_WINDOW, 'max_spikes_per_window': {'type': int, 'min': 1, 'default': None},
-              'duration': _POSITIVE,
+              'duration': {'type': float, 'default': None},
               'padding_value': {'type': float, 'default': 0.0}, 'bin_size': _POSITIVE,
               'convert_counts_to_rates': {'type': bool, 'default': False},
               'drop_bursty_neurons': {'type': bool, 'default': False},

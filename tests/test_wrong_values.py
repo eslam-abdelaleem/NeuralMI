@@ -139,7 +139,7 @@ THIRD = {
 @pytest.mark.parametrize('function', list(THIRD))
 def test_the_third_signal_of_a_call_passes_the_checks_of_the_first_two(no_training, function):
     """The signal that a quantity conditions on is refused for what the first two signals are refused for: rows of
-    one axis, values that are no numbers, labels of text and a spike time below 0."""
+    one axis, values that are no numbers, labels of text and a spike time that is NaN."""
     call, word = THIRD[function], 'w' if function == 'interaction_information' else 'given'
     text = np.array([['a', 'b']] * 240)
     _refused(lambda: call(nmi.Continuous(text), nmi.Continuous(X), window_size=4), TypeError,
@@ -147,9 +147,9 @@ def test_the_third_signal_of_a_call_passes_the_checks_of_the_first_two(no_traini
     # A function over time reads a spike signal at its bin. It takes no labels and no rows built already.
     over_time = function == 'conditional_transfer_entropy'
     binned = dict(bin_size=0.5) if over_time else {}
-    _refused(lambda: call(nmi.Spikes([np.r_[-1.0, SPIKES[0]], SPIKES[1]], **binned), nmi.Spikes(SPIKES, **binned),
+    _refused(lambda: call(nmi.Spikes([np.r_[np.nan, SPIKES[0]], SPIKES[1]], **binned), nmi.Spikes(SPIKES, **binned),
                           window_size=1.0),
-             ValueError, rf"The spike times of neuron 0 of `{word}` contain negative values.")
+             ValueError, rf"`{word}` holds 1 spike time that is NaN or infinite, in channel 0.")
     if not over_time:
         _refused(lambda: call(nmi.Categorical(text), nmi.Categorical(LABELS), window_size=4), TypeError,
                  rf"`{word}` must contain numeric data and holds type <U1.")
@@ -161,11 +161,11 @@ def test_the_third_signal_of_a_call_passes_the_checks_of_the_first_two(no_traini
 @pytest.mark.parametrize('faulty', ['a', 'b', 'c'])
 def test_each_signal_of_a_custom_quantity_is_checked_under_the_name_that_the_caller_gave(no_training, faulty):
     """Every signal of a dict of signals passes the checks of one stream. The refusal names the signal with its key."""
-    trains = {name: [np.r_[-1.0, SPIKES[0]]] if name == faulty else [SPIKES[0]] for name in 'abc'}
+    trains = {name: [np.r_[np.nan, SPIKES[0]]] if name == faulty else [SPIKES[0]] for name in 'abc'}
     signals = {name: nmi.Spikes(train, bin_size=0.5) for name, train in trains.items()}
     spec = {'A': [('a', -1)], 'B': [('b', 0)], 'C': [('c', -1)]}
     _refused(lambda: nmi.custom_quantity(signals, spec, **KSG), ValueError,
-             rf"The spike times of neuron 0 of `{faulty}` contain negative values.")
+             rf"`{faulty}` holds 1 spike time that is NaN or infinite, in channel 0.")
 
 
 def test_values_that_read_as_numbers_run_as_rows_and_as_a_signal_under_a_window():

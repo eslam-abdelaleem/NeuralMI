@@ -251,8 +251,15 @@ def choose_device(tasks: List[Task], n_workers: int) -> str:
         return 'cpu'
     n_parallel = max(1, min(n_workers, len(tasks)))
     threads = threads_per_worker(n_parallel) if n_parallel > 1 else None
-    cpu_step, steps_per_epoch = _time(tasks[0], 'cpu', threads, len(tasks))
-    cpu_total = cpu_step * steps_per_epoch * tasks[0].settings['max_epochs'] * len(tasks) / n_parallel
+    # A chunk of a ladder with too few rows trains no network, so the call times the first network that trains.
+    for first in tasks:
+        timed = _time(first, 'cpu', threads, len(tasks))
+        if timed is not None:
+            break
+    else:
+        return 'cpu'                    # no network trains, so the call stops with the reason of its chunks
+    cpu_step, steps_per_epoch = timed
+    cpu_total = cpu_step * steps_per_epoch * first.settings['max_epochs'] * len(tasks) / n_parallel
     cpu_took = f"a training step of the first network took {cpu_step * 1e3:.1f} ms on the CPU" + (
         f", with {threads} thread(s) in each of {n_parallel} workers" if n_parallel > 1 else "")
     if cpu_total < GPU_WORTH_SECONDS:
@@ -260,7 +267,7 @@ def choose_device(tasks: List[Task], n_workers: int) -> str:
                     f"NeuralMI times {gpu} only when the training would take {GPU_WORTH_SECONDS:.0f} s or more on the "
                     f"CPU. Name a device to choose it yourself.")
         return 'cpu'
-    gpu_step, _ = _time(tasks[0], gpu, None, len(tasks))
+    gpu_step, _ = _time(first, gpu, None, len(tasks))
     device = gpu if cpu_step >= GPU_MARGIN * n_parallel * gpu_step else 'cpu'
     gpu_note = ", which the workers would share" if n_parallel > 1 else ""
     logger.info(f"Training on {'the CPU' if device == 'cpu' else device}: {cpu_took}, and {gpu_step * 1e3:.1f} ms "
@@ -269,8 +276,9 @@ def choose_device(tasks: List[Task], n_workers: int) -> str:
 
 
 def _time(task: Task, device: str, threads: Optional[int], n_networks: int = 1):
-    """Seconds per training step of the task's network on ``device`` and its steps per epoch. The timing takes no
-    more steps than the ``n_networks`` networks of the list train together."""
+    """Seconds per training step of the task's network on ``device`` and its steps per epoch, or None for a chunk of a
+    ladder with too few rows (:func:`neural_mi.analysis.task.run_training_task`). The timing takes no more steps than
+    the ``n_networks`` networks of the list train together."""
     previous = torch.get_num_threads()
     if threads is not None:
         torch.set_num_threads(threads)
@@ -279,4 +287,4 @@ def _time(task: Task, device: str, threads: Optional[int], n_networks: int = 1):
                                           n_networks=n_networks))
     finally:
         torch.set_num_threads(previous)
-    return timed['seconds_per_step'], timed['steps_per_epoch']
+    return (timed['seconds_per_step'], timed['steps_per_epoch']) if 'seconds_per_step' in timed else None

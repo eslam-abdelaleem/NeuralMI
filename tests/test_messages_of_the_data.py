@@ -397,10 +397,6 @@ class TestTheNameOfASignal:
             "The first inter-sample interval of the signal `x`", "The first inter-sample interval of the signal `y`"]
 
     REFUSALS = {
-        'negative spike times': (
-            lambda: nmi.active_information_storage(nmi.Spikes([np.array([-1.0, 2.0])], bin_size=0.1), history_window=1,
-                                                   **KSG),
-            "The spike times of neuron 0 of `x` contain negative values."),
         'raw spike times': (
             lambda: nmi.transfer_entropy(source=[np.arange(3.0), np.arange(3.0)], target=Y, history_window=1, **KSG),
             "The data of the signal `source` are raw spike times."),
@@ -983,8 +979,9 @@ class TestTheClassOfAnError:
             lambda: nmi.mi(X[:9, :1], Y[:9, :1],
                            permutation=nmi.Permutation(n_permutations=2, min_shift_fraction=0.45), **KSG),
             'leaves no circular shift of the 9 samples'),
-        'a chunk as small as its dimensions': (lambda: nmi.mi(X[:20], Y[:20], rigorous=True, **GAUSSIAN),
-                                               'Smaller values of Rigorous(n_chunks=...)'),
+        'every chunk as small as its dimensions': (
+            lambda: nmi.mi(X[:20], Y[:20], rigorous=nmi.Rigorous(n_chunks=[5, 6]), **GAUSSIAN),
+            'Smaller values of Rigorous(n_chunks=...)'),
     }
     SHAPES = {
         'one value in a record': (lambda: create_dataset(nmi.Continuous(np.array(3.0)), window_size=5),

@@ -185,6 +185,26 @@ class TestSpikes:
                 "nmi.Spikes(max_spikes_per_window=2) keeps. The cap drops 4 of the 9 spikes in the windows of the "
                 "signal (44.4%).") in said
 
+    def test_a_cap_that_drops_no_spike_says_nothing(self):
+        """A train with one spike in every second has one spike in each window of 1 s. Two spikes that lie exactly one
+        window apart give a row a spare slot, so a cap of 1 keeps fewer slots than the row has without it."""
+        trains = [np.arange(20.0)]
+        without, _, _ = _said(lambda: create_dataset(nmi.Spikes(trains), window_size=1.0))
+        rows, _, said = _said(lambda: create_dataset(nmi.Spikes(trains, max_spikes_per_window=1), window_size=1.0))
+        assert tuple(without.x_data.shape) == (18, 1, 2) and tuple(rows.x_data.shape) == (18, 1, 1)
+        assert not any('fullest window' in text for text in said)
+
+    def test_the_cap_warns_about_the_signal_that_loses_a_spike(self):
+        """Both signals have a cap below the slots of their fullest window. The cap of `x` drops no spike, and the cap
+        of `y` drops one of the two spikes of each window."""
+        x, y = [np.arange(40.0)], [np.sort(np.r_[np.arange(40.0), np.arange(40.0) + 0.5])]
+        _, _, said = _said(lambda: create_dataset(nmi.Spikes(x, max_spikes_per_window=1),
+                                                  nmi.Spikes(y, max_spikes_per_window=1), window_size=1.0))
+        assert [text for text in said if 'fullest window' in text] == [
+            "The fullest window of the signal `y` needs 3 slots, more than the 1 that "
+            "nmi.Spikes(max_spikes_per_window=1) keeps. The cap drops 38 of the 76 spikes in the windows of the "
+            "signal (50.0%)."]
+
     def test_each_signal_keeps_its_own_warning_of_the_cap(self):
         rng = np.random.default_rng(0)
         x, y = [np.sort(rng.uniform(0, 30, 2700))], [np.sort(rng.uniform(0, 30, 1700))]

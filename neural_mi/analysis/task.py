@@ -13,7 +13,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from neural_mi.analysis.grid import GRID_VALUES_KEY, RESOLVED_SETTINGS
 from neural_mi.devices import free_memory, get_device
-from neural_mi.exceptions import TrainingError, TrainingFailedWarning
+from neural_mi.exceptions import InsufficientDataError, TrainingError, TrainingFailedWarning
 from neural_mi.models.embeddings import encoder_class
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.split import held_out_rows
@@ -66,6 +66,9 @@ class Task:
 # The key of the result of a task that keeps its network (Task.keep_trained): the record of its training run
 # (neural_mi.training.trainer.TrainingRun), with the trainer.
 TRAINED_KEY = '_trained'
+# The key of the result of a chunk with too few rows (run_training_task): the message that stops the call when no
+# rung of its ladder has a value (neural_mi.analysis.ladder.refuse_valueless).
+REFUSAL_KEY = '_refusal'
 
 
 def make_task(rows: TermRows, settings: Dict[str, Any], *, role: str = '', term: bool = False,
@@ -146,13 +149,18 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     The parts run in order: the seeds, the rows, the sizes of the inputs, then the network, its training and its
     result (:func:`_train`). A task whose estimator trains no network (``nmi.Estimator('ksg')``) returns its estimate
     after the sizes (:func:`_without_network`). A network whose training stops with a ``TrainingError`` is recorded
-    as failed (:func:`_failed`), and the call goes on with its other networks. Any other exception stops the call. The
-    message of a ``ValueError`` then names the estimate that it stops (:func:`_name_the_estimate`).
+    as failed (:func:`_failed`), and the call goes on with its other networks. A chunk of a ladder with too few rows for
+    its estimate is recorded without a value (:func:`_too_few_rows`), and the fit goes on with the other rungs. Any
+    other exception stops the call. The message of a ``ValueError`` then names the estimate that it stops
+    (:func:`_name_the_estimate`).
     """
     try:
         return _run(task)
     except ValueError as error:
+        reason = str(error)
         _name_the_estimate(task, error)
+        if isinstance(error, InsufficientDataError) and _one_of_several_chunks(task):
+            return _too_few_rows(task, reason, str(error))
         raise
 
 
@@ -489,6 +497,12 @@ def _labels(task: Task) -> str:
     return ', '.join(f"{name}={value!r}" for name, value in task.labels.items())
 
 
+def _one_of_several_chunks(task: Task) -> bool:
+    """Whether the rows of the task are one of the chunks into which a ladder cuts the rows of the call. The one chunk
+    at gamma=1 has every row of the call."""
+    return task.labels.get('n_chunks', 1) > 1
+
+
 def _name_the_estimate(task: Task, error: ValueError) -> None:
     """Put the labels of the task in front of the message of ``error``, so that the message says which estimate of
     the call it stops. A chunk of a ladder has fewer rows than the call, so the message of a chunk names the setting
@@ -496,7 +510,7 @@ def _name_the_estimate(task: Task, error: ValueError) -> None:
     if not task.labels:
         return
     advice = (" Smaller values of Rigorous(n_chunks=...) give each chunk more rows."
-              if task.labels.get('n_chunks', 1) > 1 else '')
+              if _one_of_several_chunks(task) else '')
     error.args = (f"The estimate of {_labels(task)} cannot be made. {error}{advice}",)
 
 
@@ -517,6 +531,17 @@ def _failed(task: Task, error: TrainingError, dataset, rows) -> Dict[str, Any]:
     )
     return {**_reported(task.settings), 'train_mi': float('nan'), 'training_error': str(error), IDENTITY_KEY: rows,
             **_retention(dataset)}
+
+
+def _too_few_rows(task: Task, reason: str, refusal: str) -> Dict[str, Any]:
+    """The result of a chunk of a ladder with too few rows for its estimate: NaN as its ``train_mi``, with the
+    ``reason`` as ``training_error``.
+
+    The fit of the ladder leaves the rung out and gives one warning for all such rungs
+    (:func:`neural_mi.analysis.ladder.fit_ladder`), so a chunk gives no warning of its own. ``refusal`` is the message
+    that names the estimate (``REFUSAL_KEY``).
+    """
+    return {**_reported(task.settings), 'train_mi': float('nan'), 'training_error': reason, REFUSAL_KEY: refusal}
 
 
 def _embeddings(model, run, settings: Dict[str, Any], device) -> Dict[str, Any]:

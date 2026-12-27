@@ -144,15 +144,15 @@ def test_a_hole_beside_a_sample_rate_sends_the_stream_to_the_grid():
     assert not np.any((windows[:, 0] < 100) & (windows[:, -1] >= 100))
 
 
-def test_rows_one_sample_apart_move_to_the_next_sample_above_half_a_period():
+def test_a_row_moves_to_the_next_sample_above_half_a_period():
     stamps = np.arange(300.0) + np.random.default_rng(5).uniform(-0.01, 0.01, 300)
-    plan = RowPlan(OrderedDict(x=_stream(stamps, window_size=5.0, step_size=1.0)), shift=True)
+    plan = RowPlan(OrderedDict(x=_stream(stamps, window_size=5.0, step_size=2.0)), shift=True)
     rows = plan.rows()
     shifter = rows['shifter']
     assert plan.route == 'grid' and shifter.largest_shift > 0
-    moved = shifter.windows_at(0.6)['x'][:, 0, :].numpy()
     unmoved = rows['windows']['x'][:, 0, :].numpy()
-    np.testing.assert_array_equal(moved[:-1], unmoved[1:])
+    np.testing.assert_array_equal(shifter.windows_at(0.4)['x'][:, 0, :].numpy(), unmoved)
+    np.testing.assert_array_equal(shifter.windows_at(0.6)['x'][:, 0, :].numpy(), unmoved + 1)
 
 
 def test_a_start_on_a_sample_reads_it_when_samples_are_missing_inside_a_stretch():

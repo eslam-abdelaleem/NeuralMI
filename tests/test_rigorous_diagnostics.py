@@ -788,7 +788,7 @@ def test_a_ladder_whose_deep_rungs_did_not_resolve_is_not_reliable():
 def test_a_rung_of_a_difference_resolves_with_its_joint_term():
     """The joint term holds every variable the others hold. On a chunk too small for it the difference says
     nothing, and the rung is 'not_resolved'. A smaller term reads nothing when it is zero (W independent of
-    Y), so its own curve does not decide."""
+    Y), so its own curve does not decide. A rung with a term whose estimate stopped gives the reason."""
     from neural_mi.analysis.quantity import rung
     terms = (('mi_xw_y', 1), ('mi_w_y', -1))
 
@@ -803,6 +803,11 @@ def test_a_rung_of_a_difference_resolves_with_its_joint_term():
     saved = raw('ok', 'ok')
     saved['raw_xw_y'][0]['model_path'] = 'joint.pt'
     assert rung(saved, terms, joint='raw_xw_y')['model_path'] == ('joint.pt',)
+    assert 'training_error' not in resolved
+    stopped = {**raw(None, 'ok'), 'mi_xw_y': float('nan')}
+    stopped['raw_xw_y'][0]['training_error'] = 'The network of the joint term stopped.'
+    out = rung(stopped, terms, joint='raw_xw_y')
+    assert np.isnan(out['train_mi']) and out['training_error'] == 'The network of the joint term stopped.'
 
 
 def test_a_rung_of_a_difference_reports_the_ceiling_and_the_saturation_of_its_joint_term():
@@ -909,12 +914,146 @@ class TestMoreChunksThanRows:
             f"needs at least one row. Use smaller values of n_chunks or more data.")
 
     @pytest.mark.parametrize('estimator, text', [
-        ('gaussian', r'It got 1 row of 8 dimensions'), ('ksg', r'\. 1 row leaves as few as 0 such rows'),
-        ('infonce', r'of 1 row is less than one row')])
+        ('gaussian', 'It got 1 row of 8 dimensions'), ('ksg', '. 1 row leaves as few as 0 such rows'),
+        ('infonce', 'of 1 row is less than one row')])
     def test_a_chunk_of_one_row_goes_on_to_the_estimator(self, estimator, text):
-        """The estimator then states the rows of the chunk. The call gave more of them, so the message names the chunk
-        and the setting that gives a chunk more rows."""
-        named = r'^The estimate of n_chunks=19, chunk_id=0 cannot be made\. .*'
+        """The estimator then gives the reason why a chunk of one row has no value."""
+        trainings = self._call(40, [1, 2, 19], estimator, window_size=2).details[0]['trainings']
+        chunks = trainings[trainings['n_chunks'] == 19]
+        assert len(chunks) == 19 and chunks['left_out'].all() and chunks['train_mi'].isna().all()
+        assert all(text in reason for reason in chunks['training_error'])
+
+
+class TestAChunkWithTooFewRows:
+    """A chunk of a ladder has fewer rows than the call, so its estimate can have too few rows where the estimate on
+    every row has enough. Such a rung has no value. The fit leaves it out and goes on with the other rungs, as it does
+    for a network that failed to train."""
+
+    QUIET = dict(seed=0, show_progress=False)
+    KSG, GAUSSIAN = nmi.Estimator('ksg'), nmi.Estimator('gaussian')
+    RNG = np.random.default_rng(0)
+    X, W = RNG.standard_normal((60, 6)), RNG.standard_normal((60, 2))
+    Y = X + RNG.standard_normal((60, 6))
+
+    # A call with the correction, the rungs without a value at each gamma, the words of their reason and the last value
+    # of gamma that the fit can read. KSG needs 4 neighbours for each row, and 9 chunks of 40 rows have 5 or 4 rows. The
+    # Gaussian estimator needs more rows than a row has dimensions. A row of the joint term of the conditional MI has 8
+    # dimensions and a row of its other term has 5, so the joint term alone has too few rows in a chunk of 6 to 8 rows.
+    CALLS = {
+        'ksg': (lambda c, r: nmi.mi(c.X[:40, :2], c.Y[:40, :2], rigorous=r, estimator=c.KSG, **c.QUIET),
+                {9: 5, 10: 10}, '4 rows leave as few as 3 such rows', 8),
+        'gaussian': (lambda c, r: nmi.mi(c.X, c.Y, rigorous=r, estimator=c.GAUSSIAN, **c.QUIET),
+                     {gamma: gamma for gamma in range(5, 11)}, 'rows of 12 dimensions', 4),
+        'conditional_mi': (lambda c, r: nmi.conditional_mi(c.X[:, :3], c.Y[:, :3], given=c.W, rigorous=r,
+                                                           estimator=c.GAUSSIAN, **c.QUIET),
+                           {7: 3, 8: 8, 9: 9, 10: 10}, 'rows of 8 dimensions', 7),
+    }
+
+    @staticmethod
+    def _said(call):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = call()
+        return result, [w.message for w in caught]
+
+    @staticmethod
+    def _without_a_value(result, config_id=0, **of):
+        """How many rungs of each gamma have no value, and the reasons that the table gives for them. ``of`` picks the
+        rungs of one ladder."""
+        rungs = result.details[config_id]['trainings']
+        for key, value in of.items():
+            rungs = rungs[rungs[key] == value]
+        rungs = rungs[rungs['train_mi'].isna()]
+        assert rungs['left_out'].all()
+        return rungs.groupby('n_chunks').size().to_dict(), list(rungs.get('training_error', []))
+
+    @pytest.mark.parametrize('name', CALLS)
+    def test_the_fit_goes_on_with_the_other_rungs(self, name):
+        """The fit has the numbers of a ladder that ends at the last gamma that it reads."""
+        call, counts, words, last = self.CALLS[name]
+        result, _ = self._said(lambda: call(self, True))
+        found, reasons = self._without_a_value(result)
+        assert found == counts and all(words in reason for reason in reasons)
+        shorter, _ = self._said(lambda: call(self, Rigorous(n_chunks=range(1, last + 1))))
+        for key in ('estimate_raw', 'estimate_error', 'slope', 'n_chunks_used', 'is_reliable'):
+            assert result.repeats[key][0] == shorter.repeats[key][0], key
+        assert result.repeats['n_zero_chunks'][0] == sum(counts.values()) and np.isfinite(result.repeats['slope'][0])
+
+    @pytest.mark.parametrize('name', CALLS)
+    def test_one_warning_of_the_fit_counts_such_chunks(self, name):
+        call, counts, _, _ = self.CALLS[name]
+        _, messages = self._said(lambda: call(self, True))
+        about = [str(m) for m in messages if 'rungs of the gamma ladder produced nothing' in str(m)]
+        per_gamma = ', '.join(f"gamma {gamma}: {n} of {gamma}" for gamma, n in counts.items())
+        assert len(about) == 1 and about[0].startswith(
+            f"Fit for this call: {sum(counts.values())} of 55 rungs of the gamma ladder produced nothing and are left "
+            f"out of the fit ({per_gamma}).")
+        assert 'when its chunk has too few rows for the estimator' in about[0]
+        assert not any(isinstance(m, nmi.TrainingFailedWarning) for m in messages)
+
+    def test_a_network_without_a_row_to_train_on_is_left_out(self):
+        """A tenth of the 8 rows of a chunk at gamma=5 is less than one row. A chunk at gamma=4 has 10 rows."""
+        result, messages = self._said(lambda: nmi.mi(
+            self.X[:40, :2], self.Y[:40, :2], rigorous=True, split=nmi.Split(train_fraction=0.1, split_method='random'),
+            model=nmi.Model(embedding_dim=2, hidden_dim=8, n_layers=1), training=nmi.Training(max_epochs=1),
+            device='cpu', **self.QUIET))
+        found, reasons = self._without_a_value(result)
+        assert found == {gamma: gamma for gamma in range(5, 11)}
+        assert all('is less than one row, so no row is left to train on' in reason for reason in reasons)
+        assert not any(isinstance(m, nmi.TrainingFailedWarning) for m in messages)
+
+    @pytest.mark.parametrize('n_chunks', [[1, 2, 45], [45, 1, 2]])
+    def test_rows_too_few_for_their_stride_are_left_out(self, monkeypatch, caplog, n_chunks):
+        """A stride of 50 steps needs 50 rows, and each chunk of 1998 rows at gamma=45 has 45 or 44. On a machine with a
+        GPU the call first times a network. Such a chunk trains none, so the call times the first network that
+        trains."""
+        from neural_mi.analysis import runner
+        from neural_mi.training.trainer import Trainer
+        monkeypatch.setattr(runner, 'accelerator', lambda: 'mps')
+        monkeypatch.setattr(Trainer, 'seconds_per_step', lambda self, *args, **settings: 1.23e-2)
+        series = np.random.default_rng(0).standard_normal((2000, 2))
+        caplog.set_level('INFO', logger='neural_mi')
+        result, _ = self._said(lambda: nmi.transfer_entropy(
+            source=series[:, :1], target=series[:, 1:], history_window=2, stride=50,
+            rigorous=Rigorous(n_chunks=n_chunks, min_fit_points=2), training=nmi.Training(max_epochs=1),
+            model=nmi.Model(embedding_dim=2, hidden_dim=8, n_layers=1), **self.QUIET))
+        found, reasons = self._without_a_value(result)
+        assert found == {45: 45} and all('rows are too few to keep one row in every 50' in r for r in reasons)
+        assert 'a training step of the first network took 12.3 ms on the CPU' in caplog.text
+
+    def test_every_pair_and_every_configuration_leaves_out_its_own_rungs(self):
+        """With 5 neighbours a chunk of 5 rows is too small. 40 rows give 2 such chunks at gamma=7."""
+        five = {7: 2, 8: 8, 9: 9, 10: 10}
+        x, y = self.X[:40, :2], self.Y[:40, :2]
+        pairs, _ = self._said(lambda: nmi.mi(x, y, pairwise=True, rigorous=True,
+                                             estimator=nmi.Estimator('ksg', n_neighbors=5), **self.QUIET))
+        assert len(pairs.dataframe) == 4 and pairs.dataframe['estimate_mean'].notna().all()
+        for i in (0, 1):
+            for j in (0, 1):
+                assert self._without_a_value(pairs, channel_x=i, channel_y=j)[0] == five
+        grid, _ = self._said(lambda: nmi.mi(x, y, sweep_grid={'n_neighbors': [2, 5]}, rigorous=True,
+                                            estimator=self.KSG, **self.QUIET))
+        assert [self._without_a_value(grid, config_id)[0] for config_id in (0, 1)] == [{}, five]
+        assert list(grid.repeats['n_zero_chunks']) == [0, 29] and grid.repeats['estimate'].notna().all()
+
+    def test_two_workers_give_the_same_ladder(self):
+        call = self.CALLS['ksg'][0]
+        one, _ = self._said(lambda: call(self, True))
+        two, _ = self._said(lambda: nmi.mi(self.X[:40, :2], self.Y[:40, :2], rigorous=True, estimator=self.KSG,
+                                           n_workers=2, **self.QUIET))
+        pd.testing.assert_frame_equal(one.details[0]['trainings'], two.details[0]['trainings'])
+        assert one.estimate == two.estimate
+
+    def test_a_ladder_without_a_rung_with_a_value_stops_the_call(self):
+        """The fit of a ladder needs a rung. The message is the one of the first chunk with too few rows, in a call of
+        one fit and in a grid beside a configuration whose fit has rungs."""
+        ladder = Rigorous(n_chunks=[5, 6, 7], min_fit_points=2)
         advice = r'.* Smaller values of Rigorous\(n_chunks=\.\.\.\) give each chunk more rows\.$'
-        with pytest.raises(ValueError, match=named + text + advice):
-            self._call(40, [1, 2, 19], estimator, window_size=2)
+        x, y = self.X[:40, :2], self.Y[:40, :2]
+        for n_neighbors, labels in ((30, 'n_chunks=5, chunk_id=0'),
+                                    ([2, 30], 'n_neighbors=30, n_chunks=5, chunk_id=0')):
+            asked = (dict(estimator=nmi.Estimator('ksg', n_neighbors=30)) if n_neighbors == 30 else
+                     dict(estimator=self.KSG, sweep_grid={'n_neighbors': n_neighbors}))
+            with pytest.raises(nmi.InsufficientDataError, match=(
+                    rf'^The estimate of {labels} cannot be made\. KSG needs 30 neighbours .*{advice}')):
+                self._said(lambda: nmi.mi(x, y, rigorous=ladder, **asked, **self.QUIET))

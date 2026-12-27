@@ -480,15 +480,19 @@ class RowPlan:
         (:func:`neural_mi.data.arrays.float_type_of`). The grid of a quantity defined by time offsets is built so,
         because ``Preprocessing`` and the check of the signals read its series before the rows of the quantity
         are built.
+    start : float, optional
+        The start of the whole signals of the call, for the plan of a pair of channels. The plan of two neurons without
+        a spike reads it (:meth:`latest_start`).
     """
 
     def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None,
                  row_geometry=None, phases: int = 1, kinds=None, keep_every_window: bool = False,
-                 in_single_precision: bool = True):
+                 in_single_precision: bool = True, start: float = 0.0):
         self.streams = OrderedDict((name, replace(s, name=name)) for name, s in OrderedDict(streams).items())
         self.shift = bool(shift)
         self.keep_every_window = bool(keep_every_window)
         self.in_single_precision = bool(in_single_precision)
+        self.start = float(start)
         self._times = None if times is None else np.asarray(times, dtype=float)
         self._periods = None if periods is None else dict(periods)
         self._identity = identity
@@ -553,11 +557,7 @@ class RowPlan:
         if not periods:
             return None
         unit = common_period(periods)
-        step = float(self.step)
-        if self.route == 'unfold':
-            first = self._period(next(iter(self.streams)))
-            step = samples_in(self.step, first) * first
-        return offsets_inside(unit, step) if unit is not None else [0.0]
+        return offsets_inside(unit, float(self.step)) if unit is not None else [0.0]
 
     def reach(self) -> float:
         """How far the windows of a grid in time read beyond the window, in the unit of the window. A window of n
@@ -673,6 +673,15 @@ class RowPlan:
         state = dict(self.__dict__)
         state['_rows'] = None
         return state
+
+    def latest_start(self) -> float:
+        """The latest start of the streams (:func:`_sample_times`), where the grid in time begins.
+
+        A spike population without a spike starts at 0, or with the other streams when these start before 0. In a plan
+        without a spike or a sample, ``start`` is the start of the others."""
+        starts = [_sample_times(s)[1][0] for s in self.streams.values()]
+        own = [start for start in starts if start is not None]
+        return max(own) if own else min(0.0, self.start)
 
     def unread(self, moves: bool = True) -> Optional[Dict[str, Any]]:
         """The samples of each stream that no window reads because the streams cover different stretches of time,
@@ -809,8 +818,11 @@ class RowPlan:
         if self._times is not None:
             times, origin = self._times, (float(self._times[0]) if len(self._times) else None)
         else:
-            extents = OrderedDict((name, ds.get_temporal_extent()) for name, ds in datasets.items())
-            origin = latest = float(max(e[0] for e in extents.values()))
+            origin = latest = self.latest_start()
+            # A spike population without a spike starts at 0, or with the other streams when these start before 0
+            # (latest_start). Without a duration it ends there as well.
+            extents = OrderedDict((name, [min(0.0, latest) if time is None else time
+                                          for time in ds.get_temporal_extent()]) for name, ds in datasets.items())
             # The grid starts on a sample of the first stream that is read on a regular clock, at or after the
             # latest start. A categorical stream that is read at its time stamps is read on no clock.
             sampled = next((name for name, ds in datasets.items() if getattr(ds, 'clock', None) is not None), None)
@@ -1944,15 +1956,17 @@ def warn_long_bins(plan: 'RowPlan', over_time: bool = False) -> None:
 
 
 def warn_spikes_beyond_the_cap(plan: 'RowPlan') -> None:
-    """Warn about each stream of spike times whose fullest window needs more slots than
-    ``max_spikes_per_window`` keeps, with the count of the spikes that the cap drops. The count reads the rows at
-    offset 0, on which the estimate is measured. A call plans its rows once and warns there."""
+    """Warn about each signal of spike times that loses a spike to ``max_spikes_per_window``, with the slots that its
+    fullest window needs and the count of the spikes that the cap drops. The fullest window is searched at every place
+    of the recording (:func:`neural_mi.data.processors.spikes.max_events_in_window`), so a cap below its slots can drop
+    no spike of the rows. Such a cap gives no warning. The count reads the rows at offset 0, on which the estimate is
+    measured. A call plans its rows once and warns there."""
     for name, (dropped, held, needed, kept) in (plan.rows().get('capped') or {}).items():
-        share = f" ({dropped / held:.1%})" if held else ""
-        warnings.warn(
-            f"The fullest window of the signal {signal_name(name)} needs {needed} slots, more than the {kept} that "
-            f"nmi.Spikes(max_spikes_per_window={kept}) keeps. The cap drops {dropped} of the {held} spikes in the "
-            f"windows of the signal{share}.", UserWarning, stacklevel=user_stacklevel())
+        if dropped:
+            warnings.warn(
+                f"The fullest window of the signal {signal_name(name)} needs {needed} slots, more than the {kept} that "
+                f"nmi.Spikes(max_spikes_per_window={kept}) keeps. The cap drops {dropped} of the {held} spikes in the "
+                f"windows of the signal ({dropped / held:.1%}).", UserWarning, stacklevel=user_stacklevel())
 
 
 def warn_spikes_at_window_start(plan: 'RowPlan') -> None:

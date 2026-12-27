@@ -98,6 +98,19 @@ def test_the_main_process_logs_the_device_that_it_chose(timings, monkeypatch, ca
     assert logged in caplog.text
 
 
+def test_a_chunk_with_too_few_rows_is_not_the_network_that_is_timed(monkeypatch, caplog):
+    """The rigorous correction trains no network on a chunk with too few rows. The call then times the first network
+    that trains. It names no time when no network trains, because it stops with the reason of its chunks."""
+    monkeypatch.setattr(dev, 'accelerator', lambda: 'mps')
+    monkeypatch.setattr(dev, '_time', lambda task, device, threads, n_networks=1: task.settings['timed'])
+    tasks = [Task(rows=None, settings={'max_epochs': 100, 'timed': timed}) for timed in (None, None, (1e-3, 100))]
+    with caplog.at_level('INFO', logger='neural_mi'):
+        assert dev.choose_device(tasks, 1) == 'cpu'
+        assert 'a training step of the first network took 1.0 ms on the CPU' in caplog.text
+        caplog.clear()
+        assert dev.choose_device(tasks[:2], 1) == 'cpu' and not caplog.text
+
+
 def test_timing_a_task_does_not_train_it():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((1000, 3)).astype(np.float32)

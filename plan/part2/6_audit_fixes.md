@@ -3242,3 +3242,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-99 The library calls a setting of a decoder ignored only when no decoder reads it, gives the reason when an encoder or a decoder of images gets other rows, announces the number of networks that a transfer entropy in both directions trains with a permutation test, gives the reason of a repeat without a value and describes in its docstrings what the code does
 - [x] F-100 The blocked split can hold out every row of the data, leaves a row between two blocks and says in the log when it holds out rows at random
 - [x] F-101 The warnings of the split about rows that share samples count with the largest move of the training rows
+- [x] F-102 Spike times below 0 run, a cap that drops no spike gives no warning, KSG runs on rows that never vary, time stamps with jitter draw the offsets of exact ones and the rigorous correction leaves out a chunk with too few rows

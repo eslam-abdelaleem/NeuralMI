@@ -41,16 +41,17 @@ def max_events_in_window(event_times: np.ndarray, window_size: float) -> int:
     return max(1, max_count)
 
 
-def spike_population_extent(spikes, duration: Optional[float] = None) -> Tuple[float, float]:
+def spike_population_extent(spikes, duration: Optional[float] = None) -> Tuple[Optional[float], Optional[float]]:
     """``(t_start, t_end)`` of a population of spike trains: ``t_start`` is the earliest spike of any neuron, and
     ``t_end`` is ``duration`` when the record of the spikes sets it (a recording can extend past its last spike),
-    otherwise the latest spike of any neuron. A population without a spike starts at 0 and ends at ``duration``,
-    or at 0 without it."""
+    otherwise the latest spike of any neuron. A spike time can have any sign. A population without a spike has no
+    time of its own, so its ``t_start`` is None and its ``t_end`` is ``duration``, or None without it. The plan gives
+    it a start (:meth:`neural_mi.data.plan.RowPlan.latest_start`)."""
     valid = [np.asarray(st) for st in spikes if len(st) > 0]
     # The trains of a caller come in any order, so the extent reads the smallest and the largest time of each.
-    t_start = min((st.min() for st in valid), default=0.0)
-    t_end = float(duration) if duration is not None else max((st.max() for st in valid), default=0.0)
-    return float(t_start), float(t_end)
+    t_start = min((float(st.min()) for st in valid), default=None)
+    t_end = float(duration) if duration is not None else max((float(st.max()) for st in valid), default=None)
+    return t_start, t_end
 
 
 def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float, cap=None,

@@ -54,9 +54,9 @@ def common_period(periods) -> Optional[float]:
 
 
 def offsets_inside(unit: float, step: float) -> list:
-    """The offsets that a plan draws: the whole multiples of ``unit`` that lie inside one ``step``, from 0."""
-    count = max(1, int(math.ceil(step / unit - 1e-9)))
-    return [k * unit for k in range(count)]
+    """The offsets that a plan draws: the whole multiples of ``unit`` that lie inside one ``step``, from 0. Their number
+    is the number of samples that a window of one ``step`` contains (:func:`samples_in`)."""
+    return [k * unit for k in range(samples_in(step, unit))]
 
 
 def whole_at_least(value: float) -> int:

@@ -65,6 +65,17 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: spike times below 0 run, a cap that drops no spike gives no warning, KSG runs on rows that never vary, time stamps with jitter draw the offsets of exact ones and the rigorous correction leaves out a chunk with too few rows (F-102)
+
+- The step repairs R5, R12, R146, R205, R234 and R253.
+- A spike time can have any sign. A call stopped with "The spike times of neuron 0 of `x` contain negative values." After the step a recording whose time counts from a stimulus at 0 gives the rows and the estimate of the same recording at any other time.
+- `nmi.Spikes(duration=...)` is the time at which the recording ends. It can be 0 or lie below 0. The page called it a length.
+- The warning about `nmi.Spikes(max_spikes_per_window=...)` comes only when the cap drops a spike.
+- `nmi.Estimator('ksg')` takes 0 as its exclusion window when no column of the rows varies. The call stopped before.
+- Time stamps with jitter give the windows and the offsets of exact time stamps. `nmi.mi(x, y, window_size=5, step_size=1)` could have one window less when the measured period was a little shorter than the true one.
+- The offsets of the windows are the same in both orders of two signals whose sample rates do not divide each other. Before the step one offset could move one signal further than the other.
+- `rigorous=True` leaves out a chunk with too few rows for KSG, for the Gaussian estimator or for a network. The column `training_error` of `details[config_id]['trainings']` gives the reason, and one warning counts these chunks. One such chunk stopped the whole call before. The call still stops when no chunk has a value.
+
 ### Fixed: the warnings of the split about rows that share samples count with the largest move of the training rows (F-101)
 
 - The step repairs R179 and R252.

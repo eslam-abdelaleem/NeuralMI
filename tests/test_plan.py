@@ -9,6 +9,7 @@ offset per epoch for every stream, and one window and one step per grid.
 """
 import warnings
 from collections import OrderedDict
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -675,3 +676,195 @@ def test_a_chunk_reads_a_spike_on_an_edge_as_its_whole_plan_across_a_power_of_tw
     x = nmi.Spikes([spikes], bin_size=0.01) if binned else nmi.Spikes([spikes])
     plan = nmi.data.create_dataset(x, clock, window_size=0.02, step_size=0.01).plan
     TestAChunkContainsTheRowsOfItsParent._chunks_hold_the_rows_of_the_whole(plan, 'x', 50, 10)
+
+
+class TestARecordingThatMovesInTime:
+    """A recording whose signals all move by one time gives the rows, the counts and the numbers of the unmoved
+    recording. The first two moves put every time below 0, the third puts some of them there and the last one moves the
+    recording to a later time. The first is a whole number of windows, of steps and of bins, the others are none.
+    Every time is a multiple of 1/1024, so a move adds no rounding."""
+
+    MOVES = (-128.0, -200.3125 - 1 / 1024, -37.3125 - 1 / 1024, 13.3125 + 1 / 1024)
+    RNG = np.random.default_rng(3)
+    CLOCK = np.arange(60 * 16) / 16
+    POSITION = np.cumsum(RNG.normal(size=(60 * 16, 2)), axis=0)
+    LABELS = RNG.integers(0, 3, size=(60 * 16, 1))
+    TRAINS = np.sort(RNG.integers(0, 60 * 1024, size=(6, 200)), axis=1) / 1024
+    X, W = list(TRAINS[:2]), list(TRAINS[2:4])
+    Y = [np.sort(np.r_[x[::2] + 1 / 16, y[::4]]) for x, y in zip(X, TRAINS[4:])]
+    NO_SPIKE = np.zeros(0)
+    BINS = dict(bin_size=0.125)
+    KSG = dict(estimator=nmi.Estimator('ksg'), seed=0, show_progress=False)
+    GAUSSIAN = dict(KSG, estimator=nmi.Estimator('gaussian'))
+    NETWORK = dict(model=nmi.Model(hidden_dim=8, n_layers=1), device='cpu', seed=0, show_progress=False,
+                   training=nmi.Training(max_epochs=2, batch_size=32))
+
+    @classmethod
+    def _spikes(cls, trains, move, duration=None, **settings):
+        """The spike trains moved by ``move``. ``duration`` is the time at which the unmoved recording ends."""
+        if duration is not None:
+            settings['duration'] = duration + move
+        return nmi.Spikes([train + move for train in trains], **settings)
+
+    @classmethod
+    def _samples(cls, move, **settings):
+        return nmi.Continuous(cls.POSITION, timestamps=cls.CLOCK + move, **settings)
+
+    @classmethod
+    def _labels(cls, move, **settings):
+        return nmi.Categorical(cls.LABELS, timestamps=cls.CLOCK + move, **settings)
+
+    RECORDS = {'spike times': {}, 'counts': BINS, 'bins that do not fit the window': dict(bin_size=0.3),
+               'a pad': dict(start_pad_fraction=0.25, padding_value=0.0), 'a cap': dict(max_spikes_per_window=2),
+               'silent windows': dict(drop_empty_windows=False), 'an end after the last spike': dict(duration=70),
+               'an end before the last spike': dict(duration=40, **BINS)}
+    BESIDE = {'alone': None, 'beside spikes': lambda cls, move: cls._spikes(cls.W, move),
+              'beside samples': lambda cls, move: cls._samples(move),
+              'beside labels': lambda cls, move: cls._labels(move),
+              'beside labels at their time stamps': lambda cls, move: cls._labels(move, reading_method='timestamps')}
+
+    @pytest.mark.parametrize('beside', BESIDE)
+    @pytest.mark.parametrize('record', RECORDS)
+    def test_the_rows_and_the_counts(self, record, beside):
+        """The rows, their starts from the start of the recording on, the stretch that the windows read and the
+        numbers of the spikes and of the samples that no window reads."""
+        def built(move):
+            other = self.BESIDE[beside] and self.BESIDE[beside](type(self), move)
+            return nmi.data.create_dataset(self._spikes(self.X, move, **self.RECORDS[record]), other, window_size=1.0,
+                                           step_size=0.5)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            rows = built(0.0)
+            unread = rows.plan.unread()
+            for move in self.MOVES:
+                moved = built(move)
+                np.testing.assert_array_equal(moved.window_times - move, rows.window_times)
+                assert moved.n_windows_built == rows.n_windows_built
+                for name in rows.stream_names:
+                    assert torch.equal(moved.stream(name).data, rows.stream(name).data)
+                again = moved.plan.unread()
+                assert again['streams'] == unread['streams']
+                assert tuple(time - move for time in again['stretch']) == unread['stretch']
+
+    @staticmethod
+    def _permutation(shuffle_method):
+        return nmi.Permutation(n_permutations=3, shuffle_method=shuffle_method, warn_permutations_below=1)
+
+    CALLS = {
+        'spike times': lambda c, t: nmi.mi(c._spikes(c.X, t), c._spikes(c.Y, t), window_size=1.0, **c.KSG),
+        'counts': lambda c, t: nmi.mi(c._spikes(c.X, t, **c.BINS), c._spikes(c.Y, t, **c.BINS), window_size=1.0,
+                                      **c.KSG),
+        'beside samples': lambda c, t: nmi.mi(c._spikes(c.X, t, **c.BINS), c._samples(t), window_size=0.5, **c.KSG),
+        'beside labels': lambda c, t: nmi.mi(c._spikes(c.X, t), c._labels(t), window_size=0.5, **c.KSG),
+        'silent windows': lambda c, t: nmi.mi(c._spikes(c.X, t, drop_empty_windows=False, **c.BINS),
+                                              c._spikes(c.Y, t, drop_empty_windows=False), window_size=0.5, **c.KSG),
+        'an end after the last spike': lambda c, t: nmi.mi(
+            c._spikes(c.X, t, 70, drop_empty_windows=False), c._spikes(c.Y, t, 70, drop_empty_windows=False),
+            window_size=1.0, **c.KSG),
+        'an end before the last spike': lambda c, t: nmi.mi(c._spikes(c.X, t, 40), c._spikes(c.Y, t, 40),
+                                                            window_size=1.0, **c.KSG),
+        'a pad': lambda c, t: nmi.mi(c._spikes(c.X, t, start_pad_fraction=0.25, padding_value=0.0),
+                                     c._spikes(c.Y, t, start_pad_fraction=0.25), window_size=1.0, **c.KSG),
+        'a later signal': lambda c, t: nmi.mi(c._spikes(c.X, t), c._spikes(c.Y, t), window_size=1.0, lag=0.25,
+                                              **c.KSG),
+        'a list of lags': lambda c, t: nmi.mi(c._spikes(c.X, t), c._samples(t), window_size=1.0, lag=[-1.5, 0, 1],
+                                              **c.KSG),
+        'pairs of two signals': lambda c, t: nmi.mi(c._spikes(c.X, t), c._spikes(c.Y, t), pairwise=True,
+                                                    window_size=1.0, **c.KSG),
+        'pairs of one recording': lambda c, t: nmi.mi(c._spikes(c.X, t), pairwise=True, lag=[0, 0.5], window_size=1.0,
+                                                      **c.KSG),
+        'a circular shift': lambda c, t: nmi.mi(c._spikes(c.X, t), c._spikes(c.Y, t), window_size=1.0,
+                                                permutation=c._permutation('circular'), **c.KSG),
+        'a block shuffle': lambda c, t: nmi.mi(c._spikes(c.X, t, 70), c._samples(t), window_size=1.0,
+                                               permutation=c._permutation('block'), **c.KSG),
+        'a grid of windows': lambda c, t: nmi.mi(c._spikes(c.X, t), c._spikes(c.Y, t),
+                                                 sweep_grid={'window_size': [0.5, 1.0, 1.5]}, **c.KSG),
+        'the rigorous correction': lambda c, t: nmi.mi(
+            c._spikes(c.X, t), c._samples(t), window_size=0.5,
+            rigorous=nmi.Rigorous(n_chunks=[1, 2, 3], min_fit_points=2), **c.KSG),
+        'a third signal': lambda c, t: nmi.conditional_mi(
+            c._spikes(c.X, t, **c.BINS), c._spikes(c.Y, t, **c.BINS), given=c._spikes(c.W, t, **c.BINS),
+            window_size=0.25, **c.GAUSSIAN),
+        'transfer entropy': lambda c, t: nmi.transfer_entropy(
+            source=c._spikes(c.X, t, **c.BINS), target=c._spikes(c.Y, t, **c.BINS), history_window=2, lag=[0, 1],
+            **c.GAUSSIAN),
+        'transfer entropy to samples': lambda c, t: nmi.transfer_entropy(
+            source=c._spikes(c.X, t, bin_size=1 / 16), target=c._samples(t), history_window=2, both_directions=True,
+            permutation=c._permutation('circular'), **c.GAUSSIAN),
+        'a network with rows that move': lambda c, t: nmi.mi(c._spikes(c.X, t), c._spikes(c.Y, t), window_size=0.5,
+                                                             step_size=0.25, **c.NETWORK),
+        'the precision of the spike times': lambda c, t: nmi.coding_precision(
+            c._spikes(c.X, t), c._samples(t), window_size=0.5, corruption_levels=[0.0, 0.125], **c.NETWORK),
+    }
+
+    @staticmethod
+    def _numbers(result):
+        """Every number of the table of a result, of its repeats and of its null trials."""
+        tables = [table.select_dtypes('number').to_numpy(dtype=float) for table in (result.dataframe, result.repeats)]
+        assert np.isfinite(tables[0]).any()
+        return [*tables, np.asarray(result.get('null_distribution', []), dtype=float)]
+
+    @pytest.mark.parametrize('call', CALLS)
+    def test_the_numbers_of_a_call(self, call):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            unmoved = self._numbers(self.CALLS[call](type(self), 0.0))
+            for move in self.MOVES:
+                for table, expected in zip(self._numbers(self.CALLS[call](type(self), move)), unmoved):
+                    np.testing.assert_array_equal(table, expected)
+
+    def _beside_a_silent_signal(self, move, first, lag):
+        """The rows of a population without a spike and of samples that start at ``move``. The samples are the first
+        signal or the second one, and the second one has the lag."""
+        silent = resolve_stream([self.NO_SPIKE], None, 'spike',
+                                dict(window_size=1.0, duration=60 + move, drop_empty_windows=False))
+        samples = resolve_stream(self.POSITION, self.CLOCK + move, 'continuous', dict(window_size=1.0))
+        x, y = (silent, samples) if first else (samples, silent)
+        return RowPlan(OrderedDict(x=x, y=replace(y, lag=lag))).rows()
+
+    @pytest.mark.parametrize('lag', [0, 1.0, -1.0, -1.3])
+    @pytest.mark.parametrize('first', [False, True])
+    def test_a_signal_without_a_spike_starts_with_a_signal_that_starts_before_0(self, first, lag):
+        """Such a signal has no time of its own. The recording can end before 0, so a start at 0 would leave no row."""
+        unmoved = self._beside_a_silent_signal(0.0, first, lag)
+        assert len(unmoved['times']) == {0: 60, 1.0: 59, -1.0: 59, -1.3: 58}[lag]
+        for move in self.MOVES[:3]:
+            moved = self._beside_a_silent_signal(move, first, lag)
+            np.testing.assert_array_equal(moved['times'] - move, unmoved['times'])
+            assert all(torch.equal(moved['windows'][name], unmoved['windows'][name]) for name in 'xy')
+
+    def test_a_signal_without_a_spike_starts_at_0_beside_a_signal_that_starts_later(self):
+        """The silent signal has the 13.3 units of time before the first sample, so a lag of -1 finds its windows."""
+        for lag, rows in ((0, 60), (1.0, 59), (-1.0, 60)):
+            assert len(self._beside_a_silent_signal(self.MOVES[3], False, lag)['times']) == rows
+
+    def test_two_neurons_without_a_spike_start_at_0_or_with_the_whole_recording(self):
+        """The pairs of a recording of 60 s with four neurons, two of which are silent. The windows of the pair of the
+        two silent neurons start with the recording when it starts before 0, so the recording can end before 0. In a
+        recording that starts later they start at 0. The call keeps one step of 1 s free at its end."""
+        def windows(move):
+            trains = [self.X[0], self.NO_SPIKE, self.X[1], self.NO_SPIKE]
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore')
+                pairs = nmi.mi(self._spikes(trains, move, 60, drop_empty_windows=False, **self.BINS), pairwise=True,
+                               window_size=1.0, **self.KSG).repeats.set_index(['channel_x', 'channel_y'])
+            return pairs['n_windows_built'], pairs['estimate_raw']
+        built, unmoved = windows(0.0)
+        for move in self.MOVES[:3]:
+            counts, estimates = windows(move)
+            assert counts.equals(built) and counts[1, 3] == 59
+            np.testing.assert_array_equal(estimates, unmoved)
+        assert windows(self.MOVES[3])[0][1, 3] == 73
+
+    def test_a_recording_before_a_stimulus_at_0(self):
+        """One spike every half second from -3 s on. ``duration=0`` ends the recording at the stimulus, and the
+        windows read the spikes before it."""
+        trains = [np.arange(-6, 6) / 2]
+        rows = nmi.data.create_dataset(nmi.Spikes(trains, bin_size=0.5, duration=0.0), window_size=1.0,
+                                       keep_every_window=True)
+        assert rows.window_times.tolist() == [-3.0, -2.0, -1.0] and torch.equal(rows.x_data, torch.ones(3, 1, 2))
+
+    def test_a_recording_that_ends_before_its_first_spike_stops_with_the_two_times(self):
+        with pytest.raises(nmi.InsufficientDataError, match=r"The latest of their starts is 0.5. The earliest of "
+                                                            r"their ends is -2."):
+            nmi.data.create_dataset(nmi.Spikes([np.array([0.5, 3.0])], duration=-2.0), window_size=1.0)

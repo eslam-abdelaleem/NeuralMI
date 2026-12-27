@@ -207,6 +207,9 @@ def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_s
     the stream is a spike population, as the plan of the call reads it."""
     if spikes:
         t_start, t_end = spike_population_extent(data, settings.get('duration'))
+        if t_start is None:
+            # A population without a spike has nothing to move.
+            return data
         if shuffle_method == 'block':
             block = settings.get('window_size') or (t_end - t_start) / 10.0
             return _block_shuffle_spike_population(data, t_start, t_end, block)

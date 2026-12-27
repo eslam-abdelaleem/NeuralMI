@@ -25,7 +25,7 @@ from neural_mi.estimators import has_log_n_ceiling, trains_network
 from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import with_model_labels
-from neural_mi.analysis.task import make_task
+from neural_mi.analysis.task import REFUSAL_KEY, make_task
 from neural_mi.seeds import generator as seed_generator
 from neural_mi.training.split import rows_to_fill_a_batch
 
@@ -200,7 +200,7 @@ def _unfittable_ladder(kept: pd.DataFrame, where: str, all_zero: bool = False) -
         value = 0.0
     elif not gammas:
         warnings.warn(f"{where}no value of gamma is left once the rungs that produced nothing or did "
-                      f"not resolve are left out. The networks resolved no dependence on enough chunks, "
+                      f"not resolve are left out. Too few chunks resolved a dependence, "
                       f"either because there is none or because the chunks are too small for it. The fit "
                       f"reports NaN and is unreliable. permutation=True on a single estimate tests "
                       f"whether there is any.", UserWarning, stacklevel=user_stacklevel())
@@ -239,8 +239,9 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
     many did not resolve.
 
     A rung produced nothing when it is 0, because the networks behind it learned
-    nothing that generalises, or NaN, because a network behind it failed to train
-    (:func:`neural_mi.analysis.task.run_training_task`) or a term of a difference
+    nothing that generalises, or NaN. It is NaN when its chunk has too few rows for its
+    estimator, when a network behind it failed to train
+    (:func:`neural_mi.analysis.task.run_training_task`) or when a term of a difference
     failed (:func:`neural_mi.analysis.quantity.combine_terms`). A rung did not resolve when
     the held-out curve of its network, or of the joint term of a difference
     (:func:`neural_mi.analysis.quantity.rung`), does not rise clearly above its own
@@ -251,9 +252,9 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
     difference carries its signed measured value otherwise. The fit leaves both
     kinds out like failed chunks. A gamma that loses ``max_failed_fraction`` or more
     of its rungs this way drops out of the fit with the rest of them: its chunks are too
-    small for the quantity, and the rungs it keeps are the networks that
-    happened to learn, which tilt the line. ``min_fit_points`` then decides
-    whether enough values of gamma remain.
+    small for the quantity, and the rungs it keeps are those that happened to succeed,
+    such as the networks that happened to learn. These rungs tilt the line.
+    ``min_fit_points`` then decides whether enough values of gamma remain.
     """
     zero, unresolved = rungs_left_out(group)
     if zero.any():
@@ -261,8 +262,10 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
             f"{where}{int(zero.sum())} of {len(group)} rungs of the gamma ladder produced "
             f"nothing and are left out of the fit ({_left_out_per_gamma(group, zero)}). A rung produces "
             f"nothing when the networks behind it learned nothing that generalises (it is reported "
-            f"as 0), or when a network behind it failed to train or a term of a difference failed on its "
-            f"chunk (NaN). result.repeats counts them in n_zero_chunks.",
+            f"as 0). It also produces nothing when its chunk has too few rows for the estimator, when a "
+            f"network behind it failed to train or when a term of a difference failed on its chunk (NaN). "
+            f"Where an estimate stopped, training_error in details[config_id]['trainings'] gives the "
+            f"reason. result.repeats counts them in n_zero_chunks.",
             UserWarning, stacklevel=user_stacklevel()
         )
     if unresolved.any():
@@ -282,8 +285,8 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
         warnings.warn(
             f"{where}at gamma={dropped} the rungs left out make up Rigorous(max_failed_fraction="
             f"{max_failed_fraction:g}) or more of the rungs, so the fit leaves out those values of gamma as well. "
-            f"Their chunks are likely too small to estimate this quantity, and the rungs left there would be the "
-            f"networks that happened to learn. The fit is unreliable with fewer than Rigorous(min_fit_points="
+            f"Their chunks are likely too small to estimate this quantity, and the rungs left there would be those "
+            f"that happened to succeed. The fit is unreliable with fewer than Rigorous(min_fit_points="
             f"{min_fit_points}) values of gamma.",
             UserWarning, stacklevel=user_stacklevel()
         )
@@ -641,7 +644,8 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
 def ladder_tables(kind: QuantityKind, results: List[Dict[str, Any]], ladders: List[tuple]) -> List[pd.DataFrame]:
     """The table of the rungs of each ladder of :func:`ladder_tasks`, from the results of its trainings. The rung
     of a quantity of one term is the result of its network. The rung of a quantity of several terms combines
-    its terms (:func:`neural_mi.analysis.quantity.rung_of`)."""
+    its terms (:func:`neural_mi.analysis.quantity.rung_of`). A rung whose chunk has too few rows for one of its terms
+    keeps the message of that term (``neural_mi.analysis.task.REFUSAL_KEY``)."""
     tables = []
     for _, _, rungs, _ in ladders:
         records = []
@@ -649,15 +653,23 @@ def ladder_tables(kind: QuantityKind, results: List[Dict[str, Any]], ladders: Li
             trained = results[first:first + len(kind.terms)]
             record = (rung_of(kind, {term.key: [result] for term, result in zip(kind.terms, trained)})
                       if len(kind.terms) > 1 else dict(trained[0]))
-            records.append({**record, 'gamma': gamma, 'chunk': c})
+            refusals = [result[REFUSAL_KEY] for result in trained if REFUSAL_KEY in result]
+            records.append({**record, **({REFUSAL_KEY: refusals[0]} if refusals else {}), 'gamma': gamma, 'chunk': c})
         tables.append(pd.DataFrame(records))
     return tables
 
 
 def refuse_valueless(tables: List[pd.DataFrame]) -> None:
-    """Raise when no rung of the tables of a call has a value, because the call has nothing to extrapolate."""
-    if not any('train_mi' in table and pd.to_numeric(table['train_mi'], errors='coerce').notna().any()
-               for table in tables):
+    """Raise when the tables of a call leave nothing to extrapolate.
+
+    A ladder without a rung with a value stops the call when one of its chunks has too few rows, with the message of
+    the first such chunk. A call without a rung with a value stops as well."""
+    valueless = [not ('train_mi' in table and pd.to_numeric(table['train_mi'], errors='coerce').notna().any())
+                 for table in tables]
+    for table, no_value in zip(tables, valueless):
+        if no_value and REFUSAL_KEY in table:
+            raise InsufficientDataError(table[REFUSAL_KEY].dropna().iloc[0])
+    if all(valueless):
         raise InsufficientDataError("The rigorous fit has no rung with a value, because every training of the "
                                     "ladder failed. It has nothing to extrapolate.")
 

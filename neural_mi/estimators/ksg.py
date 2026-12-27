@@ -99,22 +99,16 @@ def autocorrelation_time(*arrays) -> int:
     rows later, averaged over the columns, falls below 1/e; the value returned is
     one less, the largest separation still excluded. A column without variance
     (:func:`neural_mi.transforms.columns_without_variance`) has no correlation with
-    itself, so it takes no part in the average. Two or more rows without a column
-    that varies have no autocorrelation time and raise ``ValueError``.
+    itself, so it takes no part in the average. Rows without a column that varies,
+    such as a single row, give 0.
     """
     a = np.hstack([np.asarray(x, dtype=float).reshape(len(x), -1) for x in arrays])
-    if len(a) < 2:
-        return 0
     a = a[:, ~columns_without_variance(a)]
-    if not a.shape[1]:
-        raise ValueError(
-            "KSG takes its exclusion window from the autocorrelation time of the rows (nmi.Estimator('ksg', "
-            "exclusion_window='auto'), the default). No column of these rows varies, so the rows have no "
-            "autocorrelation time. Rows that do not vary carry no information. Give the call rows that vary, or a "
-            "number as exclusion_window in nmi.Estimator('ksg', ...).")
     a = a - a.mean(axis=0)
     var = (a ** 2).mean(axis=0)
     a = a[:, var > 0] / np.sqrt(var[var > 0])
+    if not a.shape[1]:
+        return 0
     n = len(a)
     for lag in range(1, n // 2):
         if np.mean((a[:-lag] * a[lag:]).sum(axis=0) / (n - lag)) < np.exp(-1):

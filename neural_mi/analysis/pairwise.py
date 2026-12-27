@@ -134,13 +134,15 @@ def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Op
         logger.info(f"Pairwise MI (self): estimating {len(pairs)} channel pairs across {n_x} channels...")
     # One plan of the whole pair. Each channel pair reads the plan of its two channels.
     whole = pair_plan(x, y if y is not None else x, params)
+    # Two neurons without a spike have no start of their own. The start of the whole signals can lie before 0.
+    start = whole.latest_start()
     plans = []
     for i, j in pairs:
         streams = OrderedDict(x=select_channels(whole.streams['x'], [i]))
         if w is not None:
             streams['w'] = w
         streams['y'] = select_channels(whole.streams['y'], [j])
-        plans.append((i, j, RowPlan(streams, shift=whole.shift, phases=whole.phases)))
+        plans.append((i, j, RowPlan(streams, shift=whole.shift, phases=whole.phases, start=start)))
     return plans, shape, cross
 
 
