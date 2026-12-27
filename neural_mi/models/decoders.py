@@ -4,7 +4,8 @@
 Each decoder is the approximate inverse of the corresponding encoder in
 ``embeddings.py``.  A decoder takes a low-dimensional embedding
 ``z`` (shape ``(batch, embedding_dim)``) and reconstructs the original input
-(shape ``(batch, n_channels, window_size)``).
+(shape ``(batch, n_channels, window_size)``, or ``(batch, n_channels, height,
+width)`` for an image).
 
 Decoders are used when ``use_decoder=True`` in the settings of the call.  The
 loss ``rec`` between the input and its reconstruction is the mean squared error,
@@ -32,7 +33,6 @@ Output activations (controlled by ``output_activation`` parameter):
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import math
 import warnings
 from typing import Optional, Tuple
 
@@ -57,8 +57,13 @@ OUTPUT_ACTIVATIONS = {
 class BaseDecoder(nn.Module):
     """Abstract base class for all decoder models.
 
-    Subclasses implement ``forward(z) -> (batch, n_channels, window_size)``.
+    Subclasses implement ``forward(z) -> (batch, n_channels, window_size)``. A class that declares
+    ``rebuilds_images`` returns images, ``(batch, n_channels, height, width)``. ``reads`` names the sizes and the
+    settings that a class takes beside those that every class takes (:func:`build_decoder`).
     """
+    rebuilds_images: bool = False
+    reads: Tuple[str, ...] = ()
+
     def __init__(self, n_channels: Optional[int] = None, window_size: Optional[int] = None,
                  output_activation: str = default_of('decoder_output_activation_x')):
         """Store what the forward pass of a decoder reads: the channels and the window of the input that it
@@ -78,7 +83,8 @@ class BaseDecoder(nn.Module):
         Returns
         -------
         torch.Tensor
-            Reconstructed input of shape ``(batch, n_channels, window_size)``.
+            Reconstructed input of shape ``(batch, n_channels, window_size)``, or ``(batch, n_channels, height,
+            width)`` for an image.
         """
         raise NotImplementedError
 
@@ -188,7 +194,7 @@ class MLPDecoder(BaseDecoder):
 class CNN1DDecoder(BaseDecoder):
     """Approximate inverse of the :class:`~neural_mi.models.embeddings.CNN1D` encoder.
 
-    Expands the embedding via a linear layer to a small feature map, then
+    Expands the embedding via linear layers to a small feature map, then
     uses ``F.interpolate`` and ``nn.Conv1d`` blocks to reach the target
     ``window_size``.  A final ``Conv1d`` maps to ``n_channels`` outputs.
     """
@@ -423,6 +429,8 @@ class CNN2DDecoder(BaseDecoder):
     ``(height, width)``.  A final ``Conv2d`` maps to ``n_channels`` outputs.
     """
     reads = ('height', 'width', 'kernel_size', 'activation')
+    rebuilds_images = True
+
     def __init__(
         self,
         embedding_dim: int,
@@ -478,7 +486,8 @@ def build_decoder(
     Parameters
     ----------
     encoder : str
-        Name of the encoder, a key of :data:`DECODERS`.
+        Name of the encoder of the side. An encoder without an entry in :data:`DECODERS` gets the decoder of
+        ``'mlp'``, with a warning.
     embedding_dim : int
         Embedding dimensionality (output size of the encoder).
     hidden_dim : int
@@ -486,9 +495,8 @@ def build_decoder(
     n_channels : int
         Number of output channels (must match the encoder's input channels).
     window_size : int
-        Sequence length of the reconstructed output. For ``'cnn2d'``, used
-        only as a fallback (assumed square) when ``height``/``width`` are not
-        given.
+        Sequence length of the reconstructed output. The decoder of ``'cnn2d'``
+        reads ``height`` and ``width`` in its place.
     n_layers : int
         Number of decoder layers.
     output_activation : str
@@ -501,8 +509,8 @@ def build_decoder(
         CNN, CNN2D, TCN and transformer decoders, the ones with rectified
         layers.
     height, width : int, optional
-        The spatial layout for ``'cnn2d'``, square from ``window_size`` when
-        unknown.
+        The height and the width of the images that the decoder of ``'cnn2d'``
+        rebuilds.
 
     Returns
     -------
@@ -516,8 +524,7 @@ def build_decoder(
         n_layers=n_layers,
         output_activation=output_activation,
     )
-    decoder = DECODERS.get(encoder)
-    if decoder is None:
+    if encoder not in DECODERS:
         # A custom encoder or a network of torchvision (e.g. 'resnet18') has no
         # dedicated decoder -- fall back to MLP and make that visible, so a
         # user asking for a decoder doesn't silently get one for a different
@@ -529,12 +536,7 @@ def build_decoder(
             + " has no decoder of its own. The decoder of Model(encoder='mlp') serves the reconstruction loss.",
             UserWarning, stacklevel=user_stacklevel()
         )
-        decoder = MLPDecoder
-    if 'height' in decoder.reads and (height is None or width is None):
-        # Caller doesn't know the true (height, width) split -- fall back
-        # to a square spatial layout inferred from window_size (= H*W).
-        side = max(1, int(round(math.sqrt(window_size))))
-        height, width = height or side, width or side
+    decoder = decoder_class(encoder)
     given = dict(window_size=window_size, kernel_size=kernel_size, n_heads=n_heads, dropout=dropout,
                  activation=activation, height=height, width=width)
     return decoder(**common, **{name: given[name] for name in decoder.reads})
@@ -552,3 +554,9 @@ DECODERS = {
     'tcn': TCNDecoder,
     'transformer': TransformerDecoder,
 }
+
+
+def decoder_class(encoder: Optional[str]) -> type:
+    """The class of the decoder of a side whose encoder is ``encoder``: its entry of :data:`DECODERS`, or
+    :class:`MLPDecoder` for an encoder without an entry. A class of the caller has no name (None), so it has none."""
+    return DECODERS.get(encoder, MLPDecoder)

@@ -89,8 +89,8 @@ def _shared(name: str, default: Any, annotation: Any) -> inspect.Parameter:
     return inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=default, annotation=annotation)
 
 
-# The two checks of an estimate, the groups of settings and the settings of the run. Every function takes them, in
-# this order, after the arguments of its quantity.
+# The two checks of an estimate, the groups of settings and the settings of the run. Every function takes them in this
+# order after its own arguments. The functions of MEASUREMENTS take all of them but the two checks.
 SHARED = (
     _shared('rigorous', False, Union[bool, Rigorous]),
     _shared('permutation', False, Union[bool, Permutation]),
@@ -322,7 +322,7 @@ def mi(x: Signal, y: Optional[Signal] = None, *, window_size: Window = None, ste
     lag : number or list, default=0
         Moves ``x`` in time against ``y``. A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares ``x`` with the future
-        of ``y``. A lag counts samples, or seconds with a ``sample_rate`` or a spike signal.
+        of ``y``. With a window a lag is in the unit of time of the window of each signal. Without one it counts rows.
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
@@ -358,7 +358,8 @@ def conditional_mi(x: Signal, y: Optional[Signal] = None, *, given: Signal, wind
     lag : number or list, default=0
         Moves ``x`` in time against ``y`` and ``given``. A number estimates the quantity at that lag, and a list
         estimates it at every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares ``x``
-        with the future of ``y``. A lag counts samples, or seconds with a ``sample_rate`` or a spike signal.
+        with the future of ``y``. With a window a lag is in the unit of time of the window of each signal. Without one
+        it counts rows.
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
@@ -397,11 +398,12 @@ def active_information_storage(x: Signal, *, history_window: Union[int, list], f
         The length of the future window, a whole number of steps of at least 1. 1 is the present. A list runs every
         value, as for ``history_window``.
     stride : int, default=1
-        The distance in samples between consecutive rows of the arrays that the call builds. At 1, every valid
+        The distance between consecutive rows of the arrays that the call builds, in steps of its grid. A step is a
+        sample of a signal or a bin of a spike signal. At 1, every valid
         position becomes a row, and neighbours share all but one of their samples. That is the densest sampling of
         the recording. It overstates the InfoNCE ceiling the most, since the ceiling counts rows without knowing
         how many are near copies. A larger stride thins the rows without changing which quantity is measured. It
-        counts whole samples, because these quantities have no single window length that a fraction such as the
+        counts whole steps, because these quantities have no single window length that a fraction such as the
         ``step_fraction`` of a call could refer to.
 
     Returns
@@ -655,8 +657,8 @@ def mi_rate(x: Signal, y: Signal, *, history_window: Union[int, list], half_wind
         with one network and warns.
     half_window_x : int or list of int
         The half-width of X_all, in steps. The full window spans ``2 * half_window_x + 1`` steps. It has no default,
-        because the answer depends on it as much as on ``history_window``. Either ``history_window`` or
-        ``half_window_x`` may be a list, and the other stays fixed. Both windows change the answer, so a curve that has
+        because the answer depends on it as much as on ``history_window``. A list runs every value, as for
+        ``history_window``. Both windows change the answer, so a curve that has
         flattened along one of them is no evidence on its own. Too narrow a window on X omits signal and reads low.
         Too little conditioning history reads high when the memory of Y comes from what it shares with X, and low
         when Y has private memory that its own past would cancel. Sweep one, fix it past its knee, then sweep the

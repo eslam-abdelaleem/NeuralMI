@@ -2,7 +2,7 @@
 """What a quantity is, declared once, and how its terms combine.
 
 A quantity is estimated from one, two or three terms on the same rows. A term is one estimate
-I(X side; Y side), made by one trained network or by one KSG estimate. Conditional MI is the joint term
+I(X side; Y side), made by one trained network or by an estimator without a network. Conditional MI is the joint term
 I(X,W;Y) minus the term I(W;Y). Interaction information subtracts I(X;Y) as well. Transfer entropy is the
 conditional MI of the future of Y with the past of X, given the past of Y.
 
@@ -507,6 +507,12 @@ def rung(raw: Dict[str, Any], terms, joint: str) -> Dict[str, Any]:
     return out
 
 
+def _gave_no_value(result: Mapping[str, Any]) -> bool:
+    """Whether the task of a term produced no value, as the task of a network that failed to train does."""
+    value = result.get('train_mi')
+    return value is None or (isinstance(value, float) and math.isnan(value))
+
+
 def term_values(results: Sequence[Dict[str, Any]]) -> Tuple[List[float], List[str]]:
     """One term's value in each repeat of a combined quantity, and what the term's network read there.
 
@@ -530,7 +536,7 @@ def term_values(results: Sequence[Dict[str, Any]]) -> Tuple[List[float], List[st
     for result in results:
         value = result.get('train_mi')
         raw = result.get('train_mi_raw')
-        if value is None or (isinstance(value, float) and math.isnan(value)):
+        if _gave_no_value(result):
             values.append(math.nan)
             states.append('failed')
         elif result.get('is_all_negative'):
@@ -557,9 +563,9 @@ def _term_counts(keys_per_repeat, labels) -> str:
 def _refuse_different_rows(terms: Sequence[tuple], n: int, quantity_name: str) -> None:
     """Raise when the terms of one repeat read different rows (:func:`neural_mi.data.rows.same_rows`).
 
-    Each term is trained in a task of its own, which builds its rows from the
-    streams that term reads. A difference of values measured on different rows
-    compares different stretches of the data and has no meaning.
+    Each term is estimated in a task of its own. The tasks build their rows from
+    one plan. This check tests that they did. A difference of values measured on
+    different rows compares different stretches of the data and has no meaning.
     """
     for i in range(n):
         read = [(label, results[i][IDENTITY_KEY]) for label, _, results, _ in terms
@@ -570,11 +576,7 @@ def _refuse_different_rows(terms: Sequence[tuple], n: int, quantity_name: str) -
                     f"{quantity_name or 'A difference of trained terms'}: I({read[0][0]}) and "
                     f"I({label}) read different rows ({describe_rows(read[0][1])}, against "
                     f"{describe_rows(identity)}), so their difference would compare different "
-                    f"stretches of the data and has no value. Each term builds its rows from the "
-                    f"signals it reads. Spike times start the grid at the first spike of those "
-                    f"signals and drop the windows where one of them is silent, and a W with a window "
-                    f"or step of its own is cut on a grid of its own. Bin spike times on one clock and "
-                    f"pass the counts as continuous signals, or give W the window and step of X."
+                    f"stretches of the data and has no value. Every term of a difference reads the rows of one plan."
                 )
 
 
@@ -619,14 +621,24 @@ def combine_terms(terms: Sequence[tuple], *, quantity_name: str = '',
     value = float(np.mean([per_repeat[i] for i in used])) if used else math.nan
     labels = {key: label for label, key, _, _ in terms}
     if warn and len(used) < n:
+        # A term has no value for one of two reasons (term_values). The warning gives the reasons that came up.
+        valueless = [[key for _, key, results, _ in terms if i >= len(results) or _gave_no_value(results[i])]
+                     for i in range(n)]
+        contradicting = [[key for key in failed_keys[i] if key not in valueless[i]] for i in range(n)]
+        reasons = []
+        if any(contradicting):
+            reasons.append(
+                f"The network of a term gave a negative value on its training rows while its held-out value stood "
+                f"clearly above zero ({_term_counts(contradicting, labels)}). The two values contradict each other. "
+                f"The usual causes are too few epochs or samples. Data far from unit scale can also cause it when "
+                f"the encoders do not scale their input.")
+        if any(valueless):
+            reasons.append(f"The network of a term failed to train or gave no value "
+                           f"({_term_counts(valueless, labels)}).")
         warnings.warn(
             f"{quantity_name}: {n - len(used)} of {n} repeats are left out of estimate_mean and estimate_std "
-            f"because a term came out negative on its training rows while its held-out value stood "
-            f"clearly above zero ({_term_counts(failed_keys, labels)}). The two values of that "
-            f"network contradict each other, so its repeat has no value. Those repeats are NaN in "
-            f"result.repeats, where failed_term names the term, and each network's values are in "
-            f"details[config_id]['trainings']. The usual causes are too few epochs or samples. Data far "
-            f"from unit scale can also cause it when the encoders do not scale their input.",
+            f"because a term has no value. {' '.join(reasons)} Those repeats are NaN in result.repeats, where "
+            f"failed_term names the term, and each network's values are in details[config_id]['trainings'].",
             DifferenceWarning, stacklevel=user_stacklevel(),
         )
     if warn and any(nothing_keys[i] for i in used):

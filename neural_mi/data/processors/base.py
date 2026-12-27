@@ -13,7 +13,8 @@ class TemporalWindowDataset(ABC):
     Base class for all temporal window datasets.
 
     Keeps 2 versions of main data
-    1. data_orig: A numpy master matching the original (n_samples, n_channels), assigned in child classes
+    1. data_orig: The data before the windows, assigned in child classes: a numpy array (n_samples, n_channels), or a
+       list with the spike times of each neuron
     2. data: The data moved to windows (n_windows, n_channels, n_values_in_window)
     """
     

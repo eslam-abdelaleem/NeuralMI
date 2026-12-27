@@ -190,8 +190,9 @@ class BaseCritic(nn.Module):
     """
     def __init__(self, max_rows_at_once: int = default_of('max_rows_at_once'),
                  use_variational: bool = default_of('use_variational')):
-        """Store what every critic reads: the pairs that it scores at once in evaluation (``max_rows_at_once``)
-        and whether its embeddings are variational (``use_variational``)."""
+        """Store what every critic reads: the most rows that one of its networks reads at once in evaluation
+        (``max_rows_at_once``) and whether its embeddings are variational (``use_variational``). A row is a sample for
+        an encoder and a pair for a network that scores pairs."""
         super().__init__()
         self.max_rows_at_once = max_rows_at_once
         self.use_variational = use_variational
@@ -205,7 +206,9 @@ class BaseCritic(nn.Module):
         """Start every score at exactly zero (``Model(use_zero_start=True)``), and return whether this critic
         did. A score that starts at zero gives the training no spread of first scores to inherit, so the start
         does not depend on the data's dimension. Each library critic does it in the way its scores allow, and a
-        critic without a way keeps its start."""
+        critic without a way keeps its start. Under ``Model(use_variational=True)`` the training draws around the
+        mean that a network gives (:class:`~neural_mi.models.embeddings.VariationalWrapper`), so the scores of the
+        separable and the concat critic are zero in evaluation only."""
         return False
 
     def _get_embeddings_and_kl(self, x_out: Any, y_out: Any) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:

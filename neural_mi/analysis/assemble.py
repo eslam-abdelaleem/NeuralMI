@@ -337,8 +337,10 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
                   view: Optional[Dict[str, Any]] = None):
     """Combine calls that each ran part of one ``sweep_grid`` into one Results.
 
-    Used when a grid varies a processor parameter: the data are prepared once
-    per processor setting, and each preparation runs the rest of the grid.
+    Used when a grid varies a value that the preparation of the data reads, such
+    as a setting of a signal, the window, the lag or a window of the quantity.
+    The data are prepared once for each combination of these values, and each
+    preparation runs the rest of the grid.
 
     Parameters
     ----------

@@ -1,9 +1,8 @@
 # neural_mi/training/trainer.py
 """Handles the training and evaluation of critic models for MI estimation.
 
-This module provides the `Trainer` class, a comprehensive utility for training
-a critic model, monitoring its performance, implementing early stopping, and
-saving the best-performing model state.
+This module provides the `Trainer` class. It trains a critic model, evaluates it
+after each epoch, stops early and leaves the network of the best epoch loaded.
 """
 import warnings
 import torch
@@ -312,8 +311,9 @@ class Trainer:
     estimate mutual information. It handles data splitting, batching, epoch
     iteration, loss calculation, backpropagation, and model evaluation.
 
-    It also includes features like early stopping based on a smoothed validation
-    MI score, and the ability to save the best model checkpoint.
+    It stops early on a smoothed validation MI score. It keeps copies of the
+    network in memory and leaves the network of the best epoch loaded. The task
+    writes that network to a file (``Output(save_best_model_path=...)``).
     """
     def __init__(self, model: nn.Module, estimator_fn: Callable, optimizer: torch.optim.Optimizer,
                  device: torch.device, use_variational: bool = default_of('use_variational'), mi_weight: float = default_of('mi_weight'),
@@ -439,7 +439,8 @@ class Trainer:
         it leaves out takes the default of the schema, as in a call. ``reference/PARAMETERS.md`` says what each
         setting does. The trainer reads the settings of the split (``split_method``, ``train_fraction``,
         ``n_test_blocks``, ``split_gap_fraction``, ``train_indices`` and ``test_indices``), of the loop
-        (``max_epochs``, ``batch_size``, ``patience``, ``min_improvement_fraction`` and ``use_random_window_offset``), of the evaluation
+        (``max_epochs``, ``batch_size``, ``patience``, ``min_improvement_fraction``, ``max_nan_epochs`` and
+        ``use_random_window_offset``), of the evaluation
         (``max_eval_rows``, ``train_eval_rows``, ``test_eval_rows`` and ``track_train_mi``), of the reported
         epoch (``epoch_selection_method``, ``peak_fraction``, ``curve_smoothing_sigma``, ``curve_median_window`` and the thresholds
         of the curve), of the embeddings (``track_embedding_spectrum``, ``track_embeddings``,

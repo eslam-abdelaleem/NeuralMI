@@ -83,7 +83,7 @@ def run_precision_analysis(
         ``reference/PARAMETERS.md`` lists every setting.
     corruption_levels : list of float
         Corruption levels to sweep over (ascending order recommended).  Each value
-        is applied to the target variable according to *corruption_method*.
+        is applied to *corrupted_signal* according to *corruption_method*.
     corrupted_signal : {'x', 'y', 'both'}
         Which variable to corrupt during the sweep.  Use ``'both'`` to apply
         the same corruption level simultaneously to X and Y (e.g. to measure
@@ -109,8 +109,10 @@ def run_precision_analysis(
     Dict[str, Any]
         A dictionary with the following keys:
 
-        - ``'dataframe'`` : pd.DataFrame with columns ``corruption_level``, ``train_mi`` and
-          ``train_mi_std`` (one row per corruption level).
+        - ``'samples'`` : list with one dict for each evaluation of the network, with its ``corruption_level``, its
+          ``mi`` (float, nats) and, for ``'noise'``, its ``noise_sample``.
+        - ``'dataframe'`` : pd.DataFrame with columns ``corruption_level``, ``train_mi``, ``train_mi_std`` and
+          ``test_eval_rows`` (one row per corruption level).
         - ``'details'`` : dict containing:
 
           - ``'baseline_mi'``: MI at zero corruption (float, nats).

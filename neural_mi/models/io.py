@@ -244,7 +244,8 @@ def extract_embeddings(
     embeddings_x : np.ndarray
         Shape ``(n_samples, embedding_dim)``.
     embeddings_y : np.ndarray
-        Shape ``(n_samples, embedding_dim)``.
+        Shape ``(n_samples, embedding_dim)``, or ``(n_samples, embedding_dim_y)``
+        for a network that was trained with ``Model(embedding_dim_y=...)``.
 
     Examples
     --------

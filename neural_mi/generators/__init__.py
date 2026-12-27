@@ -34,7 +34,7 @@ there is nothing in this package that fails to provide one.
   and observes it through a smooth nonlinear projection. The projection is
   smooth enough to be near information-preserving in practice, so the ``mi``
   argument is usable as the target. Strictly it is an upper bound, since a
-  noisy projection can only discard information.
+  function of the latents can only discard information.
 
 **Exact lag**
 

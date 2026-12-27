@@ -44,12 +44,6 @@ class TestBuildDecoderDispatch:
         out = d(torch.randn(3, 4))
         assert out.shape == (3, 1, 8, 8)
 
-    def test_cnn2d_falls_back_to_square_shape_when_height_width_missing(self):
-        d = _build('cnn2d', embedding_dim=4, hidden_dim=8, n_channels=1,
-                          window_size=16, n_layers=2)
-        out = d(torch.randn(3, 4))
-        assert out.shape == (3, 1, 4, 4)
-
     def test_unknown_encoder_falls_back_to_mlp_and_says_so(self):
         with pytest.warns(UserWarning, match="has no decoder of its own") as rec:
             d = _build('some_unregistered_model', embedding_dim=4, hidden_dim=8,
@@ -74,7 +68,8 @@ class TestBuildDecoderDispatch:
 
     @pytest.mark.parametrize('name', DECODERS)
     def test_dedicated_decoders_do_not_fall_back(self, name, recwarn):
-        decoder = _build(name, embedding_dim=4, hidden_dim=8, n_channels=2, window_size=16, n_layers=1)
+        decoder = _build(name, embedding_dim=4, hidden_dim=8, n_channels=2, window_size=16, n_layers=1, height=4,
+                         width=4)
         assert type(decoder) is DECODERS[name]
         assert not [w for w in recwarn if "has no decoder of its own" in str(w.message)]
 
@@ -99,14 +94,34 @@ def test_each_decoder_learns_to_rebuild_the_rows(name):
     assert error(5e-3) < 0.3
 
 
+def test_a_linear_encoder_beside_a_decoder_leaves_the_activation_to_the_decoder():
+    """An encoder without a hidden layer has no activation, but its decoder has one. The call reads
+    Model(activation=...) there, so no warning calls it ignored and a grid can vary it."""
+    x = np.random.default_rng(0).standard_normal((300, 3)).astype(np.float32)
+
+    def run(sweep_grid=None, **settings):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = nmi.mi(x, x[:, ::-1].copy(), model=Model(n_layers=0, embedding_dim=4, **settings), seed=0,
+                            training=Training(max_epochs=2, batch_size=64), show_progress=False, sweep_grid=sweep_grid)
+        return result, [str(w.message) for w in caught if 'no effect' in str(w.message)]
+    result, said = run(use_decoder=True, activation='tanh')
+    assert not said and result.get('decoder_recon_loss') != run(use_decoder=True)[0].get('decoder_recon_loss')
+    result, _ = run({'activation': ['relu', 'tanh']}, use_decoder=True)
+    assert result.repeats['decoder_recon_loss'].nunique() == 2
+    _, [said] = run(activation='tanh')
+    assert 'Model(activation=...)' in said
+
+
 def test_a_critic_without_an_embedding_of_each_side_refuses_a_decoder():
     """The concat critic scores the pair without embedding either side, so a decoder has nothing to
-    rebuild a side from."""
+    rebuild a side from. No decoder reads the encoder either, so the warning still calls it ignored."""
     rng = np.random.default_rng(0)
     x = rng.standard_normal((200, 3)).astype(np.float32)
-    with pytest.raises(ValueError, match="needs the embedding of each side from the critic"):
+    with (pytest.warns(UserWarning, match=r"are ignored: Model\(encoder=\.\.\.\) and Model\(embedding_dim=\.\.\.\)"),
+          pytest.raises(ValueError, match="needs the embedding of each side from the critic")):
         nmi.mi(x, x + rng.standard_normal((200, 3)).astype(np.float32),
-               model=Model(critic='concat', use_decoder=True, embedding_dim=4, hidden_dim=8),
+               model=Model(critic='concat', use_decoder=True, encoder='cnn', embedding_dim=4, hidden_dim=8),
                training=Training(max_epochs=1, batch_size=32), show_progress=False, seed=0)
 
 

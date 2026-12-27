@@ -36,7 +36,7 @@ from neural_mi.messages import logger, signal_name, user_stacklevel, warn_ignore
 from neural_mi.places import listed_as, wrong_value
 from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import encoder_class
-from neural_mi.models.factory import library_encoders
+from neural_mi.models.factory import image_decoders, library_encoders
 from neural_mi.training.epochs import held_out_falls_short
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import ensure_cpu
@@ -78,7 +78,7 @@ def _is_auto(value) -> bool:
 def _warn_if_near_ceiling(fits: List[Dict[str, Any]], warn_ceiling_fraction_above: float,
                           settings: Optional[Dict[str, Any]]) -> None:
     """Warn when the reference fits' held-out MI is close to its evaluation ceiling. The threshold is
-    ``Evaluation(warn_ceiling_fraction_above=...)``, which every call reads.
+    ``Evaluation(warn_ceiling_fraction_above=...)``.
 
     The ceiling is the trainer's: the log of the held-out rows in one block of the evaluation, which is
     smaller than the log of all the held-out rows when they are scored in several blocks. An estimator that can
@@ -295,13 +295,15 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
     elif channel_split_method == 'column_interleaved':
         x_a, x_b = x_data[:, :, :, 0::2], x_data[:, :, :, 1::2]
     else:  # diagonal or antidiagonal: triangular pixel masks
+        triangles = (f"{by} splits each image into two triangles of pixels. A triangle has no rectangular shape "
+                     f"(N, C, H, W), but")
         for name, encoder in library_encoders(params).values():
             if getattr(encoder_class(encoder), 'needs_rectangular_input', False):
-                raise ValueError(
-                    f"{by} splits each image into two triangles of pixels. A triangle has no rectangular shape "
-                    f"(N, C, H, W), but Model({name}='{encoder}') needs one. Model({name}='mlp') reads the "
-                    f"triangles."
-                )
+                raise ValueError(f"{triangles} Model({name}='{encoder}') needs one. Model({name}='mlp') reads the "
+                                 f"triangles.")
+        for name, encoder in image_decoders(params).values():
+            raise ValueError(f"{triangles} the decoder of Model({name}='{encoder}') needs one. The decoder of "
+                             f"Model({name}='mlp') rebuilds the triangles.")
         rows = torch.arange(H, device=x_data.device).unsqueeze(1)
         cols = torch.arange(W, device=x_data.device).unsqueeze(0)
         if channel_split_method == 'diagonal':
@@ -834,12 +836,14 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
 
 
 def check_dimensionality_settings(call) -> None:
-    """A Y-side encoder, reported. The type, the bounds, the words and the items of each setting come from its
-    declaration (analysis/analyses.py, ANALYSES), and the check of the values of a call reads them
-    (``validation.check_values``)."""
-    # The two sides of dimensionality() are two halves of one recording. An
-    # encoder that differs between them is allowed and reported, because
-    # it is usually unintended.
+    """An encoder of its own for the second half of one recording, reported. The type, the bounds, the words and the
+    items of each setting come from its declaration (analysis/analyses.py, ANALYSES), and the check of the values of a
+    call reads them (``validation.check_values``)."""
+    # Without a signal Y the two sides are two halves of one recording. An encoder that differs between them is
+    # allowed and reported, because it is usually unintended. With Y the two sides are two signals, and each can have
+    # an encoder of its own, as in mi().
+    if call.data('y') is not None:
+        return
     _bp = call.settings
     _y_side = [k for k in ('encoder_y', 'custom_encoder_y',
                            'hidden_dim_y', 'n_layers_y', 'embedding_dim_y')
@@ -912,15 +916,16 @@ def produce_dimensionality(plan, settings, grid, *, ctx, to_bits):
 def networks_per_estimate(settings: Mapping[str, Any], has_y: bool, n_channels: int) -> Tuple[int, bool]:
     """The networks that one estimate of dimensionality() trains, and whether that number is exact: ``n_restarts``
     networks at the reference dimension and at every value of ``embedding_dims`` of every split (:func:`n_splits`).
-    With ``embedding_dims='auto'`` the grid comes from the reference fit, so the number is then a lower bound.
-    ``settings`` are the resolved settings of the analysis (analysis.analyses.networks_of). ``has_y`` says that the
-    call has a signal Y, and ``n_channels`` gives the channels of X."""
+    With ``embedding_dims='auto'`` the grid comes from the reference fit. With ``reference_dim='auto'`` the reference
+    can be fitted a second time. The number is a lower bound in both cases. ``settings`` are the resolved settings of
+    the analysis (analysis.analyses.networks_of). ``has_y`` says that the call has a signal Y, and ``n_channels``
+    gives the channels of X."""
     dims = settings['embedding_dims']
     # 'auto' leaves the grid to the reference fit.
     dims = None if dims is None or isinstance(dims, str) else dims
     count = (settings['n_restarts'] * (1 + (len(dims) if dims is not None else 0))
              * n_splits(settings, has_y, n_channels))
-    return count, dims is not None
+    return count, dims is not None and not _is_auto(settings['reference_dim'])
 
 
 def prepare_dimensionality(call) -> Dict[str, Any]:

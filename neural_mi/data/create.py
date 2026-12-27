@@ -138,11 +138,13 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
                         'w': nmi.Categorical(labels, timestamps=pos_t)}, window_size=1.0)
 
     Every signal lands on one grid, and a window survives only where all of them have data. The rows are those of
-    the row plan of an estimate (:class:`~neural_mi.data.plan.RowPlan`) with the default of every group. Signals on
-    a regular clock that start together are cut by sample number. Every other set of signals is placed on one grid
-    in time. The default call moves its windows (``use_random_window_offset=True``), so its plan keeps one step at
-    the end of the recording for the offsets. A call with other settings of its rows can build other rows, such as
-    one window more under ``Training(use_random_window_offset=False)``.
+    the row plan of an estimate (:class:`~neural_mi.data.plan.RowPlan`) with the default of every group. The plan
+    cuts signals on regular clocks that start and step together by sample number. It places every other set of
+    signals on one grid in time, and also a set in which one signal needs that grid
+    (:attr:`~neural_mi.data.plan.RowPlan.route`). The default call moves its windows
+    (``use_random_window_offset=True``) where a step leaves an offset other than 0, so such a plan keeps one step at
+    the end of the recording for the offsets. A call with other settings of its rows can build other rows, such as one
+    window more under ``Training(use_random_window_offset=False)``.
 
     Parameters
     ----------

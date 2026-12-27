@@ -327,8 +327,9 @@ def plot_sweep_heatmap(dataframe: pd.DataFrame, param_x: str, param_y: str,
         Whether to call ``plt.show()`` at the end. Defaults to ``True``.
     **kwargs
         ``cmap``, ``fmt`` and ``annot`` set the colour map, the format of the
-        values and whether the values are written. Other keyword arguments go
-        to :meth:`matplotlib.axes.Axes.pcolormesh`, as ``vmin`` and ``vmax`` do.
+        values and whether the values are written. ``figsize`` is the size of
+        the new figure. Other keyword arguments go to
+        :meth:`matplotlib.axes.Axes.pcolormesh`, as ``vmin`` and ``vmax`` do.
 
     Returns
     -------
@@ -386,7 +387,7 @@ def plot_sweep_bar(dataframe: pd.DataFrame, param_cols: list, mean_col: str = 'e
     """Plots a 3-or-more-parameter sweep as a bar chart over parameter combinations.
 
     Each bar is one combination of ``param_cols``, labelled on the x-axis as
-    ``"p1=v1, p2=v2, ..."`` and coloured by ``mean_col`` with error bars from
+    ``"p1=v1, p2=v2, ..."``. Its height is ``mean_col`` and its error bar is
     ``std_col``. Intended for sweeps with too many swept parameters for a
     heatmap (which only has two axes); see :func:`plot_sweep_heatmap` for the
     2-parameter case.
@@ -410,7 +411,8 @@ def plot_sweep_bar(dataframe: pd.DataFrame, param_cols: list, mean_col: str = 'e
     show : bool, optional
         Whether to call ``plt.show()`` at the end. Defaults to ``True``.
     **kwargs
-        Additional keyword arguments forwarded to ``ax.bar``.
+        ``figsize`` is the size of the new figure and ``color`` the colour of
+        every bar. Other keyword arguments go to ``ax.bar``.
 
     Returns
     -------

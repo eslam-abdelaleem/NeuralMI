@@ -192,8 +192,9 @@ def warn_about_curve(diagnosis: str, plateau_start: int, reach: Optional[int], m
     batch (``split.too_few_held_out``), and each message then names it. For an estimator with ``log_n_ceiling`` the
     message also names the ceiling that so few rows give. ``values`` are the reported
     estimate, the measured one and the held-out value of the network at the chosen epoch, in ``units``. The
-    'not_resolved' and 'flat_top' messages state them. ``band`` is the band's first and last epoch and the estimate
-    at each, in ``units`` (:func:`top_band`). ``ran_to_limit`` is whether training ran to ``max_epochs``. More
+    'not_resolved' message states all of them and the 'flat_top' message the measured one. ``band`` is the band's
+    first and last epoch and the estimate at each, in ``units`` (:func:`top_band`). ``ran_to_limit`` is whether
+    training ran to ``max_epochs``. More
     epochs are suggested only then, since a run that stopped earlier had stopped improving. Each message names
     the settings that determined its diagnosis."""
     ceiling = f" and its ceiling of log({held_out}) low" if log_n_ceiling else ""

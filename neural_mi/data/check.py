@@ -262,9 +262,9 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                     f"values are one repeated value, as in padded or sparse rows such as spike rows built by "
                     f"hand. The encoder scales each channel to unit scale. That moves the repeated value away from "
                     f"0 and raises a channel that is quiet because it carries little to the level of the others. "
-                    f"The rows of a record of spikes (nmi.Spikes) are divided by one number for the whole signal "
-                    f"instead, so the padding stays at 0 and quiet neurons stay quiet. Model(use_input_scaling=False) "
-                    f"leaves the rows as they are.",
+                    f"The rows of a record of spikes (nmi.Spikes) take one scale for the whole signal instead, so "
+                    f"quiet neurons stay quiet. Rows of spike times are not centred, so their padding stays at 0. "
+                    f"Model(use_input_scaling=False) leaves the rows as they are.",
                     UserWarning, stacklevel=user_stacklevel())
             heavy = live_index[(ratio > warn_heavy_tail_above) & np.isfinite(ratio) & (tied <= warn_constant_fraction_above)].tolist()
             if heavy and (direct is None or direct.divides_by_deviation or direct.reads_covariance):

@@ -27,9 +27,8 @@ class InsufficientDataError(NeuralMIError, ValueError):
 class TrainingError(NeuralMIError):
     """Exception raised for critical errors that occur during model training.
 
-    This exception is used to signal that the training process has failed
-    and cannot continue, for example, if no valid model checkpoint could be
-    created.
+    The training of a network cannot continue, for example because its held-out
+    MI was NaN for ``Training(max_nan_epochs=...)`` epochs in a row.
     """
     pass
 
@@ -52,7 +51,7 @@ class DifferenceWarning(UserWarning):
     Raised for a conditional MI or transfer entropy that came out negative, for
     interaction information whose components are in an impossible order, for a
     combined value with a large error-amplification factor, for repeats that are
-    left out because a term contradicts itself and for a term that learned
+    left out because a term has no value and for a term that learned
     nothing and enters as 0. Filter it with
     ``warnings.filterwarnings('ignore', category=nmi.DifferenceWarning)``.
     """

@@ -48,7 +48,7 @@ from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import (call_verbosity, function_name, logger, signal_name, signal_words,
                                 user_stacklevel)
 from neural_mi.models.embeddings import ENCODERS, encoder_class
-from neural_mi.models.factory import SIDE_ENCODER_SETTINGS, check_custom_critic, library_encoders
+from neural_mi.models.factory import SIDE_ENCODER_SETTINGS, check_custom_critic, image_decoders, library_encoders
 from neural_mi.training.epochs import check_custom_smoothing
 from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
 from neural_mi.places import WINDOW_KEYS, check_value, empty_list, listed_as, plain, read_as, wrong_value
@@ -67,8 +67,8 @@ from neural_mi.validation import (ENCODER_CHOICES, LOSS_SETTINGS, PROCESSOR_KEYS
 
 
 def _preparation_grid(sweep_grid: Optional[dict], streams: dict, quantity_keys=()) -> dict:
-    """The keys of `sweep_grid` that need one preparation of the data each: the window, the settings of a signal
-    and the settings that the preparation itself reads (defaults.PREPARATION_SETTINGS).
+    """The keys of `sweep_grid` that need one preparation of the data each: the window, the settings of a signal, the
+    settings that the preparation itself reads (defaults.PREPARATION_SETTINGS), the windows of the quantity and the lag.
 
     Raises when the grid varies a setting that no signal of the call reads.
     """
@@ -141,9 +141,9 @@ def _announce_call(call: 'Call') -> None:
     elif count > call.warn_networks_above:
         warnings.warn(
             f"This call trains {trained}, more than {call.function}(warn_networks_above={call.warn_networks_above}). The number "
-            f"multiplies the configurations and repeats, the lags or pairs, the terms of the quantity, the rungs of "
-            f"the gamma ladder and the runs of a permutation test. The call runs as asked. A larger "
-            f"warn_networks_above leaves out this warning.",
+            f"grows with the configurations and repeats, the lags or pairs, the terms of the quantity, the rungs of "
+            f"the gamma ladder, the directions of transfer entropy and the trials of a permutation test. The call "
+            f"runs as asked. A larger warn_networks_above leaves out this warning.",
             UserWarning, stacklevel=user_stacklevel(),
         )
     else:
@@ -152,8 +152,12 @@ def _announce_call(call: 'Call') -> None:
         n_permutations, below = call.permutation['n_permutations'], call.permutation['warn_permutations_below']
         across = (f" with all {n_configs} configurations of sweep_grid"
                   if n_configs > 1 else "")
-        cost = (f"Each permutation reruns the whole call{across}. The test costs "
-                f"{n_permutations} times the call itself.")
+        # A trial estimates one direction of transfer entropy (permutation.permutation_nulls).
+        reruns, estimate = "the whole call", "the call itself"
+        if call.quantity_parameters.get('both_directions'):
+            reruns = f"the direction from {signal_name('x')} to {signal_name('y')}"
+            estimate = "the estimate of this direction"
+        cost = f"Each permutation reruns {reruns}{across}. The test costs {n_permutations} times {estimate}."
         if n_permutations < below:
             warnings.warn(
                 f"With Permutation(n_permutations={n_permutations}) the smallest p-value the permutation "
@@ -696,9 +700,9 @@ def run(
     lag : number or list, default=0
         Moves X in time against the other streams. A number estimates the
         quantity at that lag, and a list estimates it at every lag of the
-        list, as ``sweep_grid={'lag': [...]}`` does. A lag counts samples, or
-        seconds with a ``sample_rate`` or a spike stream. A function over time
-        counts its lag in the steps of its grid.
+        list, as ``sweep_grid={'lag': [...]}`` does. With a window a lag is in
+        the unit of time of the window of each signal. Without one it counts
+        rows. A function over time counts its lag in the steps of its grid.
     equalize_rows : bool, default=False
         Every point of a grid that changes the number of rows, such as a list
         of lags or of window sizes, keeps as many rows as the point with the
@@ -909,8 +913,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         settings.update(data_check_settings(preprocessing))
     own = {name: value for name, value in (analysis_settings or {}).items() if name in spec.settings}
     # Every value of the call against its entry, before the checks that read the values of settings and before any
-    # work. Only the checks of pairwise, of a custom critic, of the transforms and of the form of the grid come
-    # first. They read no value that this check reads.
+    # work. Only the checks of pairwise, of a custom critic, of a custom smoothing function, of the transforms and of
+    # the form of the grid come first. They read no value that this check reads.
     check_values(settings=settings, grid=grid, analysis=analysis, own=own,
                  rigorous=correction.settings() if correction is not None else None,
                  permutation=permutation.settings() if permutation is not None else None,
@@ -1184,36 +1188,45 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
     DataValidator(x_data, y_data, processor_of['x'], processor_of['y'], names=(first, 'y'), others=others,
                   over_time=offsets).validate()
     # Checked per signal, since the two sides can name different encoders and each signal is read through its own
-    # processor. Each signal is checked against the encoder of the library that embeds it (library_encoders), in
-    # every configuration that a grid over the critic or over an encoder gives. The encoder of X also embeds the
-    # third signal of a quantity of three signals. Without a signal Y, the Y side reads rows that the analysis cuts
-    # out of X. A quantity defined by time offsets builds its rows from raw (n_samples, n_channels) series. That is
-    # the shape that it expects.
+    # processor. Each signal is checked against the encoder of the library that embeds it (library_encoders) and
+    # against the decoder of images that rebuilds it (image_decoders), in every configuration that a grid over the
+    # critic, over an encoder or over use_decoder gives. The encoder of X also embeds the third signal of a quantity
+    # of three signals, and the decoder of X rebuilds it. Without a signal Y, the Y side reads rows that the analysis
+    # cuts out of X.
     data_of = {'x': x_data, 'y': y_data, 'w': w_data}
     sides, third = [], []
-    for params in grid_settings(settings, grid, SIDE_ENCODER_SETTINGS):
-        for own, (name, encoder) in library_encoders(params).items():
-            stream = 'x' if y_data is None else own
-            side = (name, encoder, own, stream, data_of[stream])
-            if side not in sides:
-                sides.append(side)
-            side = (name, encoder, own, 'w', w_data)
-            if own == 'x' and reads_w and w_data is not None and side not in third:
-                third.append(side)
-    for name, encoder, own, stream, side_data in sides + third:
-        # An encoder that reads only images takes rows of four axes. The call passes such rows as they are.
-        if (getattr(encoder_class(encoder) if isinstance(encoder, str) else None, 'needs_image', False)
-                and not offsets and (processor_of[stream] is not None or getattr(side_data, 'ndim', 4) != 4)):
-            have = ("windows of shape (samples, channels, window)" if processor_of[stream] is not None
-                    else f"of the shape {tuple(side_data.shape)}")
+    for params in grid_settings(settings, grid, (*SIDE_ENCODER_SETTINGS, 'use_decoder')):
+        for decodes, encoders in ((False, library_encoders(params)), (True, image_decoders(params))):
+            for own, (name, encoder) in encoders.items():
+                stream = 'x' if y_data is None else own
+                side = (name, encoder, own, decodes, stream, data_of[stream])
+                if side not in sides:
+                    sides.append(side)
+                side = (name, encoder, own, decodes, 'w', w_data)
+                if own == 'x' and reads_w and w_data is not None and side not in third:
+                    third.append(side)
+    for name, encoder, own, decodes, stream, side_data in sides + third:
+        # An encoder that reads only images takes rows of four axes. The call passes such rows as they are. A quantity
+        # defined by time offsets builds windows from each signal, so it has no such rows.
+        images = decodes or getattr(encoder_class(encoder), 'needs_image', False)
+        if images and (offsets or processor_of[stream] is not None or getattr(side_data, 'ndim', 4) != 4):
+            windows = "windows of shape (samples, channels, window)"
+            if offsets:
+                have = (f"{named(call.analysis, call.function)} builds the rows of {signal_name(stream)} as {windows}. "
+                        f"Choose")
+            else:
+                shape = windows if processor_of[stream] is not None else f"of the shape {tuple(side_data.shape)}"
+                have = (f"The rows of {signal_name(stream)} are {shape}. Pass the images as they are, without a "
+                        f"window, or choose")
             raise ValueError(
-                f"Model({name}='{encoder}') reads images, rows of shape (samples, channels, height, width). The rows "
-                f"of {signal_name(stream)} are {have}. Pass the images as they are, without a window, or choose an "
-                f"encoder for rows of their shape, such as Model({'encoder' if own == 'x' else 'encoder_y'}='mlp')."
+                f"{'The decoder of ' if decodes else ''}Model({name}='{encoder}') {'rebuilds' if decodes else 'reads'} "
+                f"images, rows of shape (samples, channels, height, width). {have} an encoder for rows of their shape, "
+                f"such as Model({'encoder' if own == 'x' else 'encoder_y'}='mlp')."
             )
         # The time axis of Y is checked for a Y side that names its encoder. The time axis of the third signal is
-        # not checked, as the time axis of a signal Y is not checked under the encoder of X.
-        if stream == 'w' or (stream == 'y' and name == 'encoder'):
+        # not checked, as the time axis of a signal Y is not checked under the encoder of X. A decoder rebuilds rows
+        # without a time axis as windows of one sample.
+        if decodes or stream == 'w' or (stream == 'y' and name == 'encoder'):
             continue
         side_time_dim = hasattr(side_data, 'ndim') and side_data.ndim == 3
         if (processor_of[stream] is None and getattr(ENCODERS.get(str(encoder)), 'needs_time_axis', False)

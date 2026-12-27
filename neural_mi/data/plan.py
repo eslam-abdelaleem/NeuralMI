@@ -17,9 +17,10 @@ categorical, with a ``sample_rate``, regular time stamps or neither) that
 start together and step together are windowed by sample number, each in its
 own samples, and every full window is a row. Any other plan (a spike stream,
 an irregular clock, clocks that start apart, streams whose whole-sample steps
-differ in time) puts every stream on one grid in time, which starts at the
-latest start among the streams and ends at the earliest end, and keeps a
-window only where every stream is valid. ``drop_empty_windows``, on by
+differ in time, a stream with an interpolation, labels read at their time
+stamps or with a window shorter than one of their periods) puts every stream
+on one grid in time, which starts at the latest start among the streams and
+ends at the earliest end, and keeps a window only where every stream is valid. ``drop_empty_windows``, on by
 default, makes a silent spike window invalid, so the rows are then the windows
 where every spike stream fired.
 
@@ -582,7 +583,9 @@ class RowPlan:
     @property
     def route(self) -> str:
         """``'rows'`` for rows built already, ``'unfold'`` for streams on a regular clock that start
-        together and step together, ``'grid'`` for everything else. A chunk keeps the route of the
+        together and step together, ``'grid'`` for everything else. A stream with an interpolation, labels
+        read at their time stamps and labels with a window shorter than one of their periods need the grid in
+        time, so a plan with one of them takes it on a regular clock as well. A chunk keeps the route of the
         plan it was cut from, which its ``periods`` or its ``times`` record."""
         kinds = {s.processor for s in self.streams.values()}
         if kinds == {None}:

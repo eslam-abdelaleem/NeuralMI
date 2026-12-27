@@ -4,6 +4,9 @@
 under its own seed with the sizes and settings it names, as
 ``custom_encoder`` works. Every repeat and every term of a difference
 therefore trains a critic of its own. An object is refused.
+
+The library builds the decoders of ``Model(use_decoder=True)`` beside such a
+critic, so a setting that a decoder reads has an effect and a grid can vary it.
 """
 import warnings
 
@@ -151,6 +154,56 @@ def test_a_decoder_needs_the_embedding_of_each_side():
 
     result, _ = _run(x, y, model=nmi.Model(custom_critic=six_wide, use_decoder=True), seed=0)
     assert np.isfinite(result.estimate)
+
+
+_WITH_DECODERS = dict(custom_critic=WithEmbeddings, use_decoder=True, hidden_dim=16, n_layers=1)
+
+
+@pytest.mark.parametrize('settings', [
+    {'encoder': 'cnn'}, {'encoder_y': 'cnn'}, {'hidden_dim': 8}, {'hidden_dim_y': 8}, {'n_layers': 2},
+    {'n_layers_y': 2}, {'activation': 'tanh'}, {'reconstruction_weight': 0.5},
+    {'decoder_output_activation_x': 'sigmoid'}, {'decoder_output_activation_y': 'sigmoid'}],
+    ids=lambda settings: next(iter(settings)))
+def test_the_decoders_read_their_settings_beside_a_critic_of_the_caller(settings):
+    """The decoder of a side follows the encoder that the settings name for the side. Each setting of a decoder
+    changes the reconstruction, and no warning calls it ignored."""
+    x, y = _data()
+    before, messages = _run(x, y, model=nmi.Model(**_WITH_DECODERS), seed=0)
+    after, more = _run(x, y, model=nmi.Model(**{**_WITH_DECODERS, **settings}), seed=0)
+    assert not [m for m in messages + more if 'no effect' in m]
+    assert np.isfinite(after.get('decoder_recon_loss'))
+    assert after.get('decoder_recon_loss') != before.get('decoder_recon_loss')
+
+
+def test_a_setting_that_no_decoder_reads_is_named_beside_a_critic_of_the_caller():
+    """The decoder of an MLP has no kernel and no dropout. The decoder of a CNN has a kernel. A setting of the
+    decoders without a decoder has no effect, and the warning gives the setting that builds them."""
+    x, y = _data()
+    set_too = dict(activation='tanh', kernel_size=5, dropout=0.2)
+    _, messages = _run(x, y, model=nmi.Model(**_WITH_DECODERS, **set_too), seed=0)
+    [said] = [m for m in messages if 'no effect' in m]
+    assert 'Model(dropout=...) and Model(kernel_size=...) (Model(custom_critic=...) builds the critic' in said
+    _, messages = _run(x, y, model=nmi.Model(**_WITH_DECODERS, **set_too, encoder='cnn'), seed=0)
+    [said] = [m for m in messages if 'no effect' in m]
+    assert 'Model(dropout=...) (Model(custom_critic=...) builds the critic' in said and 'kernel_size' not in said
+    _, messages = _run(x, y, model=nmi.Model(custom_critic=WithEmbeddings, reconstruction_weight=0.5), seed=0)
+    assert any('Model(reconstruction_weight=...) (Model(use_decoder=True) only)' in m for m in messages)
+
+
+@pytest.mark.parametrize('grid', [
+    {'use_decoder': [False, True]}, {'encoder': ['mlp', 'cnn']}, {'hidden_dim': [4, 8]},
+    {'activation': ['relu', 'tanh']}, {'reconstruction_weight': [0.1, 0.5]}], ids=lambda grid: next(iter(grid)))
+def test_a_grid_over_a_setting_of_the_decoders_runs_beside_a_critic_of_the_caller(grid):
+    x, y = _data()
+    result, _ = _run(x, y, model=nmi.Model(**_WITH_DECODERS), sweep_grid=grid, seed=0)
+    first, second = result.repeats['decoder_recon_loss']
+    assert np.isfinite(second) and first != second
+
+
+def test_a_grid_over_a_setting_that_no_decoder_reads_stops_beside_a_critic_of_the_caller():
+    x, y = _data()
+    with pytest.raises(ValueError, match="sweep_grid varies 'kernel_size', but nothing in this call reads"):
+        _run(x, y, model=nmi.Model(**_WITH_DECODERS), sweep_grid={'kernel_size': [3, 5]}, seed=0)
 
 
 def test_input_scaling_the_recipe_does_not_take_leaves_the_scale_check_on():

@@ -649,6 +649,22 @@ def test_an_embedding_dim_set_on_the_model_is_reported_as_ignored():
         nmi.dimensionality(x, y, seed=0, **settings)
 
 
+def test_an_encoder_of_its_own_for_y_is_reported_for_two_halves_of_one_recording_only():
+    """Without ``y`` the second side is a half of X, and an encoder of its own for it is usually unintended. With
+    ``y`` the two sides are two signals, as in mi()."""
+    x, y = _data()
+    settings = dict(SMALL, model=nmi.Model(hidden_dim=16, hidden_dim_y=8, use_shared_encoder=False), seed=0)
+
+    def said(*signals):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            nmi.dimensionality(*signals, **settings)
+        return [str(w.message) for w in caught if 'two halves of the same recording' in str(w.message)]
+    [message] = said(x)
+    assert message.startswith('Model(hidden_dim_y=...) was set for dimensionality().')
+    assert said(x, y) == []
+
+
 @pytest.mark.parametrize('settings, match', [
     (dict(n_restarts=0), r'dimensionality\(n_restarts=...\) must be a whole number of at least 1. It is 0.'),
     (dict(n_channel_splits=0), r'dimensionality\(n_channel_splits=...\) must be a whole number of at least 1 or None. '

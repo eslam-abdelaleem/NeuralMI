@@ -92,7 +92,7 @@ def gaussian_mi(x, y, ridge_fraction: float = default_of('ridge_fraction'),
 
     ``0.5 * (log det C_X + log det C_Y - log det C_XY)``, where ``C`` is the correlation matrix of the flattened
     rows with the ridge ``ridge_fraction`` on its diagonal. ``seed`` is unused, since the value has no random part.
-    The task passes it to every estimator.
+    The task passes it to every estimator without a network.
     """
     check_options('gaussian_mi', ridge_fraction=ridge_fraction,
                   warn_rows_per_dimension_below=warn_rows_per_dimension_below)

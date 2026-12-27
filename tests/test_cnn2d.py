@@ -384,6 +384,22 @@ class _Scores(torch.nn.Module):
         return self.f(x.flatten(1)) @ self.g(y.flatten(1)).T, torch.tensor(0.0)
 
 
+class _Embeds(_Scores):
+    """The critic above, giving the embedding of each side that a decoder rebuilds the side from. The X of a joint
+    term is a pair of parts."""
+
+    def __init__(self, input_dim_x, input_dim_y):
+        super().__init__(sum(input_dim_x) if isinstance(input_dim_x, tuple) else input_dim_x, input_dim_y)
+
+    def get_embeddings(self, x, y):
+        parts = x if isinstance(x, (tuple, list)) else (x,)
+        return self.f(torch.cat([part.flatten(1) for part in parts], dim=1)), self.g(y.flatten(1))
+
+    def forward(self, x, y):
+        zx, zy = self.get_embeddings(x, y)
+        return zx @ zy.T, torch.tensor(0.0)
+
+
 class TestTheEncoderOfEachSide:
     """A call checks the rows of each side against the encoder of the library that embeds the side
     (models.factory.library_encoders). An encoder that the call does not build stops no call."""
@@ -560,9 +576,115 @@ class TestTheEncoderOfEachSide:
         assert np.isfinite(result.estimate)
         assert not any('received 4-D input' in str(w.message) for w in caught)
 
+    def _rebuilt(self, x, y, **model):
+        return self._mi(x, y, custom_critic=_Embeds, use_decoder=True, **model)
+
+    def test_a_decoder_of_images_refuses_other_rows_on_each_side(self):
+        """The library builds the decoders of a critic of the caller, and the decoder of a side follows the encoder
+        that the settings name for the side. The message names the signal and the setting of its side."""
+        import neural_mi as nmi
+        with pytest.raises(ValueError, match=r"The decoder of Model\(encoder='cnn2d'\) rebuilds images, rows of shape "
+                                             r"\(samples, channels, height, width\). The rows of `x` are of the shape "
+                                             r"\(120, 3\).* such as Model\(encoder='mlp'\)"):
+            self._rebuilt(self.ROWS, self.IMAGE, encoder='cnn2d')
+        with pytest.raises(ValueError, match=r"Model\(encoder='cnn2d'\) rebuilds images.* The rows of `y` are of the "
+                                             r"shape \(120, 3\).* such as Model\(encoder_y='mlp'\)"):
+            self._rebuilt(self.IMAGE, self.ROWS, encoder='cnn2d')
+        with pytest.raises(ValueError, match=r"Model\(encoder_y='cnn2d'\) rebuilds images.* The rows of `y` are"):
+            self._rebuilt(self.IMAGE, self.ROWS, encoder_y='cnn2d')
+        with pytest.raises(ValueError, match=r"The rows of `given` are of the shape \(120, 3\)"):
+            self._of_three(nmi.conditional_mi, self.IMAGE, self.IMAGE, given=self.ROWS, encoder='cnn2d',
+                           custom_critic=_Embeds, use_decoder=True)
+        with pytest.raises(ValueError, match=r"The rows of `x` are windows of shape \(samples, channels, window\)"):
+            nmi.mi(self.ROWS, self.ROWS, window_size=2, show_progress=False,
+                   model=nmi.Model(encoder='cnn2d', custom_critic=_Embeds, use_decoder=True))
+
+    def test_a_decoder_of_images_rebuilds_the_images_of_each_side(self):
+        import neural_mi as nmi
+        for x, y, model in ((self.IMAGE, self.IMAGE, dict(encoder='cnn2d')),
+                            (self.IMAGE, self.ROWS, dict(encoder='cnn2d', encoder_y='mlp')),
+                            (self.ROWS, self.IMAGE, dict(encoder_y='cnn2d')),
+                            (self.IMAGE, self.ROWS, dict(encoder='mlp'))):
+            assert np.isfinite(self._rebuilt(x, y, **model).get('decoder_recon_loss'))
+        assert np.isfinite(self._of_three(nmi.conditional_mi, self.IMAGE, self.IMAGE, given=self.IMAGE,
+                                          encoder='cnn2d', custom_critic=_Embeds, use_decoder=True).estimate)
+
+    @pytest.mark.parametrize('grid', [{'use_decoder': [False, True]}, {'encoder': ['mlp', 'cnn2d']}],
+                             ids=lambda grid: next(iter(grid)))
+    def test_a_grid_that_gives_flat_rows_a_decoder_of_images_stops_before_any_work(self, grid):
+        import neural_mi as nmi
+        fixed = dict(encoder='cnn2d') if 'use_decoder' in grid else dict(use_decoder=True)
+        with pytest.raises(ValueError, match=r"The decoder of Model\(encoder='cnn2d'\) rebuilds images"):
+            nmi.mi(self.ROWS, self.ROWS, model=nmi.Model(custom_critic=_Embeds, **fixed), sweep_grid=grid,
+                   show_progress=False)
+
+    @pytest.mark.parametrize('split', ['diagonal', 'antidiagonal'])
+    def test_a_decoder_of_images_rebuilds_no_triangle(self, split):
+        import neural_mi as nmi
+        run = lambda encoder: nmi.dimensionality(
+            self.IMAGE, channel_split_method=split, embedding_dims=[1, 2], reference_dim=4, n_restarts=1, seed=0,
+            model=nmi.Model(encoder=encoder, custom_critic=_Embeds, use_decoder=True),
+            training=nmi.Training(max_epochs=1, batch_size=32), show_progress=False)
+        with pytest.raises(ValueError, match=rf"channel_split_method='{split}'\) splits each image into two triangles "
+                                             rf"of pixels. .* but the decoder of Model\(encoder='cnn2d'\) needs one. "
+                                             rf"The decoder of Model\(encoder='mlp'\) rebuilds the triangles"):
+            run('cnn2d')
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            rebuilt = run('mlp').repeats['decoder_recon_loss']
+        assert len(rebuilt) == 3 and np.isfinite(rebuilt).all()
+
     def test_a_split_into_triangles_of_an_image_one_pixel_high_is_refused(self):
         import neural_mi as nmi
         image = np.random.default_rng(2).normal(size=(60, 1, 1, 8)).astype(np.float32)
         with pytest.raises(ValueError, match=r"dimensionality\(channel_split_method='diagonal'\) needs H of 2 or more "
                                              r"in the shape \(N, C, H, W\). `x` has H=1."):
             nmi.dimensionality(image, channel_split_method='diagonal', show_progress=False)
+
+
+class TestAnEncoderOfImagesInAFunctionOverTime:
+    """A function over time builds its rows as windows of its signals. An encoder that reads images and a decoder
+    that rebuilds them have nothing to read there, so the call stops before any work."""
+
+    SIGNAL = np.random.default_rng(3).normal(size=(200, 1)).astype(np.float32)
+
+    def _run(self, name, **model):
+        import neural_mi as nmi
+        s, history = self.SIGNAL, dict(history_window=2)
+        spec = {'A': [('x', 0)], 'B': [('y', 0)]}
+        call = {'transfer_entropy': (dict(source=s, target=s, **history), 'source', 'target'),
+                'conditional_transfer_entropy': (dict(source=s, target=s, given=s, **history), 'source', 'target'),
+                'active_information_storage': (dict(x=s, **history), 'x', 'x'),
+                'predictive_information': (dict(x=s, **history), 'x', 'x'),
+                'mi_rate': (dict(x=s, y=s, half_window_x=1, **history), 'x', 'y'),
+                'custom_quantity': (dict(data={'x': s, 'y': s}, spec=spec), 'x', 'y')}[name]
+        settings = dict(model=nmi.Model(**{'hidden_dim': 8, 'embedding_dim': 4, **model}), show_progress=False,
+                        training=nmi.Training(max_epochs=1, batch_size=32), seed=0)
+        return call[1:], lambda: getattr(nmi, name)(**call[0], **settings)
+
+    @pytest.mark.parametrize('name', ['transfer_entropy', 'conditional_transfer_entropy', 'active_information_storage',
+                                      'predictive_information', 'mi_rate', 'custom_quantity'])
+    def test_every_function_over_time_gives_the_reason(self, name):
+        (first, second), call = self._run(name, encoder='cnn2d')
+        rows = r"windows of shape \(samples, channels, window\). Choose an encoder for rows of their shape, such as"
+        with pytest.raises(ValueError, match=rf"^Model\(encoder='cnn2d'\) reads images, rows of shape .* {name}\(\) "
+                                             rf"builds the rows of `{first}` as {rows} Model\(encoder='mlp'\).$"):
+            call()
+        _, call = self._run(name, encoder_y='cnn2d')
+        with pytest.raises(ValueError, match=rf"^Model\(encoder_y='cnn2d'\) reads images.* the rows of `{second}` as "
+                                             rf"{rows} Model\(encoder_y='mlp'\).$"):
+            call()
+        _, call = self._run(name, encoder='cnn2d', custom_critic=_Embeds, use_decoder=True)
+        with pytest.raises(ValueError, match=rf"^The decoder of Model\(encoder='cnn2d'\) rebuilds images.* {name}\(\)"):
+            call()
+        # The critic of the caller builds no encoder of the library, and without a decoder nothing reads the name.
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            for model in (dict(encoder='cnn2d', custom_critic=_Embeds), dict(encoder='cnn')):
+                assert np.isfinite(self._run(name, **model)[1]().estimate)
+
+    def test_a_network_of_torchvision_gets_the_same_reason(self):
+        pytest.importorskip('torchvision')
+        _, call = self._run('transfer_entropy', encoder='resnet18')
+        with pytest.raises(ValueError, match=r"^Model\(encoder='resnet18'\) reads images.* transfer_entropy\(\) "):
+            call()

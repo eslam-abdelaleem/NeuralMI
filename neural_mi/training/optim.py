@@ -113,10 +113,9 @@ def build_optimizer_and_scheduler(
     Used by task.py for each training run, which may include reconstruction
     decoders and a per-head LR multiplier. This function
     expects ``params`` to be fully populated (e.g. via
-    ``ParameterValidator.apply_defaults``): it accesses ``learning_rate`` and
-    ``max_epochs`` strictly and will raise a ``KeyError`` if either is missing,
-    instead of silently substituting a different default than
-    ``BASE_PARAMS_SCHEMA``'s.
+    ``ParameterValidator.apply_defaults``). It reads ``learning_rate``, and
+    ``max_epochs`` when a scheduler is requested, without a default of its own,
+    so a missing one raises a ``KeyError``.
 
     Parameters
     ----------

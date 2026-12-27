@@ -33,7 +33,8 @@ class BinnedSpikeDataset(SpikeTrains, TemporalWindowDataset):
         self.convert_counts_to_rates = settings['convert_counts_to_rates']
 
     def _compute_max_samples_per_window(self):
-        """Number of bins per window = ceil(window_size / bin_size)."""
+        """The number of bins of a window: window_size / bin_size, rounded up unless it lies within a hundredth of a
+        whole number (:func:`~neural_mi.data.grid.samples_in`)."""
         self.max_samples_per_window = samples_in(
             self.window_manager.window_size, self.bin_size)
 
@@ -48,8 +49,8 @@ class BinnedSpikeDataset(SpikeTrains, TemporalWindowDataset):
 
         data = np.zeros((n_windows, n_neurons, n_bins), dtype=np.float32)
         # Bin indices are assigned via rel_time / ws * n_bins, i.e. bins of
-        # width ws/n_bins -- not necessarily self.bin_size, since n_bins =
-        # ceil(ws/bin_size) rounds up whenever ws isn't an exact multiple of
+        # width ws/n_bins -- not necessarily self.bin_size, since n_bins is a
+        # whole number (samples_in) also when ws isn't an exact multiple of
         # bin_size. Normalizing by the requested bin_size in that case would
         # misreport spikes/second; normalize by the actual bin width used.
         actual_bin_width = ws / n_bins

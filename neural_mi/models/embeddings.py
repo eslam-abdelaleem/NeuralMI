@@ -154,8 +154,9 @@ class BaseEncoder(nn.Module):
     Six more class attributes say what the library may assume about the class.
     ``image_input`` is true for a class that reads an image ``(N, C, H, W)``, and ``needs_image`` is true for a
     class that reads nothing else.
-    ``needs_time_axis`` is true for a class that reads its input as a sequence
-    in time, so it needs a processor that cuts windows. ``hidden_dim_list`` is
+    ``needs_time_axis`` is true for a class that a call refuses on rows without
+    a time axis, as the recurrent networks are. A class that reads such rows as
+    windows of one sample leaves it false. ``hidden_dim_list`` is
     true for a class that takes a list in ``hidden_dim``, one width for each
     hidden layer, and false for one that builds every layer at one width, so
     that a list is refused. ``None`` means that the class reads ``hidden_dim``
@@ -1242,7 +1243,7 @@ def torchvision_names() -> Tuple[str, ...]:
 
 def encoder_class(name: Optional[str]) -> Optional[type]:
     """The class of the encoder ``name``: an encoder of the library (``ENCODERS``), or :class:`TorchvisionEncoder`
-    for a name of ``torchvision.models.list_models()``. None for a name that neither knows."""
+    for a name of :func:`torchvision_names`. None for a name that neither has."""
     if name in ENCODERS:
         return ENCODERS[name]
     return TorchvisionEncoder if name in torchvision_names() else None
@@ -1508,8 +1509,8 @@ class BranchedEncoder(BaseEncoder):
     window_size : int or tuple of (int, int), optional
         The parts' window lengths, for a ``branch_cls`` that takes ``window_size``.
     head : dict, optional
-        The head's :class:`MLP` settings (``use_spectral_norm``, ``dropout``,
-        ``norm_layer``, ``use_bias``), whatever the branches' class.
+        The settings of :class:`MLP` for the head, whatever the class of the
+        branches: those of ``MLP.head_settings`` and ``use_linear_path``.
     **branch_kwargs
         Passed to every branch.
     """
@@ -1542,8 +1543,8 @@ class BranchedEncoder(BaseEncoder):
         return self.head(torch.cat([branch(part) for branch, part in zip(self.branches, parts)], dim=-1))
 
 
-# Every built-in encoder by the name that `encoder` takes. The allowed values of `encoder`
-# and MODEL_SETTINGS follow from this table.
+# Every built-in encoder by the name that `encoder` takes. `encoder` also takes the names of torchvision
+# (torchvision_names). MODEL_SETTINGS reads the settings of these classes and of TorchvisionEncoder.
 ENCODERS = {
     'mlp': MLP,
     'cnn': CNN1D,

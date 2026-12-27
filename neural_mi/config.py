@@ -2,8 +2,9 @@
 """Typed configuration objects of the public functions of the package.
 
 These dataclasses group the settings of the public functions into a few
-cohesive, discoverable objects (:class:`Model`, :class:`Training`, :class:`Split`,
-:class:`Estimator`, :class:`Output`, :class:`Preprocessing`), the two steps
+cohesive, discoverable objects (:class:`Model`, :class:`Training`,
+:class:`Evaluation`, :class:`Split`, :class:`Estimator`, :class:`Output`,
+:class:`Preprocessing`), the two steps
 (:class:`Rigorous`, :class:`Permutation`) and the three records of a signal
 (:class:`Continuous`, :class:`Spikes`, :class:`Categorical`).
 
@@ -14,9 +15,12 @@ Design notes
   the tables of :mod:`neural_mi.defaults` remain the only place where default
   values live. The config layer never duplicates a default value, so the two
   cannot drift.
-* **Pure grouping layer.** The name of a field is the key of its setting in
-  :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA`. The name of an ``Estimator`` is the key ``estimator``. Each
-  option of the estimator is a key of its own. ``ParameterValidator`` checks the values.
+* **Pure grouping layer.** The name of a field that sets a number, a text or a switch is the key of its setting in
+  the tables of :mod:`neural_mi.defaults`: ``BASE_PARAMS_SCHEMA`` for the groups, ``RIGOROUS_SETTINGS`` and
+  ``PERMUTATION_SETTINGS`` for the steps and ``PROCESSOR_PARAMS_SCHEMA`` for the records. The name of an
+  ``Estimator`` is the key ``estimator``. Each option of the estimator is a key of its own. The data, the time
+  stamps and the channel names of a record and the two transforms of ``Preprocessing`` have no entry there.
+  ``ParameterValidator`` checks the values.
 * **One form.** A call takes a group as an object of its class and a step as
   ``True`` or an object of its class (:func:`check_form`). A setting that a
   class does not have stops the call with the message of the rule on a name
@@ -31,7 +35,7 @@ from neural_mi.messages import as_written
 from neural_mi.places import ESTIMATOR_OPTIONS, class_place, estimator_place, name_error, register_class
 
 __all__ = [
-    "Model", "Training", "Split", "Estimator", "Output", "Preprocessing",
+    "Model", "Training", "Evaluation", "Split", "Estimator", "Output", "Preprocessing",
     "Rigorous", "Permutation", "Continuous", "Spikes", "Categorical",
     "check_form",
 ]
@@ -81,7 +85,7 @@ class _Group:
 @dataclass
 class Model(_Group):
     """Model architecture: embedding network + critic."""
-    encoder: Optional[str] = None          # a name of models.embeddings.ENCODERS
+    encoder: Optional[str] = None          # a name of models.embeddings.ENCODERS or of torchvision
     embedding_dim: Optional[int] = None
     hidden_dim: Optional[Union[int, List[int]]] = None
     n_layers: Optional[int] = None
@@ -274,7 +278,7 @@ class Preprocessing(_Group):
     """
     channel_transform: Optional[Any] = None
     time_transform: Optional[Any] = None
-    # The data check every call runs on its streams (neural_mi/transforms.py).
+    # The data check every call runs on its streams (neural_mi/data/check.py).
     warn_scale_factor_above: Optional[float] = None
     warn_predictable_fraction_above: Optional[float] = None
     check_rows_at_once: Optional[int] = None

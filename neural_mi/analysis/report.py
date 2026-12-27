@@ -120,7 +120,7 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
     function over time. A signal that several streams read (:func:`neural_mi.messages.streams_of_each_signal`) is
     given once. The held-out rows are counted for every configuration of `sweep_grid`. Rows a spike
     processor built far from unit scale warn when the encoders of a network leave them as they are; a continuous
-    stream's scale was checked before its rows were built (neural_mi/transforms.py). A categorical
+    stream's scale was checked before its rows were built (neural_mi/data/check.py). A categorical
     processor's rows are one-hot vectors, probabilities or the number of the labels of each category in each slot,
     with no unit to remove. `encoder_scales` says for each stream
     whether the encoders scale its input (:func:`scaled_inputs`)."""
@@ -265,9 +265,9 @@ def warn_if_shift_windows_dead(settings: dict, shifts: bool, user_set_keys: set,
                                trains: bool) -> None:
     """Warn when an explicit use_random_window_offset=True cannot take effect on this call.
 
-    Rows a processor cuts from raw streams move in every call but one of transfer
-    entropy, and rows built by offset move when a stride above one thins them.
-    ``shifts`` says whether this call's rows move. Only an explicit setting
+    Rows that the window of a call cuts can move. Rows that a function over time
+    builds by offset can move when a stride above one thins them. ``shifts`` says
+    whether the rows of this call can move. Only an explicit setting
     warns (a key in `user_set_keys`, the keys present before defaults were
     applied); the schema default stays silent. A call that trains no network
     (``trains=False``) names the setting among the settings that it does not read

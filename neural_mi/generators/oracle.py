@@ -981,18 +981,18 @@ def generate_nonlinear_from_latent(
     hidden_dim: int = 64, use_torch: bool = False, return_latents: bool = False,
     seed: Optional[int] = 0
 ) -> tuple:
-    """Generates two nonlinearly related datasets from a shared latent variable.
+    """Generates two nonlinearly related datasets from two correlated latents.
 
-    A low-dimensional latent variable `z` is first generated. Two observed
-    variables, `x` and `y`, are then created as nonlinear projections of `z`.
-    No noise is added.
+    Two Gaussian latents `z_x` and `z_y` of low dimension are first generated.
+    The observed variable `x` is then created as a nonlinear projection of
+    `z_x`, and `y` as another one of `z_y`. No noise is added.
 
     Parameters
     ----------
     n_samples : int
         The number of samples to generate.
     latent_dim : int
-        The dimensionality of the shared latent variable `z`.
+        The dimensionality of each latent.
     observed_dim : int
         The dimensionality of the observed variables `x` and `y`.
     mi : float
@@ -1002,8 +1002,8 @@ def generate_nonlinear_from_latent(
     use_torch : bool, optional
         Return ``torch.Tensor`` instead of ``np.ndarray``. Defaults to False.
     return_latents : bool, optional
-        If True, also return the shared latents `(z_x, z_y)` used to
-        construct `x` and `y`. Defaults to False.
+        If True, also return the latents `(z_x, z_y)` used to construct `x`
+        and `y`. Defaults to False.
     seed : int or None, optional
         Seeds the latents and the two MLPs. Defaults to 0. None draws fresh randomness.
 

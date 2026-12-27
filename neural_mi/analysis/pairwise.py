@@ -3,10 +3,12 @@
 
 **Self-pairwise** (``x`` only): estimates MI between every unique pair of
 channels ``(i, j)`` with ``i < j`` inside ``x``. Each pair is estimated
-once, and the returned ``estimate_matrix`` is written symmetrically, so both
-``[i, j]`` and ``[j, i]`` carry the value and the matrix needs no mirroring
-by the caller. The diagonal is left at zero, since a channel's MI with itself
-is not estimated.
+once, and the returned ``estimate_matrix`` has the value at ``[i, j]`` and at
+``[j, i]``, so the caller does not mirror it. The diagonal is left at zero,
+since a channel's MI with itself is not estimated. The matrix is not mirrored
+where the order of a pair changes its value. Transfer entropy is estimated
+from the first channel of a pair to its second. Under a lag each order of a
+pair is estimated, and a listed pair can name one channel twice.
 
 **Cross-pairwise** (``x`` and ``y``): estimates MI between every channel of
 ``x`` and every channel of ``y``, producing a full ``(n_ch_x × n_ch_y)``
@@ -236,9 +238,10 @@ def produce_pairwise(plan, settings, grid, *, ctx, to_bits):
     rigorous correction, for every configuration and repeat (:func:`estimate_steps`). A stream W stays whole in
     every pair.
 
-    ``details[config_id]['estimate_matrix']`` holds the mean over the repeats of each pair. Without Y the matrix of a
-    quantity that does not depend on the order of its two signals is mirrored. A quantity that does, such as
-    transfer entropy, is estimated from its first channel to its second and is not mirrored. Such a quantity
+    ``details[config_id]['estimate_matrix']`` holds the mean over the repeats of each pair. Without Y and without a lag
+    the matrix of a quantity that does not depend on the order of its two signals is mirrored. Under a lag both orders
+    of a pair are estimated. A quantity that depends on the order, such as transfer entropy, is estimated from its
+    first channel to its second and is not mirrored. Such a quantity
     builds the rows of each pair from the two channels of the pair, and its result names them
     ``channel_source`` and ``channel_target`` (:func:`pair_keys`). With ``both_directions`` the other order of each
     pair fills the other half of the matrix.

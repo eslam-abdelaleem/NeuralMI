@@ -1,8 +1,9 @@
 """Small helpers that turn the data of a call into tensors.
 
 A stream arrives as a numpy array, a tensor or a list of spike times. These helpers give it the form that the
-library works with: a float32 tensor, on the CPU when it crosses to a worker process, with a trailing window
-axis of 1 when it has none.
+library works with: a tensor of floats, on the CPU when it crosses to a worker process, with a trailing window
+axis of 1 when it has none. The rows of a network are float32. Data in double precision stay so where the caller of
+a helper keeps the precision.
 """
 from itertools import chain
 from typing import List, Optional, Tuple

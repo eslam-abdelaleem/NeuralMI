@@ -34,8 +34,8 @@ from neural_mi.models.critics import CRITICS, ConcatCritic, embeds_each_side
 from neural_mi.models.embeddings import (ENCODERS, MLP, TorchvisionEncoder, encoder_class, hidden_widths,
                                          loads_pretrained_weights, unknown_encoder)
 from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_CHOICES, MODEL_SETTINGS, SIDE_ENCODER_SETTINGS,
-                                      accepts_kwarg, names, critic_recipe_takes, encoders_scale, side_encoders,
-                                      takes_width_list)
+                                      accepts_kwarg, names, critic_recipe_takes, encoders_scale, read_by_decoders,
+                                      side_encoders, takes_width_list)
 from neural_mi.data.arrays import refuse_values_that_are_no_numbers
 from neural_mi.data.check import unread_checks
 from neural_mi.data.plan import RECORD_CHOICES, check_window, no_signal, refuse_no_data
@@ -228,8 +228,8 @@ class ParameterValidator:
 # The checks of the settings of a call, run before any work. They read the declarations of the analyses
 # (ANALYSES) and the settings that the encoders and the critics read (models/factory.py).
 
-# Settings the data check reads once per call, before any configuration or network: a call without a
-# network reads them as well, and a sweep_grid cannot vary them.
+# Settings that the data check reads from the call and never from a configuration of the grid. A call without a network
+# reads them as well, and a sweep_grid cannot vary them.
 _CALL_LEVEL_CHECKS = (*CHECK_SETTINGS, 'warn_rows_below', 'warn_retained_window_fraction_below')
 
 
@@ -323,8 +323,8 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
             continue
         if key in _CALL_LEVEL_CHECKS:
             raise ValueError(
-                f"'{key}' sets the data check, which runs once per call before any configuration. A "
-                f"sweep_grid over it would check every configuration the same way. Run one call per value."
+                f"'{key}' sets the data check. The check reads the value of the call, so a sweep_grid over it "
+                f"would check every configuration the same way. Run one call per value."
             )
         # A key of the schema is a setting of the network or of the training, such as
         # Model(use_bidirectional=...) for a recurrent encoder.
@@ -754,19 +754,22 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
     # Without a variational encoder the loss has no KL term, so nothing reads mi_weight.
     no_kl = ([(['mi_weight'], "Model(mi_weight=...) (Model(use_variational=True) only)")]
              if 'mi_weight' in model_set and not (model.use_variational or False) else [])
+    rebuilt = read_by_decoders(model.settings()) if model is not None else set()
     if model is not None and model.custom_critic is not None:
         takes = critic_recipe_takes(model.custom_critic)
         taken = set(CRITIC_SETTINGS) if takes is None else takes
-        # The trainer reads use_variational and mi_weight whatever builds the critic:
-        # the loss is the KL term the critic returns minus mi_weight times the MI term.
-        others = sorted(model_set - {'custom_critic', 'use_variational', 'mi_weight'} - taken)
+        # The trainer reads use_variational and mi_weight whatever builds the critic: the loss is the KL term the
+        # critic returns minus mi_weight times the MI term. The decoders rebuild each side from the embeddings that
+        # the critic returns.
+        others = sorted(model_set - {'custom_critic', 'use_variational', 'mi_weight', 'use_decoder',
+                                     *_DECODER_SETTINGS} - taken - rebuilt)
         if others:
             groups.append((others, f"{named_settings(others)} (Model(custom_critic=...) builds the critic and takes "
                                    f"only the settings that it names)"))
         groups += no_kl
     else:
         if model is not None:
-            groups += _unread_model_settings(analysis, model, model_set, several_terms)
+            groups += _unread_model_settings(analysis, model, model_set - rebuilt, several_terms)
         critic = (model.critic if model is not None else None) or _default_critic(analysis)
         head = [n for n in _HEAD_SETTINGS if n in model_set]
         if set_away(training, 'learning_rate_factor_head'):
@@ -777,9 +780,9 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         if head and not (spec is not None and spec.has_mlp_head and spec.embeds_each_side):
             groups.append((head, f"{named_settings(head)} (Model(critic='hybrid') only)"))
         groups += no_kl
-        decoder = [n for n in _DECODER_SETTINGS if n in model_set]
-        if decoder and not (model.use_decoder or False):
-            groups.append((decoder, f"{named_settings(decoder)} (Model(use_decoder=True) only)"))
+    decoder = [n for n in _DECODER_SETTINGS if n in model_set]
+    if decoder and not (model.use_decoder or False):
+        groups.append((decoder, f"{named_settings(decoder)} (Model(use_decoder=True) only)"))
     for key, through in ANALYSES[analysis].sets_itself.items():
         if key in model_set:
             groups.append(([key], f"{named_settings([key])} ({named(analysis)} sets it from {through})"))
@@ -998,8 +1001,8 @@ def check_values(*, settings: Optional[Dict[str, Any]] = None, grid: Optional[Di
                  lag: Any = None) -> None:
     """Every value that a call gives, against its entry (:func:`neural_mi.places.check_value`), before the checks
     that read the values of settings and before any work. ``engine.resolve_call`` calls it first. Only the checks of
-    ``pairwise``, of a custom critic, of the transforms of ``Preprocessing`` and of the form of the grid come before
-    it. They read no value that it checks.
+    ``pairwise``, of a custom critic, of a custom smoothing function, of the transforms of ``Preprocessing`` and of the
+    form of the grid come before it. They read no value that it checks.
 
     The values are the settings of the groups (``settings``), each value of the grid, the settings of the analysis
     (``own``), of the rigorous correction and of the permutation test, the arguments of the call, its window and its

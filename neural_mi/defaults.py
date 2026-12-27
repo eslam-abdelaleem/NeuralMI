@@ -148,7 +148,7 @@ BASE_PARAMS_SCHEMA = {
     'hidden_dim_head': {'type': (int, list, type(None)), 'min': 1, 'items': {'type': int, 'min': 1}, 'min_items': 1,
                         'default': None},  # Hybrid critic head; None → min(64, hidden_dim)
     'critic': {'type': str, 'default': 'separable'},
-    'encoder': {'type': str, 'default': 'mlp'},  # a name of models.embeddings.ENCODERS
+    'encoder': {'type': str, 'default': 'mlp'},  # a name of models.embeddings.ENCODERS or of torchvision
     'kernel_size': {'type': int, 'min': 1, 'default': 3}, # CNN/TCN
     'pooling_method': {'type': str, 'default': 'flatten'},   # CNN: 'flatten' keeps every position, 'mean' averages
     'use_bidirectional': {'type': bool, 'default': False}, # RNN
@@ -240,7 +240,7 @@ BASE_PARAMS_SCHEMA = {
     # its value amplified this many times (neural_mi/analysis/quantity.py).
     'warn_error_amplification_above': {'type': float, 'min': 1.0, 'infinite': True, 'default': 10.0},
 
-    # The data check (neural_mi/transforms.py), read from Preprocessing(...).
+    # The data check (neural_mi/data/check.py), read from Preprocessing(...).
     # A stream's typical channel scale more than warn_scale_factor_above from unit scale warns.
     'warn_scale_factor_above': {'type': float, 'min': 1.0, 'infinite': True, 'default': 10.0},
     # For a rate quantity on a series, a channel whose own past predicts more than
@@ -276,7 +276,7 @@ BASE_PARAMS_SCHEMA = {
 
     # Mixed-precision (AMP) training.
     # 'auto', enable on CUDA, no-op on CPU/MPS (safe default).
-    # True, explicitly enable (CUDA only; silently no-ops on other devices).
+    # True, explicitly enable (CUDA only). A training on another device warns and runs without it.
     # False, explicitly disable.
     'use_mixed_precision': {'type': (bool, str), 'choices': (True, False, 'auto'), 'default': 'auto'},
 
@@ -296,7 +296,7 @@ ARGUMENTS = {
     'equalize_rows': {'type': bool, 'default': False},
 }
 
-# The settings of the data check (neural_mi/transforms.py). Each is a field of
+# The settings of the data check (neural_mi/data/check.py). Each is a field of
 # Preprocessing(...).
 CHECK_SETTINGS = ('warn_scale_factor_above', 'warn_predictable_fraction_above', 'check_rows_at_once', 'check_first_rows', 'warn_scale_spread_above', 'warn_offset_above',
                   'warn_heavy_tail_above', 'warn_constant_fraction_above')

@@ -78,7 +78,8 @@ def animate_training(
 
         - ``'test_mi_history'``: always required (drives the MI panel).
         - ``'train_mi_history'``: overlaid on the MI panel when present.
-        - ``'embedding_spectrum_history'``: drives the spectral-metrics panel.
+        - ``'embedding_spectrum_history'``: drives the spectral-metrics panel
+          and the spectrum panel.
         - ``'embedding_history_x'``: drives the embedding panel, which shows
           the embeddings of X (populated when ``track_embeddings != False``).
 
@@ -87,7 +88,8 @@ def animate_training(
         auto-detected from available data. Valid values:
 
         - ``'mi'``: MI vs epoch line plot (test MI + optional train MI).
-        - ``'spectral_metrics'``: participation ratio vs epoch.
+        - ``'spectral_metrics'``: participation ratio vs epoch
+          (requires ``track_embedding_spectrum=True``).
         - ``'spectrum'``: bar chart of singular values at each epoch
           (requires ``track_embedding_spectrum=True``).
         - ``'embeddings'``: 2-D or 3-D scatter of learned embeddings.
@@ -501,7 +503,7 @@ _ARGUMENTS = tuple(name for name in inspect.signature(animate_training).paramete
 
 
 def _auto_panels(details: dict) -> List[str]:
-    """Infer which panels to include from result.details keys."""
+    """The panels that the record of one network can fill (``Results._one_network``)."""
     panels = ['mi']
     spectral = details.get('embedding_spectrum_history', [])
     if spectral:

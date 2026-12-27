@@ -65,6 +65,21 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the library calls a setting of a decoder ignored only when no decoder reads it, gives the reason when an encoder or a decoder of images gets other rows, announces the number of networks that a transfer entropy in both directions trains with a permutation test, gives the reason of a repeat without a value and describes in its docstrings what the code does (F-99)
+
+- The step repairs the faults R245 to R250. No estimate changes.
+- A call with `Model(custom_critic=..., use_decoder=True)` gives no warning about the settings that its decoders read. The library builds the decoders of such a call. The warning had called `use_decoder` and every setting of a decoder ignored. A grid over such a setting runs. It had stopped with "nothing in this call reads".
+- `Model(activation=...)` gives no such warning in a call with `n_layers=0` and `use_decoder=True`, because the decoder reads it.
+- `Model(encoder='cnn2d', use_decoder=True)` beside a critic of the caller stops with the reason when the rows are no images. The call had stopped with an error of torch.
+- A function over time stops with the reason for an encoder that reads images. It had stopped with an error of torch.
+- The log gives the number of networks that `transfer_entropy(both_directions=True)` trains with a permutation test. A trial estimates one direction, but the count had taken two. The announced cost of the test is the cost of this direction.
+- The log says "at least" before the number of networks of `dimensionality()` with `reference_dim='auto'`, because such a call can fit its reference a second time.
+- The warning about repeats without a value gives the reason. The network of a term failed to train, or its two values contradict each other. The warning had given the second reason for both.
+- `dimensionality(x, y)` gives no warning that the two sides are two halves of one recording.
+- The message about a permutation test whose trials all failed names the warning that gives the reason. The refusal of a grid over a setting of the data check, the warning about `use_bias=False` and the warning about a channel that is mostly one repeated value say what the code does.
+- The pages say that the scores of a separable or concat critic with `use_variational=True` start at zero in evaluation only.
+- Docstrings and comments that disagreed with the code are corrected.
+
 ### Fixed: the library trains on rows that lie on the GPU of a Mac, goes on with a call when one of its networks diverges, names the signal whose pause covers the time that the signals share, refuses an integer label above the largest code and removes the branches that no call reaches (F-98)
 
 - The step repairs the faults R235 to R241, R243 and R244. A call with an integer label above 2147483647 stops. No other number changes.

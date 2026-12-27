@@ -130,6 +130,35 @@ class TestCombineTerms:
         message = str(caught[0].message)
         assert message.startswith('Q: 1 of 2 repeats are left out') and 'I(M) in 1' in message
 
+    def test_the_warning_gives_the_reason_of_each_term_without_a_value(self):
+        """A network that failed to train is one reason and two values that contradict each other are another. The
+        warning gives the reasons that came up, each with its terms and the number of their repeats."""
+        failed = {'train_mi': math.nan}
+        trained, contradict = 'failed to train or gave no value', 'contradict each other'
+        [caught] = _caught(combine_terms, self._terms([_net(1.0), _net(1.2)], [failed, failed]), quantity_name='Q',
+                           warn=True)[1]
+        message = str(caught.message)
+        assert f'{trained} (I(M) in 2)' in message and contradict not in message
+        [caught] = _caught(combine_terms, self._terms([_net(1.0), _net(1.2)], [CONTRADICTING, _net(0.5)]),
+                           quantity_name='Q', warn=True)[1]
+        message = str(caught.message)
+        assert 'clearly above zero (I(M) in 1). The two values' in message and trained not in message
+        [caught] = _caught(combine_terms, self._terms([failed, _net(1.2)], [_net(0.5), CONTRADICTING]),
+                           quantity_name='Q', warn=True)[1]
+        message = str(caught.message)
+        assert message.startswith('Q: 2 of 2 repeats are left out') and contradict in message
+        assert f'{trained} (I(J) in 1)' in message and 'clearly above zero (I(M) in 1)' in message
+
+    def test_a_call_whose_networks_fail_to_train_gives_that_reason(self):
+        import neural_mi as nmi
+        x, w, y = np.random.default_rng(0).standard_normal((3, 200, 1))
+        result, caught = _caught(nmi.conditional_mi, x, y, given=w, n_repeats=2, seed=0, show_progress=False,
+                                 training=nmi.Training(max_epochs=3, learning_rate=1e30))
+        [message] = [str(w.message) for w in caught if 'repeats are left out' in str(w.message)]
+        assert result.repeats['failed_term'].notna().all()
+        assert 'failed to train or gave no value (I(X,W;Y) in 2, I(W;Y) in 2)' in message
+        assert 'contradict each other' not in message
+
     def test_a_warning_names_the_terms_that_learned_nothing(self):
         _, caught = _caught(combine_terms, self._terms([_net(1.0), _net(1.2)], [NOTHING, WITHIN_NOISE]),
                             quantity_name='Q', warn=True)
@@ -249,9 +278,8 @@ def _spikes(rng, start, rate=5.0, end=200.0, n=3):
 
 
 class TestTermsReadTheSameRows:
-    """The terms of a difference are trained in separate tasks, each building its rows from the streams it
-    reads. A repeat whose terms read different rows is refused: its difference would compare different
-    stretches of the data."""
+    """The terms of a difference are trained in separate tasks that build their rows from one plan. A repeat whose
+    terms read different rows is refused, because its difference would compare different stretches of the data."""
 
     JOINT = {'count': 400, 'origin': 0.05, 'step': 0.5, 'spans': {'x': 0.5, 'y': 0.5}, 'kept': None}
 

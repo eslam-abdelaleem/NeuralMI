@@ -3,11 +3,13 @@
 One call can raise the same warning many times: every chunk of a rigorous ladder or every worker of a grid
 hits the same condition. Within a call the first warning of each kind is shown when it happens, later ones
 whose first sentence differs only in its numbers are counted, and the call ends with one line per kind giving
-how often it was raised. A log message at the warning level or above is counted in the same way. A line of the
-log at the info or the debug level is shown each time. In IPython and Jupyter the count runs over every call of
-a cell and the line comes when the cell ends. grouped_warnings() does the same over a block of a script. Only
-messages raised during a NeuralMI call are grouped. A worker process keeps its warnings and log messages and
-hands them back with its result, and they are raised again in the calling process at the caller's line.
+how often it was raised. A warning about a network that failed to train (TrainingFailedWarning) is shown for
+each such network, and only an exact repeat of it is counted. A log message at the warning level or above is
+counted as a warning is. A line of the log at the info or the debug level is shown each time. In IPython and
+Jupyter the count runs over every call of a cell and the line comes when the cell ends. grouped_warnings() does
+the same over a block of a script. Only messages raised during a NeuralMI call are grouped. A worker process
+keeps its warnings and log messages and hands them back with its result, and they are raised again in the calling
+process at the caller's line.
 """
 import logging
 import re as _re
@@ -178,7 +180,10 @@ def grouped_warnings():
     Each kind of warning is shown the first time that it comes up. Later ones
     whose first sentence differs only in its numbers are counted, and so are
     exact repeats. The block ends with one line per kind that gives the count.
-    A log message at the warning level or above is counted in the same way. A
+    A warning about a network that failed to train
+    (:class:`~neural_mi.exceptions.TrainingFailedWarning`) is shown for each
+    such network, and only an exact repeat of it is counted.
+    A log message at the warning level or above is counted as a warning is. A
     line of the log at the info or the debug level is shown each time. Messages
     raised outside a NeuralMI call are left alone. Notebook cells are grouped
     this way without it. It is meant for loops in scripts::

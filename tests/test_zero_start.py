@@ -1,9 +1,11 @@
-"""Model(use_zero_start=True): every score of a critic that the library builds starts at exactly zero.
+"""Model(use_zero_start=True): the scores of a critic that the library builds start at exactly zero.
 
 The separable critic starts half of each side's readout rows at zero, X's first half and Y's second, so the two
 embeddings start in complementary halves. The hybrid and concat critics start the last layer of the network that
 scores the pair at zero. A shared encoder, whose one readout could start at zero only as a whole, keeps its start,
-and so does a custom critic. Every encoder gives the layer that produces its embedding as ``readout``.
+and so does a custom critic. Every encoder gives the layer that produces its embedding as ``readout``. Under
+``use_variational=True`` the training draws around the mean that a network gives, so the separable and the concat
+critic score zero in evaluation only.
 """
 import pytest
 import torch
@@ -61,6 +63,14 @@ def test_scaled_and_variational_encoders_start_at_zero():
                       {'use_variational': True}):
         critic = build_critic('separable', _params(**overrides))
         assert torch.count_nonzero(_scores(critic)) == 0, overrides
+
+
+@pytest.mark.parametrize('critic_type, in_training', [('separable', False), ('concat', False), ('hybrid', True)])
+def test_a_variational_critic_starts_at_zero_in_evaluation(critic_type, in_training):
+    """The hybrid critic scores the pair with a head that starts at zero, so its scores are zero in training too."""
+    critic = build_critic(critic_type, _params(use_variational=True))
+    assert torch.count_nonzero(_scores(critic)) == 0
+    assert (torch.count_nonzero(_scores(critic, train=True)) == 0) == in_training
 
 
 def test_a_shared_encoder_and_zero_start_false_keep_their_start():

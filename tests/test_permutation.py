@@ -588,6 +588,28 @@ def test_a_trial_whose_network_fails_to_train_is_left_out_with_a_warning(monkeyp
     assert sum(math.isnan(v) for v in result.details[0]['null_distribution']) == 1
 
 
+def _refuses(*args, **kwargs):
+    """A producer that stops. A worker process imports it from this file."""
+    raise ValueError("the test stops this trial")
+
+
+@pytest.mark.parametrize('n_workers', [1, 2])
+def test_trials_that_all_fail_name_the_warning_that_gives_the_reason(n_workers):
+    """No trial leaves a value, so the test is inconclusive. The message names the warning of a trial, and that
+    warning gives the reason of the first failure, also when the trials run in worker processes."""
+    from neural_mi.analysis import permutation
+    x = torch.as_tensor(np.random.default_rng(0).standard_normal((200, 2, 1)), dtype=torch.float32)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        [trials] = permutation.permutation_nulls(
+            _refuses, 'estimate', [(plan_of(x, x), {'seed': 0, 'show_progress': False}, None, {})], to_bits=True,
+            n_permutations=3, n_workers=n_workers, shuffle_method='circular', min_shift_fraction=MIN_SHIFT)
+    messages = [str(w.message) for w in caught]
+    assert trials == [None] * 3
+    assert 'Permutation trial failed: the test stops this trial' in messages
+    assert any("The warning 'Permutation trial failed' gives the reason of the first one." in m for m in messages)
+
+
 class TestACircularShiftWithoutRoomStopsTheCall:
     """A circular shift is drawn between the share min_shift_fraction of the samples of X and one minus it. When no
     whole number of samples lies in that range, every trial would run the observed call again, so the call stops

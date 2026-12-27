@@ -15,9 +15,9 @@ Two shuffles are available through ``shuffle_method``:
 ``'circular'`` (default)
     X is shifted by one random offset along its time axis, wrapping at the
     end. Every window, sample or spike keeps its neighbours, so X's own
-    structure is preserved. Offsets within 10% of the recording's length of
-    zero (in either direction) are excluded, since a near-zero shift would
-    leave the dependence in place.
+    structure is preserved. Offsets closer to zero than the share
+    ``min_shift_fraction`` of the recording's length (in either direction) are
+    excluded, since a near-zero shift would leave the dependence in place.
 ``'block'``
     X is cut into contiguous blocks as long as one row's span and the blocks
     are reordered. Structure within a block is kept; structure across blocks
@@ -323,7 +323,7 @@ def permutation_nulls(produce: Callable[..., List[Dict[str, Any]]], analysis: st
         if each and all(t is None for t in each):
             warnings.warn(
                 f"All {n_permutations} permutation trials failed and left no "
-                f"null distribution. The log lists each failure under 'Permutation trial failed'.",
+                f"null distribution. The warning 'Permutation trial failed' gives the reason of the first one.",
                 UserWarning, stacklevel=user_stacklevel(),
             )
     return trials
@@ -334,8 +334,8 @@ def attach_nulls(result, trials, axis_keys) -> None:
 
     A configuration without an axis gets a list of null values under
     ``details[config_id]['null_distribution']`` (and the unclipped values under
-    ``'null_distribution_raw'``). With an axis (``lag``, or ``channel_x``/``channel_y``)
-    each of those is a dict keyed by the axis value. ``p_value`` is
+    ``'null_distribution_raw'``). With an axis, as the two channels of a pair,
+    each of those is a dict keyed by the value of the axis. ``p_value`` is
     ``(1 + #{null >= observed}) / (1 + n)`` over the trials that succeeded.
     """
     frame = result.dataframe

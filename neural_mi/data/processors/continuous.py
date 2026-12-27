@@ -104,10 +104,12 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
     each window that are no recorded sample, and ``filled_values`` those that lie in a pause longer than 1.5
     periods.
 
-    ``outside`` marks the invalid windows that reach outside the recording. The other invalid windows meet a
-    hole. ``common_hole`` is the most frequent length of a hole in whole periods and ``longest_pause`` the
-    longest pause, both ``None`` for a stream without a hole. :meth:`remedy` gives the windows that
-    ``'linear'`` keeps with a ``gap_factor`` half a period above the most frequent hole.
+    ``outside`` marks the invalid windows that reach outside the recording. ``unowned`` marks the windows without a
+    sample of their own. They lie between the samples of a stream that is slower than the grid. Such a window is
+    missing on a plan that keeps every window. The other invalid windows meet a hole. ``common_hole`` is the most
+    frequent length of a hole in whole periods and ``longest_pause`` the longest pause, both ``None`` for a stream
+    without a hole. :meth:`remedy` gives the windows that ``'linear'`` keeps with a ``gap_factor`` half a period
+    above the most frequent hole.
     """
 
     def __init__(self, stream):
@@ -336,5 +338,5 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         self.slipped = np.zeros(n_windows, dtype=bool)
 
     def validate_window_coverage(self):
-        """Which windows their stretch fills, from a start within half a period of a sample."""
+        """Which windows are valid, as the class describes it. A plan that keeps every window gets all of them."""
         return self._valid

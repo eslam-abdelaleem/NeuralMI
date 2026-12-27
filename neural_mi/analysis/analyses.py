@@ -243,13 +243,15 @@ def networks_of(analysis: str, grid, settings: Mapping[str, Any], *, rigorous: O
     whether these numbers are exact.
 
     The number of a configuration multiplies its repeats, the pairs of the analysis (``n_pairs``), the terms that each
-    of its estimates trains (``n_terms``), the two directions of transfer entropy (``both_directions``), the rungs of
-    the gamma ladder (``rigorous``, the settings of the correction, or None without it) and the runs of a permutation
-    test. ``n_pairs`` and ``n_terms`` give one number for every configuration or a list with the number of each
-    configuration. ``settings`` are the settings of the analysis. An analysis that counts the networks of its estimate
-    itself (``Analysis.networks``), such as ``dimensionality()``, gives that number and whether it is exact. It reads
-    whether the call has a signal Y (``has_y``) and the channels of X (``n_channels``). Their defaults describe a
-    call with a signal Y.
+    of its estimates trains (``n_terms``), the rungs of the gamma ladder (``rigorous``, the settings of the
+    correction, or None without it) and the directions that it estimates. The call estimates one direction, or two
+    under ``both_directions``. Each of the ``n_permutations`` trials of a permutation test estimates one
+    (:func:`neural_mi.analysis.permutation.permutation_nulls`). ``n_pairs`` and ``n_terms`` give one number for every
+    configuration or a list with the number of each configuration. ``settings`` are the settings of the analysis.
+
+    An analysis that counts the networks of its estimate itself (``Analysis.networks``), such as ``dimensionality()``,
+    gives that number and whether it is exact. It reads whether the call has a signal Y (``has_y``) and the channels
+    of X (``n_channels``). Their defaults describe a call with a signal Y.
     """
     spec = ANALYSES[analysis]
     configs, repeat_ids = split_grid(grid)
@@ -262,10 +264,11 @@ def networks_of(analysis: str, grid, settings: Mapping[str, Any], *, rigorous: O
         per_estimates = [per_estimate] * len(configs)
     else:
         rungs = sum(rigorous_settings(rigorous)['n_chunks']) if rigorous is not None else 1
-        per_estimates = [terms * (2 if both_directions else 1) * rungs for terms in each(n_terms)]
+        per_estimates = [terms * rungs for terms in each(n_terms)]
         exact = True
     estimates_of_a_repeat = each(n_pairs) if spec.pairs_of_channels else [1] * len(configs)
-    return [len(repeat_ids) * estimates * per_estimate * (1 + n_permutations)
+    directions = (2 if both_directions else 1) + n_permutations
+    return [len(repeat_ids) * estimates * per_estimate * directions
             for estimates, per_estimate in zip(estimates_of_a_repeat, per_estimates)], exact
 
 

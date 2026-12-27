@@ -89,6 +89,8 @@ def test_the_number_of_networks_multiplies_every_part_of_a_call():
     assert networks_of('estimate', None, {}, rigorous={'n_chunks': range(1, 4)}, both_directions=True,
                        n_terms=2) == ([24], True)
     assert networks_of('estimate', {'repeat_id': [0, 1]}, {}, n_permutations=10) == ([22], True)
+    # A trial of a permutation test runs one direction of transfer entropy.
+    assert networks_of('estimate', None, {}, n_permutations=10, both_directions=True, n_terms=2) == ([24], True)
     assert networks_of('pairwise', None, {}, n_pairs=6) == ([6], True)
     assert networks_of('dimensionality', None, {}) == ([4], False)
     # Without a signal Y the default split draws 5 divisions of the channels of X, or as many as the channels have.
@@ -115,10 +117,41 @@ def test_dimensionality_counts_the_networks_of_every_split(settings, has_y, n_ch
     from neural_mi.analysis.analyses import analysis_settings, networks_of
     from neural_mi.analysis.dimensionality import n_splits
     assert n_splits(analysis_settings('dimensionality', settings), has_y, n_channels) == splits
-    given = {'embedding_dims': [1, 2, 3], 'n_restarts': 2, **settings}
+    given = {'embedding_dims': [1, 2, 3], 'reference_dim': 16, 'n_restarts': 2, **settings}
     assert networks_of('dimensionality', None, given, has_y=has_y, n_channels=n_channels) == ([2 * 4 * splits], True)
     assert networks_of('dimensionality', None, {**given, 'embedding_dims': 'auto'}, has_y=has_y,
                        n_channels=n_channels) == ([2 * splits], False)
+    # The reference fit can run a second time at a larger dimension that the call chooses.
+    assert networks_of('dimensionality', None, {**given, 'reference_dim': 'auto'}, has_y=has_y,
+                       n_channels=n_channels) == ([2 * 4 * splits], False)
+
+
+def _announced_and_trained(monkeypatch, call):
+    """The lines of the log of ``call`` and the number of the networks that it trains."""
+    import logging
+    from neural_mi.analysis import task as task_module
+    trained, lines = [], []
+    train = task_module._train
+
+    def counting(task, *args, **kwargs):
+        # A task that only times training steps trains no network of the result.
+        if not task.time_steps:
+            trained.append(1)
+        return train(task, *args, **kwargs)
+
+    monkeypatch.setattr(task_module, '_train', counting)
+    handler = logging.Handler()
+    handler.emit = lambda record: lines.append(record.getMessage())
+    nmi.logger.addHandler(handler)
+    nmi.set_verbosity('info')
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            call()
+    finally:
+        nmi.set_verbosity('warning')
+        nmi.logger.removeHandler(handler)
+    return lines, len(trained)
 
 
 @pytest.mark.parametrize('kind, settings, announced', [
@@ -136,8 +169,6 @@ def test_dimensionality_counts_the_networks_of_every_split(settings, has_y, n_ch
 def test_dimensionality_announces_the_networks_that_it_trains(monkeypatch, kind, settings, announced):
     """The announced number is the number of the networks that the call trains, for each split of the channels and
     for each kind of signal."""
-    import logging
-    from neural_mi.analysis import task as task_module
     rng = np.random.default_rng(0)
     t = np.arange(0, 60, 0.01)
     x = {'rows of 8 channels': lambda: rng.normal(size=(300, 8)).astype(np.float32),
@@ -150,32 +181,33 @@ def test_dimensionality_announces_the_networks_that_it_trains(monkeypatch, kind,
                                                         timestamps=t),
          'images of 6 channels': lambda: rng.normal(size=(300, 6, 4, 4)).astype(np.float32)}[kind]()
     y = rng.normal(size=(300, 3)).astype(np.float32) if kind.endswith('with y') else None
-    trained = []
-    train = task_module._train
-
-    def counting(task, *args, **kwargs):
-        # A task that only times training steps trains no network of the result.
-        if not task.time_steps:
-            trained.append(1)
-        return train(task, *args, **kwargs)
-
-    monkeypatch.setattr(task_module, '_train', counting)
-    lines = []
-    handler = logging.Handler()
-    handler.emit = lambda record: lines.append(record.getMessage())
-    nmi.logger.addHandler(handler)
-    nmi.set_verbosity('info')
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore')
-            nmi.dimensionality(x, y, embedding_dims=[1, 2], reference_dim=4, n_restarts=1, n_workers=1, seed=0,
-                               model=nmi.Model(hidden_dim=8), training=nmi.Training(max_epochs=1, batch_size=64),
-                               show_progress=False, **settings)
-    finally:
-        nmi.set_verbosity('warning')
-        nmi.logger.removeHandler(handler)
+    lines, trained = _announced_and_trained(monkeypatch, lambda: nmi.dimensionality(
+        x, y, embedding_dims=[1, 2], reference_dim=4, n_restarts=1, n_workers=1, seed=0,
+        model=nmi.Model(hidden_dim=8), training=nmi.Training(max_epochs=1, batch_size=64), show_progress=False,
+        **settings))
     assert f"This call trains {announced} networks." in lines
-    assert len(trained) == announced
+    assert trained == announced
+
+
+@pytest.mark.parametrize('settings, announced', [
+    ({}, 6), ({'both_directions': True}, 8), ({'both_directions': True, 'n_repeats': 2}, 16),
+    ({'both_directions': True, 'pairwise': True}, 32), ({'both_directions': True, 'lag': [0, 1]}, 16),
+    ({'both_directions': True, 'sweep_grid': {'hidden_dim': [4, 8]}}, 16),
+    ({'both_directions': True, 'rigorous': nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2)}, 24),
+], ids=lambda value: ', '.join(value) or 'one direction' if isinstance(value, dict) else None)
+def test_transfer_entropy_announces_the_networks_of_its_permutation_test(monkeypatch, settings, announced):
+    """Each trial of the test estimates the direction from the source to the target, also in a call that estimates
+    both directions. The announced number is the number of the networks that the call trains, and the announced cost
+    of the test is the cost of this direction."""
+    x, y = np.random.default_rng(0).standard_normal((2, 200, 2)).astype(np.float32)
+    lines, trained = _announced_and_trained(monkeypatch, lambda: nmi.transfer_entropy(
+        source=x, target=y, history_window=1, permutation=nmi.Permutation(n_permutations=2, warn_permutations_below=1),
+        model=nmi.Model(hidden_dim=8, embedding_dim=2), training=nmi.Training(max_epochs=1, batch_size=64), n_workers=1,
+        seed=0, show_progress=False, **settings))
+    assert trained == announced and f"This call trains {announced} networks." in lines
+    [cost] = [line for line in lines if 'Each permutation reruns' in line]
+    assert ('the direction from `source` to `target`' in cost and 'costs 2 times the estimate of this direction' in cost
+            if 'both_directions' in settings else 'the whole call' in cost and 'costs 2 times the call itself' in cost)
 
 
 def test_a_call_warns_above_warn_networks_above_and_runs():

@@ -16,7 +16,7 @@ from neural_mi.messages import as_written, logger, user_stacklevel
 from neural_mi.places import check_value, listed_as, setting_place
 from neural_mi.models.critics import (CRITICS, BaseCritic, ConcatCritic, HybridCritic, SeparableCritic,
                                       embeds_each_side)
-from neural_mi.models.decoders import OUTPUT_ACTIVATIONS
+from neural_mi.models.decoders import OUTPUT_ACTIVATIONS, decoder_class
 from neural_mi.models.embeddings import (ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS, POOLING_METHODS, BranchedEncoder,
                                          FrozenEncoder, InputScaling, TorchvisionEncoder, VariationalWrapper,
                                          check_heads, encoder_class, hidden_widths, unknown_encoder)
@@ -259,6 +259,33 @@ def library_encoders(settings: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
     return {side: (own.setting, own.name) for side, own in side_encoders(settings).items() if own.custom is None}
 
 
+def decoded_sides(settings: Dict[str, Any]) -> Dict[str, SideEncoder]:
+    """The sides that a decoder rebuilds under ``use_decoder=True``, each with the encoder that its decoder follows.
+    That is the encoder that ``settings`` name for the side (:func:`side_encoders`), whatever builds the critic. A
+    critic that the recipe of the caller builds has decoders as well, although the library builds none of its
+    encoders. A critic of the library that embeds no side has none."""
+    if not setting(settings, 'use_decoder') or (settings.get('custom_critic') is None
+                                                and not embeds_each_side(setting(settings, 'critic'))):
+        return {}
+    return side_encoders(settings)
+
+
+def read_by_decoders(settings: Dict[str, Any]) -> set:
+    """The settings of the encoders that the decoders read as well (:func:`decoded_sides`), and none without
+    decoders."""
+    sides = decoded_sides(settings).values()
+    if not sides:
+        return set()
+    return {'hidden_dim', 'hidden_dim_y', 'n_layers', 'n_layers_y', *(own.setting for own in sides),
+            *(name for own in sides for name in decoder_class(own.name).reads)}
+
+
+def image_decoders(settings: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
+    """The sides that a decoder of images rebuilds (:func:`decoded_sides`), in the form of :func:`library_encoders`."""
+    return {side: (own.setting, own.name) for side, own in decoded_sides(settings).items()
+            if decoder_class(own.name).rebuilds_images}
+
+
 def _window_of(settings: Dict[str, Any], side: str):
     """The length of the window of ``side``, its flattened size over its number of channels (a pair of them for a
     paired input), or None without the two sizes."""
@@ -342,8 +369,8 @@ def build_critic(critic: str, settings: Dict[str, Any],
     These parameters have no effect for ``critic`` values other than
     ``'hybrid'``.
 
-    A critic that the library builds then starts with every score at exactly
-    zero (``Model(use_zero_start=True)``, :meth:`BaseCritic.start_at_zero`). A
+    A critic that the library builds then starts its scores at zero
+    (``Model(use_zero_start=True)``, :meth:`BaseCritic.start_at_zero`). A
     custom critic is the caller's recipe and starts as it builds itself.
     """
     # Only the architecture keys reach the build, so a network saved with them
@@ -565,8 +592,8 @@ def _library_critic(critic: str, settings: Dict[str, Any],
                     else f"Model({spec['setting']}={spec['encoder']!r})")
             warnings.warn(
                 f"Model(use_bias=False) was set, but {what} adds a term that does not depend on the input (a "
-                f"positional encoding or biases in pretrained weights). An all-zero input therefore does not "
-                f"embed to zero. The bias terms that the encoder owns are still removed.",
+                f"positional encoding or the biases inside a network of torchvision). An all-zero input therefore "
+                f"does not embed to zero. The bias terms that the encoder owns are still removed.",
                 UserWarning, stacklevel=user_stacklevel(),
             )
             break
