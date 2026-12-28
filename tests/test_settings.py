@@ -46,7 +46,7 @@ class TestTheNames:
 
     @pytest.mark.parametrize('group', GROUPS, ids=lambda g: g.__name__)
     def test_each_group_is_empty_until_the_caller_sets_a_value(self, group):
-        """The defaults stand in one place, so a group holds the values of the caller alone."""
+        """The defaults stand in one place, so a group has the values of the caller alone."""
         assert group().settings() == {}
         names = {field.name for field in dataclasses.fields(group)}
         assert names - {'channel_transform', 'time_transform'} <= set(BASE_PARAMS_SCHEMA)

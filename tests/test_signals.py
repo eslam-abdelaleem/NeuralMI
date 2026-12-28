@@ -14,7 +14,7 @@ T = np.arange(200) / 10.0
 
 
 class TestARecord:
-    def test_it_holds_its_data_and_the_settings_that_the_caller_wrote(self):
+    def test_it_has_its_data_and_the_settings_that_the_caller_wrote(self):
         trains = spike_trains()
         record = nmi.Spikes(trains, bin_size=0.01)
         assert record.data is trains and record.settings() == {'bin_size': 0.01}

@@ -107,15 +107,17 @@ class TestTheModelOfSharedLatents:
                 == pytest.approx(self.exact([('x', 0)], [('y', 0)]), rel=0.05))
 
     @pytest.mark.parametrize('call, words', [
-        (lambda m: m.exact([('z', 0)], [('y', 0)]), 'z'), (lambda m: m.exact([], [('y', 0)]), 'A'),
-        (lambda m: G.LatentGaussian.shared(phi=1.0), 'phi')], ids=['an unknown signal', 'an empty group', 'no decay'])
+        (lambda m: m.exact([('z', 0)], [('y', 0)]), "Unknown process 'z'"),
+        (lambda m: m.exact([], [('y', 0)]), 'A and B must each contain at least one'),
+        (lambda m: G.LatentGaussian.shared(phi=1.0), 'phi must lie in')],
+        ids=['an unknown signal', 'an empty group', 'no decay'])
     def test_what_it_refuses(self, call, words):
         with pytest.raises((KeyError, ValueError), match=words):
             call(self.MODEL)
 
 
 def test_a_value_without_a_meaning_is_refused():
-    with pytest.raises(ValueError, match='mi'):
+    with pytest.raises(ValueError, match=r'\(mi=...\) must be a number of at least 0'):
         G.generate_correlated_gaussians(100, 2, -1.0)
     with pytest.raises(ValueError, match='agreement'):
         G.generate_categorical_pair(100, agreement=1.5)

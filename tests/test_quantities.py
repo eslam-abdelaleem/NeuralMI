@@ -110,7 +110,7 @@ def test_a_custom_quantity_warns_about_a_signal_that_no_group_reads():
 
 
 def test_a_custom_quantity_with_an_unknown_signal_stops():
-    with pytest.raises((KeyError, ValueError), match='z'):
+    with pytest.raises((KeyError, ValueError), match='spec references `z`'):
         nmi.custom_quantity({'x': X, 'y': Y}, {'A': [('z', 0)], 'B': [('y', 0)]}, **GAUSSIAN)
 
 

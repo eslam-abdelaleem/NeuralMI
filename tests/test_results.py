@@ -1,5 +1,5 @@
 # tests/test_results.py
-"""The result of a call: what it holds, how it is saved and loaded, and the networks that a call saves."""
+"""The result of a call: its tables and its values, how it is saved and loaded, and the networks that a call saves."""
 import json
 import pickle
 

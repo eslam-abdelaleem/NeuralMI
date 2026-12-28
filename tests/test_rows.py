@@ -2,7 +2,7 @@
 """The rows that a call builds from each kind of signal.
 
 Most signals here are ramps: the value of a sample is its number or its time. The values of a row then say which samples
-the row holds. ``nmi.data.create_dataset`` builds the rows that a call reads.
+are in it. ``nmi.data.create_dataset`` builds the rows that a call reads.
 """
 import re
 
@@ -125,12 +125,12 @@ class TestContinuousSignals:
 class TestSpikes:
     TIMES = [np.array([0.0, 0.2, 1.5, 2.25, 2.75, 5.0]), np.array([0.4, 1.0, 2.5, 4.5, 5.9])]
 
-    def test_a_row_holds_the_times_from_the_start_of_its_window(self):
+    def test_a_row_has_the_times_from_the_start_of_its_window(self):
         """An unused slot is 0, the default of ``padding_value``."""
         x, _ = rows_of(nmi.Spikes(self.TIMES), window_size=1.0)
         np.testing.assert_allclose(x[2], [[0.25, 0.75], [0.5, 0.0]])
 
-    def test_a_bin_holds_the_number_of_its_spikes(self):
+    def test_a_bin_has_the_number_of_its_spikes(self):
         x, _ = rows_of(nmi.Spikes(self.TIMES, bin_size=0.5), window_size=1.0)
         np.testing.assert_array_equal(x[:3, 0], [[2, 0], [0, 1], [1, 1]])
         np.testing.assert_array_equal(x[:3, 1], [[1, 0], [1, 0], [0, 1]])
@@ -247,7 +247,7 @@ class TestRowsOverTime:
     """A quantity over time, such as transfer entropy, builds each row from steps before and after its time."""
     SPEC = {'A': [('x', -2), ('x', -1)], 'B': [('y', 0)], 'C': [('y', -1)]}
 
-    def test_a_row_holds_the_steps_of_its_groups(self):
+    def test_a_row_has_the_steps_of_its_groups(self):
         a, b, c = build_offset_arrays({'x': ramp(20), 'y': 100 + ramp(20)}, self.SPEC)
         assert a[0].ravel().tolist() == [0, 1] and b[0].item() == 102 and c[0].item() == 101 and len(a) == 18
 

@@ -152,3 +152,4 @@ def test_a_panel_without_its_recording_is_left_out_with_a_warning(tmp_path):
 def test_the_style_of_a_publication():
     with matplotlib.rc_context():
         nmi.visualize.set_publication_style()
+        assert matplotlib.rcParams['font.size'] == 16

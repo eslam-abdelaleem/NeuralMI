@@ -1,21 +1,14 @@
-"""Shared pytest configuration.
+# tests/conftest.py
+"""One thread for each process of a parallel run.
 
-When the suite runs under pytest-xdist (the default; see ``pytest.ini``), each
-worker is a separate process. If every worker let torch/BLAS spin up as many
-threads as there are cores, the workers would oversubscribe the CPU and run
-*slower* than serial. Pin each worker to a single thread so the parallelism
-comes from the workers, not from nested threading. This has no effect on what
-the tests check -- only on how the numerical libraries schedule work.
-
-A plain (non-xdist) run, e.g. ``pytest -n0``, is left multi-threaded.
+``pytest.ini`` runs the tests in several processes at once (pytest-xdist). Torch and the libraries behind NumPy start
+one thread for each core in every process, so the processes would slow each other down. Each process therefore gets one
+thread. A run in a single process (``pytest -n0``) keeps its threads.
 """
 import os
 
-if os.environ.get("PYTEST_XDIST_WORKER"):
-    os.environ.setdefault("OMP_NUM_THREADS", "1")
-    os.environ.setdefault("MKL_NUM_THREADS", "1")
-    try:
-        import torch
-        torch.set_num_threads(1)
-    except ImportError:
-        pass
+if os.environ.get('PYTEST_XDIST_WORKER'):
+    os.environ.setdefault('OMP_NUM_THREADS', '1')
+    os.environ.setdefault('MKL_NUM_THREADS', '1')
+    import torch
+    torch.set_num_threads(1)

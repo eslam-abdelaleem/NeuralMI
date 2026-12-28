@@ -83,10 +83,11 @@ def test_an_unknown_level_is_refused_with_the_levels():
         nmi.set_verbosity('loud')
 
 
-def test_the_errors_of_the_library_are_the_errors_of_python():
-    """A caller can catch them under the usual name or all of them under one name."""
-    assert issubclass(nmi.InsufficientDataError, (nmi.NeuralMIError, ValueError))
-    assert issubclass(nmi.DataShapeError, nmi.NeuralMIError) and issubclass(nmi.TrainingError, nmi.NeuralMIError)
+def test_a_caller_can_catch_the_errors_of_the_library_under_one_name():
+    """The two errors about the data are a ``ValueError`` of Python as well."""
+    about_the_data = nmi.InsufficientDataError, nmi.DataShapeError
+    assert all(issubclass(error, nmi.NeuralMIError) for error in (*about_the_data, nmi.TrainingError))
+    assert all(issubclass(error, ValueError) for error in about_the_data)
 
 
 SCRIPT = """\
