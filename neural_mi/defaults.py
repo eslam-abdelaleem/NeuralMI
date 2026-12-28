@@ -91,7 +91,9 @@ BASE_PARAMS_SCHEMA = {
     # A number of rows, or 'auto' for the autocorrelation time of the rows.
     'exclusion_window': {'type': (int, str), 'min': 0, 'words': ('auto',), 'default': 'auto'},
     'warn_tied_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.5},
-    'ridge_fraction': {'type': float, 'min': 0.0, 'default': 1e-6},
+    # Small enough to keep the differences between the neighbouring samples of a slow signal. A transfer entropy reads
+    # these differences.
+    'ridge_fraction': {'type': float, 'min': 0.0, 'default': 1e-12},
     'warn_rows_per_dimension_below': {'type': float, 'min': 0.0, 'default': 10.0},
     # Online augmentations applied per-batch during training only.
     # augmentation_params applies to both X and Y unless overridden by _x/_y.

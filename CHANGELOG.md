@@ -65,6 +65,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: The default ridge of the Gaussian estimator is 1e-12 (F-138)
+
+- `ridge_fraction` of `nmi.Estimator('gaussian')` is 1e-12 by default. It was 1e-6. That ridge hid the small differences between the neighbouring samples of a slow signal that is sampled very often. A transfer entropy depends on these differences. Two oscillations of 3 Hz at 1000 samples per second gave 0.007 bits. They give 0.248 bits with the new default, as a regression on the same rows does.
+- The ceiling of the value is 19.4 bits for one channel on each side. It was 9.5 bits.
+- The estimator computes its determinants from the rows. It computed them from the correlation matrix before. The rounding errors of that matrix reach the size of the new ridge when several hundred channels are combinations of each other. `gaussian_mi` on 800 channels on each side that mix 20 signals would have given 2.6 bits instead of 4.2 bits.
+- A value that rounding puts below 0 is returned as 0. Such a value gave the warning "MI estimate is negative (-0.0000 bits)" in some calls with a constant channel.
+- `reference/USING.md` says which differences a ridge hides. It also says when the rounding of a call to 32 bits adds a noise to them and how `Preprocessing(channel_transform='std')` avoids this.
+
 ### Fixed: A warning calls a training MI overfitting only when it is above 0 (F-137)
 
 - The warning "Every held-out MI of the training history is at most 0" gives the raw training MI. It said that this value "most likely reflects overfitting" even when the value was below 0. A training of one epoch on 100 rows gave -1.17 bits, for example. The warning calls the value overfitting only when it is above 0.

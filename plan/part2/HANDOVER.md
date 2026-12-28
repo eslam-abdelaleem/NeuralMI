@@ -81,7 +81,7 @@ has not confirmed. It gives the steps that each point touches and what you do.
 | Nine keys of the result of a function with a direction: the seven keys of N-06, item 5, and `channel_source` and `channel_target`. The owner took the form with `source` and `target` and did not remark on the names. No reader has read them | A-03, N-06 | Use the names. List them in the report of the phase |
 | The parameter `x` of the one recording that a function with a direction takes with `pairwise` | A-03 | Use it |
 | The time step of a function over time whose signals give different steps. The author applied two written rules, principle 2 and the rule on recorded samples | A-15, item 7 | Do the item as written. Show one example in the report of phase A |
-| The names of the two options of the Gaussian estimator, `ridge_fraction` and `warn_rows_per_dimension_below`. The owner has not seen them | A-10 | Use the names. List them in the report of phase A |
+| The names of the two options of the Gaussian estimator, `ridge_fraction` and `warn_rows_per_dimension_below`. The owner has not seen the second one. The owner chose the default of the first one on 28 Dec 2026 (F-138) | A-10 | Use the names. List them in the report of phase A |
 | The older entries of `CHANGELOG.md` are wrapped at 80 characters. The owner has not been asked whether they are joined | P-13 | Keep their line breaks. Ask in the report of phase P |
 | The choices of the release. They include how the branch of the implementation returns to `dev` and to `main`, whether its name then leaves the branches of `tests.yml`, whether `plan/` is deleted from `dev` and whether the changelog of `main` contains the notes of the release | P-03, P-05, P-14 and the items 2 and 3 of P-01 | Ask before these steps. Item 1 of P-01 applies from the first step (rule 8) |
 
@@ -736,7 +736,7 @@ For the owner, from this batch:
 
 ### 28 Dec 2026: the audit before the release, its fixes and the small test suite
 
-`7_audit_before_release.md` is the record of this work. It has the findings of the audit of 25 Dec 2026, the steps F-66 to F-126, the cleaning step, and the final test of 28 Dec 2026 with the steps F-127 to F-137.
+`7_audit_before_release.md` is the record of this work. It has the findings of the audit of 25 Dec 2026, the steps F-66 to F-126, the cleaning step, and the final test of 28 Dec 2026 with the steps F-127 to F-138.
 
 The cleaning step replaced the test suite of the development with a small suite for the core of the library. It has 21 files and runs in about half a minute with `python -m pytest`. This file and the steps of the plan name test files, stored numbers and the mark `slow` of the suite before it. That suite is in the repository at `dfca7a0`.
 

@@ -7,7 +7,7 @@ value follows from the covariance of the process. The reference of an MI is the 
 redundant channels are removed. Run the script from the root of the repository with
 `python plan/part2/established/the_ridge_of_the_gaussian_estimator.py`. It takes about 10 seconds.
 
-On 28 Dec 2026 it printed:
+After the step F-138 it prints:
 
     Transfer entropy, 20,000 samples                                                        reference    1e-06    1e-08    1e-10    1e-12    1e-13        0
     oscillations of 16 Hz at 1000 samples per second, coupling 0.002, exact 0.0020             0.0020   0.0020   0.0020   0.0020   0.0020   0.0020   0.0020
@@ -20,14 +20,25 @@ On 28 Dec 2026 it printed:
     signals filtered to 4 to 8 Hz at 250 samples per second, history of 10 samples             0.4621   0.3600   0.4562   0.4620   0.4621   0.4621   0.4621
     MI of 8 and 4 channels, 5000 rows                                                       reference    1e-06    1e-08    1e-10    1e-12    1e-13        0
     one channel twice                                                                          1.8251   1.8251   1.8251   1.8251   1.8251   1.8251      nan
-    common average removed on each side                                                        1.6953   1.6953   1.6953   1.6953   1.6953   1.6951      nan
+    common average removed on each side                                                        1.6953   1.6953   1.6953   1.6953   1.6953   1.6953      nan
     MI of two independent signals, 2000 windows of 50 samples, exact 0                      reference    1e-06    1e-08    1e-10    1e-12    1e-13        0
     signals filtered to 4 to 8 Hz at 1000 samples per second                                   0.0000   0.3332   0.6870   0.8796   0.9432   0.9462   0.9465
     white noise                                                                                0.0000   0.9211   0.9211   0.9211   0.9211   0.9211   0.9211
     MI of many channels                                                                     reference    1e-06    1e-08    1e-10    1e-12    1e-13        0
-    64 and 64 channels, 2000 rows, common average removed on each side                         6.0573   6.0573   6.0573   6.0573   6.0573   6.0577      nan
+    64 and 64 channels, 2000 rows, common average removed on each side                         6.0573   6.0573   6.0573   6.0573   6.0573   6.0575      nan
     the same after 10,000 is added to every value                                              6.0573   6.0577   6.0804   6.1010   6.1014   6.1014   6.1014
-    200 and 200 channels that are mixtures of 20 signals, 6000 rows                           10.1156  10.1156  10.1156  10.1157  10.1200  10.4059      nan
+    200 and 200 channels that are mixtures of 20 signals, 6000 rows                           10.1156  10.1156  10.1156  10.1157  10.1162  10.1214      nan
+    Signals with a mean of 100 standard deviations                                          reference    1e-06    1e-08    1e-10    1e-12    1e-13        0
+    two independent signals interpolated from 100 to 1000 per second, windows of 50, mean 0    0.0000   0.1470   0.1470   0.1470   0.1472   0.1488      nan
+    the same with a mean of 100 standard deviations                                            0.0000   0.1470   0.1471   0.1631   1.2097   1.6076   1.6671
+    the same with channel_transform='std'                                                      0.0000   0.1470   0.1470   0.1470   0.1472   0.1490      nan
+    200 and 200 channels that are mixtures of 20 signals, mean of 100 standard deviations     10.0470  10.0470  10.0474  10.0955  13.4903  14.7750  14.9660
+    the same with channel_transform='std'                                                     10.0470  10.0470  10.0470  10.0470  10.0475  10.0526      nan
+
+The step F-138 made 1e-12 the default and computes the determinants from the rows. Before it they came from the
+correlation matrix. The last part of the output was not there yet. Of the other values, four were different. The line
+of 200 channels gave 10.1200 at 1e-12 and 10.4059 at 1e-13. At 1e-13 the common average of 8 and 4 channels gave
+1.6951 and the one of 64 and 64 channels gave 6.0577.
 """
 import warnings
 
@@ -176,3 +187,25 @@ if __name__ == '__main__':
     line('64 and 64 channels, 2000 rows, common average removed on each side', plain)
     line('the same after 10,000 is added to every value', moved)
     line('200 and 200 channels that are mixtures of 20 signals, 6000 rows', wide)
+
+    columns('Signals with a mean of 100 standard deviations')
+    std = nmi.Preprocessing(channel_transform='std')
+    lines, mixtures = {'mean 0': [], 'mean 100': [], 'mean 100, std': []}, {'mean 100': [], 'mean 100, std': []}
+    for seed in range(SEEDS):
+        rng = np.random.default_rng(seed)
+        coarse, fine = np.arange(6000) / 100, np.arange(59900) / 1000
+        walks = (np.cumsum(rng.standard_normal(6000)) for _ in range(2))
+        x, y = (np.interp(fine, coarse, (w - w.mean()) / w.std()) for w in walks)
+        z = rng.standard_normal((6000, 20))
+        noisy = z + rng.standard_normal((6000, 20))
+        many = [a / a.std(axis=0) for a in (z @ rng.standard_normal((20, 200)), noisy @ rng.standard_normal((20, 200)))]
+        reference = value(nmi.mi, 0, z, noisy)
+        for name, mean, settings in (('mean 0', 0, {}), ('mean 100', 100, {}), ('mean 100, std', 100, dict(preprocessing=std))):
+            lines[name].append([0.0] + [value(nmi.mi, r, x + mean, y + mean, window_size=50, **settings) for r in RIDGES])
+            if name in mixtures:
+                mixtures[name].append([reference] + [value(nmi.mi, r, *(a + mean for a in many), **settings) for r in RIDGES])
+    line('two independent signals interpolated from 100 to 1000 per second, windows of 50, mean 0', lines['mean 0'])
+    line('the same with a mean of 100 standard deviations', lines['mean 100'])
+    line("the same with channel_transform='std'", lines['mean 100, std'])
+    line('200 and 200 channels that are mixtures of 20 signals, mean of 100 standard deviations', mixtures['mean 100'])
+    line("the same with channel_transform='std'", mixtures['mean 100, std'])

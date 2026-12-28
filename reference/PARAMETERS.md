@@ -244,7 +244,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `gaussianize` | `True` | An option of `'ksg'`. Map each column through its ranks to a standard normal before the search. |
 | `exclusion_window` | `'auto'` | An option of `'ksg'`. Rows within this many rows of each other in time are never neighbours. `'auto'` takes the autocorrelation time of the rows. |
 | `warn_tied_fraction_above` | `0.5` | An option of `'ksg'`. KSG warns when more than this share of the rows of a column tie with another row. |
-| `ridge_fraction` | `1e-6` | An option of `'gaussian'`. The ridge added to the diagonal of the correlation matrix of the rows. |
+| `ridge_fraction` | `1e-12` | An option of `'gaussian'`. The ridge added to the diagonal of the correlation matrix of the rows. |
 | `warn_rows_per_dimension_below` | `10.0` | An option of `'gaussian'`. The Gaussian estimator warns when the rows are fewer than this many times the dimensions of a row. |
 
 ## `Output`

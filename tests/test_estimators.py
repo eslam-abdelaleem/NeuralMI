@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 import torch
+from scipy.signal import lfilter
 from sklearn.feature_selection import mutual_info_regression
 
 import neural_mi as nmi
@@ -120,6 +121,25 @@ class TestTheGaussianEstimator:
         x, y = noisy_copy(n=2000)
         z = x[:, :1] + np.random.default_rng(3).standard_normal((2000, 1))
         assert gaussian_mi(np.hstack([x, z]), y) == pytest.approx(gaussian_mi(z, y) + gaussian_cmi(x, y, z), abs=1e-4)
+
+    def test_a_slow_signal_that_is_sampled_often_gives_the_value_of_a_regression(self):
+        """The neighbouring samples of two oscillations of 3 Hz are almost equal at 1000 samples per second. The default
+        ridge keeps the small differences between them."""
+        noise = np.random.default_rng(0).standard_normal((2, 20000))
+        poles = [1, -2 * 0.999 * np.cos(2 * np.pi * 3 / 1000), 0.999 ** 2]
+        x = lfilter([1], poles, noise[0])
+        y = lfilter([1], poles, noise[1] + 0.002 * np.append(0, x[:-1]))
+        own, both = (np.stack([v[3 - i:-i] for v in signals for i in (1, 2, 3)], axis=1) for signals in ((y,), (y, x)))
+        left = [np.var(y[3:] - past @ np.linalg.lstsq(past, y[3:], rcond=None)[0]) for past in (own, both)]
+        estimate = quietly(nmi.transfer_entropy, source=x, target=y, history_window=3, **GAUSSIAN).estimate
+        assert estimate == pytest.approx(0.5 * np.log2(left[0] / left[1]), rel=0.02)
+
+    def test_many_channels_that_mix_few_signals_have_the_information_of_the_signals(self):
+        rng = np.random.default_rng(0)
+        signals = rng.standard_normal((2000, 3))
+        copy = signals + rng.standard_normal((2000, 3))
+        x, y = signals @ rng.standard_normal((3, 300)), copy @ rng.standard_normal((3, 300))
+        assert quietly(gaussian_mi, x, y) == pytest.approx(gaussian_mi(signals, copy), rel=1e-4)
 
     def test_no_more_rows_than_dimensions_stop(self):
         with pytest.raises(InsufficientDataError):

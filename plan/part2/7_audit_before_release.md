@@ -1,6 +1,6 @@
 # Part 2: the audit before the release
 
-**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-126 of the part "The fixes" fix the entries that they name. Two parts follow the fixes. "The cleaning step of 28 Dec 2026" describes the small test suite. "The final test of 28 Dec 2026" describes the test of ten agents after it and has the steps F-127 to F-137. The step F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of an earlier round. It is done as well. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The steps F-127 to F-137 added the entries R285 to R324. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The default of `ridge_fraction` waits for the owner as well (the part "The final test of 28 Dec 2026"). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
+**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-126 of the part "The fixes" fix the entries that they name. Two parts follow the fixes. "The cleaning step of 28 Dec 2026" describes the small test suite. "The final test of 28 Dec 2026" describes the test of ten agents after it and has the steps F-127 to F-138. The step F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of an earlier round. It is done as well. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The steps F-127 to F-138 added the entries R285 to R327. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
 
 The audit applies the written rules, as `CLAUDE.md` asks ("An audit or a review applies the written rules"). A finding quotes the rule that it rests on. The scripts and the outputs of the audit are in the scratch folder `/private/tmp/claude-505/s/376931306150/scratchpad/audit/`. That folder does not survive a restart of the machine, so this file holds every result. The scripts with the calls of the audit are copied to `established/audit_before_release_probes/`.
 
@@ -3929,7 +3929,7 @@ The owner asked for this test on 28 Dec 2026: "why don't you give the library a 
 | F-134 | 2 | The recorded lag and the messages about samples |
 | F-135 | 12 | Statements of the pages |
 | none | 1 | A scheduler class of torch without its required arguments stops with the message of torch. This stays. The step F-57 says of the two dicts of the optimizer and of the scheduler: "The two dicts of torch stay as they are, because torch is the one place that knows its arguments (principle 1)" |
-| none | 1 | The default `ridge_fraction=1e-6` of the Gaussian estimator is too large for smooth signals. This waits for the owner, because it changes numbers |
+| F-138 | 1 | The default `ridge_fraction=1e-6` of the Gaussian estimator was too large for smooth signals. The owner chose 1e-12, because the choice changes numbers |
 
 `established/rows_of_the_final_test.py` shows eight of the faults in rows and lags on data whose right rows are known. Its docstring has the output before the steps and after them.
 
@@ -3937,7 +3937,7 @@ The owner asked for this test on 28 Dec 2026: "why don't you give the library a 
 
 The estimator adds `ridge_fraction` to the diagonal of the correlation matrix. The numbers below come from `established/the_ridge_of_the_gaussian_estimator.py`. They are in bits, and each one is the mean of three seeds. The first six lines are transfer entropies with 20,000 samples. The first four are calls on two oscillations with 1000 samples per second and a history of 3 samples. Their exact values are 0.0020, 0.0253, 0.2286 and 0 bits. The other two are calls on white noise behind a Butterworth filter of second order with a history of 10 samples. The reference of the six lines is a regression by least squares on the same rows. The reference of the two MI lines is the estimate without a ridge after the redundant channels are removed.
 
-| Call | Reference | 1e-6 (default) | 1e-8 | 1e-10 | 1e-12 |
+| Call | Reference | 1e-6 (default before F-138) | 1e-8 | 1e-10 | 1e-12 |
 |---|---|---|---|---|---|
 | Transfer entropy, oscillations of 16 Hz | 0.0020 | 0.0020 | 0.0020 | 0.0020 | 0.0020 |
 | Transfer entropy, oscillations of 8 Hz | 0.0265 | 0.0452 | 0.0267 | 0.0265 | 0.0265 |
@@ -3952,7 +3952,7 @@ The call gives no warning in any line. With `ridge_fraction=0` the last two call
 
 A smaller ridge has two costs. The first one is the bias of few rows. The default hides a part of it. Two independent signals that are filtered to 4 to 8 Hz give 0.33 bits at 1e-6 and 0.94 bits at 1e-12, in 2000 windows of 50 samples. White noise gives 0.92 bits there with either ridge. The second one is the rounding of the values to 32 bits. The common average was removed from 64 channels on each side, and 10,000 was added to every value. In 2000 rows the MI is 6.06 bits at 1e-6 and 6.10 bits at 1e-12. Without the added constant it is 6.06 bits with either ridge. A ridge below 1e-12 is too small for channels that are mixtures of fewer signals. On 200 channels on each side that mix 20 signals, the MI is 10.12 bits at 1e-6 and at 1e-12, and 10.41 bits at 1e-13.
 
-`5_api_pages_release.md` says of this estimator that "The owner has seen neither the names nor the defaults". The session suggests a default of 1e-12. On a copy of the library with this default, the 2312 checks of `established/rules_as_checks.py` pass. 641 of its 1690 calls change, each by less than 0.0002 bits.
+`5_api_pages_release.md` says of this estimator that "The owner has seen neither the names nor the defaults". The session suggests a default of 1e-12. On a copy of the library with this default, the 2312 checks of `established/rules_as_checks.py` pass. 641 of its 1690 calls change, each by less than 0.0002 bits. The owner agreed on 28 Dec 2026. The step F-138 has the change. It also shows that the second cost can be larger than the numbers above.
 
 ### F-127 The time stamps say when the samples of a signal with a sample rate were taken
 
@@ -4390,3 +4390,55 @@ The checks ran on the commit `148e71c` of the step F-135. The commits after it c
 ### The finding of the step F-137
 
 R324. *A warning calls a raw training MI below 0 overfitting.* The case comes with a training of few epochs.
+
+### F-138 The default ridge of the Gaussian estimator is 1e-12
+
+**Why.** The section "The ridge of the Gaussian estimator" shows the fault. With the default of 1e-6, the transfer entropy of slow signals was far from the value of a regression on the same rows. No call warned.
+
+**Rule.** The owner answered the suggestion of the session on 28 Dec 2026 with "yes, change ridge_fraction to 1e-12 and push streamlined". For item 2, the docstring of `estimators/gaussian.py` says "A direction without variance then has the ridge as its eigenvalue in every block that holds it, so its logarithm cancels between the blocks." For item 3, principle 4 of `plan/part2/README.md` says "A message informs and a warning asks for attention."
+
+**Change.**
+
+1. `defaults.py` has the default 1e-12. The message about a singular covariance takes its example from there.
+2. `_factor` and `_logdet` of `estimators/gaussian.py` compute each log-determinant from a triangular factor of the standardised rows. They computed it from the correlation matrix before. The quantity is the same.
+3. `gaussian_mi` and `gaussian_cmi` return 0 for a value that rounding puts below 0.
+
+**Tests.** Two new tests in `tests/test_estimators.py`. The transfer entropy of a slow signal that is sampled often equals the value of a regression. With the ridge of 1e-6 it fails. Three hundred channels on each side that mix three signals have the information of these signals. This test fails with the old computation.
+
+**Pages.** `reference/PARAMETERS.md` has the default. `reference/USING.md` has the ceiling of 19.4 bits, what a ridge hides and what the rounding of a call to 32 bits does.
+
+**Numbers.** They change for the calls with the Gaussian estimator. On ordinary data the change is below 0.0001 bits. It is large for slow signals.
+
+**Done when.** The kept script on the ridge gives the values of the regression at the default, and the recorded calls differ only by the smaller ridge.
+
+**As executed.** The session tested the new default on redundant channels before the change. This showed two faults that the section on the ridge does not have.
+
+The first fault is in the computation. The rounding errors of the correlation matrix reach the size of a ridge of 1e-12 when several hundred channels are combinations of each other. Item 2 repairs it. The numbers are in bits, with 6000 rows.
+
+| Rows | Right value | 1e-6, matrix | 1e-12, matrix | 1e-12, rows |
+|---|---|---|---|---|
+| 200 channels on each side that mix 20 signals, `gaussian_mi` | 4.202 | 4.202 | 4.192 | 4.202 |
+| 400 channels on each side that mix 10 signals, `gaussian_mi` | 2.067 | 2.067 | 1.666 | 2.067 |
+| 800 channels on each side that mix 20 signals, `gaussian_mi` | 4.230 | 4.230 | 2.622 | 4.230 |
+| The same 800 channels, `nmi.mi` | 4.230 | 4.230 | 4.255 | 4.233 |
+
+The two computations were compared at the same ridge on 16,500 pairs of random rows of eleven kinds, with ridges of 1e-12, 1e-6, 1e-3, 1 and 0. They agree to 1e-10 or better, apart from rows with nearly equal channels at a ridge of 1e-12 or 0. In eight of the cases a calculation with 60 digits gave the value of the new computation to 12 digits. The old one was off by up to 5e-4 nats there. With `ridge_fraction=0`, a direct call refuses every recording from which the average was removed. Before the step, the sign of a rounding error decided, and 27 of 60 stopped. In a call, the rounding of the rows to 32 bits makes such a covariance regular. None of 60 calls stops after the step. 13 stopped before. Their values are within 0.005 bits of the right ones. The new computation takes up to five times as long. For 50 channels on each side and 2000 rows it takes 4 ms instead of 1 ms. For 800 channels on each side and 12,000 rows it takes 1 s instead of 0.2 s.
+
+The second fault stays. A call stores its rows in 32 bits. When the mean of a signal is many times its standard deviation, the rounding of the values adds a noise. A ridge of 1e-6 hides this noise and a ridge of 1e-12 does not. The section on the ridge had one example. Its value rose from 6.06 to 6.10 bits. Other data show a larger change. The numbers come from `established/the_ridge_of_the_gaussian_estimator.py`.
+
+| Data with a mean of 100 standard deviations | Reference | 1e-6 | 1e-12 | 1e-12 with `channel_transform='std'` |
+|---|---|---|---|---|
+| Two independent signals interpolated from 100 to 1000 samples per second, 1198 windows of 50 samples | 0 | 0.147 | 1.210 | 0.147 |
+| 200 channels on each side that mix 20 signals, 6000 rows | 10.05 | 10.05 | 13.49 | 10.05 |
+
+`Preprocessing(channel_transform='std')` subtracts the mean in 64 bits before the rows are stored, so it avoids the fault. `reference/USING.md` says so. The data check has a warning about a mean far from zero (`warn_offset_above`). Its default is 1e5 standard deviations, so it is silent in these calls. Principle 4 asks for a warning where a result should be read in another way. No written rule says at which mean it should come for this estimator, so the session asked the owner. It also told the owner of this cost, because its question about the default had named only one.
+
+624 of the 1690 calls of `established/rules_as_checks.py` change, each by at most 0.00005 bits. Twelve calls on a constant channel lose the warning "MI estimate is negative (-0.0000 bits)". Its 2312 checks pass. 14 of the 142 calls of `established/wider_record_of_calls.py` change by at most 0.00003 bits.
+
+### The findings of the step F-138
+
+R325. *The default ridge hides the small differences between the neighbouring samples of a slow signal.* The testers found it.
+
+R326. *A small ridge is lost in the rounding of the correlation matrix.* Several hundred channels that are combinations of each other show it.
+
+R327. *A constant channel gives a warning about a negative value.* The value is 0, and rounding put it below 0.

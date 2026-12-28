@@ -11,7 +11,10 @@ linear answer beside a trained estimate on the same rows.
 Every log-determinant reads a block of one matrix, the correlation matrix of all the channels with a ridge on its
 diagonal. The value is invariant to the scale of each channel, so the correlation matrix gives the value of the
 covariance. The ridge keeps each logarithm finite when channels are collinear. A direction without variance then
-has the ridge as its eigenvalue in every block that holds it, so its logarithm cancels between the blocks.
+has the ridge as its eigenvalue in every block that holds it, so its logarithm cancels between the blocks. The
+log-determinants come from a triangular factor of the rows. The matrix itself would have rounding errors that reach
+the size of the default ridge when hundreds of channels are collinear. The information is never below 0, so a value
+that rounding puts below 0 is returned as 0.
 
 Rows with a value that is NaN or infinite have no covariance, so :func:`gaussian_mi` and :func:`gaussian_cmi` refuse
 them. The message gives the argument, the count of such values and their channels.
@@ -35,32 +38,35 @@ def _flat(rows) -> np.ndarray:
     return array.reshape(len(array), -1)
 
 
-def _correlation(parts: Sequence[np.ndarray], ridge_fraction: float) -> np.ndarray:
-    """The correlation matrix of the channels of ``parts`` side by side, with ``ridge_fraction`` added to its
-    diagonal. A constant channel (:func:`neural_mi.transforms.constant_columns`) has a row and a
-    column of zeros, so the ridge alone is its entry on the diagonal."""
+def _factor(parts: Sequence[np.ndarray]) -> np.ndarray:
+    """The triangular factor ``R`` of the channels of ``parts`` side by side, each centred and scaled to a sum of
+    squares of 1. ``R.T @ R`` is the correlation matrix of the channels. A constant channel
+    (:func:`neural_mi.transforms.constant_columns`) is a column of zeros."""
     rows = np.hstack(parts)
-    covariance = np.atleast_2d(np.cov(rows, rowvar=False))
     flat = constant_columns(rows)
-    covariance[flat, :] = 0.0
-    covariance[:, flat] = 0.0
-    scale = np.sqrt(np.diag(covariance))
-    scale = np.where(scale > 0, scale, 1.0)
-    return covariance / np.outer(scale, scale) + ridge_fraction * np.eye(len(covariance))
+    rows -= rows.mean(axis=0)
+    rows[:, flat] = 0.0
+    scale = np.sqrt((rows ** 2).sum(axis=0))
+    rows /= np.where(scale > 0, scale, 1.0)
+    return np.linalg.qr(rows, mode='r')
 
 
-def _logdet(matrix: np.ndarray, *blocks: np.ndarray) -> float:
-    """The log-determinant of the block of ``matrix`` on the channels of ``blocks``. A singular block occurs only
-    without a ridge, and the value is then undefined, so the estimator refuses it."""
+def _logdet(factor: np.ndarray, ridge_fraction: float, *blocks: np.ndarray) -> float:
+    """The log-determinant of the correlation matrix of the channels of ``blocks`` with ``ridge_fraction`` added to its
+    diagonal, from the ``factor`` of all the channels (:func:`_factor`). It is the sum of the logarithms of the
+    variance that the channels before each channel leave unexplained. A singular block occurs only without a ridge.
+    The value is then undefined, so the estimator refuses the block. An unexplained variance of the size of the
+    rounding counts as 0 there."""
     index = np.concatenate(blocks)
-    sign, value = np.linalg.slogdet(matrix[np.ix_(index, index)])
-    if sign <= 0:
+    with_ridge = np.vstack([factor[:, index], np.sqrt(ridge_fraction) * np.eye(len(index))])
+    unexplained = np.diag(np.linalg.qr(with_ridge, mode='r')) ** 2
+    rounding = 0.0 if ridge_fraction else len(index) * np.finfo(float).eps * unexplained.max()
+    if unexplained.min() <= rounding:
         raise ValueError("The covariance of the rows is singular, because some channels are linear combinations of "
                          "the others. nmi.Estimator('gaussian', ridge_fraction=0) adds no ridge. A ridge_fraction "
-                         "above 0, as in "
-                         "nmi.Estimator('gaussian', ridge_fraction=1e-6), keeps every log-determinant "
-                         "finite.")
-    return float(value)
+                         f"above 0, as in nmi.Estimator('gaussian', ridge_fraction={default_of('ridge_fraction'):g}), "
+                         "keeps every log-determinant finite.")
+    return float(np.log(unexplained).sum())
 
 
 def _channels(*widths: int):
@@ -98,9 +104,10 @@ def gaussian_mi(x, y, ridge_fraction: float = default_of('ridge_fraction'),
                   warn_rows_per_dimension_below=warn_rows_per_dimension_below)
     x, y = map(_flat, rows_of_a_direct_call(x=x, y=y))
     _check_rows(len(x), x.shape[1] + y.shape[1], warn_rows_per_dimension_below)
-    matrix = _correlation([x, y], ridge_fraction)
+    factor = _factor([x, y])
     ix, iy = _channels(x.shape[1], y.shape[1])
-    return 0.5 * (_logdet(matrix, ix) + _logdet(matrix, iy) - _logdet(matrix, ix, iy))
+    return max(0.5 * (_logdet(factor, ridge_fraction, ix) + _logdet(factor, ridge_fraction, iy)
+                      - _logdet(factor, ridge_fraction, ix, iy)), 0.0)
 
 
 def gaussian_cmi(x, y, z, ridge_fraction: float = default_of('ridge_fraction'),
@@ -115,7 +122,7 @@ def gaussian_cmi(x, y, z, ridge_fraction: float = default_of('ridge_fraction'),
                   warn_rows_per_dimension_below=warn_rows_per_dimension_below)
     x, y, z = map(_flat, rows_of_a_direct_call(x=x, y=y, z=z))
     _check_rows(len(x), x.shape[1] + y.shape[1] + z.shape[1], warn_rows_per_dimension_below)
-    matrix = _correlation([x, y, z], ridge_fraction)
+    factor = _factor([x, y, z])
     ix, iy, iz = _channels(x.shape[1], y.shape[1], z.shape[1])
-    return 0.5 * (_logdet(matrix, ix, iz) + _logdet(matrix, iy, iz) - _logdet(matrix, iz)
-                  - _logdet(matrix, ix, iy, iz))
+    return max(0.5 * (_logdet(factor, ridge_fraction, ix, iz) + _logdet(factor, ridge_fraction, iy, iz)
+                      - _logdet(factor, ridge_fraction, iz) - _logdet(factor, ridge_fraction, ix, iy, iz)), 0.0)
