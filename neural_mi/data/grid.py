@@ -405,9 +405,11 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
     (:func:`off_the_clock`). These are the bounds of :func:`nearest_samples` with the window in the place of the
     period. A sample on a bound belongs to the later window, also when the rounding of its time stamp puts it beside
     the bound (:func:`time_tolerance`). With a step as long as the window, each sample of
-    a stream that is slower than the window is then held by the one window whose start is nearest to it. A window
-    within a hundredth of a period of one period counts as one period, as in :func:`samples_in`. A row plan sends
-    such a stream to the grid in time (``RowPlan.route``), because the route by sample number reads no bound.
+    a stream on a regular clock that is slower than the window is then held by the one window whose start is nearest
+    to it. Two samples can lie nearest to one window where one of them is stamped off the clock. The window then
+    holds one of the two. A window within a hundredth of a period of one period counts as one period, as in
+    :func:`samples_in`. A row plan sends such a stream to the grid in time (``RowPlan.route``), because the route by
+    sample number reads no bound.
     """
     stamps, starts = np.asarray(stamps, dtype=float), np.asarray(starts, dtype=float)
     none = (np.zeros(0, dtype=np.int64),) * 3

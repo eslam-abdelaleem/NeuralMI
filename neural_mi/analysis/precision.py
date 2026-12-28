@@ -94,9 +94,11 @@ def run_precision_analysis(
     corruption_method : {'rounding', 'noise'}
         How corruption is applied. ``'rounding'`` moves every value to the
         centre of its bin of width *tau* (deterministic). ``'noise'`` adds
-        uniform noise drawn from U(-tau/2, tau/2). Either way, unused spike-time
-        slots, empty bins and values of exactly 0 are left as they are, so no
-        spike is created or deleted.
+        uniform noise drawn from U(-tau/2, tau/2). Either way, the entries that
+        contain no measurement stay as they are: the unused slots of spike times,
+        the empty bins of spikes and the 0 of a label that a window does not
+        contain. No spike is created or deleted. A value of 0 of a continuous
+        signal is a measurement, so it is corrupted like every other value.
     n_noise_draws : int
         Number of independent noise realizations to average when
         ``corruption_method='noise'``.  Ignored for ``'rounding'``.

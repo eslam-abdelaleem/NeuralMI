@@ -65,6 +65,19 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: Twelve statements of the pages say what the library does (F-135)
+
+- `reference/USING.md` says when the windows are cut by sample numbers and a step is rounded up to whole samples, and when they lie on one grid in time.
+- The table of the estimators gives the largest value of `'ksg'` and of `'gaussian'`. It had said that they have none.
+- Two pages say that rows up to `exclusion_window` rows apart are never neighbours. They had left out the last of these rows.
+- Two pages say that repeats of KSG differ when values of a column are equal.
+- `reference/USING.md` names `Rigorous(chunk_method='blocked')` for an array in time order. It names no key `repeat_id` of a grid, because repeats come from `n_repeats`.
+- It says that `generate_windowed_oscillatory` and `generate_windowed_multichannel` return built rows. A call on them takes no window.
+- It says how the library measures the period of labels at their time stamps. It also says which slow labels can belong to no window.
+- It says that the log announces the saving of several networks. It also says that `n_rows` counts the rows from the source to the target.
+- The docstring of the precision analysis says that a value of 0 of a continuous signal is corrupted like every other value.
+- The refusal of labels whose period is 0 says that more than half of the intervals are 0. It had said "half or more".
+
 ### Fixed: The recorded lag and the messages about samples fit the rows (F-134)
 
 - `row_lags` gives the lag that the rows read. On one grid in time the library had rounded the lag alone to whole samples. A call on labels every 1 s with windows of 0.1 s and `lag=0.3` had recorded a lag of 0, although its windows read the labels 0.3 s later.

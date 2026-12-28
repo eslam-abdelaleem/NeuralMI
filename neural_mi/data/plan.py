@@ -285,9 +285,9 @@ def _check_order(record, clock: np.ndarray, where: str) -> None:
             raise ValueError(f"The time stamps of {where} must not decrease from one label to the next.")
         if sample_clock(len(clock), clock, record.sample_rate)[1] <= 0:
             raise ValueError(
-                f"The period of the labels of {where} is 0, because half or more of the intervals between their "
-                f"time stamps are 0. The period of a signal is measured from the median interval of its time stamps. A window has "
-                f"one slot for each period, so the labels need a period above 0.")
+                f"The period of the labels of {where} is 0, because more than half of the intervals between their "
+                f"time stamps are 0. The period of a signal is measured from the median interval of its time stamps. "
+                f"A window has one slot for each period, so the labels need a period above 0.")
         return
     if np.all(steps > 0):
         return

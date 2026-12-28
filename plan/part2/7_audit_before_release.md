@@ -4204,3 +4204,57 @@ R308. *`row_lags` and the warning give a lag that the rows did not read.* On the
 R309. *A call describes the windows of event labels in samples.* It said "Each window takes 16 samples" about windows with 4 to 21 labels.
 
 R310. *The warning about labels far from their slot counts windows twice in a pairwise call with a lag.* It looked for shared windows at the recorded lag instead of the lag of the rows.
+
+### F-135 Twelve statements of the pages say what the library does
+
+**Why.** Six testers compared the pages with what the library does. Twelve statements did not fit. The library was right in each case, because another page, a decision of the owner or an earlier step says what it does.
+
+**Rule.**
+- `plan/part2/README.md`: "The pages follow the code in the same commit."
+- G-11: "The window and the step stay as the planning settled them." The owner confirmed it on 10 Dec 2026. `reference/MESSAGES.md` says: "Signals that are cut by their sample numbers round the step up in the same way. Signals on one grid in time keep the step as a duration."
+- `reference/PARAMETERS.md` on `exclusion_window`: "Rows within this many rows of each other in time are never neighbours."
+- `reference/PARAMETERS.md` on `chunk_method`: "Cut chunks as contiguous stretches (`'blocked'`) or random subsets (`'random'`)."
+- `reference/USING.md` on a grid: "Repeats come from `n_repeats` alone."
+- `reference/USING.md` on the precision: "In a continuous signal a value of 0 is a measurement like every other value, such as the speed of an animal at rest."
+- `reference/USING.md` on the period of a signal: "Otherwise the median interval between its time stamps finds the intervals of one period, and the period is their mean."
+- `reference/MESSAGES.md` lists the text about several saved networks under "Informational messages".
+
+**Change.** The findings below name the twelve statements. The refusal of labels whose period is 0 changes one word, because a median of 0 needs more than half of the intervals at 0. No other line of the package changes but two docstrings.
+
+**Tests.** None. `tests/test_docs_drift.py` passes.
+
+**Pages.** `reference/USING.md` and `reference/THEORY.md`.
+
+**Numbers.** None changes.
+
+**Done when.** Each statement fits a run of the library.
+
+**As executed.** The main session wrote the step and ran the library for each statement. KSG on two copies of one signal gives 8.153 bits for 1000 rows and 10.475 bits for 5000 rows with four neighbours. These are the values of $\psi(N) - \psi(k)$. The Gaussian estimator gives 9.466 bits for two copies of one channel. Rows that repeat each other `gap` rows apart count as neighbours for an `exclusion_window` below `gap` and not from `gap` on. Three repeats of KSG give one value for values without ties and three values for the same values rounded to three digits. Labels at 101 time stamps run with 50 intervals of 0 and stop with 51. Of 6,000 labels of 1 Hz with a jitter of 0.1 s, windows of 0.8 s left out 9 that lie between the first and the last label. For each of them, the window that it belongs to holds another label.
+
+### The findings of the step F-135
+
+The pages had these faults before the step.
+
+R311. *The page on the windowed generators asks for the `window_size` of the generator, but two of the three return built rows.* The call refuses a window for them.
+
+R312. *The page says that a step that is no whole number of samples always puts the windows on one grid in time.* Signals on one regular clock are cut by their sample numbers. Their step is rounded up, so a step of 0.25 s is 0.267 s at 30 Hz.
+
+R313. *The page says that a call that saves several networks warns.* It writes a line in the log.
+
+R314. *The page names `Rigorous(chunk_method=True)`.* The library refuses `True`. Three testers found it.
+
+R315. *The page says that the key `repeat_id` of a grid adds repeats.* The library refuses the key.
+
+R316. *The table of the estimators says that KSG and the Gaussian estimator have no ceiling.*
+
+R317. *Two pages give the bound of `exclusion_window` one row too low.* Two testers found it.
+
+R318. *Two pages say that repeats of KSG on the same rows always return the same value.* Two testers found it.
+
+R319. *The docstring of the precision analysis says that a value of exactly 0 is never corrupted.*
+
+R320. *The page says that the period of labels at their time stamps is the median interval, and that a call stops when half of the intervals are 0.*
+
+R321. *The page says that every label slower than the window belongs to the window whose start is nearest.* Labels that are stamped a quarter of a period or more off the clock can lie nearest to a window that holds another label.
+
+R322. *The page says that `n_rows` counts the rows of every component.* Under a lag, the components of the reverse direction can have other rows.

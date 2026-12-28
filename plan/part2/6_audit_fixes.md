@@ -3295,3 +3295,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-132 Five messages and summaries say what the pages promise
 - [x] F-133 Wrong and unusual inputs stop with a message of the library
 - [x] F-134 The recorded lag and the messages about samples fit the rows
+- [x] F-135 Twelve statements of the pages say what the library does
