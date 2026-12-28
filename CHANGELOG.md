@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `custom_quantity` leaves out a signal that no group of the spec reads and warns (F-116)
+
+- The step repairs R221. The owner answered the point on 28 Dec 2026.
+- A signal of `data` that no group of `spec` reads is left out with a warning that names it. Before the step such a signal could shorten the rows, change the step of the grid or stop the call.
+- `neural_mi.data.build_offset_arrays` does the same.
+- A spec that names a signal that `data` lacks is refused before any signal is read. The message lists every signal of `data`.
+
 ### Fixed: The last row of an epoch joins the batch before it when it would be a batch of its own (F-115)
 
 - The step repairs R80. The owner answered the point on 28 Dec 2026.

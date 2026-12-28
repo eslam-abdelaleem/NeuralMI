@@ -16,7 +16,8 @@
 - A hint is another name than the one that the call writes. It can name an augmentation, a setting of an augmentation or
   an argument of a transform.
 - The line of the data check gives a constant signal the scale 0.
-- A spec of another form is refused with the form of a spec.
+- A spec of another form is refused with the form of a spec. A signal that no group of the spec reads is left out with
+  a warning that names it.
 - The pairs of a conditional quantity read the third signal at the lag of the call.
 - A refusal for too little data and a refusal of a signal for its shape have the class that the page names.
 - A signal without a sample in the stretch of time that the signals share stops the call with this reason.
@@ -400,7 +401,7 @@ class TestTheNameOfASignal:
             lambda: create_dataset({'position': X, 'speed': Y}, window_size=2).plan.build(),
             "The rows of a training read the signals `x` and `y`. This plan has the signals `position` and `speed`."),
         'signals of different lengths': (
-            lambda: build_offset_arrays({'x': X, 'y': Y[:300]}, SPEC),
+            lambda: build_offset_arrays({'x': X, 'y': Y[:300]}, PAIR),
             "Every signal must have the same number of samples. `x` has 400 and `y` has 300."),
         'a signal that the data lack': (
             lambda: build_offset_arrays({'x': X}, {'A': [('z', 0)], 'B': [('x', 0)]}),
@@ -860,6 +861,55 @@ class TestTheFormOfASpec:
 
 
 @pytest.mark.filterwarnings('ignore')
+
+class TestASignalThatNoGroupReads:
+    """The rows of a call contain only the samples that every signal of the call has. A signal that no group of the spec
+    reads would change them, so both functions that take a spec leave it out and name it."""
+
+    CLOCKED = {'x': nmi.Continuous(X, sample_rate=10.0), 'y': nmi.Continuous(Y, sample_rate=10.0)}
+    UNREAD = {
+        'a shorter array': ({'x': X, 'y': Y}, W[:300]),
+        'NaN': ({'x': X, 'y': Y}, np.full((400, 1), np.nan)),
+        'another rate': (CLOCKED, nmi.Continuous(W[:200], sample_rate=3.0)),
+        'no clock': (CLOCKED, W),
+        'spikes in long bins': (CLOCKED, nmi.Spikes([np.linspace(0.0, 20.0, 50)], bin_size=0.5)),
+    }
+
+    @staticmethod
+    def _said(call):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            value = call()
+        return value, [str(w.message) for w in caught]
+
+    @pytest.mark.parametrize('case', UNREAD)
+    @pytest.mark.parametrize('first', [False, True], ids=['last', 'first'])
+    def test_it_changes_nothing_and_is_named(self, case, first):
+        read, w = self.UNREAD[case]
+        data = {'w': w, **read} if first else {**read, 'w': w}
+        alone, silent = self._said(lambda: nmi.custom_quantity(read, PAIR, **GAUSSIAN))
+        beside, messages = self._said(lambda: nmi.custom_quantity(data, PAIR, **GAUSSIAN))
+        assert beside.estimate == alone.estimate
+        assert messages == ["No group of the spec reads `w`. custom_quantity() leaves the signal out."] + silent
+        assert set(beside.settings['signals']) == {'x', 'y'}
+
+    def test_several_are_named_in_one_message(self):
+        _, messages = self._said(lambda: nmi.custom_quantity({'x': X, 'v': W, 'y': Y, 'w': W}, PAIR, **GAUSSIAN))
+        assert messages == ["No group of the spec reads `v` and `w`. custom_quantity() leaves these signals out."]
+
+    def test_the_builder_of_the_rows_does_the_same(self):
+        alone = build_offset_arrays({'x': X, 'y': Y}, PAIR)
+        beside, messages = self._said(lambda: build_offset_arrays({'x': X, 'w': W[:300], 'y': Y}, PAIR))
+        assert messages == ["No group of the spec reads `w`. build_offset_arrays() leaves the signal out."]
+        assert all(torch.equal(a, b) for a, b in zip(alone[:2], beside[:2]))
+
+    def test_a_name_that_the_data_lack_is_refused_with_every_signal_of_the_data(self):
+        spec = {'A': [('x', 0)], 'B': [('z', 0)]}
+        for call in (lambda: nmi.custom_quantity({'x': X, 'y': Y, 'w': W[:300]}, spec, **GAUSSIAN),
+                     lambda: build_offset_arrays({'x': X, 'y': Y, 'w': W[:300]}, spec)):
+            assert _refusal(call)[1] == "spec references `z`. data provides only `w`, `x` and `y`."
+
+
 class TestThePairsOfAConditionalQuantityUnderALag:
     """The library refuses only what it cannot do. A pair of channels under a lag has the value of its two channels as
     two signals with the same lag and the same third signal."""
@@ -1001,7 +1051,7 @@ class TestTheClassOfAnError:
             lambda: nmi.transfer_entropy(source=np.zeros((400, 2, 5)), target=Y, history_window=1, **GAUSSIAN),
             'builds its rows from (n_samples, n_channels) series'),
         'signals of different lengths': (lambda: nmi.mi(X[:50], Y[:40], **GAUSSIAN), 'differ in their number of rows'),
-        'series of different lengths': (lambda: build_offset_arrays({'x': X[:50], 'y': Y[:40]}, SPEC),
+        'series of different lengths': (lambda: build_offset_arrays({'x': X[:50], 'y': Y[:40]}, PAIR),
                                         'must have the same number of samples'),
         'time stamps of two axes': (lambda: create_dataset(nmi.Continuous(X, timestamps=X), window_size=5),
                                     'must give one time for each sample'),

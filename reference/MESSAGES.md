@@ -149,6 +149,8 @@ When the call dropped windows, the message adds their number and the setting tha
 
 **`The signals ... have no clock and differ in length`** Two signals without a clock differ in their number of samples. Such signals are plain arrays that a window cuts, records without `sample_rate` or `timestamps`, and the plain arrays of a quantity over time. The call reads them on one clock from their first samples to the end of the shortest signal. With a `lag` some windows can read samples after this end. The warning gives the samples that no window reads. The call cannot know whether one recording is shorter or whether the signals have different sample rates. A record with its rate, as in `nmi.Continuous(data, sample_rate=...)`, puts each signal on a clock of its own. Rows built before the call are refused when their counts differ ([USING.md](USING.md#one-grid-for-every-signal)).
 
+**`No group of the spec reads ... leaves ... out`** The dict `data` of `custom_quantity` or of `build_offset_arrays` has a signal that no `(signal, offset)` pair of the spec names. The function leaves the signal out. The rows contain only the samples that every signal of the call has, so an unread signal that is shorter, has another rate or has no clock would change them or stop the call. Name the signal in a group of the spec if the quantity should read it.
+
 **`Neuron ... sets the width of the rows`** The peak count of one neuron sets the width of the tensor for every neuron, so the unused width costs memory. `nmi.Spikes(drop_bursty_neurons=True)` leaves such neurons out.
 
 ---

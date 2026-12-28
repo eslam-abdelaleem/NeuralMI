@@ -760,7 +760,8 @@ def custom_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int =
     ----------
     data : dict of str to array-like or record of a signal
         The signals by name, each a series ``(n_samples, n_channels)`` with the same ``n_samples`` or a record of a signal.
-        Records put the signals onto one grid of rows one step wide first.
+        Records put the signals onto one grid of rows one step wide first. A signal that no group of ``spec`` reads is
+        left out with a warning.
     spec : dict
         ``{'A': [...], 'B': [...], 'C': [...]}``, each group a list of ``(signal, offset)`` pairs, the offsets
         counting steps with the past negative. C is optional. See

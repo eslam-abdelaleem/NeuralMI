@@ -32,6 +32,7 @@ from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Per
                               Split, Training)
 from neural_mi.data.check import data_check_settings, refuse_values_that_are_not_finite
 from neural_mi.data.grid import refuse_mixed_streams, sample_clock
+from neural_mi.data.offsets import signals_of_spec
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_rate, check_record, clock_of, drop_note,
                                  read_signal, record_without_window, refuse_step_without_window,
                                  refuse_unread_grid_keys, report_dropped, resolve_streams, say_label_numbers,
@@ -357,23 +358,25 @@ def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict], functio
     functions set).
 
     A mapping in place of ``x_data`` gives the streams by name: ``'x'``, ``'y'`` and ``'w'``, or the names that
-    the offsets of the quantity read. A list for a window of the quantity runs every value as a key of the grid,
-    and the grid refuses a window that the call also gives. ``several`` says whether the estimate of some value of
-    such a list trains the terms of a quantity of several terms. A quantity over time whose windows leave its
-    conditioning group empty trains one term (:func:`_terms_of_each`).
+    the offsets of the quantity read. A stream that no group of the spec of a call reads is left out
+    (:func:`neural_mi.data.offsets.signals_of_spec`). A list for a window of the quantity runs every value as a key
+    of the grid, and the grid refuses a window that the call also gives. ``several`` says whether the estimate of
+    some value of such a list trains the terms of a quantity of several terms. A quantity over time whose windows
+    leave its conditioning group empty trains one term (:func:`_terms_of_each`).
     Returns ``(x_data, y_data, w_data, streams, quantity, sweep_grid, several)``.
     """
-    streams = None
+    streams = OrderedDict(x_data) if isinstance(x_data, Mapping) else None
     w_data = None
-    if isinstance(x_data, Mapping):
-        streams = OrderedDict(x_data)
+    kind, parameters = resolve_quantity(quantity, function) if quantity is not None else (None, {})
+    if streams is not None:
+        if 'spec' in parameters:
+            streams = signals_of_spec(function or kind.name, streams, parameters['spec'])
         x_data = streams.get('x', next(iter(streams.values())))
         y_data = streams.get('y', y_data)
         w_data = streams.get('w')
     if quantity is None:
         return x_data, y_data, w_data, streams, None, sweep_grid, False
     given = quantity.parameters if isinstance(quantity, Quantity) else {}
-    kind, parameters = resolve_quantity(quantity, function)
     for name in given:
         if name in (sweep_grid or {}):
             own = f"{function or kind.name}() takes '{name}' as its own argument."

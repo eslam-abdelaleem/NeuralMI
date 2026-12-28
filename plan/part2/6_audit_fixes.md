@@ -3256,3 +3256,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-113 `coding_precision` corrupts every value of a continuous signal
 - [x] F-114 `extract_embeddings` stops when a setting of `model` differs from the saved one
 - [x] F-115 The last row of an epoch joins the batch before it when it would be a batch of its own
+- [x] F-116 `custom_quantity` leaves out a signal that no group of the spec reads and warns

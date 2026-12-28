@@ -16,6 +16,7 @@ The module also checks the two counts of such a quantity, its stride (:func:`val
 (:func:`validate_window`), for the builder and for the functions of the quantities.
 """
 import dataclasses
+import warnings
 from collections import OrderedDict
 from collections.abc import Iterator
 from typing import Any, Dict, Optional, Tuple
@@ -30,7 +31,7 @@ from neural_mi.data.grid import PAUSE_TOLERANCE, whole_at_least
 from neural_mi.data.plan import FilledRows, RowPlan, Stream, StreamDrop, read_signal, refuse_no_data
 from neural_mi.data.rows import RowGeometry, offset_rows
 from neural_mi.exceptions import DataShapeError, InsufficientDataError
-from neural_mi.messages import signal_name
+from neural_mi.messages import signal_name, user_stacklevel
 from neural_mi.places import check_value, listed_as, read_as, wrong_value
 
 
@@ -349,6 +350,22 @@ def signals_by_name(function: str, data: Any) -> dict:
     return signals
 
 
+def signals_of_spec(function: str, data: Dict[str, Any], groups: Dict[str, list]) -> 'OrderedDict[str, Any]':
+    """The signals of ``data`` that the ``groups`` of a spec read, in the order of ``data``. A group that names no
+    signal of ``data`` is refused. A signal that no group reads is left out with a warning. The rows contain only the
+    samples that every signal has, so such a signal would change them. ``function`` names the function of the call."""
+    read = {name for pairs in groups.values() for name, _ in pairs}
+    unknown = read - set(data)
+    if unknown:
+        raise ValueError(f"spec references {_names(unknown)}. data provides only {_names(data)}.")
+    others = [name for name in data if name not in read]
+    if others:
+        warnings.warn(f"No group of the spec reads {_names(others)}. {function}() leaves "
+                      f"{'the signal' if len(others) == 1 else 'these signals'} out.", UserWarning,
+                      stacklevel=user_stacklevel())
+    return OrderedDict((name, signal) for name, signal in data.items() if name in read)
+
+
 def _read_series(name: str, series: Any, missing: Optional[MissingRows]):
     """A signal of :func:`build_offset_arrays` as an array or a tensor (:func:`neural_mi.data.plan.read_signal`). The
     signals that :func:`neural_mi.data.create.create_dataset` refuses are refused: one that forms no array, one without
@@ -403,7 +420,8 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     data : dict of str to array-like
         One entry per process, each of shape ``(n_samples, n_channels)``,
         the samples-first convention used throughout the library. All
-        processes must share the same number of samples. A signal with a
+        processes must share the same number of samples. A process that no
+        group of ``spec`` reads is left out with a warning. A signal with a
         value that is NaN, infinite or complex and a signal without data are
         refused with the message of a call. With ``missing`` a series may
         hold NaN.
@@ -447,8 +465,8 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     keeps its own.
     """
     groups = check_spec(spec)
-    data = {name: _read_series(name, series, missing)
-            for name, series in signals_by_name('build_offset_arrays', data).items()}
+    signals = signals_of_spec('build_offset_arrays', signals_by_name('build_offset_arrays', data), groups)
+    data = {name: _read_series(name, series, missing) for name, series in signals.items()}
     return _rows_by_offset(data, groups, stride, missing, phases, set_by)
 
 
@@ -479,11 +497,6 @@ def _rows_by_offset(data: Dict[str, Any], groups: Dict[str, list], stride: int, 
             f"{listed_as([f'{signal_name(name)} has {len(t)}' for name, t in tensors.items()])}. "
             f"Cut them to a common length before building offsets."
         )
-
-    requested = {v for g in groups.values() for (v, _) in g}
-    unknown = requested - set(tensors)
-    if unknown:
-        raise ValueError(f"spec references {_names(unknown)}. data provides only {_names(tensors)}.")
 
     stride = validate_stride(stride, 'build_offset_arrays')
     offsets = [o for g in groups.values() for (_, o) in g]
