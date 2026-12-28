@@ -751,6 +751,9 @@ def test_a_ladder_with_no_rung_left_reports_nan_unless_every_rung_produced_nothi
     assert fit['estimate'] == 0.0 and fit['is_reliable'] is False
     assert (fit['n_zero_chunks'], fit['n_unresolved_chunks']) == (3, 0)
     assert any("every rung of the gamma ladder produced nothing" in m for m in messages)
+    # A network that failed to train leaves its rung without a value.
+    failed, texts = _fit(nothing.assign(train_mi=[np.nan] * 3), min_fit_points=2)
+    assert failed['estimate'] == 0.0 and failed['is_reliable'] is False and texts == messages
     unresolved = nothing.assign(train_mi=[0.0, 0.3, 0.2])
     fit, messages = _fit(unresolved, min_fit_points=2)
     assert np.isnan(fit['estimate']) and fit['is_reliable'] is False
