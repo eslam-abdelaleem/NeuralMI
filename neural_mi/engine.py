@@ -1196,8 +1196,7 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
     first = 'x' if 'x' in call.streams else next(iter(call.streams))
     others = [(stream.data, stream.processor, name) for name, stream in call.streams.items()
               if name not in (first, 'y')]
-    DataValidator(x_data, y_data, processor_of['x'], processor_of['y'], names=(first, 'y'), others=others,
-                  over_time=offsets).validate()
+    DataValidator(x_data, y_data, processor_of['x'], processor_of['y'], names=(first, 'y'), others=others).validate()
     # Checked per signal, since the two sides can name different encoders and each signal is read through its own
     # processor. Each signal is checked against the encoder of the library that embeds it (library_encoders) and
     # against the decoder of images that rebuilds it (image_decoders), in every configuration that a grid over the

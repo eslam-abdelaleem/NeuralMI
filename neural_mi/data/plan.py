@@ -206,12 +206,12 @@ def check_record(record, where: str) -> None:
                              f"has no samples. A list with one array of spike times for each neuron is read by "
                              f"nmi.Spikes(...).")
     uneven = uneven_shapes(data)
-    if uneven or np.ndim(data) not in (1, 2):
+    if uneven or np.ndim(data) != 2:
         got = (f"It is a {type(data).__name__} of parts with different shapes, such as {uneven[0]} and {uneven[1]}."
                if uneven else f"It has the shape {tuple(np.shape(data))}.")
         raise DataShapeError(f"The data of {where} must be an array of shape (samples, channels), or of shape "
                              f"(samples,) for one channel. {got}")
-    _check_channel_names(record, _column(data).shape[1], where)
+    _check_channel_names(record, data.shape[1], where)
     try:
         clock = clock_of(record)
     except (TypeError, ValueError):
@@ -299,11 +299,6 @@ def _check_order(record, clock: np.ndarray, where: str) -> None:
     raise ValueError(f"The time stamps of {where} must increase from each sample to the next.")
 
 
-def _column(data):
-    """The samples of a signal with one axis are those of one channel, so they become a column."""
-    return data.reshape(-1, 1) if data.ndim == 1 else data
-
-
 def read_signal(name: str, signal):
     """A signal of a call as the library reads it. A record of a signal stays as it is. Every other signal becomes an
     array or a tensor (:func:`neural_mi.data.arrays.signal_array`). A signal that forms no array with an axis is
@@ -332,10 +327,10 @@ def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None) ->
     """The stream that a signal of a call describes, as ``(data, clock, processor, settings)``.
 
     A record of a signal (``nmi.Continuous``, ``nmi.Spikes``, ``nmi.Categorical``) gives its data, its clock, its
-    kind and its settings, and the window ``window`` joins its settings. A plain array of one or two axes that the
-    window cuts is a continuous signal without a clock (:func:`read_signal` gives every other form as an array). The
-    data of one channel become a column. The data of a stream are therefore an array, a tensor or a list of spike
-    trains. None for a signal whose rows the call takes as given.
+    kind and its settings, and the window ``window`` joins its settings. A plain array of two axes that the window cuts
+    is a continuous signal without a clock (:func:`read_signal` gives every other form as an array and one channel as
+    a column). The data of a stream are therefore an array, a tensor or a list of spike trains. None for a signal
+    whose rows the call takes as given.
 
     A record is checked first (:func:`check_record`). ``where`` names it in a message.
     """
@@ -349,15 +344,15 @@ def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None) ->
                     for train in plain_numbers(signal.data)]
         else:
             # numpy reads the labels and the time stamps. A column of time stamps gives one time for each sample.
-            data = _column(signal_array(signal.data))
+            data = signal_array(signal.data)
             if signal.kind == 'categorical':
                 data = as_array(data)
             if clock is not None:
                 clock = as_array(clock)
                 clock = clock[:, 0] if clock.ndim == 2 else clock
         return (data, clock, signal.kind, {**signal.settings(), **window})
-    if 'window_size' in window and signal.ndim in (1, 2):
-        return (_column(signal), None, 'continuous', dict(window))
+    if 'window_size' in window and signal.ndim == 2:
+        return (signal, None, 'continuous', dict(window))
     return None
 
 

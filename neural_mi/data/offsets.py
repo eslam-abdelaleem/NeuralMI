@@ -482,8 +482,6 @@ def _rows_by_offset(data: Dict[str, Any], groups: Dict[str, list], stride: int, 
     tensors = {}
     for name, arr in data.items():
         t = float_tensor(arr)
-        if t.ndim == 1:
-            t = t.unsqueeze(-1)
         if t.ndim != 2:
             raise DataShapeError(
                 f"The signal {signal_name(name)} has the shape {tuple(t.shape)}. Expected "

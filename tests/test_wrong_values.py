@@ -138,8 +138,8 @@ THIRD = {
 
 @pytest.mark.parametrize('function', list(THIRD))
 def test_the_third_signal_of_a_call_passes_the_checks_of_the_first_two(no_training, function):
-    """The signal that a quantity conditions on is refused for what the first two signals are refused for: rows of
-    one axis, values that are no numbers, labels that cannot be sorted and a spike time that is NaN."""
+    """The signal that a quantity conditions on is refused for what the first two signals are refused for: values that
+    are no numbers, labels that cannot be sorted and a spike time that is NaN."""
     call, word = THIRD[function], 'w' if function == 'interaction_information' else 'given'
     text = np.array([['a', 'b']] * 240)
     _refused(lambda: call(nmi.Continuous(text), nmi.Continuous(X), window_size=4), TypeError,
@@ -154,9 +154,6 @@ def test_the_third_signal_of_a_call_passes_the_checks_of_the_first_two(no_traini
         mixed = np.array([['a', 3]] * 240, dtype=object)
         _refused(lambda: call(nmi.Categorical(mixed), nmi.Categorical(LABELS), window_size=4), TypeError,
                  rf"The labels of `{word}` cannot be sorted. .* They are of the types int and str.")
-        _refused(lambda: call(X[:, 0], X), nmi.exceptions.DataShapeError,
-                 rf"`{word}` holds the rows of the call as given, of shape \(samples, channels\) or \(samples, "
-                 rf"channels, window\). It is a 1-D array. The rows of one channel are the column data\[:, None\]")
 
 
 @pytest.mark.parametrize('faulty', ['a', 'b', 'c'])

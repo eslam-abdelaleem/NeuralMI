@@ -236,10 +236,8 @@ def _rows_of(part, channels, values) -> torch.Tensor:
 def _has_trained_channels(rows: torch.Tensor, channels: int, values: int) -> bool:
     """Whether ``rows`` have the channels of the rows of the training. Those rows had ``channels`` channels and
     ``values`` values in all. Rows with a channel axis, ``(rows, channels, ...)``, must have that many channels.
-    Flat rows, ``(rows, values)``, must have that many values. An array of one axis has no rows of either form."""
-    if rows.ndim >= 3:
-        return rows.shape[1] == channels
-    return rows.ndim == 2 and rows.shape[1] == values
+    Flat rows, ``(rows, values)``, must have that many values."""
+    return rows.shape[1] == (channels if rows.ndim >= 3 else values)
 
 
 def extract_embeddings(
@@ -272,8 +270,9 @@ def extract_embeddings(
     x : array-like, or a tuple of two
         The rows of X, in the form of the rows of the training:
         ``(n_samples, n_channels)`` for rows without a window and
-        ``(n_samples, n_channels, window_size)`` for windows. An MLP reads
-        windows as flat rows, ``(n_samples, n_channels * window_size)``, too.
+        ``(n_samples, n_channels, window_size)`` for windows. An array of one
+        dimension is one channel without a window. An MLP reads windows as
+        flat rows, ``(n_samples, n_channels * window_size)``, too.
         The joint term of a difference quantity reads X as the pair ``(rest
         of X, conditioning set)``. Its saved network takes that tuple.
     y : array-like

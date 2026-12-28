@@ -5,7 +5,8 @@ The forms are the ones that numpy or torch does not read as they are, such as an
 its last row, a tensor that requires grad and a tensor of whole numbers without a sign, and the objects that numpy reads
 as an array, such as a list, a tuple and a table of pandas. Complex numbers and whole numbers beyond the range of a
 float are refused in each place but as labels. Values that are no numbers are refused in each place but as labels.
-``tests/test_labels.py`` covers labels that are words. A direct call of an estimator without a network reads a finite
+``tests/test_labels.py`` covers labels that are words. An array of one axis is one channel in each place that takes
+the samples of a signal. A direct call of an estimator without a network reads a finite
 value whose square is beyond the range of 64 bits. A signal of floats of 16 bits gives no warning of numpy and has the
 value of the same numbers in 64 bits. A network trains on rows that lie on the GPU.
 """
@@ -284,6 +285,45 @@ class TestEveryFormOfTheSameNumbers:
                 torch.set_warn_always(False)
             assert [str(w.message) for w in caught if 'NumPy array' in str(w.message)] == []
             assert np.array_equal(data, values)
+
+
+@pytest.mark.filterwarnings('ignore')
+class TestAnArrayOfOneAxis:
+    """``reference/USING.md`` says that "an array of one dimension is one channel". Each place that takes the samples of
+    a signal therefore gives the result of the column, in every digit."""
+
+    @pytest.mark.parametrize('place', [place for place, (values, _) in PLACES.items() if values is X])
+    def test_it_gives_the_result_of_the_column(self, place):
+        _, call = PLACES[place]
+        column = {kind: call(X[:, :1].astype(kind)) for kind in (np.float32, np.float64)}
+        assert {form: _outcome(lambda: call(make(X[:, 0]))) for form, (make, _) in FORMS.items()} == {
+            form: column[kind] for form, (_, kind) in FORMS.items()}
+
+    @pytest.mark.parametrize('call', [
+        lambda x, y, w: nmi.mi(x, y, lag=[0, 1], **GAUSSIAN),
+        lambda x, y, w: nmi.mi(x, y, sweep_grid={'window_size': [1, 2]}, **GAUSSIAN),
+        lambda x, y, w: nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=3), **GAUSSIAN),
+        lambda x, y, w: nmi.mi(x, y, rigorous=True, **GAUSSIAN),
+        lambda x, y, w: nmi.conditional_mi(x, y, given=w, **GAUSSIAN),
+        lambda x, y, w: nmi.interaction_information(x, y, w, **GAUSSIAN),
+        lambda x, y, w: nmi.dimensionality(x, y, embedding_dims=[1, 2], training=NETWORK['training'], device='cpu',
+                                           show_progress=False, seed=0),
+        lambda x, y, w: nmi.coding_precision(x, y, corruption_levels=[0.5], **NETWORK),
+        lambda x, y, w: nmi.transfer_entropy(source=x, target=y, history_window=2, **GAUSSIAN),
+        lambda x, y, w: nmi.conditional_transfer_entropy(source=x, target=y, given=w, history_window=2, **GAUSSIAN),
+        lambda x, y, w: nmi.active_information_storage(x, history_window=2, **GAUSSIAN),
+        lambda x, y, w: nmi.mi_rate(x, y, history_window=2, half_window_x=2, **GAUSSIAN),
+    ], ids=['mi with lags', 'mi with a grid over the window', 'mi with a permutation test', 'rigorous mi',
+            'conditional_mi', 'interaction_information', 'dimensionality', 'coding_precision', 'transfer_entropy',
+            'conditional_transfer_entropy', 'active_information_storage', 'mi_rate'])
+    def test_a_function_reads_such_signals_alone_and_beside_a_column(self, call):
+        signals = A[:, 0], B[:, 0], C[:, 0]
+        column = call(*(signal[:, None] for signal in signals)).dataframe
+        for given in (signals, (signals[0], signals[1][:, None], signals[2])):
+            pd.testing.assert_frame_equal(call(*given).dataframe, column)
+
+    def test_the_rows_of_create_dataset_have_an_axis_of_channels(self):
+        assert create_dataset(X[:, 0], Y).x_data.shape == (N, 1, 1)
 
 
 class TestComplexNumbers:

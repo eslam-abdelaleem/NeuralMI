@@ -127,10 +127,10 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
                    device=None, dataset_device=None, keep_every_window=False) -> 'PreparedRows':
     """Build the rows of one, two or any number of signals on the row plan that an estimate trains on.
 
-    The function takes the signals and the window as an estimate takes them. A list, a tuple and a table of pandas
-    give the rows of the array of their numbers. A signal is a record of its kind (:class:`~neural_mi.Continuous`,
-    :class:`~neural_mi.Spikes`, :class:`~neural_mi.Categorical`), a plain array of one or two dimensions that the
-    window cuts, or rows built already:
+    The function takes the signals and the window as an estimate takes them. An array of one dimension is one channel.
+    A list, a tuple and a table of pandas give the rows of the array of their numbers. A signal is a record of its
+    kind (:class:`~neural_mi.Continuous`, :class:`~neural_mi.Spikes`, :class:`~neural_mi.Categorical`), a plain array
+    of one or two dimensions that the window cuts, or rows built already:
 
     .. code-block:: python
 

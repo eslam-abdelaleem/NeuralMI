@@ -66,20 +66,21 @@ def plain_numbers(data):
 
 
 def signal_array(data):
-    """The samples of a signal, or the rows that a call gives, as an array or a tensor.
+    """The samples of a signal, or the rows that a call gives, as an array or a tensor of two or more axes with one
+    row for each sample.
 
     A list, a tuple, a table of pandas and every other object that numpy reads as an array give the result of that
-    array. An array and a tensor are returned as they are. So are data that form no array with an axis, such as None, a
-    number, a text and a list of parts with different shapes. The checks of a signal refuse such data
-    (:func:`neural_mi.data.plan.read_signal`)."""
+    array. An array of one axis is one channel, so it becomes a column. Data that form no array with an axis are
+    returned as they are, such as None, a number, a text and a list of parts with different shapes. The checks of a
+    signal refuse such data (:func:`neural_mi.data.plan.read_signal`)."""
     data = plain_numbers(data)
-    if isinstance(data, (np.ndarray, torch.Tensor)):
-        return data
-    try:
-        array = np.asarray(data)
-    except (TypeError, ValueError):
-        return data
-    return data if array.ndim == 0 else array
+    if not isinstance(data, (np.ndarray, torch.Tensor)):
+        try:
+            array = np.asarray(data)
+        except (TypeError, ValueError):
+            return data
+        data = data if array.ndim == 0 else array
+    return data.reshape(-1, 1) if getattr(data, 'ndim', 0) == 1 else data
 
 
 def as_array(data, dtype=None) -> np.ndarray:

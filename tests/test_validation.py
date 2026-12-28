@@ -4,7 +4,6 @@ import numpy as np
 import neural_mi as nmi
 from neural_mi import Training, Estimator, Rigorous
 from neural_mi.validation import ParameterValidator, DataValidator, check_values
-from neural_mi.exceptions import DataShapeError
 from tests.call_factory import make_call
 
 def test_param_validator_success():
@@ -13,11 +12,6 @@ def test_param_validator_success():
 def test_data_validator_success():
     x = np.random.randn(5, 100)
     DataValidator(x, x, processor_x='continuous', processor_y='continuous').validate()
-
-def test_data_validator_refuses_a_plain_array_without_an_axis_of_channels():
-    x = np.random.randn(100)
-    with pytest.raises(DataShapeError):
-        DataValidator(x, x, processor_x=None, processor_y=None).validate()
 
 def test_a_stream_with_a_value_that_is_not_finite_is_refused():
     from neural_mi.data.plan import Stream

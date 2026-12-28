@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: Every call reads an array of one axis as one channel (F-117)
+
+- The step repairs R268. The owner answered the point on 28 Dec 2026.
+- `nmi.mi(x, y)`, the functions over time, `extract_embeddings` and every other function read an array of one axis as one channel. Such an array gives the result of its column `data[:, None]`. Before the step these calls stopped without a window.
+- `create_dataset` without a window gives the rows of such an array the shape `(n_samples, 1, 1)`. Before the step the shape was `(n_samples,)`.
+
 ### Changed: `custom_quantity` leaves out a signal that no group of the spec reads and warns (F-116)
 
 - The step repairs R221. The owner answered the point on 28 Dec 2026.

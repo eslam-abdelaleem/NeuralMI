@@ -306,11 +306,6 @@ def test_a_step_without_a_window_is_named():
         nmi.mi(_C, _C, step_size=2, **_GAUSSIAN)
 
 
-def test_the_data_check_names_the_signal_as_the_function_does():
-    with pytest.raises(DataShapeError, match="^`x` holds the rows of the call as given"):
-        nmi.mi(_C[:, 0], _C, **_GAUSSIAN)
-
-
 # ---------------------------------------------------------------------------
 # What a result records of its signals, and the words of the call in the messages of the data layer
 # ---------------------------------------------------------------------------

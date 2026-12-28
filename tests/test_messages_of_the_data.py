@@ -12,7 +12,6 @@
 - The text of a record counts the samples and the channels of its data, for a list as for an array.
 - The shift of the windows on a grid in time is a draw of torch.
 - The probability of ``channel_dropout`` is called ``prob``. A refused setting names the augmentations that have it.
-- A signal of one axis is refused with the form that the function of the call reads.
 - A hint is another name than the one that the call writes. It can name an augmentation, a setting of an augmentation or
   an argument of a transform.
 - The line of the data check gives a constant signal the scale 0.
@@ -700,46 +699,6 @@ class TestTheProbabilityOfAChannelDropout:
         """This test pins the hint."""
         training = nmi.Training(augmentation_params={'gaussian_noise': {'std_': 1.0}})
         assert _refusal(lambda: nmi.mi(X, Y, training=training, **SMALL))[1].endswith("Did you mean `std`?")
-
-
-class TestASignalOfOneAxis:
-    """``reference/USING.md`` says about the functions over time "Plain arrays passed on their own are series of shape
-    `(n_samples, n_channels)`". It says that the five functions that cut windows "take the window as their argument
-    `window_size`"."""
-
-    ONE = X[:, 0]
-    FORMS = {'an array': lambda v: v, 'a list': lambda v: v.tolist(), 'a tuple': tuple, 'a series': pd.Series,
-             'a tensor': torch.tensor}
-
-    @pytest.mark.parametrize('call, name', [
-        (lambda v: nmi.transfer_entropy(source=v, target=Y, history_window=1, **GAUSSIAN), 'source'),
-        (lambda v: nmi.transfer_entropy(source=X, target=v, history_window=1, **GAUSSIAN), 'target'),
-        (lambda v: nmi.active_information_storage(v, history_window=1, **GAUSSIAN), 'x'),
-        (lambda v: nmi.mi_rate(X, v, history_window=1, half_window_x=1, **GAUSSIAN), 'y'),
-        (lambda v: nmi.custom_quantity({'a': v}, spec={'A': [('a', -1)], 'B': [('a', 0)]}, **GAUSSIAN), 'a'),
-    ], ids=['the source', 'the target', 'storage', 'mi_rate', 'custom_quantity'])
-    def test_a_function_over_time(self, call, name):
-        for make in self.FORMS.values():
-            assert _refusal(lambda: call(make(self.ONE))) == (
-                'DataShapeError', f"`{name}` is a 1-D array. A function over time reads a plain array as a series of "
-                                  f"shape (n_samples, n_channels). The series of one channel is the column "
-                                  f"data[:, None] of an array.")
-        assert np.isfinite(_said(lambda: call(self.ONE[:, None]))[0].estimate)
-
-    @pytest.mark.filterwarnings('ignore')
-    @pytest.mark.parametrize('call, name', [
-        (lambda v: nmi.mi(v, Y, **GAUSSIAN), 'x'),
-        (lambda v: nmi.conditional_mi(X, Y, given=v, **GAUSSIAN), 'given'),
-        (lambda v: nmi.interaction_information(X, Y, v, **GAUSSIAN), 'w'),
-        (lambda v: nmi.dimensionality(v, **SMALL), 'x'),
-        (lambda v: nmi.coding_precision(X, v, corruption_levels=[0.1], **SMALL), 'y'),
-    ], ids=['mi', 'conditional_mi', 'interaction_information', 'dimensionality', 'coding_precision'])
-    def test_a_function_that_takes_a_window(self, call, name):
-        for make in self.FORMS.values():
-            kind, text = _refusal(lambda: call(make(self.ONE)))
-            assert kind == 'DataShapeError' and text.startswith(f"`{name}` holds the rows of the call as given")
-            assert text.endswith("The rows of one channel are the column data[:, None] of an array, and "
-                                 "window_size=... cuts a signal of one channel into rows.")
 
 
 class TestAHint:

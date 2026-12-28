@@ -615,17 +615,27 @@ def test_a_network_reads_the_rows_without_a_window_that_trained_it(tmp_path, enc
         assert found.shape == (60, 4) and np.array_equal(found, expected)
 
 
-def test_rows_of_one_axis_are_refused_with_the_form_of_the_training(tmp_path):
+@pytest.mark.filterwarnings('ignore')
+@pytest.mark.parametrize('of', ['one network', 'the joint term'])
+def test_rows_of_one_axis_are_the_rows_of_one_channel(tmp_path, of):
+    """An array of one axis is one channel in every call. A network that was trained on one channel therefore gives the
+    embeddings of the column, and so does the network of a joint term for each of its two parts."""
     rng = np.random.default_rng(0)
-    x = rng.standard_normal((300, 1)).astype(np.float32)
-    path = str(tmp_path / 'one.pt')
-    nmi.mi(x, x + rng.standard_normal((300, 1)).astype(np.float32), training=Training(max_epochs=1),
-           model=Model(hidden_dim=8, embedding_dim=4, n_layers=1), output=Output(save_best_model_path=path),
-           show_progress=False, seed=0)
-    assert nmi.extract_embeddings(path, torch.randn(5, 1), torch.randn(5, 1))[0].shape == (5, 4)
-    with pytest.raises(nmi.DataShapeError, match=r"cannot read rows of the shapes \(5,\) and \(5,\). It was trained "
-                                                 r"on rows of X with 1 channel of 1 value"):
-        nmi.extract_embeddings(path, torch.randn(5), torch.randn(5))
+    x, w = rng.standard_normal((2, 300)).astype(np.float32)
+    y = x + w + rng.standard_normal(300).astype(np.float32)
+    settings = dict(training=Training(max_epochs=1), model=Model(hidden_dim=8, embedding_dim=4, n_layers=1),
+                    output=Output(save_best_model_path=str(tmp_path / 'one.pt')), show_progress=False, seed=0)
+    if of == 'one network':
+        nmi.mi(x, y, **settings)
+        found = nmi.extract_embeddings(str(tmp_path / 'one.pt'), x, y)
+        column = nmi.extract_embeddings(str(tmp_path / 'one.pt'), x[:, None], y[:, None])
+    else:
+        nmi.conditional_mi(x, y, given=w, **settings)
+        joint = str(tmp_path / 'one_term-mi_xw_y.pt')
+        found = nmi.extract_embeddings(joint, (x, w), y)
+        column = nmi.extract_embeddings(joint, (x[:, None], w[:, None]), y[:, None])
+    assert found[0].shape == (300, 4)
+    assert all(np.array_equal(a, b) for a, b in zip(found, column))
 
 
 def test_a_critic_without_an_embedding_keeps_its_refusal_for_rows_of_another_form(tmp_path):

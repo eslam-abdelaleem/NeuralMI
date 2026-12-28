@@ -25,7 +25,6 @@ from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, CHECK_SETTINGS, P
                                 default_of, rigorous_settings, setting)
 from neural_mi.devices import check_device
 from neural_mi.estimators import ESTIMATORS, has_log_n_ceiling, options_of, trains_network
-from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import as_written, logger, signal_name, user_stacklevel, warn_ignored_settings
 from neural_mi.places import (Place, check_value, estimator_place, grid_place, listed_as, name_error, setting_place,
                               setting_with)
@@ -83,10 +82,9 @@ def check_signal(name: str, data: Any) -> None:
 
 
 class DataValidator:
-    """Validates the values and the shape of each stream of a call, and X and Y against each other."""
+    """Validates the values of each stream of a call, and X and Y against each other."""
     def __init__(self, x_data: Any, y_data: Any, processor_x: Optional[str], processor_y: Optional[str],
-                 names: Tuple[str, str] = ('x', 'y'), others: Sequence[Tuple[Any, Optional[str], str]] = (),
-                 over_time: bool = False):
+                 names: Tuple[str, str] = ('x', 'y'), others: Sequence[Tuple[Any, Optional[str], str]] = ()):
         """
         Parameters
         ----------
@@ -103,15 +101,11 @@ class DataValidator:
         others : sequence of (data, processor, name), optional
             Every further stream of the call, such as the signal that a quantity conditions on. Each one passes the
             checks of one stream, as X and Y do.
-        over_time : bool, optional
-            Whether the call is a function over time. Such a function reads a plain array as a series and has no
-            window_size.
         """
         self.x_data, self.y_data = x_data, y_data
         self.names = tuple(names)
         self.proc_type_x, self.proc_type_y = processor_x, processor_y
         self.others = tuple(others)
-        self.over_time = over_time
 
     def validate(self):
         """Runs the checks of one stream for every stream, then the checks of X against Y."""
@@ -131,23 +125,7 @@ class DataValidator:
             refuse_no_data(name, data)
         else:
             check_signal(name, data)
-        self._validate_shape(data, name, proc_type)
         self._validate_values(data, name, proc_type)
-
-    def _validate_shape(self, data: Any, name: str, proc_type: Optional[str]):
-        """Refuses a plain array that has no axis of channels. The data of a record were checked with the record
-        (:func:`neural_mi.data.plan.check_record`)."""
-        if proc_type is None and data.ndim == 1:
-            if self.over_time:
-                raise DataShapeError(
-                    f"{name} is a 1-D array. A function over time reads a plain array as a series of shape "
-                    f"(n_samples, n_channels). The series of one channel is the column data[:, None] of an array."
-                )
-            raise DataShapeError(
-                f"{name} holds the rows of the call as given, of shape (samples, channels) or (samples, channels, "
-                f"window). It is a 1-D array. The rows of one channel are the column data[:, None] of an array, and "
-                f"window_size=... cuts a signal of one channel into rows."
-            )
 
     def _validate_values(self, data: Any, name: str, proc_type: Optional[str]):
         """Logs a line when the spike times of a neuron are not sorted. Every signal was checked for values that are

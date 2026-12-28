@@ -312,8 +312,8 @@ def mi(x: Signal, y: Optional[Signal] = None, *, window_size: Window = None, ste
         times, one for each channel, and ``nmi.Categorical(labels)`` for labels. A plain array of one or two
         dimensions is a continuous signal without a clock when the call has a window. Without a window a plain
         array holds rows that are built already, of the shape ``(n_samples, n_channels)`` or
-        ``(n_samples, n_channels, window_size)``, with the same number of rows in both signals. A list, a tuple and
-        a table of pandas give the result of the array of their numbers.
+        ``(n_samples, n_channels, window_size)``, with the same number of rows in both signals. An array of one
+        dimension is one channel. A list, a tuple and a table of pandas give the result of the array of their numbers.
     window_size, step_size, step_fraction : number, optional
         The window of the call. It cuts the rows of every signal that the call reads: a record of a signal
         (:class:`~neural_mi.Continuous`, :class:`~neural_mi.Spikes`, :class:`~neural_mi.Categorical`) and a plain
