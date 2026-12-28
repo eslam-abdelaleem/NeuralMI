@@ -26,14 +26,14 @@ from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, CHECK_SETTINGS, P
 from neural_mi.devices import check_device
 from neural_mi.estimators import ESTIMATORS, has_log_n_ceiling, options_of, trains_network
 from neural_mi.messages import as_written, logger, signal_name, user_stacklevel, warn_ignored_settings
-from neural_mi.places import (Place, check_value, estimator_place, grid_place, listed_as, name_error, setting_place,
-                              setting_with)
+from neural_mi.places import (Place, check_value, estimator_place, grid_place, is_list, listed_as, name_error,
+                              setting_place, setting_with)
 from neural_mi.models.critics import CRITICS, ConcatCritic, embeds_each_side
 from neural_mi.models.embeddings import (ENCODERS, MLP, TorchvisionEncoder, encoder_class, hidden_widths,
                                          loads_pretrained_weights, no_widths, unknown_encoder)
-from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_CHOICES, MODEL_SETTINGS, SIDE_ENCODER_SETTINGS,
-                                      accepts_kwarg, names, critic_recipe_takes, encoders_scale, read_by_decoders,
-                                      side_encoders, takes_width_list)
+from neural_mi.models.factory import (CRITIC_SETTINGS, ENCODER_SIZES, MODEL_CHOICES, MODEL_SETTINGS,
+                                      SIDE_ENCODER_SETTINGS, accepts_kwarg, names, critic_recipe_takes,
+                                      encoders_scale, read_by_decoders, side_encoders, takes_width_list)
 from neural_mi.data.arrays import refuse_values_that_are_no_numbers
 from neural_mi.data.check import unread_checks
 from neural_mi.data.plan import RECORD_CHOICES, check_window, refuse_no_data
@@ -427,6 +427,7 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
             text += (", but a recurrent encoder applies it between stacked layers, and Model(n_layers=1) stacks "
                      "none")
         ignored.append(([name], f"{named_settings([name])} (applies to {text.strip()})"))
+    ignored += _unread_sizes(model, chosen, critic, encoders, several_terms)
     # The switches of Y apply to a Y side with an encoder of its own. Any other Y side is built like X.
     switches_y = [name for name in ('use_pretrained_weights_y', 'freeze_encoder_y') if name in chosen]
     if switches_y and sides and not own_y:
@@ -446,6 +447,42 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
         if unbuilt:
             ignored.append((unbuilt, f"{named_settings(unbuilt)} (Model(critic='{critic}') scores the raw pair "
                                      f"with one MLP and builds no encoder)"))
+    return ignored
+
+
+def _unread_sizes(model: Model, chosen: set, critic: str, encoders, several_terms: bool
+                  ) -> List[Tuple[List[str], str]]:
+    """The sizes in ``chosen`` (``hidden_dim``, ``n_layers``, ``embedding_dim`` and those of Y) that a class of the
+    caller does not take and that no other network of the call reads, in the form of :func:`_unread_model_settings`.
+    A call without such a class reads each size. The other readers are the head of the hybrid critic, the head of a
+    frozen encoder, and for ``embedding_dim`` also the variational layers and the head over the branches of a
+    difference. The decoders read the other sizes as well (:func:`read_by_decoders`). They take the width of an
+    embedding from the critic."""
+    if not embeds_each_side(critic) or all(own.custom is None for own in encoders.values()):
+        return []
+    head = getattr(CRITICS.get(critic), 'has_mlp_head', False)
+    x, y = encoders['x'], encoders['y']
+    frozen_y = model.freeze_encoder_y if y.of_y else model.freeze_encoder
+    ignored = []
+    for name in ENCODER_SIZES:
+        for key in (name, f'{name}_y'):
+            if key not in chosen:
+                continue
+            # The sides that are built with this key. Y takes the size of X where its own is unset.
+            sides = [(own, frozen) for own, frozen, built_with in (
+                (x, model.freeze_encoder and not several_terms, key == name),
+                (y, frozen_y, key != name or getattr(model, f'{name}_y') is None)) if built_with]
+            if any(own.custom is None or accepts_kwarg(own.custom, name) or
+                   (frozen and not hasattr(own.custom, 'frozen_part')) for own, frozen in sides):
+                continue
+            if head and (name == 'embedding_dim' or (key == 'hidden_dim' and model.hidden_dim_head is None)
+                         or (key == 'n_layers' and model.n_layers_head is None)):
+                continue
+            if name == 'embedding_dim' and (model.use_variational or several_terms):
+                continue
+            who = list(dict.fromkeys(f"Model({own.setting}={as_written(own.custom)})" for own, _ in sides))
+            ignored.append(([key], f"{named_settings([key])} ({listed_as(who)} {'takes' if len(who) == 1 else 'take'} "
+                                   f"no `{name}`)"))
     return ignored
 
 
@@ -999,7 +1036,7 @@ def check_values(*, settings: Optional[Dict[str, Any]] = None, grid: Optional[Di
         else:
             _check_setting(name, value, f"{name}=...", trains=trains)
     check_window(window)
-    for value in (lag if isinstance(lag, (list, tuple, range, np.ndarray)) else [lag]):
+    for value in (lag if is_list(lag) else [lag]):
         if value is not None:
             check_value("lag=...", BASE_PARAMS_SCHEMA['lag'], value)
 

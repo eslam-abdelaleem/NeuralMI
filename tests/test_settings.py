@@ -83,6 +83,24 @@ class TestTheValues:
         model = nmi.Model(embedding_dim=np.int64(4), hidden_dim=np.int32(16), n_layers=1)
         assert quietly(nmi.mi, X, Y, **{**FAST, 'model': model}).estimate == quietly(nmi.mi, X, Y, **FAST).estimate
 
+    def test_an_array_without_an_axis_is_one_value(self):
+        """``np.load`` returns a saved number as such an array. It is no list of values."""
+        five = np.array(5)
+        for name in ('window_size', 'step_size', 'step_fraction', 'lag'):
+            given = {'window_size': 4, name: five} if name.startswith('step') else {name: five}
+            assert f'{name}=... must be a number' in refusal(TypeError, nmi.mi, X, Y, **given, **GAUSSIAN)
+        for name in ('history_window', 'future_window'):
+            given = {'history_window': 2, 'future_window': 2, name: five}
+            assert f'{name}=...) must be a whole number' in refusal(TypeError, nmi.predictive_information, X,
+                                                                    **given, **GAUSSIAN)
+        assert 'must be a number' in refusal(TypeError, nmi.mi, nmi.Continuous(X, sample_rate=five), Y, window_size=2,
+                                             **GAUSSIAN)
+        assert 'the call has no window_size' in refusal(ValueError, nmi.mi, nmi.Continuous(X, sample_rate=five), Y,
+                                                        **GAUSSIAN)
+        for given in (five, [5, 6]):
+            assert 'create_dataset(window_size=...) must be a number' in refusal(
+                TypeError, nmi.data.create_dataset, X, window_size=given)
+
     def test_a_list_of_widths_gives_each_layer_its_own(self):
         model = nmi.Model(hidden_dim=[8, 6], embedding_dim=4)
         assert np.isfinite(quietly(nmi.mi, X, Y, **{**FAST, 'model': model}).estimate)

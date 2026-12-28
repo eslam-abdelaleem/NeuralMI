@@ -290,6 +290,7 @@ None of these messages reports an error. Each means that a setting had no effect
 - `dropout` also applies to the LRU, TCN and transformer encoders and to a GRU or LSTM of more than one layer.
 - An MLP without a hidden layer (`n_layers=0` or `hidden_dim=[]`) is one linear layer. Of the MLP settings it reads only `use_bias`, so the message lists `use_spectral_norm`, `dropout`, `norm_layer`, `activation` and `use_linear_path` when no other network of the call reads them. The network of the concat critic follows the same rule, because it is built with `n_layers`. The head of the hybrid critic and the head of a difference term always have a hidden layer.
 - `encoder` does not apply beside a `custom_encoder`, because the class embeds the side in its place. In the same way, `encoder_y` does not apply beside a `custom_encoder_y`.
+- `hidden_dim`, `n_layers` and `embedding_dim` reach a class of `custom_encoder` only when its `__init__` accepts them. The message lists such a size when no other network of the call reads it.
 - Under `critic='concat'` no encoder is built, so the encoder settings (including those for Y), `use_shared_encoder` and `warn_first_layer_parameters_above` do not apply.
 - Under `critic='concat'`, `max_rows_at_once` applies to a variational network and to a network without a hidden layer (`n_layers=0` or `hidden_dim=[]`).
 - The head settings apply to `critic='hybrid'`, `mi_weight` applies to `use_variational=True` and the decoder settings apply to `use_decoder=True`.

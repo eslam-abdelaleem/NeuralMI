@@ -6,9 +6,8 @@ than ``repeat_id`` is one configuration, and its position is its ``config_id``. 
 import itertools
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-import numpy as np
-
 from neural_mi.defaults import PREPARATION_SETTINGS
+from neural_mi.places import is_list
 
 
 def product(grid: Dict[str, Sequence]) -> List[Dict[str, Any]]:
@@ -23,7 +22,7 @@ def hashable(value: Any) -> Any:
     element in the same way."""
     if isinstance(value, dict):
         return tuple(sorted((k, hashable(v)) for k, v in value.items()))
-    if isinstance(value, (list, tuple, np.ndarray)):
+    if is_list(value):
         return tuple(hashable(v) for v in value)
     return value
 

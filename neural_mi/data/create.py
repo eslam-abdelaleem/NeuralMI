@@ -176,7 +176,7 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
     """
     window = {key: value for key, value in (('window_size', window_size), ('step_size', step_size),
                                             ('step_fraction', step_fraction)) if value is not None}
-    check_window(window, place=lambda key: f"create_dataset({key}=...)")
+    check_window(window, place=lambda key: f"create_dataset({key}=...)", takes_lists=False)
     check_device("create_dataset(device=...)", device)
     check_device("create_dataset(dataset_device=...)", dataset_device, ('auto',))
     if isinstance(x, Mapping):

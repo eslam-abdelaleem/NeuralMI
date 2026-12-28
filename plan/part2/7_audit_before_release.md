@@ -4080,7 +4080,7 @@ R295. *`equalize_rows=True` counts a `stride` twice in a grid over `use_random_w
 
 ### F-132 Five messages and summaries say what the pages promise
 
-**Why.** Four testers read a message or a summary that names the wrong cause or leaves out what a page says about it. The numbers of the results were right in each case.
+**Why.** Three testers read a message or a summary that names the wrong cause or leaves out what a page says about it. The numbers of the results were right in each case.
 
 **Rule.**
 - The docstring of `plan_by_offsets`: "``set_by`` names the settings that set the offsets".
@@ -4119,3 +4119,51 @@ R298. *The warning about the scale of spike rates says that the rows hold counts
 R299. *`summary()` of a transfer entropy prints no terms.*
 
 R300. *Two warnings about the held-out curve do not say that few rows score it.*
+
+### F-133 Wrong and unusual inputs stop with a message of the library
+
+**Why.** Four testers gave the functions wrong or unusual inputs. Most wrong calls stopped with a message that names the setting and says what it takes. Seven kinds of input did not. Four of them stopped with an error of Python, NumPy, torch or pickle. One ran and saved nothing. One ran and read a missing label as a category. One stopped with a reason that was not true.
+
+**Rule.**
+- Decision 1 of the owner: "The message of a refusal gives the reason."
+- `reference/USING.md` on the signals: "A label that is missing, such as `None` among words, stops the call as a sample that is NaN does."
+- `reference/USING.md` on a shared encoder: "`use_shared_encoder=True` uses one encoder for both sides and refuses any asymmetry."
+- The docstring of `BaseEncoder`: "A custom class receives every ``Model`` setting its ``__init__`` names."
+- Principle 3 of `README.md`: "A setting that is accepted is read. A setting that the chosen path does not read produces a warning that names it."
+
+**Change.**
+1. `places.is_list` says what counts as a list of values: a list, a tuple, a range or an array with an axis. Seven places had each decided this for themselves.
+2. `places.saved_file` checks the path of a saved file for `extract_embeddings` and `Results.load`. `extract_embeddings` still reads an open file, because torch reads it.
+3. `resolve_model_path` refuses an empty text.
+4. `factory._library_critic` passes a size to a class of the caller when its `__init__` accepts it. `factory._refuse_required` writes the refusal of a parameter that the library does not pass, for a custom encoder and for a custom critic. `validation._unread_sizes` finds the sizes that no network reads. `dimensionality()` refuses a class that takes no `embedding_dim`, because it trains networks at several values of it.
+5. `factory._library_critic` compares the input sizes of X and Y under `use_shared_encoder=True`.
+6. `arrays.signal_array` keeps the values of a list that mixes words with other values.
+7. `arrays.not_finite_text` counts the finite values that are too large for a row.
+
+**Tests.** Six new tests in `tests/test_settings.py`, `tests/test_signals.py`, `tests/test_models.py` and `tests/test_results.py`. Their eleven cases fail on the code before the step.
+
+**Pages.** `reference/USING.md` ("Custom encoders and critics") and the list of the settings without an effect in `reference/MESSAGES.md`.
+
+**Numbers.** None changes. A call with a list of labels that has a missing value stops.
+
+**Done when.** The calls of the testers stop with a message that names the setting or run as the pages say.
+
+**As executed.** A coding agent wrote the step. The main session reviewed it and made four changes. It removed a second check of the width of an embedding, because a class with another width stops with an error of torch in every other call as well (the entry "Stops that stay" of this file). It kept the reading of an open file. It added the refusals of `create_dataset` and of `nmi.Continuous(sample_rate=np.array(5))` without a window. It corrected one case of `_unread_sizes`: a decoder takes the width of an embedding from the critic and does not read `embedding_dim`. A script then built the networks of 512 kinds of calls with a class of the caller, each at two values of six sizes. These are 3,072 pairs of calls. The size changed no network in 226 of them. The call warned in each of these. The size changed a network in 2,182 of them. The call warned in none of these. In the other 664 one of the two calls stopped, because the width did not fit the class or the other side.
+
+### The findings of the step F-133
+
+The library had these faults before the step.
+
+R301. *An array without an axis stops the window, the lag and the history with an error of NumPy.*
+
+R302. *`extract_embeddings` and `Results.load` stop with an error of torch or pickle for a wrong argument.*
+
+R303. *`Output(save_best_model_path='')` saves nothing and says nothing.*
+
+R304. *A custom encoder that takes only `input_dim` and `embedding_dim` stops with "got an unexpected keyword argument 'hidden_dim'".* Two testers found it.
+
+R305. *`Model(use_shared_encoder=True)` on two signals of different width stops inside torch.*
+
+R306. *A list of words with NaN in it runs with a category "nan".* The same labels as a pandas series or as an array of objects stop.
+
+R307. *A finite value above the range of 32 bits is called "NaN, infinite or masked".*

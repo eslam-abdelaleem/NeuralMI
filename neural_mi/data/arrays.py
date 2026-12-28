@@ -85,15 +85,22 @@ def signal_array(data):
     row for each sample.
 
     A list, a tuple, a table of pandas and every other object that numpy reads as an array give the result of that
-    array. An array of one axis is one channel, so it becomes a column. Data that form no array with an axis are
-    returned as they are, such as None, a number, a text and a list of parts with different shapes. The checks of a
-    signal refuse such data (:func:`neural_mi.data.plan.read_signal`)."""
+    array. numpy turns every value of a list with a word in it into a word, so that NaN becomes 'nan'. A list or a
+    tuple that mixes words with other values therefore becomes an array of objects. This array keeps each value. An
+    array of one axis is one channel, so it becomes a column. Data that form no array with an axis are returned as
+    they are, such as None, a number, a text and a list of parts with different shapes. The checks of a signal refuse
+    such data (:func:`neural_mi.data.plan.read_signal`)."""
     data = plain_numbers(data)
     if not isinstance(data, (np.ndarray, torch.Tensor)):
         try:
             array = np.asarray(data)
         except (TypeError, ValueError):
             return data
+        if isinstance(data, (list, tuple)) and array.dtype.kind in 'SU':
+            values = np.array(data, dtype=object)
+            word = str if array.dtype.kind == 'U' else bytes
+            if not all(issubclass(kind, word) for kind in set(map(type, values.flat))):
+                array = values
         data = data if array.ndim == 0 else array
     return data.reshape(-1, 1) if getattr(data, 'ndim', 0) == 1 else data
 
@@ -226,13 +233,20 @@ def _in_rows(values: np.ndarray) -> np.ndarray:
         return np.isfinite(values) & (np.abs(values) <= _LARGEST)
 
 
-def not_finite_text(count: int, channels: List[int], spike_times: bool = False, given: bool = True) -> str:
+def not_finite_text(count: int, channels: List[int], spike_times: bool = False, given: bool = True,
+                    beyond: int = 0) -> str:
     """The values of :func:`not_finite` as a message names them, as in '3 values that are NaN, infinite or masked, in
-    channels [0, 2]'. ``given`` says that the values are those of the caller, whose array can have a mask."""
+    channels [0, 2]'. ``given`` says that the values are those of the caller. An array of the caller can have a mask.
+    ``beyond`` counts those of the values that are finite and too large for a row."""
     kind = 'spike time' if spike_times else 'value'
     many = f"1 {kind} that is" if count == 1 else f"{count} {kind}s that are"
     where = f"channel {channels[0]}" if len(channels) == 1 else f"channels {channels}"
-    return f"{many} {'NaN, infinite or masked' if given else 'NaN or infinite'}, in {where}"
+    what = 'NaN, infinite or masked' if given else 'NaN or infinite'
+    if beyond:
+        first = 'finite and' if beyond == count else 'NaN, infinite, masked or'
+        largest = f"{_LARGEST:.1e}".replace('+', '')
+        what = f"{first} larger in size than {largest}, the largest number that a row can hold"
+    return f"{many} {what}, in {where}"
 
 
 def refuse_not_finite(named: str, data, spike_times: bool = False, in_single_precision: bool = True,
@@ -249,7 +263,9 @@ def refuse_not_finite(named: str, data, spike_times: bool = False, in_single_pre
     count, channels = not_finite(data, spike_times, in_single_precision and not labels)
     if count:
         what = 'spike time' if spike_times else 'value'
-        raise ValueError(f"{named} holds {not_finite_text(count, channels, spike_times)}. Remove "
+        # The values that are too large for a row and finite in 64 bits.
+        beyond = count - not_finite(data, spike_times, False)[0]
+        raise ValueError(f"{named} holds {not_finite_text(count, channels, spike_times, beyond=beyond)}. Remove "
                          f"{'' if spike_times else 'or fill '}each such {what} before the call.")
     if labels:
         refuse_labels_without_an_order(named, data)

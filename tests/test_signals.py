@@ -61,11 +61,33 @@ class TestAMissingValue:
             nmi.mi(nmi.Categorical(labels), nmi.Continuous(Y), window_size=1, **KSG)
 
 
+    @pytest.mark.parametrize('labels', [['a', np.nan, 'b'] * 50, ('a', float('nan'), 'b') * 50,
+                                        [1, 'run', 'rest'] * 50, [['a', np.nan] * 75, ['b', 'a'] * 75]],
+                             ids=['list', 'tuple', 'numbers among words', 'a list for each channel'])
+    def test_a_list_of_labels_is_read_as_the_array_of_its_objects(self, labels):
+        """numpy alone would make a word of NaN and of a number."""
+        def outcome(given):
+            with pytest.raises((TypeError, ValueError)) as refused:
+                nmi.data.create_dataset(nmi.Categorical(given), window_size=1)
+            return type(refused.value), str(refused.value)
+
+        assert outcome(labels) == outcome(np.array(labels, dtype=object))
+
+
 class TestDataThatTheLibraryCannotRead:
     @pytest.mark.parametrize('data', [np.array([['a'], ['b']] * 100), X + 1j, 'x.npy', 3.0],
                              ids=['words', 'complex numbers', 'a path', 'one number'])
     def test_values_that_are_no_real_numbers(self, data):
         with pytest.raises((TypeError, ValueError), match='`x`'):
+            nmi.mi(data, Y, **KSG)
+
+    def test_a_finite_value_that_is_too_large_for_a_row(self):
+        data = X.copy()
+        data[3, 1] = 1e39
+        with pytest.raises(ValueError, match=r'`x` holds 1 value that is finite and larger in size than 3.4e38'):
+            nmi.mi(data, Y, **KSG)
+        data[4, 1] = np.nan
+        with pytest.raises(ValueError, match=r'2 values that are NaN, infinite, masked or larger in size than 3.4e38'):
             nmi.mi(data, Y, **KSG)
 
     def test_a_record_without_a_window(self):

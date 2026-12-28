@@ -34,7 +34,7 @@ from neural_mi.estimators import ESTIMATORS
 from neural_mi.exceptions import DifferenceWarning
 from neural_mi.messages import user_stacklevel
 from neural_mi.models.io import saved_paths
-from neural_mi.places import check_value, empty_list
+from neural_mi.places import check_value, empty_list, is_list
 from neural_mi.transforms import RATE_QUANTITIES
 from neural_mi.training.epochs import stands_above_zero
 from neural_mi.units import mi_report_units
@@ -158,7 +158,7 @@ def resolve_quantity(quantity, function: Optional[str] = None) -> Tuple[Quantity
         value = request.parameters[name]
         if name == 'stride':
             value = validate_stride(value, function or kind.name)
-        elif takes_a_list(name, schema) and isinstance(value, (list, tuple, range, np.ndarray)):
+        elif takes_a_list(name, schema) and is_list(value):
             # A list for a window runs every value, one preparation of the rows each, as a list for the window of a
             # call does (engine._grid_with_window).
             if len(value) == 0:

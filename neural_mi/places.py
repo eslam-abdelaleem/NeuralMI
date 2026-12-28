@@ -24,6 +24,7 @@ setting at its place with the one form of :func:`wrong_value`.
 import difflib
 import math
 import os
+import pickle
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
@@ -182,6 +183,30 @@ _KINDS = {int: ('a whole number', 'whole numbers'), float: ('a number', 'numbers
           dict: ('a dictionary', 'dictionaries'), range: ('a range', 'ranges'), type: ('a class', 'classes'),
           type(None): ('None', 'None'), os.PathLike: ('a path', 'paths'), Callable: ('a function', 'functions')}
 _SEQUENCES = (list, tuple, range)
+
+
+def is_list(value: Any) -> bool:
+    """Whether ``value`` is a list of values: a list, a tuple, a range or an array with at least one axis. An array
+    without an axis, as ``np.load`` returns for a saved number, is one value, and the check of the value reads it."""
+    return isinstance(value, _SEQUENCES) or (isinstance(value, np.ndarray) and value.ndim > 0)
+
+
+# The errors of torch.load and pickle.load for a file that they cannot read, such as a text file, an empty file or a
+# file that is cut in half. A class of the file that cannot be imported raises another error. That error stays as it
+# is.
+UNREADABLE = (pickle.UnpicklingError, EOFError, RuntimeError, ValueError, OverflowError)
+
+
+def saved_file(place: str, value: Any, writer: str) -> str:
+    """The path ``value`` of a file that ``writer`` writes and that the call reads at ``place``. Anything that is no
+    path is refused, and so is a folder. A path without a file is left to ``open``. The error of ``open`` names it."""
+    what = f"the path of a file that {writer} writes, as a string or an os.PathLike"
+    if not isinstance(value, (str, os.PathLike)):
+        raise TypeError(wrong_value(place, value, what))
+    path = os.fspath(value)
+    if os.path.isdir(path):
+        raise IsADirectoryError(f"'{path}' is a folder. {place} must be {what}.")
+    return path
 
 
 def _types(entry: Mapping[str, Any]) -> Tuple[type, ...]:

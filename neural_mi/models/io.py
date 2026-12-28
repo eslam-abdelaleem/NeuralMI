@@ -24,26 +24,27 @@ import re
 
 import numpy as np
 import torch
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Any, Optional, Tuple, Union
 
 from neural_mi.config import Model, check_form
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, norm_layer_of, setting
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import as_written, function_name, logger, warn_ignored_settings
-from neural_mi.places import listed_as, setting_place, wrong_value
+from neural_mi.places import UNREADABLE, listed_as, saved_file, setting_place, wrong_value
 from neural_mi.data.arrays import float_tensor, refuse_no_rows, refuse_not_finite, signal_array, with_window_axis
 from neural_mi.devices import check_device, get_device
 from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic, check_model_settings, library_encoders
 
 
 MODEL_EXTENSION = '.pt'
+_WRITABLE = "a path that this process can write to"
 
 
 def _refuse_unwritable(folder: str, given: str, file: Optional[str] = None) -> None:
     """Refuse, before any work, a path of ``Output(save_best_model_path=...)`` that the call could not write to:
     an existing ``file`` that this process may not write, or a ``folder`` whose nearest existing part is no folder
     or one that this process may not write to. The call creates the parts of the folder that do not exist."""
-    place, what = setting_place('save_best_model_path'), "a path that this process can write to"
+    place, what = setting_place('save_best_model_path'), _WRITABLE
     if file is not None and os.path.exists(file) and not (os.path.isfile(file) and os.access(file, os.W_OK)):
         raise ValueError(f"{wrong_value(place, given, what)} The file exists and this process may not write to it.")
     existing = os.path.abspath(folder)
@@ -63,11 +64,15 @@ def resolve_model_path(path: Optional[str], name: str) -> Optional[str]:
     A directory (an existing one, or a path ending in a separator) becomes
     ``<dir>/neuralmi_<name>_<timestamp>.pt``, numbered when that stem is taken.
     ``name`` is the name of the function of the call. A file name is used as given, with ``.pt`` added when it
-    has no extension. A path whose folder the call could not write to is refused here, before any work.
+    has no extension. An empty text names no file. It is refused here, and so is a path whose folder the call could
+    not write to, before any work.
     """
-    if not path:
+    if path is None:
         return None
     path = os.fspath(path)
+    if not path:
+        raise ValueError(f"{wrong_value(setting_place('save_best_model_path'), path, _WRITABLE)} An empty text "
+                         f"names no file.")
     folder = path.endswith(('/', os.sep)) or os.path.isdir(path)
     if folder:
         _refuse_unwritable(path, path)
@@ -240,7 +245,7 @@ def _has_trained_channels(rows: torch.Tensor, channels: int, values: int) -> boo
 
 
 def extract_embeddings(
-    model_path: str,
+    model_path: Union[str, os.PathLike],
     x,
     y,
     model: Optional[Model] = None,
@@ -264,8 +269,8 @@ def extract_embeddings(
 
     Parameters
     ----------
-    model_path : str
-        Path to the saved model file (``.pt`` or ``.pth``).
+    model_path : str or os.PathLike
+        Path to the saved model file (``.pt`` or ``.pth``). A file that torch cannot read raises ``ValueError``.
     x : array-like, or a tuple of two
         The rows of X, in the form of the rows of the training:
         ``(n_samples, n_channels)`` for rows without a window and
@@ -303,7 +308,15 @@ def extract_embeddings(
     # The settings of the model take the one check, as the settings of a call do.
     check_model_settings(model)
     # --- Load checkpoint ---
-    loaded = torch.load(model_path, map_location='cpu', weights_only=False)
+    writer = "Output(save_best_model_path=...)"
+    # torch reads an open file as well.
+    if not hasattr(model_path, 'read'):
+        model_path = saved_file("extract_embeddings(model_path=...)", model_path, writer)
+    not_saved = f"'{model_path}' is not a network saved by `{writer}`."
+    try:
+        loaded = torch.load(model_path, map_location='cpu', weights_only=False)
+    except UNREADABLE as error:
+        raise ValueError(f"{not_saved} torch cannot read it.") from error
 
     if isinstance(loaded, dict) and 'state_dict' in loaded and 'build_params' in loaded:
         state_dict = loaded['state_dict']
@@ -318,10 +331,7 @@ def extract_embeddings(
                 f"model=nmi.Model({', '.join(f'{k}=...' for k in unsaved)})."
             )
     else:
-        raise ValueError(
-            f"'{model_path}' is not a network saved by `Output(save_best_model_path=...)`. "
-            f"It has no 'state_dict' and 'build_params' entries."
-        )
+        raise ValueError(f"{not_saved} It has no 'state_dict' and 'build_params' entries.")
 
     # --- Rebuild critic ---
     check_device("extract_embeddings(device=...)", device)

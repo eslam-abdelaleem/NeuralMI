@@ -50,7 +50,7 @@ from neural_mi.models.embeddings import encoder_class
 from neural_mi.models.factory import SIDE_ENCODER_SETTINGS, check_custom_critic, image_decoders, library_encoders
 from neural_mi.training.epochs import check_custom_smoothing
 from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
-from neural_mi.places import WINDOW_KEYS, check_value, empty_list, listed_as, plain, read_as, wrong_value
+from neural_mi.places import WINDOW_KEYS, check_value, empty_list, is_list, listed_as, plain, read_as, wrong_value
 from neural_mi.repeats import collect_repeats
 from neural_mi.results import Results
 from neural_mi.transforms import describe as _describe_preprocessing, resolve as _resolve_preprocessing
@@ -358,9 +358,9 @@ def _grid_with_lags(lag, grid: Optional[dict]) -> Optional[dict]:
     and a number other than 0 for that lag, as ``sweep_grid={'lag': [...]}`` does. The two forms of one request
     cannot be given together. A lag is a number of samples, or of seconds with a sample rate. The call checked each
     lag before (validation.check_values)."""
-    if isinstance(lag, (list, tuple, range, np.ndarray)) and not len(lag):
+    if is_list(lag) and not len(lag):
         raise ValueError(empty_list('lag'))
-    lags = [plain(value) for value in lag] if isinstance(lag, (list, tuple, range, np.ndarray)) else (
+    lags = [plain(value) for value in lag] if is_list(lag) else (
         [] if lag in (None, 0) else [lag])
     if not lags:
         return grid
@@ -480,7 +480,7 @@ def _grid_with_window(window: Dict[str, Any], grid: Optional[dict]) -> Tuple[Dic
     for key, value in window.items():
         if grid and key in grid:
             raise ValueError(f"{key} is written twice: as an argument and in sweep_grid. Write it once.")
-        if isinstance(value, (list, tuple, range, np.ndarray)):
+        if is_list(value):
             values = list(value)
             if not values:
                 raise ValueError(empty_list(key))

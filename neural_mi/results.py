@@ -15,7 +15,7 @@ import datetime
 import pickle
 import json
 from dataclasses import dataclass, field, replace
-from typing import Optional, Any, Dict, List
+from typing import Optional, Any, Dict, List, Union
 import numpy as np
 from types import SimpleNamespace
 
@@ -23,7 +23,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, setting
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import Place, check_value, name_error
+from neural_mi.places import UNREADABLE, Place, check_value, name_error, saved_file
 from neural_mi.estimators import trains_network
 from neural_mi.training.epochs import band_floor
 from neural_mi.units import LN2, UNITS, is_information, mi_report_units
@@ -864,10 +864,14 @@ class Results:
         return os.path.abspath(filepath)
 
     @classmethod
-    def load(cls, path: str) -> 'Results':
-        """Load a result written by :meth:`save`."""
+    def load(cls, path: Union[str, os.PathLike]) -> 'Results':
+        """Load a result written by :meth:`save`. A file that pickle cannot read raises ``ValueError``."""
+        path = saved_file("Results.load(path=...)", path, "Results.save")
         with open(path, 'rb') as f:
-            obj = pickle.load(f)
+            try:
+                obj = pickle.load(f)
+            except UNREADABLE as error:
+                raise ValueError(f"'{path}' is not a result saved by `Results.save`. pickle cannot read it.") from error
         if not isinstance(obj, cls):
             raise TypeError(f"Expected a Results object in '{path}', got {type(obj).__name__}.")
         return obj

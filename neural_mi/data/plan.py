@@ -55,7 +55,7 @@ from neural_mi.defaults import PROCESSOR_SETTINGS, default_of
 from neural_mi.devices import storage_device
 from neural_mi.exceptions import DataShapeError, InsufficientDataError
 
-from neural_mi.places import check_value, class_place, listed_as, name_error, read_as, wrong_value
+from neural_mi.places import check_value, class_place, is_list, listed_as, name_error, read_as, wrong_value
 from neural_mi.data.arrays import (as_array, float_tensor, placed, plain_numbers, refuse_uneven_parts,
                                    refuse_values_that_are_no_numbers, signal_array, uneven_shapes, with_window_axis)
 from neural_mi.data.dataset import RowsDataset
@@ -125,11 +125,12 @@ def select_channels(stream: Stream, indices) -> Stream:
 # in neural_mi.defaults.PROCESSOR_SETTINGS.
 RECORD_CHOICES = {'interpolation_method': (None, *KINDS), 'encoding_method': ENCODINGS, 'reading_method': READINGS}
 
-def check_window(window: Dict[str, Any], place=lambda key: f"{key}=...") -> None:
-    """Refuse a value of the window of a call that its entry does not take (``places.check_value``). A value of the
-    window may be a list of values, each of which is checked. ``place`` writes a key of the window in a message."""
+def check_window(window: Dict[str, Any], place=lambda key: f"{key}=...", takes_lists: bool = True) -> None:
+    """Refuse a value of the window of a call that its entry does not take (``places.check_value``). With
+    ``takes_lists`` a value of the window may be a list of values, each of which is checked. ``place`` writes a key
+    of the window in a message."""
     for key, value in (window or {}).items():
-        values = list(value) if isinstance(value, (list, tuple, range, np.ndarray)) else [value]
+        values = list(value) if takes_lists and is_list(value) else [value]
         for one in values:
             if one is not None:
                 check_value(place(key), PROCESSOR_SETTINGS['continuous'][key], one)

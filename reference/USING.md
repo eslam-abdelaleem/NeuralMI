@@ -965,7 +965,7 @@ class MySequenceEmbedding(BaseEncoder):
 result = nmi.mi(x, y, model=Model(custom_encoder=MyEmbedding, embedding_dim=32))
 ```
 
-A class receives `use_bias` only when its `__init__` accepts it, directly or through `**kwargs`. An explicit `use_bias=False` that cannot reach the class warns.
+The first parameter of `__init__` receives the input size. A class receives `hidden_dim`, `embedding_dim`, `n_layers` and `use_bias` only when its `__init__` accepts them, directly or through `**kwargs`. A class that does not accept `embedding_dim` must return embeddings of `Model(embedding_dim=...)` values, because the library builds the networks around the encoder for that width. An explicit `use_bias=False` that cannot reach the class warns.
 
 `Model(custom_critic=...)` takes a class or function that builds the whole critic, in the same way as `custom_encoder` takes an encoder class. Every task calls it under its own seed and passes the parameters that it names. These can be input sizes (`input_dim_x`, `input_dim_y`, `n_channels_x`, `n_channels_y`, `window_size_x`, `window_size_y`) and architecture settings (`embedding_dim`, `hidden_dim`, `n_layers` and the network settings). Every repeat and every term of a difference therefore trains its own critic, sized for its X. In the joint term of a difference, X is the pair (rest of X, conditioning set). The critic then receives a tuple of two tensors. Each size of X that it names is a pair of the sizes of the two parts. An architecture setting that neither the critic names nor a decoder reads is ignored with a warning. `use_input_scaling` reaches the critic only when the critic names it.
 

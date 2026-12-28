@@ -70,6 +70,10 @@ ARCHITECTURE_KEYS = (
 CRITIC_SIZES = ('input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y', 'window_size_x', 'window_size_y')
 CRITIC_SETTINGS = ('embedding_dim', 'hidden_dim', 'n_layers', 'use_input_scaling') + MODEL_SETTINGS
 
+# The sizes that an encoder is built with, and every name that a custom encoder class can have after its input size.
+ENCODER_SIZES = ('hidden_dim', 'embedding_dim', 'n_layers')
+ENCODER_ARGUMENTS = ENCODER_SIZES + MODEL_SETTINGS + ('window_size', 'padding_value')
+
 # The words that a setting of nmi.Model takes, from the registries of the models. A call checks the settings of its
 # model with them (validation.ALLOWED_VALUES), and so does extract_embeddings (check_model_settings).
 MODEL_CHOICES = {
@@ -114,6 +118,32 @@ def _parameters_of(recipe) -> Mapping[str, inspect.Parameter]:
         return inspect.signature(recipe).parameters
     except (TypeError, ValueError):
         return {}
+
+
+def _refuse_required(place: str, parameters, passed, can_name: str) -> None:
+    """Refuse a class or a recipe of the caller that has a parameter without a default among ``parameters`` that is
+    not in ``passed``, the names that the library passes to it. ``can_name`` says which names it can have."""
+    required = [p.name for p in parameters if p.default is p.empty and p.name not in passed
+                and p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)]
+    if required:
+        raise TypeError(f"{place} requires {listed_as([repr(name) for name in required])}, but the library does not "
+                        f"pass {'it' if len(required) == 1 else 'them'}. {can_name}")
+
+
+def _check_custom_encoder(setting_name: str, cls: type, passed: Mapping[str, Any]) -> None:
+    """Refuse a class of ``custom_encoder`` or ``custom_encoder_y`` (``setting_name``) that the library cannot build.
+    The library passes the input size as the first argument and the names of ``passed`` as keywords."""
+    try:
+        parameters = list(inspect.signature(cls).parameters.values())
+    except (TypeError, ValueError):
+        return
+    place = f"Model({setting_name}={as_written(cls)})"
+    if not parameters or parameters[0].kind == inspect.Parameter.KEYWORD_ONLY:
+        raise TypeError(f"{place} takes no argument by position. The library passes the input size as the first "
+                        f"argument of its __init__.")
+    _refuse_required(place, parameters[1:], passed,
+                     f"The first parameter of the class receives the input size. The class can name any of "
+                     f"{', '.join(ENCODER_ARGUMENTS)}.")
 
 
 def critic_recipe_takes(recipe) -> Optional[set]:
@@ -179,16 +209,8 @@ def _custom_critic(recipe, params: Dict[str, Any]) -> nn.Module:
     available['norm_layer'] = norm_layer_of(params)
     takes = critic_recipe_takes(recipe)
     kwargs = available if takes is None else {name: available[name] for name in takes}
-    required = [name for name, p in _parameters_of(recipe).items()
-                if p.default is inspect.Parameter.empty and p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
-                and name not in kwargs]
-    if required:
-        raise TypeError(
-            f"Model(custom_critic={as_written(recipe)}) requires "
-            f"{listed_as([repr(name) for name in required])}, but the library does not pass "
-            f"{'it' if len(required) == 1 else 'them'}. The recipe can name any of "
-            f"{', '.join(CRITIC_SIZES + CRITIC_SETTINGS)}."
-        )
+    _refuse_required(f"Model(custom_critic={as_written(recipe)})", _parameters_of(recipe).values(), kwargs,
+                     f"The recipe can name any of {', '.join(CRITIC_SIZES + CRITIC_SETTINGS)}.")
     try:
         critic = recipe(**kwargs)
     except Exception as error:
@@ -498,8 +520,8 @@ def _library_critic(critic: str, settings: Dict[str, Any],
     def _resolve_side(spec, side):
         """The class, the ``input_dim`` it expects, and its kwargs, for one side.
 
-        A built-in class gets the Model settings it declares (``settings``), a
-        custom class every one its ``__init__`` names, and ``use_bias`` also
+        A built-in class gets its sizes and the Model settings it declares (``settings``). A custom class gets the
+        sizes that its ``__init__`` can receive, every other Model setting that it names, and ``use_bias`` also
         through ``**kwargs``.
         """
         # A list of widths sets the depth, so an empty list asks for no hidden layer, as n_layers=0 does.
@@ -542,6 +564,7 @@ def _library_critic(critic: str, settings: Dict[str, Any],
             'n_layers': spec['n_layers'],
         }
         if spec['custom_cls']:
+            model_kwargs = {name: value for name, value in model_kwargs.items() if accepts_kwarg(Encoder, name)}
             model_kwargs.update({name: values[name] for name in MODEL_SETTINGS
                                  if names(Encoder, name)})
             if accepts_kwarg(Encoder, 'use_bias'):
@@ -593,6 +616,18 @@ def _library_critic(critic: str, settings: Dict[str, Any],
             "encoder cannot also be the encoder of Y. Set Model(use_shared_encoder=False)."
         )
 
+    if use_shared_encoder and input_dim_x != input_dim_y:
+        def rows(side, input_dim):
+            channels = settings[f'n_channels_{side}']
+            text = f"{channels} channel{'' if channels == 1 else 's'}"
+            if input_dim != channels:
+                text += f" ({input_dim} values in a row)"
+            return f"{side.upper()} has {text}"
+        raise ValueError(
+            f"Model(use_shared_encoder=True) reads X and Y with one encoder, so they need the same input size. "
+            f"{rows('x', input_dim_x)} and {rows('y', input_dim_y)}. Set Model(use_shared_encoder=False)."
+        )
+
     bias = values['use_bias']
 
     for Model_, spec in ((Model_x, spec_x), (Model_y, spec_y)):
@@ -639,6 +674,11 @@ def _library_critic(critic: str, settings: Dict[str, Any],
         if names(Model_, 'padding_value'):
             kwargs['padding_value'] = _side_padding(settings, side)
 
+    for spec, kwargs in ((spec_x, model_kwargs), (spec_y, model_kwargs_y)):
+        if spec['custom_cls']:
+            # A term of a difference passes the sizes to the branches of the class (BranchedEncoder).
+            _check_custom_encoder(spec['setting'], spec['custom_cls'], kwargs)
+
     def _frozen(net: nn.Module, spec: Dict[str, Any]) -> nn.Module:
         """``net`` kept fixed under a head that trains (FrozenEncoder) when its side asks for it
         (Model(freeze_encoder=True))."""
@@ -646,7 +686,7 @@ def _library_critic(critic: str, settings: Dict[str, Any],
             return net
         return FrozenEncoder(net, spec['embedding_dim'], spec['hidden_dim'], spec['n_layers'], **head_settings)
 
-    encoder_x = (BranchedEncoder(input_dim_x, branch_cls=Model_x, head=head_settings, **model_kwargs)
+    encoder_x = (BranchedEncoder(input_dim_x, spec_x['embedding_dim'], Model_x, model_kwargs, head=head_settings)
                  if difference_term else Model_x(input_dim_x, **model_kwargs))
     net_x_base = _frozen(encoder_x, spec_x)
     # A shared encoder is one network, frozen once with X's switch.

@@ -206,6 +206,53 @@ def test_a_setting_that_no_network_of_the_call_reads_gives_a_warning():
     assert any('kernel_size' in text for text in texts)
 
 
+class SizesOnly(BaseEncoder):
+    """A custom encoder that takes the input size and the width of its embedding."""
+
+    def __init__(self, input_dim, embedding_dim):
+        super().__init__()
+        self.net = nn.Linear(input_dim, embedding_dim)
+
+    def forward(self, x):
+        return self.net(x.flatten(1))
+
+
+class FixedWidth(SizesOnly):
+    def __init__(self, input_dim):
+        super().__init__(input_dim, 4)
+
+
+class NeedsADepth(SizesOnly):
+    def __init__(self, input_dim, depth):
+        super().__init__(input_dim, 4)
+
+
+def test_a_custom_encoder_receives_the_sizes_that_it_takes():
+    x, y = noisy_copy(n=300)
+
+    def call(cls, function=nmi.mi, **settings):
+        signals = dict(given=y[::-1].copy()) if function is nmi.conditional_mi else {}
+        return with_warnings(function, x, y, **signals, **{**FAST, 'model': nmi.Model(custom_encoder=cls, **settings)})
+
+    for function in (nmi.mi, nmi.conditional_mi):
+        result, texts = call(SizesOnly, function, critic='hybrid', embedding_dim=4, hidden_dim=16)
+        assert np.isfinite(result.estimate) and not [text for text in texts if 'have no effect' in text]
+        assert np.isfinite(call(FixedWidth, function, critic='hybrid', embedding_dim=4)[0].estimate)
+    _, texts = call(SizesOnly, critic='separable', hidden_dim=16, n_layers=3)
+    assert any('Model(hidden_dim=...) (Model(custom_encoder=SizesOnly) takes no `hidden_dim`)' in t for t in texts)
+    assert any('takes no `n_layers`' in text for text in texts)
+    with pytest.raises(TypeError, match=r"Model\(custom_encoder=NeedsADepth\) requires 'depth'"):
+        call(NeedsADepth)
+
+
+@pytest.mark.parametrize('encoder', ['mlp', 'gru', 'cnn'])
+def test_one_encoder_for_both_sides_needs_one_input_size(encoder):
+    x, y = noisy_copy(n=300)
+    model = nmi.Model(use_shared_encoder=True, encoder=encoder)
+    with pytest.raises(ValueError, match=r'X has 2 channels and Y has 1 channel. Set Model\(use_shared_encoder=False'):
+        quietly(nmi.mi, x, y[:, :1], window_size=1 if encoder == 'mlp' else 4, **{**FAST, 'model': model})
+
+
 def test_spikes_of_two_neurons_reach_the_encoder_as_one_row():
     x, y = (nmi.Spikes(spike_trains(seed=s)) for s in (0, 1))
     settings = {**FAST, 'model': nmi.Model(encoder='deepsets', embedding_dim=4, hidden_dim=16)}

@@ -173,7 +173,9 @@ class BaseEncoder(nn.Module):
     reads, each under its own name as a keyword of ``__init__``.
     ``build_critic`` passes a built-in class exactly these, and a call warns
     about a setting that no network of the call reads (``reads``). A custom
-    class receives every ``Model`` setting its ``__init__`` names.
+    class receives every ``Model`` setting its ``__init__`` names. It receives
+    ``hidden_dim``, ``embedding_dim`` and ``n_layers`` when its ``__init__``
+    names them or takes ``**kwargs``.
 
     Five more class attributes say what the library may assume about the class.
     ``image_input`` is true for a class that reads images ``(N, C, H, W)`` without a warning, and ``needs_image`` is
@@ -1530,28 +1532,27 @@ class BranchedEncoder(BaseEncoder):
     ----------
     input_dim : int or tuple of (int, int)
         The input size of each part, ``(dim_a, dim_c)`` for a joint X, in ``branch_cls``'s own convention.
-    hidden_dim, embedding_dim, n_layers
-        Passed to every branch by name, so ``branch_cls`` can take them in any order.
+    embedding_dim : int
+        The width of the embedding of each branch and of the head.
     branch_cls : type
         The encoder class of every branch.
-    window_size : int or tuple of (int, int), optional
-        The parts' window lengths, for a ``branch_cls`` that takes ``window_size``.
+    branch_kwargs : dict
+        The keyword arguments of every branch, by name, so ``branch_cls`` can take them in any order. A
+        ``window_size`` in it is a pair for a joint X, and each branch gets the length of its part.
     head : dict, optional
         The settings of :class:`MLP` for the head, whatever the class of the
         branches: those of ``MLP.head_settings`` and ``use_linear_path``.
-    **branch_kwargs
-        Passed to every branch.
     """
     input_style = 'channels'
 
-    def __init__(self, input_dim, hidden_dim, embedding_dim, n_layers, branch_cls,
-                 window_size=None, head: Optional[Dict[str, Any]] = None, **branch_kwargs):
+    def __init__(self, input_dim, embedding_dim, branch_cls, branch_kwargs: Dict[str, Any],
+                 head: Optional[Dict[str, Any]] = None):
         super().__init__()
         dims = input_dim if isinstance(input_dim, tuple) else (input_dim,)
+        window_size = branch_kwargs.get('window_size')
         windows = window_size if isinstance(window_size, tuple) else (window_size,) * len(dims)
         self.branches = nn.ModuleList(
-            branch_cls(dim, hidden_dim=hidden_dim, embedding_dim=embedding_dim, n_layers=n_layers,
-                       **(branch_kwargs if window is None else dict(branch_kwargs, window_size=window)))
+            branch_cls(dim, **(branch_kwargs if window is None else dict(branch_kwargs, window_size=window)))
             for dim, window in zip(dims, windows))
         self.head = MLP(len(dims) * embedding_dim, embedding_dim, embedding_dim, 1, **(head or {}))
 

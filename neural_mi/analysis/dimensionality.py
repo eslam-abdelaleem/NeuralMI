@@ -33,12 +33,12 @@ from neural_mi.exceptions import InsufficientDataError
 from neural_mi.analysis.runner import Batch
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
-from neural_mi.messages import logger, signal_name, user_stacklevel, warn_ignored_settings
+from neural_mi.messages import as_written, logger, signal_name, user_stacklevel, warn_ignored_settings
 from neural_mi.places import listed_as, wrong_value
 from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import encoder_class
-from neural_mi.models.factory import (SECOND_ENCODER_SETTINGS, image_decoders, library_encoders,
-                                      second_encoder_settings)
+from neural_mi.models.factory import (SECOND_ENCODER_SETTINGS, accepts_kwarg, image_decoders, library_encoders,
+                                      second_encoder_settings, side_encoders)
 from neural_mi.training.epochs import held_out_falls_short
 from neural_mi.units import mi_report_units
 from neural_mi.data.plan import RowPlan, Stream, TermRows
@@ -604,6 +604,14 @@ def dimensionality_steps(
             UserWarning, stacklevel=user_stacklevel(),
         )
     params.update(analysis_defaults(params, user_set, has_y))
+    if params.get('custom_critic') is None:
+        for own in side_encoders(params).values():
+            if own.custom is not None and not accepts_kwarg(own.custom, 'embedding_dim'):
+                raise TypeError(
+                    f"dimensionality() trains networks at several values of embedding_dim. Model({own.setting}="
+                    f"{as_written(own.custom)}) takes no `embedding_dim`. Its __init__ must name `embedding_dim` or "
+                    f"take **kwargs."
+                )
 
     if has_y and n_channel_splits is not None:
         raise ValueError(

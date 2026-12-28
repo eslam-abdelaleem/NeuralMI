@@ -342,7 +342,7 @@ def _signal(kind: str):
 def _shown(value: Any) -> str:
     """A setting of a record as the record prints it: a long sequence of values by its length and a function by its
     name."""
-    if hasattr(value, '__len__') and not isinstance(value, str) and len(value) > 6:
+    if hasattr(value, '__len__') and getattr(value, 'ndim', 1) and not isinstance(value, str) and len(value) > 6:
         return f"<{len(value)} values>"
     return as_written(value)
 

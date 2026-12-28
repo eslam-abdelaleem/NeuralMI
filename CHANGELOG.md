@@ -65,6 +65,16 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: Wrong and unusual inputs stop with a message of the library (F-133)
+
+- An array without an axis, such as `np.array(5)`, counts as one value. `np.load` returns a saved number in this form. `window_size`, `step_size`, `step_fraction`, `lag`, `history_window` and `future_window` refuse it with the message that every other setting gives. They had stopped with an error of NumPy. `create_dataset(window_size=[5, 6])` is refused in the same way.
+- `extract_embeddings` and `Results.load` refuse an object that is no path, a folder and a file that the library did not write. They had stopped with an error of torch or of pickle.
+- `Output(save_best_model_path='')` is refused. The call had run and had saved nothing.
+- A class of `Model(custom_encoder=...)` gets `hidden_dim`, `n_layers` and `embedding_dim` only when its `__init__` accepts them. It had needed all three. A class with a parameter that the library does not pass is refused with the names that it can have. A size that no network reads gets the warning about settings without an effect.
+- `Model(use_shared_encoder=True)` refuses two signals with different input sizes. It had stopped inside torch.
+- A list or a tuple of labels gives the result of the array of its values. NumPy had made the word 'nan' of a missing label among words, and the call had counted it as a category.
+- A finite value above 3.4e38, the largest number that a row can hold, is refused with this reason. The message had called it "NaN, infinite or masked".
+
 ### Fixed: Five messages and summaries say what the pages promise (F-132)
 
 - The refusal of windows or offsets that leave no row names every setting that set them. `mi_rate(x, y, history_window=2, half_window_x=1000)` on 500 rows had named `history_window=2` alone. A call whose lag is the cause advises a lag closer to 0.
