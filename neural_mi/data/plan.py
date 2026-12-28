@@ -68,7 +68,7 @@ from neural_mi.data.processors.categorical import (ENCODINGS, FAR_AFTER_SLOT, FA
                                                  warn_if_encoding_is_wide)
 from neural_mi.data.processors.continuous import (AROUND, KINDS, ContinuousWindowDataset, SINC_HALF_WIDTH,
                                                   check_interpolation, interpolation_reach)
-from neural_mi.data.processors.spikes import sorted_trains, spike_population_extent
+from neural_mi.data.processors.spikes import SpikeTrains, sorted_trains, spike_population_extent
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
 from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, attach,
                                      prep_shift_side, stream_spec)
@@ -438,9 +438,10 @@ class RowPlan:
     shift : bool, optional
         Whether the rows move each epoch. The grid then leaves one step at its
         end.
-    times : array-like, optional
+    times : array-like or ChosenTimes, optional
         The rows' start times, given instead of derived: a chunk of a larger
-        plan (:meth:`cut`) keeps its parent's rows.
+        plan (:meth:`cut`) keeps its parent's rows, and a pair of channels reads
+        rows of the plan of its call (:meth:`with_streams`).
     periods : mapping of str to float, optional
         Each stream's seconds per sample, given instead of read from the
         stream: a chunk of a plan whose rows are cut by sample number is cut
@@ -467,20 +468,16 @@ class RowPlan:
         (:func:`neural_mi.data.arrays.float_type_of`). The grid of a quantity defined by time offsets is built so,
         because ``Preprocessing`` and the check of the signals read its series before the rows of the quantity
         are built.
-    start : float, optional
-        The start of the whole signals of the call, for the plan of a pair of channels. The plan of two neurons without
-        a spike reads it (:meth:`latest_start`).
     """
 
     def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None,
                  row_geometry=None, phases: int = 1, kinds=None, keep_every_window: bool = False,
-                 in_single_precision: bool = True, start: float = 0.0):
+                 in_single_precision: bool = True):
         self.streams = OrderedDict((name, replace(s, name=name)) for name, s in OrderedDict(streams).items())
         self.shift = bool(shift)
         self.keep_every_window = bool(keep_every_window)
         self.in_single_precision = bool(in_single_precision)
-        self.start = float(start)
-        self._times = None if times is None else np.asarray(times, dtype=float)
+        self._times = times if times is None or isinstance(times, ChosenTimes) else np.asarray(times, dtype=float)
         self._periods = None if periods is None else dict(periods)
         self._identity = identity
         self.row_geometry = row_geometry
@@ -649,7 +646,8 @@ class RowPlan:
         """The rows at offset 0, built once per process: ``windows`` by stream name, ``times`` (each
         row's start), ``origin``, ``spans``, ``retention`` and, for a plan that shifts, ``shifter``. A plan
         that keeps every window of a grid in time also gives ``missing``, the rows of each stream without a
-        sample of their own, and ``periods``, the period of each of these streams."""
+        sample of their own, and ``periods``, the period of each of these streams. A plan that drops the windows
+        without a spike gives ``fired``, the rows in which each neuron fired (:class:`Fired`)."""
         if self._rows is None:
             self._rows = {'rows': self._rows_given, 'unfold': self._rows_unfold,
                           'grid': self._rows_grid}[self.route]()
@@ -669,11 +667,10 @@ class RowPlan:
     def latest_start(self) -> float:
         """The latest start of the streams (:func:`_sample_times`), where the grid in time begins.
 
-        A spike population without a spike starts at 0, or with the other streams when these start before 0. In a plan
-        without a spike or a sample, ``start`` is the start of the others."""
+        A spike population without a spike starts at 0, or with the other streams when these start before 0."""
         starts = [_sample_times(s)[1][0] for s in self.streams.values()]
         own = [start for start in starts if start is not None]
-        return max(own) if own else min(0.0, self.start)
+        return max(own) if own else 0.0
 
     def unread(self, moves: bool = True) -> Optional[Dict[str, Any]]:
         """The samples of each stream that no window reads because the streams cover different stretches of time,
@@ -808,7 +805,8 @@ class RowPlan:
         lags = OrderedDict((name, float(s.lag)) for name, s in self.streams.items())
         starts = None
         if self._times is not None:
-            times, origin = self._times, (float(self._times[0]) if len(self._times) else None)
+            times = np.asarray(self._times)
+            origin = float(times[0]) if len(times) else None
         else:
             origin = latest = self.latest_start()
             # A spike population without a spike starts at 0, or with the other streams when these start before 0
@@ -886,6 +884,9 @@ class RowPlan:
             elif self.streams[name].processor == 'spike' and self.streams[name].params.get('bin_size'):
                 notes[name] = _bins_note(self.window, self.streams[name].params['bin_size'])
         _say_samples(notes)
+        # Where each neuron fired, for the pairs of channels. A signal that keeps its silent windows drops none.
+        fired = OrderedDict((name, Fired.of(ds)) for name, ds in datasets.items()
+                            if isinstance(ds, SpikeTrains) and ds.drop_empty_windows and not self.keep_every_window)
         retention, drop = None, None
         if self._times is None and not self.keep_every_window:
             valid = OrderedDict((name, ds.validate_window_coverage()) for name, ds in datasets.items())
@@ -900,6 +901,7 @@ class RowPlan:
                 raise InsufficientDataError(f"No window is left. {drop_message(retention, drop)}")
             filled, off_clock = _filled_windows(datasets, once), _labels_off_clock(datasets, once)
             times = times[kept]
+            fired = OrderedDict((name, each._replace(rows=each.rows[kept])) for name, each in fired.items())
             # Each processor keeps its own rows and reports what it keeps
             # (a continuous window mostly bridged across a gap, for one).
             for name, ds in datasets.items():
@@ -954,7 +956,7 @@ class RowPlan:
         # What fixes the width of a row of each spike and categorical stream. A chunk keeps it (cut).
         widths = OrderedDict((name, ds.width()) for name, ds in datasets.items() if hasattr(ds, 'width'))
         return {'windows': windows, 'times': times, 'origin': origin, 'clocks': clocks, 'widths': widths,
-                'spans': {name: float(self.window) for name in datasets}, 'lags': read,
+                'fired': fired, 'spans': {name: float(self.window) for name in datasets}, 'lags': read,
                 'retention': retention, 'drop': drop, 'at_start': at_start, 'capped': capped, 'starts': starts,
                 'shifter': shifter, 'filled': filled, 'off_clock': off_clock,
                 'missing': missing, 'created': created,
@@ -1019,11 +1021,12 @@ class RowPlan:
         plan._widths = rows.get('widths')
         return plan.with_windows_of(self)
 
-    def with_windows_of(self, plan: 'RowPlan') -> 'RowPlan':
+    def with_windows_of(self, plan: 'RowPlan', retention: Optional[Tuple[int, int, float]] = None) -> 'RowPlan':
         """This plan with the record of the windows that ``plan`` built and dropped. A plan of the rows of ``plan``, of
-        its first rows or of some of its channels reports these windows."""
+        its first rows or of some of its channels reports these windows. ``retention`` is the record of a pair of
+        channels that keeps fewer of them."""
         rows = plan.rows()
-        self._retention, self._drop = rows['retention'], rows.get('drop')
+        self._retention, self._drop = retention or rows['retention'], rows.get('drop')
         return self
 
     def cut(self, rows) -> 'RowPlan':
@@ -1082,20 +1085,35 @@ class RowPlan:
             return self
         return self.cut(np.arange(most)).with_windows_of(self)
 
-    def replace(self, **data) -> 'RowPlan':
-        """The plan with the data of the streams named in ``data`` replaced and the grid kept: the plan of a permutation
-        trial with the moved X (:func:`neural_mi.analysis.permutation.shift_x`). A stream that the plan does not have
-        is read as X is read, with the clock, the processor and the settings of X."""
-        streams = OrderedDict(self.streams)
-        for name, values in data.items():
-            streams[name] = replace(self.streams.get(name, self.streams['x']), data=values)
+    def replace(self, name: str, data) -> 'RowPlan':
+        """The plan with one stream's data replaced and the grid kept: a permutation trial's moved X."""
+        return self.with_streams(OrderedDict(self.streams, **{name: replace(self.streams[name], data=data)}))
+
+    def with_streams(self, streams, marks: Optional[np.ndarray] = None) -> 'RowPlan':
+        """The plan of ``streams`` on the rows of this plan, such as two channels of its streams (a pair of
+        neural_mi/analysis/pairwise.py) or its streams with a moved X (:meth:`replace`). A stream that this plan does
+        not have is read on the clock of X. ``marks`` marks the rows of a grid in time that the new plan reads. Without
+        it the new plan reads each row of this plan."""
         if self.route == 'grid':
-            return RowPlan(streams, shift=self.shift, times=self.rows()['times'])
-        periods = self._periods
-        if periods is not None:
-            periods = {name: periods.get(name, periods['x']) for name in streams}
+            times = self.rows()['times'] if self._times is None else self._times
+            return RowPlan(streams, shift=self.shift, times=times if marks is None else ChosenTimes(times, marks))
+        periods = None if self._periods is None else {name: self._periods.get(name, self._periods.get('x'))
+                                                      for name in streams}
         return RowPlan(streams, shift=self.shift, periods=periods, row_geometry=self.row_geometry,
                        phases=self.phases, kinds=self.kinds)
+
+    def channels_of(self, name: str) -> Tuple[list, int]:
+        """The channels that the rows of the stream ``name`` have, each by its number in the data of the call, and how
+        many channels these data have. The rows leave out the neurons that ``nmi.Spikes(drop_bursty_neurons=True)``
+        leaves out. The other neurons keep their number."""
+        stream, left_out = self.streams[name], set()
+        if stream.processor in (None, 'spike'):
+            left_out = set((self.rows().get('widths') or {}).get(name, {}).get('left_out', ()))
+        if stream.processor is None:
+            given = self.rows()['windows'][name].shape[1] + len(left_out)
+        else:
+            given = len(stream.data) if stream.processor == 'spike' else stream.data.shape[1]
+        return [channel for channel in range(given) if channel not in left_out], given
 
 
 def _samples_note(stream: Stream, window: float, step: float, period: float, step_samples: Optional[int] = None,
@@ -1238,6 +1256,36 @@ def _warn_lag_on_windows(streams, lags) -> None:
         f"step_size samples). Pass the recording itself with a window of the call, as in "
         f"mi(x, y, window_size=..., lag=...), for a lag in samples.",
         UserWarning, stacklevel=user_stacklevel())
+
+
+class ChosenTimes:
+    """The start times of some rows of a plan, as a pair of channels reads them. A call can have thousands of pairs.
+    They share the start times of all rows, and each pair keeps one bit for each row. A copy for another process has
+    the times of its own rows alone."""
+
+    def __init__(self, times: np.ndarray, marks: np.ndarray):
+        self._times, self._bits = times, np.packbits(marks)
+
+    def __array__(self, dtype=None, copy=None):
+        chosen = self._times[np.unpackbits(self._bits, count=len(self._times)).astype(bool)]
+        return chosen if dtype is None else chosen.astype(dtype)
+
+    def __reduce__(self):
+        return np.asarray, (np.asarray(self),)
+
+
+class Fired(NamedTuple):
+    """Where the neurons of a spike stream fired. ``rows`` says for each row of the plan and each neuron of the rows
+    whether the neuron fired in the row. ``silent`` counts for each neuron the windows of the grid without a spike of
+    the neuron. The count includes the dropped windows."""
+    rows: np.ndarray
+    silent: np.ndarray
+
+    @classmethod
+    def of(cls, dataset) -> 'Fired':
+        """Where the neurons of ``dataset`` fired in the windows of its grid."""
+        rows = dataset.windows_of_each_neuron()
+        return cls(rows, len(rows) - rows.sum(axis=0))
 
 
 @dataclass(frozen=True)
@@ -1470,7 +1518,8 @@ class StreamDrop:
     ``slipped`` counts the kept windows that reach across a missing sample, and ``created`` the values of the
     kept windows that are no recorded sample. ``filled`` marks the kept rows of a quantity over time that an
     interpolation fills (:class:`FilledRows`). ``about`` marks a count of ``rescued`` that a time transform of
-    ``Preprocessing`` makes an estimate.
+    ``Preprocessing`` makes an estimate. ``neuron`` is the neuron of a spike stream whose windows ``empty`` counts, by
+    its number in the data of the call. Without it ``empty`` counts the windows without a spike of any neuron.
     """
     name: str
     hole: int = 0
@@ -1496,6 +1545,7 @@ class StreamDrop:
     min_labels: Optional[int] = None
     slots: Optional[int] = None
     about: bool = False
+    neuron: Optional[int] = None
 
     @property
     def any(self) -> bool:
@@ -1619,13 +1669,16 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
                          f"no sample of its own.")
             fills = fills or d.linear_keeps is not None
         if d.empty:
-            parts.append(f"The signal {signal_name(d.name)} has no spike in {d.empty} of them.")
+            parts.append(f"The signal {signal_name(d.name)} has no spike in {d.empty} of them." if d.neuron is None else
+                         f"Neuron {d.neuron} of the signal {signal_name(d.name)} has no spike in {d.empty} of the "
+                         f"{built} {unit}.")
         if d.unlabelled:
             parts.append(f"The signal {signal_name(d.name)} has no label in {d.unlabelled} of them.")
         if d.labels:
             parts.append(f"The signal {signal_name(d.name)} has labels in fewer than {d.min_labels} of the {d.slots} slots "
                          f"of {d.labels} of them (min_coverage_fraction={d.min_coverage:g}).")
-        parts.extend(remedies)
+        # The two neurons of a pair can belong to one signal. Its setting is then named once.
+        parts.extend(remedy for remedy in remedies if remedy not in parts)
         if d.outside:
             parts.append(f"{d.outside} of them reach outside the recording of the signal {signal_name(d.name)}.")
         if d.slipped:
@@ -1659,15 +1712,17 @@ def drop_note(rows, unit: str = 'windows') -> Optional[str]:
     sentences = [f"{lost} {unit[:-1] if lost == 1 else unit} {'was' if lost == 1 else 'were'} dropped before "
                  f"{'it' if lost == 1 else 'they'} reached the estimator."]
     for d in rows.get('drop') or []:
-        sentences.extend(_remedies(d, retention[0], unit))
+        sentences.extend(remedy for remedy in _remedies(d, retention[0], unit) if remedy not in sentences)
     return ' '.join(sentences)
 
 
-def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows', over_time: bool = False) -> None:
+def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows', over_time: bool = False,
+                   pair: Optional[Tuple[int, int]] = None) -> None:
     """Say once for a call which windows (or rows) it dropped (:func:`drop_message`). ``rows`` are the rows of a
     plan (``RowPlan.rows``). The message is a line of the log, and a warning when the share of the kept
     windows is below ``threshold`` (``warn_retained_window_fraction_below`` and its default). A call plans its
-    rows once and reports there."""
+    rows once and reports there. Where the pairs of channels of a call keep different windows, ``pair`` names the pair
+    with the fewest and ``rows`` describe the windows of this pair (neural_mi/analysis/pairwise.py)."""
     retention = rows.get('retention')
     if retention is None:
         return
@@ -1676,7 +1731,17 @@ def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows
         return
     built, retained, share = retention
     threshold = default_of('warn_retained_window_fraction_below') if threshold is None else threshold
-    if share < threshold:
+    if pair is not None:
+        kept = (f"Each pair of channels keeps the windows in which each of its spike trains has a spike. The pair "
+                f"{pair} keeps the fewest, {retained} of {built} windows ({share:.0%}). "
+                f"{drop_details(retention, drops)}")
+        if share < threshold:
+            warnings.warn(kept + " Change the threshold of this warning with "
+                                 "Evaluation(warn_retained_window_fraction_below=...).", UserWarning,
+                          stacklevel=user_stacklevel())
+        else:
+            logger.info(kept)
+    elif share < threshold:
         warnings.warn(f"{built - retained} of {built} {unit} {'was' if built - retained == 1 else 'were'} dropped "
                       f"({1 - share:.0%}). "
                       f"{drop_details(retention, drops, unit, over_time)} Change the threshold of this "

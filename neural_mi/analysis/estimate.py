@@ -57,12 +57,9 @@ def stream_plan(streams: 'OrderedDict[str, Stream]', params: Dict[str, Any]) -> 
     return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1), row_geometry=row_geometry(params))
 
 
-def pair_plan(x: Stream, y: Optional[Stream], params: Dict[str, Any]) -> RowPlan:
-    """The plan of the records of a pair (:func:`stream_plan`)."""
-    streams = OrderedDict(x=x)
-    if y is not None:
-        streams['y'] = y
-    return stream_plan(streams, params)
+def pair_plan(x: Stream, y: Stream, params: Dict[str, Any]) -> RowPlan:
+    """The plan of the records of two signals (:func:`stream_plan`)."""
+    return stream_plan(OrderedDict(x=x, y=y), params)
 
 
 def offsets_of(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = False) -> Dict[str, Any]:
@@ -554,17 +551,6 @@ def produce_estimates(plan, settings, grid, *, ctx, to_bits):
         for entry in produced['details'].values():
             entry['n_rows'] = kept_rows(len(part.plan), part.params)
     return produced
-
-
-def stream_records(plan: RowPlan) -> Tuple[Stream, Optional[Stream], Optional[Stream]]:
-    """The records of the streams X, Y and W of a plan (:class:`neural_mi.data.plan.Stream`): the rows of a plan of
-    rows built already, or the raw streams of a plan that its tasks window, with their clocks and settings. A plan
-    without Y or without W gives None for it."""
-    streams = plan.streams
-    if plan.route == 'rows':
-        # A lag pairs row i of X with a later row of every other stream, and the rows of the plan are those pairs.
-        streams = {name: Stream(rows) for name, rows in plan.rows()['windows'].items()}
-    return streams['x'], streams.get('y'), streams.get('w')
 
 
 def _series_of(data, name: str, where: str):

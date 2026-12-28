@@ -798,28 +798,6 @@ class TestThePairsOfOneRecording:
         assert both.dataframe['p_value'][0] > 0.1 and other.get('p_value') == pytest.approx(1 / 26)
         assert both.dataframe['estimate_reverse_mean'][0] == other.dataframe['estimate_mean'][0]
 
-    @pytest.mark.parametrize('route', ['rows', 'unfold', 'unfold, cut', 'grid'])
-    def test_the_plan_of_a_trial_has_the_recording_in_place_as_y(self, route):
-        """The plan of the call has no Y. The plan of a trial reads the rows of the recording in place as Y and the
-        moved recording as X, for rows built already, for windows cut by sample number, for the first rows of such
-        windows and for windows cut on the grid in time."""
-        from neural_mi.analysis.permutation import shift_x
-        from neural_mi.data.plan import RowPlan, Stream, resolve_stream
-        x = np.random.default_rng(0).normal(size=(300, 3))
-        stamps = np.arange(300) + np.random.default_rng(1).uniform(-0.1, 0.1, size=300) if route == 'grid' else None
-        plan = (RowPlan({'x': Stream(x[:, :, None])}) if route == 'rows' else
-                RowPlan({'x': resolve_stream(x, stamps, 'continuous', {'window_size': 5})}, shift=True))
-        if route == 'unfold, cut':
-            plan = plan.first(30)
-        assert plan.route == route.split(',')[0]
-        np.random.seed(0)
-        trial = shift_x(plan, {}, 'circular', min_shift_fraction=MIN_SHIFT)
-        observed, moved = plan.rows()['windows']['x'], trial.rows()['windows']
-        assert torch.equal(moved['y'], observed) and not torch.equal(moved['x'], observed)
-        given, shifted = plan.streams['x'].data, trial.streams['x'].data
-        [offset] = [k for k in range(len(given)) if np.array_equal(np.roll(given, k, axis=0), shifted)]
-        assert MIN_SHIFT * len(given) <= offset <= (1 - MIN_SHIFT) * len(given)
-
 
 @pytest.mark.parametrize('lag', [0, [0, 2]], ids=['one lag', 'two lags'])
 def test_the_trials_of_a_pair_have_its_channels_as_their_key(lag):

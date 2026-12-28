@@ -97,7 +97,8 @@ def sorted_trains(spike_times, signal: str = 'the signal') -> list:
 
 class SpikeTrains:
     """What the two datasets of spike times share (:class:`SpikeWindowDataset`, and ``BinnedSpikeDataset`` of
-    binned.py): the sorted trains, the extent of the population and the windows that hold a spike."""
+    binned.py): the sorted trains, the extent of the population and the windows that hold a spike. Each of them says
+    which windows contain a spike of which neuron (``windows_of_each_neuron``)."""
 
     def _set_trains(self, stream) -> None:
         """One sorted array of spike times for each neuron of ``stream`` (:func:`sorted_trains`). ``signal`` is the
@@ -111,12 +112,12 @@ class SpikeTrains:
         return spike_population_extent(self.data_orig, self.duration)
 
     def validate_window_coverage(self):
-        """Which windows hold at least one spike (``_windows_with_spikes`` of each dataset). With
+        """Which windows contain a spike of any neuron (``windows_of_each_neuron`` of each dataset). With
         ``drop_empty_windows=False`` every window is valid, so a silent window survives as data. The documentation
         of the setting says why that changes the estimand instead of merely relaxing a filter."""
         if not self.drop_empty_windows:
             return np.ones(len(self.window_manager.window_times), dtype=bool)
-        return self._windows_with_spikes()
+        return self.windows_of_each_neuron().any(axis=1)
 
 
 class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
@@ -284,10 +285,10 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
         rows = slice(None) if rows is None else np.asarray(rows, dtype=bool)
         return int(self._empty_per_window[rows].sum()), int(self._stored_per_window[rows].sum())
 
-    def _windows_with_spikes(self) -> np.ndarray:
-        """The windows that a spike fell in when the windows were cut (:meth:`move_data_to_windows`)."""
-        windows_with_spikes = np.unique(np.concatenate(self._cached_window_inds)) \
-            if any(len(w) > 0 for w in self._cached_window_inds) else np.array([], dtype=np.intp)
-        valid = np.full(self.window_manager.window_times.shape, False, bool)
-        valid[windows_with_spikes] = True
-        return valid
+    def windows_of_each_neuron(self) -> np.ndarray:
+        """For each window and each neuron of the rows, whether a spike of the neuron fell in the window when the
+        windows were cut (:meth:`move_data_to_windows`)."""
+        fired = np.zeros((len(self.window_manager.window_times), len(self._cached_window_inds)), dtype=bool)
+        for neuron, windows in enumerate(self._cached_window_inds):
+            fired[windows, neuron] = True
+        return fired

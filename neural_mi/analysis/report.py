@@ -10,7 +10,7 @@ reads the covariance of padded spike times. :func:`warn_if_shift_windows_dead` w
 and its rows cannot move.
 """
 import warnings
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 import numpy as np
 
@@ -117,7 +117,7 @@ def _scale_of(rows) -> Optional[float]:
 
 def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
                 streams: Optional[dict], sweep_grid: Optional[dict] = None,
-                encoder_scales: Optional[Dict[str, bool]] = None) -> None:
+                encoder_scales: Optional[Dict[str, bool]] = None, of_pair: Optional[Tuple[int, int]] = None) -> None:
     """The part of the data check that needs the rows: how many reach the estimator, how many are held out,
     and their scale (:func:`_scale_of`). ``rows`` maps the name of each stream to its rows, or to its series in a
     function over time. A signal that several streams read (:func:`neural_mi.messages.streams_of_each_signal`) is
@@ -126,7 +126,8 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
     stream's scale was checked before its rows were built (neural_mi/data/check.py). A categorical
     processor's rows are one-hot vectors, probabilities or the number of the labels of each category in each slot,
     with no unit to remove. `encoder_scales` says for each stream
-    whether the encoders scale its input (:func:`scaled_inputs`)."""
+    whether the encoders scale its input (:func:`scaled_inputs`). Where the pairs of channels of a call keep different
+    rows, ``n_samples`` counts the rows of the pair with the fewest and `of_pair` names this pair."""
     warn_scale_factor_above, check_first_rows = setting(settings, 'warn_scale_factor_above'), setting(settings, 'check_first_rows')
     trained = [p for p in grid_settings(settings, sweep_grid, ('estimator', 'train_fraction', 'batch_size',
                                                                    'split_method', 'n_test_blocks', 'split_gap_fraction'))
@@ -173,9 +174,17 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
                 f"signal. That removes the unit and keeps the neurons' relative scales.",
                 UserWarning, stacklevel=user_stacklevel(),
             )
-    logger.info(f"Data check: {n_samples} {_one(unit) if n_samples == 1 else unit} "
-                f"{'reaches' if n_samples == 1 else 'reach'} the estimator, {held}."
-                + (f" Their scale is {listed_as(scales)}." if scales else ""))
+    logger.info(f"Data check: {_that_reach(n_samples, unit, of_pair)} the estimator, {held}."
+                + (f" Every other pair keeps as many {unit} or more." if of_pair is not None else "")
+                + (f" {'Their scale' if of_pair is None else f'The scale of all {unit} of the call'} is "
+                   f"{listed_as(scales)}." if scales else ""))
+
+
+def _that_reach(n_samples: int, unit: str, of_pair: Optional[Tuple[int, int]]) -> str:
+    """The rows that reach the estimator, for the start of a sentence: their number, and their pair of channels where
+    the pairs of a call keep different rows."""
+    whose = '' if of_pair is None else f' of the pair {of_pair}'
+    return f"{n_samples} {_one(unit) if n_samples == 1 else unit}{whose} {'reaches' if n_samples == 1 else 'reach'}"
 
 
 def _one(unit: str) -> str:
@@ -185,8 +194,8 @@ def _one(unit: str) -> str:
 
 def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[dict] = None,
                       streams: Optional[dict] = None, sweep_grid: Optional[dict] = None,
-                      encoder_scales: Optional[Dict[str, bool]] = None, dropped: Optional[str] = None, *,
-                      advise_rigorous: bool) -> None:
+                      encoder_scales: Optional[Dict[str, bool]] = None, dropped: Optional[str] = None,
+                      of_pair: Optional[Tuple[int, int]] = None, *, advise_rigorous: bool) -> None:
     """The warning for a small dataset, whether the caller passed arrays or the
     library windowed the data (``unit`` is 'windows' or 'rows'): too few rows
     in all. The rows' part of the data check (:func:`report_rows`) is reported
@@ -199,8 +208,9 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
     (:func:`neural_mi.data.plan.drop_note`). It names ``rigorous=True`` when
     ``advise_rigorous`` says that the call can still turn the correction on
     (``engine.Call.can_add_rigorous``), as it names only the regularisation
-    that the call does not use yet."""
-    report_rows(n_samples, unit, settings, rows, streams, sweep_grid, encoder_scales)
+    that the call does not use yet. ``of_pair`` names the pair of channels whose
+    rows ``n_samples`` counts (:func:`report_rows`)."""
+    report_rows(n_samples, unit, settings, rows, streams, sweep_grid, encoder_scales, of_pair)
     warn_rows_below = setting(settings, 'warn_rows_below')
     if not 0 < n_samples < warn_rows_below:
         return
@@ -220,8 +230,7 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
     if any(not (setting(p, 'optimizer_params') or {}).get('weight_decay') for p in configs):
         tips.append("Training(optimizer='adamw') with a weight_decay in Training(optimizer_params=...)")
     warnings.warn(
-        f"Only {n_samples} {_one(unit) if n_samples == 1 else unit} {'reaches' if n_samples == 1 else 'reach'} "
-        f"the estimator, which is fewer than Evaluation(warn_rows_below="
+        f"Only {_that_reach(n_samples, unit, of_pair)} the estimator, which is fewer than Evaluation(warn_rows_below="
         f"{warn_rows_below}). "
         f"The samples an estimate needs grow "
         f"roughly as N ~ d^2/I (tutorial 02, section 2). Here d is the number of latent "

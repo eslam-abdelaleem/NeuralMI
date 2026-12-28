@@ -10,11 +10,10 @@ the rest is broken. The trial's repeats are averaged into one value per
 ``dataframe`` row, so the observed value and every null value are built the
 same way, and each row gets its own null and its own ``p_value``.
 
-The pairs of the channels of one recording have no signal Y. A trial moves the
-first channel of each pair and leaves the second in place. The plan of the
-trial has the recording in place as Y beside the moved X (:func:`shift_x`). A
-pair of a quantity over time moves the rows that it builds from its first
-channel (:func:`_trial`).
+Each pair of channels reads rows of its own, so the producer of the pairs moves
+X itself (neural_mi/analysis/pairwise.py). The pairs of the channels of one
+recording have no signal Y. A trial moves the first channel of each pair and
+leaves the second in place.
 
 Two shuffles are available through ``shuffle_method``:
 
@@ -63,25 +62,29 @@ def circular_room(length: int, min_shift_fraction: float) -> Tuple[int, int]:
     return max(1, int(math.ceil(lo))), min(int(length) - 1, int(math.floor(hi)))
 
 
-def tested_signals(pairs_of_one_signal: bool) -> Tuple[str, str]:
+def tested_signals(pairs_of_one_signal: bool, pair: Optional[Tuple[int, int]] = None) -> Tuple[str, str]:
     """The words of a message for the signal that a trial moves and for the signal that stays in place beside it: X
-    and Y, or the first and the second channel of each pair of one recording."""
+    and Y, or the first and the second channel of each pair of one recording. ``pair`` names one pair of channels where
+    the message is about that pair."""
     if pairs_of_one_signal:
-        return "the first channel of each pair", "the second"
-    return signal_name('x'), signal_name('y')
+        return f"the first channel of {'each pair' if pair is None else f'the pair {pair}'}", "the second"
+    in_pair = '' if pair is None else f' in the pair {pair}'
+    return signal_name('x') + in_pair, signal_name('y') + in_pair
 
 
-def check_circular_room(plan: RowPlan, min_shift_fraction: float, moved: str, unit: str = 'samples') -> None:
+def check_circular_room(plan: RowPlan, min_shift_fraction: float, moved: str, unit: str = 'samples',
+                        count: Optional[int] = None) -> None:
     """Refuse a circular shuffle whose X leaves no whole shift between its two bounds (:func:`circular_room`). Every
     trial would then run the observed call again. A spike population moves by a time. A time always lies between
     the bounds, so a spike population has room. ``plan`` is the plan whose X a trial moves: the plan of the call, or
     the plan of a pair of a quantity that builds the rows of its pairs by offset. ``moved`` names in the messages the
     signal that a trial moves (:func:`tested_signals`). ``unit`` names what a trial moves of it: its samples, its
-    windows where they stay at every epoch, or its rows in a quantity over time."""
+    windows where they stay at every epoch, or its rows in a quantity over time. ``count`` is the number of the windows
+    that stay. Where the pairs of channels keep different windows, it is the number of the pair with the fewest."""
     stream = plan.streams['x']
-    if stream.processor == 'spike':
+    if count is None and stream.processor == 'spike':
         return
-    n = len(stream.data)
+    n = len(stream.data) if count is None else count
     lo, hi = circular_room(n, min_shift_fraction)
     if hi >= lo:
         # Rows that a stride thins and that move each epoch are in the plan at every step (RowPlan(phases=...)).
@@ -202,19 +205,13 @@ def shift_x(plan: RowPlan, settings: Dict[str, Any], shuffle_method: str, *, min
 
     See the module docstring for the two shuffles. A spike population is moved in time. Any other X is moved along
     its first (time or sample) axis. The processor of X in the plan says which of the two X is.
-
-    A plan without Y is the plan of the pairs of the channels of one recording. Both channels of such a pair are
-    channels of X. A trial moves the first and leaves the second in place, so the shifted plan has X in place as Y.
     """
     # X moves inside the quantity's plan. The grid of the plan stays where it is, so every term of the trial reads
     # the same rows as every other.
     stream = plan.streams['x']
-    data = {'x': _move_stream(stream.data, stream.params if stream.processor is not None else {}, shuffle_method,
-                              min_shift_fraction, lambda: _window_rows(plan, settings),
-                              spikes=stream.processor == 'spike')}
-    if 'y' not in plan.streams:
-        data['y'] = stream.data
-    return plan.replace(**data)
+    return plan.replace('x', _move_stream(stream.data, stream.params if stream.processor is not None else {},
+                                          shuffle_method, min_shift_fraction, lambda: _window_rows(plan, settings),
+                                          spikes=stream.processor == 'spike'))
 
 
 def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_shift_fraction: float,
@@ -246,8 +243,10 @@ def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_s
 # One trial
 # ---------------------------------------------------------------------------
 
-# The key of a producer's ctx that gives the move of a permutation trial to a producer that builds the rows of X
-# itself (:func:`_trial`).
+# A producer that moves X itself in a permutation trial says so under the first key of its ctx. The trial gives it the
+# move under the second one (:func:`_trial`). The producer of the pairs of channels does so, because each pair reads
+# rows of its own (neural_mi/analysis/pairwise.py).
+MOVES_X_KEY = 'moves_x'
 TRIAL_KEY = 'trial'
 
 
@@ -278,11 +277,7 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
     produce, analysis, plan, settings, grid, ctx, to_bits, seed, shuffle_method, min_shift_fraction = args
     trial = (seed, shuffle_method, min_shift_fraction)
     np.random.seed(seed)
-    if 'offsets' in ctx:
-        # The plan of the pairs of a quantity that builds its rows by offset contains the series, and each pair
-        # builds its rows from its two channels afterwards. A trial moves the rows of X that the estimator reads, so
-        # each pair moves the rows of X that it built (neural_mi.analysis.pairwise._plan_of_a_pair). The series stay
-        # where they are.
+    if ctx.get(MOVES_X_KEY):
         moved, ctx = plan, {**ctx, TRIAL_KEY: trial}
     else:
         moved = moved_by_trial(plan, settings, trial)

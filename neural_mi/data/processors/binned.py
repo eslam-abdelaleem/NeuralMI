@@ -72,7 +72,7 @@ class BinnedSpikeDataset(SpikeTrains, TemporalWindowDataset):
 
         self.data = torch.tensor(data)
 
-    def _windows_with_spikes(self) -> np.ndarray:
-        """The windows with a bin that counts a spike. The counts move to the CPU first, because they may lie on
-        an accelerator (``dataset_device``)."""
-        return self.data.sum(dim=(1, 2)).cpu().numpy() > 0
+    def windows_of_each_neuron(self) -> np.ndarray:
+        """For each window and each neuron, whether a bin of the window counts a spike of the neuron. The counts move
+        to the CPU first, because they may lie on an accelerator (``dataset_device``)."""
+        return self.data.sum(dim=2).cpu().numpy() > 0

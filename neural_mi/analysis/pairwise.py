@@ -17,22 +17,22 @@ place (neural_mi/analysis/permutation.py).
 matrix.
 
 Each pair is one estimate of the quantity of the call (neural_mi/analysis/estimate.py, ``estimate_steps``), plain or
-with the rigorous correction. :func:`pair_plans` gives the plan of every pair.
+with the rigorous correction. :class:`PairsOfAPlan` gives the plan of every pair.
 """
 from collections import OrderedDict
 from dataclasses import replace
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
 from neural_mi.analysis.assemble import aggregate
-from neural_mi.analysis.estimate import (Part, estimate_steps, offsets_plan, pair_plan, report_offset_rows,
-                                         stream_records)
-from neural_mi.analysis.permutation import TRIAL_KEY, moved_by_trial
+from neural_mi.analysis.estimate import Part, estimate_steps, offsets_plan, report_offset_rows
+from neural_mi.analysis.permutation import MOVES_X_KEY, TRIAL_KEY, moved_by_trial
 from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.models.io import with_model_labels
-from neural_mi.data.plan import RowPlan, Stream, select_channels
+from neural_mi.data.plan import RowPlan, Stream, StreamDrop, drop_details, select_channels
+from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import logger, signal_name
 from neural_mi.places import channel_names_key, wrong_value
 
@@ -51,11 +51,13 @@ def n_channels(data) -> int:
     return int(data.shape[1]) if getattr(data, 'ndim', 1) >= 2 else 1
 
 
-def refuse_one_channel(n_x: int) -> None:
-    """Refuse the pairs of the channels of one signal with fewer than two channels."""
-    if n_x < 2:
+def refuse_one_channel(n_x: int, left_out: int = 0) -> None:
+    """Refuse the pairs of the channels of one signal with fewer than two channels. The signal has ``n_x`` channels, of
+    which ``nmi.Spikes(drop_bursty_neurons=True)`` leaves out ``left_out``."""
+    if n_x - left_out < 2:
+        without = f" nmi.Spikes(drop_bursty_neurons=True) leaves out {left_out} of them." if left_out else ""
         raise ValueError(f"pairwise=True on one signal needs at least 2 channels. The signal {signal_name('x')} "
-                         f"has {n_x}.")
+                         f"has {n_x}.{without}")
 
 
 def check_pairs(pairs: Optional[List[Tuple[int, int]]], shape: Tuple[int, int], cross: bool, lagged: bool) -> None:
@@ -87,65 +89,154 @@ def channel_pairs(n_x: int, n_y: Optional[int] = None, *, both_orders: bool = Fa
     return [(i, j) for i in range(n_x) for j in range(i + 1, n_x)]
 
 
-def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Optional[List[Tuple[int, int]]] = None,
-               w: Optional[Stream] = None, one_signal: bool = False, lagged: bool = False
-               ) -> Tuple[List[Tuple[int, int, RowPlan]], Tuple[int, int], bool]:
-    """The plan of every channel pair: one channel of X and one channel of Y, with the stream ``w`` whole.
+class FewestWindows(NamedTuple):
+    """The pair of channels that keeps the fewest windows of a call, for the messages of the call about its rows
+    (:meth:`PairsOfAPlan.fewest`). ``rows`` says how many windows of the grid the pair keeps and why it drops the
+    others, under the keys of :meth:`neural_mi.data.plan.RowPlan.rows`."""
+    pair: Tuple[int, int]
+    rows: Dict[str, Any]
 
-    The pairs are every channel of X with every channel of Y. The pairs of one recording (``one_signal``) are channels
-    of X, each unique pair ``(i, j)`` with ``i < j`` once. ``pairs`` lists the pairs to estimate instead, in its order.
-    X and Y are the records of the plan of the call (:func:`neural_mi.analysis.estimate.stream_records`). Their data
-    are raw ``(n_samples, n_channels)`` arrays, rows built already ``(n_samples, n_channels, window_size)`` or lists of
-    spike-time arrays, one per neuron. Returns the plans of the pairs, the shape of the matrix and whether X and Y
-    are two signals.
+    @property
+    def count(self) -> int:
+        """The number of the windows that the pair keeps."""
+        return self.rows['retention'][1]
 
-    The second channel of a pair of one recording is read from X, or from a copy of X that the plan has as Y in two
-    cases. A lag moves the copy (``lagged``). The two orders of a pair then differ, so each pair ``(i, j)`` with
-    ``i != j`` is estimated. A trial of the permutation test moves X and leaves the copy in place
-    (:func:`neural_mi.analysis.permutation.shift_x`).
+
+class PairsOfAPlan:
+    """The pairs of channels that a call estimates on the grid of its plan, and the plan of each pair.
+
+    The pairs are every channel of X with every channel of Y. The pairs of one recording (``ctx['one_signal']``) are
+    channels of X, each unique pair ``(i, j)`` with ``i < j`` once. Under a lag (``ctx['lagged']``) Y is a copy of X
+    that the lag moved. The two orders of a pair then differ, so each pair ``(i, j)`` with ``i != j`` is estimated.
+    ``ctx['pairs']`` lists the pairs to estimate instead, in its order. A channel keeps its number in the data of the
+    call. A neuron that ``nmi.Spikes(drop_bursty_neurons=True)`` leaves out is in no pair.
+
+    The windows of all pairs start at the times of the windows of the call. A pair keeps the windows in which each of
+    its spike trains has a spike, so two pairs can keep different windows. In everything else a pair is the call of its
+    two channels. Its spike slots and its categories are fitted to these two channels.
+
+    ``pairs`` lists the pairs, ``shape`` is the shape of the matrix and ``cross`` says that X and Y are two signals.
     """
-    x_data, y_data = x.data, (y.data if y is not None else None)
-    for name, data in (('x', x_data), ('y', y_data)):
-        if data is None or isinstance(data, list) or getattr(data, 'ndim', 0) in (2, 3):
-            continue
-        raise ValueError(
-            f"pairwise=True needs the signal {signal_name(name)} as an array of shape (samples, channels), as rows "
-            "of shape (samples, channels, window) or as a list with one array of spike times for each neuron. "
-            f"It is a {type(data).__name__}"
-            + (f" of shape {tuple(data.shape)}." if hasattr(data, 'shape') else ".")
-        )
-    cross = not one_signal
-    if cross:
-        shape = (n_channels(x_data), n_channels(y_data))
-        check_pairs(pairs, shape, cross, lagged)
-        if pairs is None:
-            pairs = channel_pairs(*shape)
-        logger.info(f"Pairwise MI (cross): estimating {len(pairs)} pairs ({shape[0]} × {shape[1]} channels)...")
-    else:
-        n_x = n_channels(x_data)
-        refuse_one_channel(n_x)
-        shape = (n_x, n_x)
-        check_pairs(pairs, shape, cross, lagged)
-        if pairs is None:
-            pairs = channel_pairs(n_x, both_orders=lagged)
-        logger.info(f"Pairwise MI (self): estimating {len(pairs)} channel pairs across {n_x} channels...")
-    # One plan of the whole pair. Each channel pair reads the plan of its two channels.
-    whole = pair_plan(x, y if y is not None else x, params)
-    # Two neurons without a spike have no start of their own. The start of the whole signals can lie before 0.
-    start = whole.latest_start()
-    plans = []
-    for i, j in pairs:
-        streams = OrderedDict(x=select_channels(whole.streams['x'], [i]))
-        if w is not None:
-            streams['w'] = w
-        streams['y'] = select_channels(whole.streams['y'], [j])
-        plans.append((i, j, RowPlan(streams, shift=whole.shift, phases=whole.phases, start=start)))
-    return plans, shape, cross
 
+    def __init__(self, plan: RowPlan, ctx: Dict[str, Any]):
+        self.plan, self.ctx = plan, ctx
+        # The pairs of one recording read their second channel from X, or from the copy of X that a lag moved.
+        self.second = 'y' if 'y' in plan.streams else 'x'
+        for name in dict.fromkeys(('x', self.second)):
+            data = plan.streams[name].data
+            if not isinstance(data, list) and getattr(data, 'ndim', 0) not in (2, 3):
+                raise ValueError(
+                    f"pairwise=True needs the signal {signal_name(name)} as an array of shape (samples, channels), as "
+                    "rows of shape (samples, channels, window) or as a list with one array of spike times for each "
+                    f"neuron. It is a {type(data).__name__}"
+                    + (f" of shape {tuple(data.shape)}." if hasattr(data, 'shape') else ".")
+                )
+        self.cross = not ctx.get('one_signal')
+        (first, n_x), (second, n_y) = plan.channels_of('x'), plan.channels_of(self.second)
+        self.shape = (n_x, n_y)
+        # The place of each channel among the channels of the rows.
+        self.places = {'x': {channel: place for place, channel in enumerate(first)}}
+        self.places[self.second] = {channel: place for place, channel in enumerate(second)}
+        self.pairs = self._pairs()
+        # In which windows the neurons of X and of Y fired. A signal that drops no silent window has no entry.
+        fired = plan.rows()['fired'] if plan.route == 'grid' else {}
+        self.fired = {name: fired[name] for name in self.places if name in fired}
 
-# ---------------------------------------------------------------------------
-# The producer of the pairs of channels and its settings
-# ---------------------------------------------------------------------------
+    def _pairs(self) -> List[Tuple[int, int]]:
+        pairs, lagged = self.ctx.get('pairs'), bool(self.ctx.get('lagged'))
+        first, second = self.places['x'], self.places[self.second]
+        if not self.cross:
+            refuse_one_channel(self.shape[0], self.shape[0] - len(first))
+        check_pairs(pairs, self.shape, self.cross, lagged)
+        if pairs is None:
+            every = channel_pairs(*self.shape) if self.cross else channel_pairs(self.shape[0], both_orders=lagged)
+            return [(i, j) for i, j in every if i in first and j in second]
+        for pair in pairs:
+            for name, channel in zip(('x', self.second), pair):
+                if channel not in self.places[name]:
+                    raise ValueError(
+                        f"nmi.Spikes(drop_bursty_neurons=True) leaves out neuron {channel} of the signal "
+                        f"{signal_name(name)}, so the pair {pair} of pairwise=... has no estimate.")
+        return pairs
+
+    def windows_of(self, pair: Tuple[int, int]) -> Optional[np.ndarray]:
+        """The windows of the call that ``pair`` keeps, as one mark for each window, or None where it keeps every
+        window."""
+        marks = [self.fired[name].rows[:, self.places[name][channel]]
+                 for name, channel in zip(('x', self.second), pair) if name in self.fired]
+        return np.logical_and.reduce(marks) if marks else None
+
+    def _record(self, count: int) -> Tuple[int, int, float]:
+        """The record of the windows of a pair that keeps ``count`` of them: the windows of the grid, those that the
+        pair keeps and their share."""
+        built = self.plan.rows()['retention'][0]
+        return built, count, count / built
+
+    def fewest(self) -> Optional[FewestWindows]:
+        """The pair that keeps the fewest windows (:class:`FewestWindows`), or None where each pair keeps every window
+        of the plan. A pair without a window stops the call."""
+        if not self.fired:
+            return None
+        kept = {pair: int(self.windows_of(pair).sum()) for pair in self.pairs}
+        pair = min(kept, key=kept.get)
+        if kept[pair] == len(self.plan):
+            return None
+        # The windows without a spike of each neuron of the pair, and what the other signals of the call dropped.
+        silent = [StreamDrop(name, empty=int(self.fired[name].silent[self.places[name][channel]]), neuron=channel)
+                  for name, channel in zip(('x', self.second), pair) if name in self.fired]
+        drops = ([drop for drop in silent if drop.any]
+                 + [drop for drop in self.plan.rows()['drop'] or [] if drop.name not in self.fired])
+        if not kept[pair]:
+            others = [each for each, count in kept.items() if count]
+            n_none = len(kept) - len(others)
+            which = f"the pair {pair}" if n_none == 1 else f"{n_none} pairs of channels, such as {pair}"
+            raise InsufficientDataError(
+                f"No window is left for {which}. A pair of channels needs a window in which each of its spike trains "
+                f"has a spike. {drop_details(self._record(0), drops)}"
+                + (f" A list of pairs leaves out a pair without a window, as in pairwise={others[:2]}." if others
+                   else ""))
+        return FewestWindows(pair, {'retention': self._record(kept[pair]), 'drop': drops})
+
+    def rows_up_to(self, count: int) -> int:
+        """The windows of the call up to the last of the first ``count`` windows that a pair keeps."""
+        if not self.fired:
+            return count
+        return max(int(np.flatnonzero(self.windows_of(pair))[count - 1]) for pair in self.pairs) + 1
+
+    def plans(self, params: Dict[str, Any]) -> List[Tuple[int, int, RowPlan]]:
+        """The plan of each pair: one channel of X and one channel of Y, or of X for the pairs of one recording, with a
+        stream W whole. ``ctx['rows_at_most']`` keeps the first windows of each pair, the number that ``equalize_rows``
+        gives every pair at every point of a grid (engine._equalized). Windows that stay at every epoch are cut here
+        once. In a permutation trial (``ctx['trial']``) each pair moves its first channel. The second channel and W stay
+        in place, and the pair reads the windows of the observed estimate."""
+        plan, trial, most = self.plan, self.ctx.get(TRIAL_KEY), self.ctx.get('rows_at_most')
+        n_x, n_y = self.shape
+        if self.cross:
+            logger.info(f"Pairwise MI (cross): estimating {len(self.pairs)} pairs ({n_x} × {n_y} channels)...")
+        else:
+            logger.info(f"Pairwise MI (self): estimating {len(self.pairs)} channel pairs across {n_x} channels...")
+        out = []
+        for i, j in self.pairs:
+            streams = OrderedDict(x=self._channel('x', i))
+            streams.update({'w': plan.streams['w']} if 'w' in plan.streams else {})
+            streams['y'] = self._channel(self.second, j)
+            marks = self.windows_of((i, j))
+            pair = plan.with_streams(streams, marks).with_windows_of(
+                plan, None if marks is None else self._record(int(marks.sum())))
+            if most is not None:
+                pair = pair.first(most)
+            pair = pair.materialize()
+            out.append((i, j, pair if trial is None else moved_by_trial(pair, params, trial)))
+        return out
+
+    def _channel(self, name: str, channel: int) -> Stream:
+        """One channel of a stream of the plan. A neuron of a pair is no neuron that the library leaves out, so the pair
+        does not ask again."""
+        stream = select_channels(self.plan.streams[name], [channel])
+        if (stream.params or {}).get('drop_bursty_neurons'):
+            stream = replace(stream, params={**stream.params, 'drop_bursty_neurons': False})
+        return stream
+
 
 def _pairs_by_offset(series_plan: RowPlan, ctx: Dict[str, Any]):
     """The series of a call of the pairs of a quantity that builds its rows by offset, the pairs that the call
@@ -255,13 +346,8 @@ def produce_pairwise(plan, settings, grid, *, ctx, to_bits):
         plans = [(i, j, plan) for i, j, plan, _, _ in offset_plans]
         reverses = {(i, j): reverse for i, j, _, reverse, _ in offset_plans}
     else:
-        x_record, y_record, w_record = stream_records(plan)
-        plans, shape, cross = pair_plans(x_record, y_record, settings, ctx.get('pairs'), w=w_record,
-                                         one_signal=bool(ctx.get('one_signal')), lagged=bool(ctx.get('lagged')))
-        if plan.route == 'rows':
-            # The windows of the call stay at every epoch, so each pair reads the rows that the call built once.
-            plans = [(i, j, pair.with_windows_of(plan)) for i, j, pair in plans]
-        reverses = {}
+        of_plan = PairsOfAPlan(plan, ctx)
+        plans, shape, cross, reverses = of_plan.plans(settings), of_plan.shape, of_plan.cross, {}
     parts = [Part(plan, with_model_labels(settings, **{first: i, second: j}), {first: i, second: j},
                   reverses.get((i, j))) for i, j, plan in plans]
     produced = yield from estimate_steps(parts, kind, grid, ctx, to_bits=to_bits)
@@ -275,7 +361,7 @@ def produce_pairwise(plan, settings, grid, *, ctx, to_bits):
         for i, j, _ in plans:
             pair = means[(means['config_id'] == cid) & (means[first] == i) & (means[second] == j)]
             matrix[i, j] = float(pair['estimate_mean'].iloc[0]) if len(pair) else float('nan')
-            # Under a lag the two orders of a pair of one recording are estimated each (pair_plans).
+            # Under a lag the two orders of a pair of one recording are estimated each (PairsOfAPlan).
             if not cross and kind.reverse is None and not ctx.get('lagged'):
                 matrix[j, i] = matrix[i, j]
             elif not cross and (i, j) in reverses and reverses[(i, j)] is not None:
@@ -299,10 +385,10 @@ def produce_pairwise(plan, settings, grid, *, ctx, to_bits):
 
 def prepare_pairwise(call) -> Dict[str, Any]:
     """The settings of the producer of the pairs from the record of the call: the listed pairs, whether the pairs are
-    channels of one recording (``one_signal``), whether the lag of the call or of its part is not 0 (``lagged``), and
-    the names of the channels."""
+    channels of one recording (``one_signal``), whether the lag of the call or of its part is not 0 (``lagged``), the
+    names of the channels and that the producer moves X itself in a permutation trial."""
     return {'pairs': call.analysis_settings.get('pairs'), 'one_signal': call.pairs_of_one_signal,
-            'lagged': bool((call.grid_part or {}).get('lag')),
+            'lagged': bool((call.grid_part or {}).get('lag')), MOVES_X_KEY: True,
             'channel_names_x': call.labels.get('channel_names_x'),
             'channel_names_y': call.labels.get('channel_names_y')}
 

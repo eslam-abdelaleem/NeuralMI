@@ -231,21 +231,20 @@ def _views(plan: RowPlan, params: Dict[str, Any], channel_split_method: str, n_c
         equal = _shared_or_not(params, first.shape[1:] == second.shape[1:], _described(first), _described(second),
                                f"dimensionality(channel_split_method='{channel_split_method}')", shared_chosen)
         return [(TermRows(pair_plan(Stream(first), Stream(second), params), PAIR), equal)]
-    x_data, rows = plan.streams['x'].data, plan.rows()
-    # The rows leave out the bursty neurons of a spike signal (nmi.Spikes(drop_bursty_neurons=True)). `places` gives
-    # the channel of X that each channel of the rows is.
-    left_out = set((rows.get('widths') or {}).get('x', {}).get('left_out', ()))
-    n_given = rows['windows']['x'].shape[1] + len(left_out)
-    places = [channel for channel in range(n_given) if channel not in left_out]
+    x_data = plan.streams['x'].data
+    # The rows leave out the bursty neurons of a spike signal. `places` gives the channel of X that each channel of the
+    # rows is.
+    places, n_given = plan.channels_of('x')
     if first_side_channels is not None:
         divisions = [_named_halves(list(first_side_channels), n_given, places)]
         by = f"first_side_channels={list(first_side_channels)}"
     else:
         by = f"dimensionality(channel_split_method='{channel_split_method}')"
         if len(places) < 2:
+            n_left_out = n_given - len(places)
             raise ValueError(f"{by} needs at least 2 channels. {signal_name('x')} has {_described(x_data)}"
-                             + (f", and nmi.Spikes(drop_bursty_neurons=True) leaves out {len(left_out)} of them."
-                                if left_out else "."))
+                             + (f", and nmi.Spikes(drop_bursty_neurons=True) leaves out {n_left_out} of them."
+                                if n_left_out else "."))
         half = len(places) // 2
         orders = (_distinct_orders(len(places), n_channel_splits, setting(params, 'seed'), splits_chosen)
                   if channel_split_method == 'random' else [np.arange(len(places))])

@@ -838,10 +838,10 @@ class TestARecordingThatMovesInTime:
         for lag, rows in ((0, 60), (1.0, 59), (-1.0, 60)):
             assert len(self._beside_a_silent_signal(self.MOVES[3], False, lag)['times']) == rows
 
-    def test_two_neurons_without_a_spike_start_at_0_or_with_the_whole_recording(self):
-        """The pairs of a recording of 60 s with four neurons, two of which are silent. The windows of the pair of the
-        two silent neurons start with the recording when it starts before 0, so the recording can end before 0. In a
-        recording that starts later they start at 0. The call keeps one step of 1 s free at its end."""
+    def test_two_neurons_without_a_spike_have_the_windows_of_the_whole_recording(self):
+        """The pairs of a recording of 60 s with four neurons, two of which are silent. The windows of every pair start
+        with the first spike of the recording. The pair of the two silent neurons has them as well. The call keeps one
+        step of 1 s free at its end."""
         def windows(move):
             trains = [self.X[0], self.NO_SPIKE, self.X[1], self.NO_SPIKE]
             with warnings.catch_warnings():
@@ -850,11 +850,10 @@ class TestARecordingThatMovesInTime:
                                window_size=1.0, **self.KSG).repeats.set_index(['channel_x', 'channel_y'])
             return pairs['n_windows_built'], pairs['estimate_raw']
         built, unmoved = windows(0.0)
-        for move in self.MOVES[:3]:
+        for move in self.MOVES:
             counts, estimates = windows(move)
-            assert counts.equals(built) and counts[1, 3] == 59
+            assert counts.equals(built) and set(counts) == {59}
             np.testing.assert_array_equal(estimates, unmoved)
-        assert windows(self.MOVES[3])[0][1, 3] == 73
 
     def test_a_recording_before_a_stimulus_at_0(self):
         """One spike every half second from -3 s on. ``duration=0`` ends the recording at the stimulus, and the

@@ -65,6 +65,16 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: All pairs of channels share one clock, and a pair keeps the windows of its own spike trains (F-111)
+
+- The step repairs R263, R277 and R278. The owner decided on 27 Dec 2026 how the pairs of spike trains read their windows.
+- With `pairwise` the windows of every pair start at the same times. A pair keeps the windows in which each of its spike trains has a spike. This is so for windows that move at each epoch and for windows that stay. Before the step, windows that move started with the later first spike of the two trains of a pair. A pair whose windows stay kept the windows in which any neuron of the recording fired.
+- In everything else a pair is the call of its two channels. This includes the spike slots, the categories and the trials of the permutation test. Another channel of the recording does not change them.
+- One message gives the numbers of the pair with the fewest windows. The data check, the small-sample warning and the line about a circular shift name this pair as well.
+- Two neurons that never fire in the same window stop the call before any work. The error names a list of pairs that have windows. The call returned an estimate for them when the windows stayed.
+- `equalize_rows=True` gives every pair as many windows as the pair with the fewest. `n_windows_built` and `n_windows_retained` in `result.repeats` still count the windows of the recording.
+- A neuron that `nmi.Spikes(drop_bursty_neurons=True)` leaves out is in no pair, and the other neurons keep their number. A list that names such a neuron stops the call.
+
 ### Changed: The permutation test runs on the pairs of the channels of one recording (F-110)
 
 - The step repairs R157, R275 and R276. The owner decided on 27 Dec 2026 that this call runs.

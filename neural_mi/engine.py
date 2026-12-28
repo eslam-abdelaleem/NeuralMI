@@ -22,7 +22,8 @@ from neural_mi.analysis.assemble import build_results, merge_results
 from neural_mi.analysis.estimate import estimated_kind, offsets_of, prepare_offsets, stream_plan
 from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation, written_twice
 from neural_mi.analysis.analyses import ANALYSES, named, networks_of, produce, refusal, view_of
-from neural_mi.analysis.pairwise import channel_pairs, check_pairs, n_channels, pair_rows, report_pair_rows
+from neural_mi.analysis.pairwise import (PairsOfAPlan, channel_pairs, check_pairs, n_channels, pair_rows,
+                                         report_pair_rows)
 from neural_mi.analysis.permutation import attach_nulls, check_circular_room, permutation_nulls, tested_signals
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity, takes_a_list
 from neural_mi.analysis.report import direct_reading, scaled_inputs
@@ -93,7 +94,7 @@ def _preparation_grid(sweep_grid: Optional[dict], streams: dict, quantity_keys=(
 def _n_pairs(call: 'Call') -> List[int]:
     """The channel pairs that each configuration of a pairwise call estimates, in the order of the configurations of
     its grid: the pairs it names, or every pair of its channels. A lag other than 0 gives a quantity without a
-    direction a value for each order of a pair of one recording (pairwise.pair_plans)."""
+    direction a value for each order of a pair of one recording (pairwise.PairsOfAPlan)."""
     configs, _ = split_grid(call.grid)
     if call.analysis_settings.get('pairs') is not None:
         return [len(call.analysis_settings['pairs'])] * len(configs)
@@ -752,10 +753,10 @@ def run(
     correction = Rigorous() if rigorous is True else (rigorous or None)
     test = Permutation() if permutation is True else (permutation or None)
     # Every message of the call names a signal by the argument that took it, from its first check on. Every function
-    # takes one recording for the pairs of its channels as the argument x. Under a lag and in a trial of the
-    # permutation test the call reads a copy of it as Y (Call.pairs_of_one_signal). A message names that copy `x` as
-    # well. So it does for the two halves of one recording in dimensionality(). A function with a third signal gives
-    # its signals by name in place of ``x_data`` (_call_quantity).
+    # takes one recording for the pairs of its channels as the argument x. Under a lag the call reads a copy of it as Y
+    # (Call.pairs_of_one_signal). A message names that copy `x` as well. So it does for the two halves of one recording
+    # in dimensionality(). A function with a third signal gives its signals by name in place of ``x_data``
+    # (_call_quantity).
     words = _words_of(_quantity)
     second = x_data.get('y') if isinstance(x_data, Mapping) else y_data
     if second is None and (pairwise or _function == 'dimensionality'):
@@ -851,9 +852,8 @@ class Call:
     # The public function that the call called, which a message names (analysis.analyses.named).
     function: Optional[str] = None
     # The pairs of the channels of one recording, without a second signal (analysis/pairwise.py). A lag moves the first
-    # channel of each pair against the second through a copy of X as Y (_run_preparation_grid). A trial of the
-    # permutation test does so as well (analysis/permutation.py, shift_x). The pairs stay pairs of the channels of one
-    # signal in both cases.
+    # channel of each pair against the second through a copy of X as Y (_run_preparation_grid). The pairs stay pairs of
+    # the channels of one signal.
     pairs_of_one_signal: bool = False
     # What a result records of the signals of the call (_signals_record) and the window of the call.
     signals: Dict[str, Dict[str, Any]] = field(default_factory=dict)
@@ -1280,7 +1280,7 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             streams['w'] = replace(w_stream, data=w_data)
         if y_data is not None:
             streams['y'] = replace(y_stream, data=y_data)
-    plan = None
+    plan, kept, own, fewest = None, None, None, None
     if not offsets:
         # One plan of every stream of the call: the streams that a processor windows, or the rows built already.
         # A task keeps one of those rows in every phase when a stride thins them and they shift.
@@ -1298,33 +1298,46 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         if shifts:
             shifts = plan.shift
             report.say_offsets(plan, call.set_by_caller, trains)
-        # Every point of a grid keeps as many rows as the point with the fewest (equalize_rows): its first ones.
+        # A pair of channels keeps the windows in which its own spike trains fired. Where the pairs keep different
+        # windows, a message of the call about its rows describes the pair with the fewest.
+        if spec.pairs_of_channels:
+            own = spec.prepare(call)
+            pairs = PairsOfAPlan(plan, own)
+            fewest = pairs.fewest()
+        # Every point of a grid keeps as many rows as the point with the fewest (equalize_rows): its first ones. Each
+        # pair of channels keeps the first ones of its own, so ``kept`` reaches up to the last one of them.
         cap = settings.get(ROWS_AT_MOST_KEY)
-        if cap is not None:
-            plan = plan.first(cap)
+        kept = plan if cap is None else plan.first(cap if fewest is None else pairs.rows_up_to(cap))
         if rows_only:
-            return len(plan)
+            return len(kept) if fewest is None else fewest.count
         # The rows at offset 0, built here for the count and the data check. Rows that do not shift are kept,
         # and every task reads them. Rows that shift stay unbuilt, and each task builds them in its own
         # process.
-        n_rows = kept_rows(len(plan), settings)
-        report_dropped(plan.rows(), setting(settings, 'warn_retained_window_fraction_below'))
-        dropped = drop_note(plan.rows())
-        warn_filled(plan)
-        warn_long_bins(plan)
-        warn_labels_off_clock(plan)
-        warn_spikes_at_window_start(plan)
-        warn_spikes_beyond_the_cap(plan)
-        say_unread_samples(plan, moves=trains)
+        n_rows = kept_rows(len(kept), settings) if fewest is None else fewest.count if cap is None else cap
+        rows_of_the_messages = kept.rows() if fewest is None else fewest.rows
+        report_dropped(rows_of_the_messages, setting(settings, 'warn_retained_window_fraction_below'),
+                       pair=None if fewest is None else fewest.pair)
+        dropped = drop_note(rows_of_the_messages)
+        warn_filled(kept)
+        warn_long_bins(kept)
+        warn_labels_off_clock(kept)
+        warn_spikes_at_window_start(kept)
+        warn_spikes_beyond_the_cap(kept)
+        say_unread_samples(kept, moves=trains)
         # The lag that each signal read (data.plan.RowPlan), recorded beside the lag of the call.
-        _record_lags(call, settings, plan.rows().get('lags'))
-        plan = plan.materialize()
-        built = plan.rows()
-        if plan.geometry() is not None:
-            record_rows(settings, plan.geometry())
+        _record_lags(call, settings, kept.rows().get('lags'))
+        built = kept.rows()
+        if kept.geometry() is not None:
+            record_rows(settings, kept.geometry())
+        # The producer of the pairs cuts the rows of each pair from the signals of the call (PairsOfAPlan.plans).
+        if own is None:
+            plan = kept = kept.materialize()
+        else:
+            own['rows_at_most'] = cap
         report.warn_small_sample(n_rows, 'windows' if windowed else 'rows', settings,
                                       rows=dict(built['windows']), streams=streams, sweep_grid=grid,
                                       encoder_scales=scaled_inputs(settings), dropped=dropped,
+                                      of_pair=None if fewest is None else fewest.pair,
                                       advise_rigorous=call.can_add_rigorous())
     report.warn_if_shift_windows_dead(settings, asked or (offsets and int(parameters.get('stride') or 1) > 1),
                                 user_set_keys=call.set_by_caller, offsets=offsets, trains=direct is None)
@@ -1347,7 +1360,7 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             # pairs are counted and cut there (pairwise._offset_pairs). The plan holds the series. Any other plan
             # keeps its rows under equalize_rows where it is built (estimate.prepare_offsets).
             built_ctx['rows_at_most'] = settings.get(ROWS_AT_MOST_KEY)
-            of_pairs = {**built_ctx, **(spec.prepare(call) if spec.prepare else {})}
+            of_pairs = {**built_ctx, **spec.prepare(call)}
             if rows_only:
                 return pair_rows(plan, kind, settings, of_pairs)
             # The pairs say once for the call which rows they drop and whether few rows reach the estimator.
@@ -1358,16 +1371,20 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             return len(plan) if reverse is None else min(len(plan), len(reverse))
         ctx.update(built_ctx)
     if spec.prepare is not None:
-        ctx.update(spec.prepare(call))
+        ctx.update(spec.prepare(call) if own is None else own)
     to_bits = settings['units'] == 'bits'
     if call.permutation is not None and call.permutation['shuffle_method'] == 'circular':
         # The shift moves what the plan holds of X. These are the samples of X, its windows where the call built them
         # once because they stay, or its rows in a quantity over time. A pair of a quantity over time builds its rows
         # afterwards, so its plan stands for the rows of each pair. The room is known once these rows are built.
-        built_windows = windowed and not offsets and plan.route == 'rows'
-        check_circular_room(plan if of_a_pair is None else of_a_pair, call.permutation['min_shift_fraction'],
-                            moved=tested_signals(call.pairs_of_one_signal)[0],
-                            unit='rows' if offsets else 'windows' if built_windows else 'samples')
+        # A pair of channels moves the windows that it keeps, so the pair with the fewest needs the room.
+        built_windows = windowed and not offsets and not plan.shift
+        pair = fewest.pair if built_windows and fewest is not None else None
+        check_circular_room((plan if offsets else kept) if of_a_pair is None else of_a_pair,
+                            call.permutation['min_shift_fraction'],
+                            moved=tested_signals(call.pairs_of_one_signal, pair)[0],
+                            unit='rows' if offsets else 'windows' if built_windows else 'samples',
+                            count=n_rows if built_windows else None)
     return _Value(call, plan, settings, grid, ctx, record, to_bits)
 
 
