@@ -876,8 +876,8 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
 
 
 def check_requests(analysis: str, model: Optional[Model], output: Optional[Output], sweep_grid: Optional[dict],
-                    has_y: bool, permutation: bool, rigorous: bool, several_terms: bool = False,
-                    function: Optional[str] = None, directed: bool = False) -> None:
+                    permutation: bool, rigorous: bool, several_terms: bool = False,
+                    function: Optional[str] = None) -> None:
     """Refuse, before any work, what the call asks of an analysis or critic that cannot give it: the rigorous
     correction, a permutation null, returned embeddings, or the embeddings of a critic that has none. What each
     analysis accepts is its entry of analysis/analyses.py, ANALYSES."""
@@ -891,12 +891,6 @@ def check_requests(analysis: str, model: Optional[Model], output: Optional[Outpu
         refuse(analysis, 'permutation', 'permutation=True', function=function,
                advice=f"Permutation testing is available for "
                       f"{' and '.join(named(m) for m in ANALYSES if refusal(m, 'permutation') is None)}.")
-        if not has_y:
-            moved = "the source against the target" if directed else f"{signal_name('x')} against it"
-            raise ValueError(
-                f"permutation=True needs a second signal, because the null moves {moved}. "
-                f"The pairs of the channels of one recording move together and leave no null to compute."
-            )
     flags = [k for k in ('return_embeddings', 'track_embeddings', 'return_rotated_embeddings',
                          'return_rotation_matrices') if output is not None and getattr(output, k)]
     if flags:

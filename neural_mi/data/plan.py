@@ -1082,13 +1082,19 @@ class RowPlan:
             return self
         return self.cut(np.arange(most)).with_windows_of(self)
 
-    def replace(self, name: str, data) -> 'RowPlan':
-        """The plan with one stream's data replaced and the grid kept: a permutation trial's moved X."""
+    def replace(self, **data) -> 'RowPlan':
+        """The plan with the data of the streams named in ``data`` replaced and the grid kept: the plan of a permutation
+        trial with the moved X (:func:`neural_mi.analysis.permutation.shift_x`). A stream that the plan does not have
+        is read as X is read, with the clock, the processor and the settings of X."""
         streams = OrderedDict(self.streams)
-        streams[name] = replace(streams[name], data=data)
+        for name, values in data.items():
+            streams[name] = replace(self.streams.get(name, self.streams['x']), data=values)
         if self.route == 'grid':
             return RowPlan(streams, shift=self.shift, times=self.rows()['times'])
-        return RowPlan(streams, shift=self.shift, periods=self._periods, row_geometry=self.row_geometry,
+        periods = self._periods
+        if periods is not None:
+            periods = {name: periods.get(name, periods['x']) for name in streams}
+        return RowPlan(streams, shift=self.shift, periods=periods, row_geometry=self.row_geometry,
                        phases=self.phases, kinds=self.kinds)
 
 

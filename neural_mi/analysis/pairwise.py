@@ -8,7 +8,9 @@ once, and the returned ``estimate_matrix`` has the value at ``[i, j]`` and at
 since a channel's MI with itself is not estimated. The matrix is not mirrored
 where the order of a pair changes its value. Transfer entropy is estimated
 from the first channel of a pair to its second. Under a lag each order of a
-pair is estimated, and a listed pair can name one channel twice.
+pair is estimated, and a listed pair can name one channel twice. A trial of the
+permutation test moves the first channel of each pair and leaves the second in
+place (neural_mi/analysis/permutation.py).
 
 **Cross-pairwise** (``x`` and ``y``): estimates MI between every channel of
 ``x`` and every channel of ``y``, producing a full ``(n_ch_x × n_ch_y)``
@@ -56,19 +58,19 @@ def refuse_one_channel(n_x: int) -> None:
                          f"has {n_x}.")
 
 
-def check_pairs(pairs: Optional[List[Tuple[int, int]]], shape: Tuple[int, int], cross: bool, one_signal: bool) -> None:
+def check_pairs(pairs: Optional[List[Tuple[int, int]]], shape: Tuple[int, int], cross: bool, lagged: bool) -> None:
     """Refuse a listed pair that names a channel that the signals do not have, and a pair of a channel with itself
     among the channels of one signal without a lag. The pairs of one signal fill a matrix with a zero diagonal
     (reference/USING.md). Under a lag the second channel of a pair is read from the copy of X that the lag moved, so
-    a channel with itself is a pair there. ``shape`` gives the channels of the two sides, and ``cross`` says that
-    the second side is Y."""
+    a channel with itself is a pair there (``lagged``). ``shape`` gives the channels of the two sides, and ``cross``
+    says that the second side is Y."""
     for i, j in pairs or ():
         if not (0 <= i < shape[0] and 0 <= j < shape[1]):
             which = (f"a channel of {signal_name('x')} from 0 to {shape[0] - 1} and a channel of {signal_name('y')} "
                      f"from 0 to {shape[1] - 1}" if cross else
                      f"two channels of {signal_name('x')} from 0 to {shape[0] - 1}")
             raise ValueError(wrong_value("pairwise=...", list(pairs), f"a list of pairs, each of {which}"))
-        if i == j and not cross and not one_signal:
+        if i == j and not cross and not lagged:
             raise ValueError(wrong_value("pairwise=...", list(pairs),
                                          f"a list of pairs of two different channels of {signal_name('x')}")
                              + " The pairs of the channels of one signal fill a matrix with a zero diagonal.")
@@ -86,20 +88,21 @@ def channel_pairs(n_x: int, n_y: Optional[int] = None, *, both_orders: bool = Fa
 
 
 def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Optional[List[Tuple[int, int]]] = None,
-               w: Optional[Stream] = None, one_signal: bool = False
+               w: Optional[Stream] = None, one_signal: bool = False, lagged: bool = False
                ) -> Tuple[List[Tuple[int, int, RowPlan]], Tuple[int, int], bool]:
     """The plan of every channel pair: one channel of X and one channel of Y, with the stream ``w`` whole.
 
-    Without Y the pairs are channels of X, each unique pair ``(i, j)`` with ``i < j`` once. With Y they are every
-    channel of X with every channel of Y. ``pairs`` lists the pairs to estimate instead, in its order. X and Y are
-    the records of the plan of the call (:func:`neural_mi.analysis.estimate.stream_records`). Their data are raw
-    ``(n_samples, n_channels)`` arrays, rows built already ``(n_samples, n_channels, window_size)`` or lists of
+    The pairs are every channel of X with every channel of Y. The pairs of one recording (``one_signal``) are channels
+    of X, each unique pair ``(i, j)`` with ``i < j`` once. ``pairs`` lists the pairs to estimate instead, in its order.
+    X and Y are the records of the plan of the call (:func:`neural_mi.analysis.estimate.stream_records`). Their data
+    are raw ``(n_samples, n_channels)`` arrays, rows built already ``(n_samples, n_channels, window_size)`` or lists of
     spike-time arrays, one per neuron. Returns the plans of the pairs, the shape of the matrix and whether X and Y
     are two signals.
 
-    ``one_signal`` marks the pairs of one recording under a lag. Y is then the copy of X that the lag moved, and
-    the pairs are the channels of X. A lag makes the two orders of a pair differ, so each pair ``(i, j)`` with
-    ``i != j`` is estimated.
+    The second channel of a pair of one recording is read from X, or from a copy of X that the plan has as Y in two
+    cases. A lag moves the copy (``lagged``). The two orders of a pair then differ, so each pair ``(i, j)`` with
+    ``i != j`` is estimated. A trial of the permutation test moves X and leaves the copy in place
+    (:func:`neural_mi.analysis.permutation.shift_x`).
     """
     x_data, y_data = x.data, (y.data if y is not None else None)
     for name, data in (('x', x_data), ('y', y_data)):
@@ -111,10 +114,10 @@ def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Op
             f"It is a {type(data).__name__}"
             + (f" of shape {tuple(data.shape)}." if hasattr(data, 'shape') else ".")
         )
-    cross = y_data is not None and not one_signal
+    cross = not one_signal
     if cross:
         shape = (n_channels(x_data), n_channels(y_data))
-        check_pairs(pairs, shape, cross, one_signal)
+        check_pairs(pairs, shape, cross, lagged)
         if pairs is None:
             pairs = channel_pairs(*shape)
         logger.info(f"Pairwise MI (cross): estimating {len(pairs)} pairs ({shape[0]} × {shape[1]} channels)...")
@@ -122,9 +125,9 @@ def pair_plans(x: Stream, y: Optional[Stream], params: Dict[str, Any], pairs: Op
         n_x = n_channels(x_data)
         refuse_one_channel(n_x)
         shape = (n_x, n_x)
-        check_pairs(pairs, shape, cross, one_signal)
+        check_pairs(pairs, shape, cross, lagged)
         if pairs is None:
-            pairs = channel_pairs(n_x, both_orders=one_signal)
+            pairs = channel_pairs(n_x, both_orders=lagged)
         logger.info(f"Pairwise MI (self): estimating {len(pairs)} channel pairs across {n_x} channels...")
     # One plan of the whole pair. Each channel pair reads the plan of its two channels.
     whole = pair_plan(x, y if y is not None else x, params)
@@ -150,14 +153,14 @@ def _pairs_by_offset(series_plan: RowPlan, ctx: Dict[str, Any]):
     # The plan holds each series as rows of one step, with a window axis of length 1.
     series = {name: (v[..., 0] if v.ndim == 3 and v.shape[-1] == 1 else v)
               for name, v in series_plan.rows()['windows'].items()}
-    # The pairs of one recording under a lag read their second channel from the copy of X that the lag moved.
-    cross = 'y' in series and not ctx.get('one_signal')
+    # Under a lag Y is a copy of X. The pairs of one recording stay pairs of the channels of X.
+    cross = not ctx.get('one_signal')
     n_x = series['x'].shape[1]
     shape = (n_x, series['y'].shape[1]) if cross else (n_x, n_x)
     pairs = ctx.get('pairs')
     if not cross:
         refuse_one_channel(n_x)
-    check_pairs(pairs, shape, cross, bool(ctx.get('one_signal')))
+    check_pairs(pairs, shape, cross, bool(ctx.get('lagged')))
     if pairs is None:
         pairs = channel_pairs(*shape) if cross else channel_pairs(n_x)
     return series, pairs, shape, cross
@@ -201,10 +204,11 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
     pair (:func:`_plan_of_a_pair`). With ``both_directions`` each pair also has the plan of the reverse direction.
     Returns the pairs with their plans, the shape of the matrix and whether X and Y are two signals."""
     series, pairs, shape, cross = _pairs_by_offset(series_plan, ctx)
-    both = bool(ctx.get('both_directions'))
-    logger.info(f"{kind.label} for {len(pairs)} pairs of channels, each from its first channel to its second"
-                + ('. both_directions=True also estimates the other order of each pair.' if both
-                   else ". both_directions=True would also estimate the other order of each pair."))
+    # A trial of the permutation test estimates one order of each pair, whatever both_directions says.
+    other = ("" if TRIAL_KEY in ctx else
+             " both_directions=True also estimates the other order of each pair." if ctx.get('both_directions') else
+             " both_directions=True would also estimate the other order of each pair.")
+    logger.info(f"{kind.label} for {len(pairs)} pairs of channels, each from its first channel to its second.{other}")
     plans = [(i, j, *_plan_of_a_pair(series, (i, j), cross, kind, params, ctx)) for i, j in pairs]
     return plans, shape, cross
 
@@ -253,7 +257,7 @@ def produce_pairwise(plan, settings, grid, *, ctx, to_bits):
     else:
         x_record, y_record, w_record = stream_records(plan)
         plans, shape, cross = pair_plans(x_record, y_record, settings, ctx.get('pairs'), w=w_record,
-                                         one_signal=bool(ctx.get('one_signal')))
+                                         one_signal=bool(ctx.get('one_signal')), lagged=bool(ctx.get('lagged')))
         if plan.route == 'rows':
             # The windows of the call stay at every epoch, so each pair reads the rows that the call built once.
             plans = [(i, j, pair.with_windows_of(plan)) for i, j, pair in plans]
@@ -272,7 +276,7 @@ def produce_pairwise(plan, settings, grid, *, ctx, to_bits):
             pair = means[(means['config_id'] == cid) & (means[first] == i) & (means[second] == j)]
             matrix[i, j] = float(pair['estimate_mean'].iloc[0]) if len(pair) else float('nan')
             # Under a lag the two orders of a pair of one recording are estimated each (pair_plans).
-            if not cross and kind.reverse is None and not ctx.get('one_signal'):
+            if not cross and kind.reverse is None and not ctx.get('lagged'):
                 matrix[j, i] = matrix[i, j]
             elif not cross and (i, j) in reverses and reverses[(i, j)] is not None:
                 matrix[j, i] = (float(pair['estimate_reverse_mean'].iloc[0])
@@ -294,7 +298,11 @@ def produce_pairwise(plan, settings, grid, *, ctx, to_bits):
 
 
 def prepare_pairwise(call) -> Dict[str, Any]:
+    """The settings of the producer of the pairs from the record of the call: the listed pairs, whether the pairs are
+    channels of one recording (``one_signal``), whether the lag of the call or of its part is not 0 (``lagged``), and
+    the names of the channels."""
     return {'pairs': call.analysis_settings.get('pairs'), 'one_signal': call.pairs_of_one_signal,
+            'lagged': bool((call.grid_part or {}).get('lag')),
             'channel_names_x': call.labels.get('channel_names_x'),
             'channel_names_y': call.labels.get('channel_names_y')}
 

@@ -23,8 +23,7 @@ from neural_mi.analysis.estimate import estimated_kind, offsets_of, prepare_offs
 from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation, written_twice
 from neural_mi.analysis.analyses import ANALYSES, named, networks_of, produce, refusal, view_of
 from neural_mi.analysis.pairwise import channel_pairs, check_pairs, n_channels, pair_rows, report_pair_rows
-from neural_mi.analysis.permutation import (attach_nulls, check_circular_room,
-                                          permutation_nulls)
+from neural_mi.analysis.permutation import attach_nulls, check_circular_room, permutation_nulls, tested_signals
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity, takes_a_list
 from neural_mi.analysis.report import direct_reading, scaled_inputs
 from neural_mi.analysis.runner import one_call
@@ -154,7 +153,8 @@ def _announce_call(call: 'Call') -> None:
         # A trial estimates one direction of transfer entropy (permutation.permutation_nulls).
         reruns, estimate = "the whole call", "the call itself"
         if call.quantity_parameters.get('both_directions'):
-            reruns = f"the direction from {signal_name('x')} to {signal_name('y')}"
+            moved, in_place = tested_signals(call.pairs_of_one_signal)
+            reruns = f"the direction from {moved} to {in_place}"
             estimate = "the estimate of this direction"
         cost = f"Each permutation reruns {reruns}{across}. The test costs {n_permutations} times {estimate}."
         if n_permutations < below:
@@ -190,23 +190,21 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     """
     full_grid = dict(call.grid)
     inner = {k: v for k, v in full_grid.items() if k not in prep_grid}
-    one_recording = 'lag' in prep_grid and ANALYSES[call.analysis].pairs_of_channels and 'y' not in call.streams
+    one_recording = 'lag' in prep_grid and call.pairs_of_one_signal
     first = 'x' if 'x' in call.streams else next(iter(call.streams))
     records = []
     for fixed in split_grid(prep_grid)[0]:
         settings = dict(call.settings)
         streams = OrderedDict(call.streams)
-        pairs_of_one_signal = False
         if one_recording and fixed['lag']:
             # The pairs of one recording: the lag moves the first channel of each pair against the second, as it
             # moves X against Y in the pairs of two signals. Y is a copy of X that the lag moves.
             streams['y'] = call.streams['x']
-            pairs_of_one_signal = True
         elif one_recording:
             # The lag 0 moves nothing, so its part is the call without a lag. It estimates each pair once and refuses
             # a listed pair of a channel with itself, before any part runs.
             n_x = n_channels(call.x_stream().data)
-            check_pairs(call.analysis_settings.get('pairs'), (n_x, n_x), cross=False, one_signal=False)
+            check_pairs(call.analysis_settings.get('pairs'), (n_x, n_x), cross=False, lagged=False)
         # The values of the part are labels of each network of the part (models.io.with_model_labels). They name a
         # saved network and a network that fails to train.
         settings[MODEL_LABELS] = {**(settings.get(MODEL_LABELS) or {}), **fixed}
@@ -238,8 +236,7 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
             parameters.update({k: v for k, v in fixed.items() if k in call.quantity.parameters})
         part = replace(call, settings=settings, streams=streams, grid=inner, grid_part=fixed,
                        quantity_parameters=parameters, analysis_settings=dict(call.analysis_settings),
-                       rigorous=dict(call.rigorous) if call.rigorous is not None else None,
-                       pairs_of_one_signal=pairs_of_one_signal)
+                       rigorous=dict(call.rigorous) if call.rigorous is not None else None)
         records.append((fixed, part))
     # A setting of a record that no part reads stops the call before any work.
     plans, over_time = _row_plans([part for _, part in records]), call.quantity.offsets is not None
@@ -741,8 +738,10 @@ def run(
         Compute device ('cpu'/'cuda'/'mps'); auto-detected if None.
     permutation : bool or Permutation, default=False
         Tests every row of the result against a null built by rerunning the
-        call with X moved in time, and adds a ``p_value`` column. ``True``
-        takes the defaults of the test, and ``Permutation(...)`` sets them, e.g.
+        call with X moved in time, and adds a ``p_value`` column. For the pairs
+        of the channels of X without ``y_data``, the first channel of each pair
+        moves and the second stays in place. ``True`` takes the defaults of the
+        test, and ``Permutation(...)`` sets them, e.g.
         ``permutation=Permutation(n_permutations=100)``.
 
     Returns
@@ -752,11 +751,11 @@ def run(
     started = time.time()
     correction = Rigorous() if rigorous is True else (rigorous or None)
     test = Permutation() if permutation is True else (permutation or None)
-    # Every message of the call names a signal by the argument that took it, from its first check on. One
-    # recording that holds the pairs of its channels is the argument x of every function. Under a lag the call reads
-    # a copy of it as Y (pairs_of_one_signal), and a message names that copy `x` as well. So it does for the two halves
-    # of one recording in dimensionality(). A function with a third signal gives its signals by name in place of
-    # ``x_data`` (_call_quantity).
+    # Every message of the call names a signal by the argument that took it, from its first check on. Every function
+    # takes one recording for the pairs of its channels as the argument x. Under a lag and in a trial of the
+    # permutation test the call reads a copy of it as Y (Call.pairs_of_one_signal). A message names that copy `x` as
+    # well. So it does for the two halves of one recording in dimensionality(). A function with a third signal gives
+    # its signals by name in place of ``x_data`` (_call_quantity).
     words = _words_of(_quantity)
     second = x_data.get('y') if isinstance(x_data, Mapping) else y_data
     if second is None and (pairwise or _function == 'dimensionality'):
@@ -851,8 +850,10 @@ class Call:
     grid_part: Optional[Dict[str, Any]] = None
     # The public function that the call called, which a message names (analysis.analyses.named).
     function: Optional[str] = None
-    # The pairs of one recording under a lag. Y is then a copy of X that the lag moves, and the pairs stay pairs of
-    # the channels of one signal (analysis/pairwise.py).
+    # The pairs of the channels of one recording, without a second signal (analysis/pairwise.py). A lag moves the first
+    # channel of each pair against the second through a copy of X as Y (_run_preparation_grid). A trial of the
+    # permutation test does so as well (analysis/permutation.py, shift_x). The pairs stay pairs of the channels of one
+    # signal in both cases.
     pairs_of_one_signal: bool = False
     # What a result records of the signals of the call (_signals_record) and the window of the call.
     signals: Dict[str, Dict[str, Any]] = field(default_factory=dict)
@@ -995,11 +996,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     check_grid(analysis, grid, model, training, output, split, estimator,
                 quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several,
                 function=function, evaluation=evaluation, rows_move=rows_move)
-    # A quantity over time on one signal has a null of its own. The pairs of the channels of one recording have none.
-    has_y = y_data is not None or (kind.offsets is not None and pairwise is False)
-    check_requests(analysis, model, output, grid, has_y, permutation is not None, corrected,
-                    several_terms=several, function=function,
-                    directed='source' in getattr(kind, 'signals', ()))
+    check_requests(analysis, model, output, grid, permutation is not None, corrected, several_terms=several,
+                    function=function)
 
     # The terms of a difference quantity (conditional MI, transfer entropy, interaction information and the named
     # quantities built on them) are separate trainings. They train and evaluate on the same rows only because
@@ -1076,6 +1074,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
                 streams=streams, preprocessing=preprocessing, labels=labels, n_workers=n_workers, seed=seed,
                 verbose=verbose, show_progress=show_progress, device=device,
                 warn_networks_above=warn_networks_above, equalize_rows=bool(equalize_rows), function=function,
+                pairs_of_one_signal=spec.pairs_of_channels and y_data is None,
                 signals=signals, window={k: v for k, v in window.items() if v is not None})
 
 
@@ -1109,9 +1108,10 @@ def _run(call: Call) -> Results:
                               "them for each value of a list of lags or of windows, or of a grid over a setting of the "
                               "rows.", UserWarning, stacklevel=user_stacklevel())
             if call.permutation is not None and call.quantity_parameters.get('both_directions'):
-                warnings.warn(f"The permutation test moves {signal_name('x')} and tests the direction from "
-                              f"{signal_name('x')} to {signal_name('y')} only. both_directions=True adds the reverse "
-                              f"direction without a p_value.", UserWarning, stacklevel=user_stacklevel())
+                moved, in_place = tested_signals(call.pairs_of_one_signal)
+                warnings.warn(f"The permutation test moves {moved} and tests the direction from {moved} to {in_place} "
+                              f"only. both_directions=True adds the reverse direction without a p_value.",
+                              UserWarning, stacklevel=user_stacklevel())
             if prep_grid:
                 return _run_preparation_grid(call, prep_grid, processors)
         return _estimate(call)
@@ -1366,6 +1366,7 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         # afterwards, so its plan stands for the rows of each pair. The room is known once these rows are built.
         built_windows = windowed and not offsets and plan.route == 'rows'
         check_circular_room(plan if of_a_pair is None else of_a_pair, call.permutation['min_shift_fraction'],
+                            moved=tested_signals(call.pairs_of_one_signal)[0],
                             unit='rows' if offsets else 'windows' if built_windows else 'samples')
     return _Value(call, plan, settings, grid, ctx, record, to_bits)
 

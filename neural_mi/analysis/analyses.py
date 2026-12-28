@@ -75,8 +75,9 @@ class Analysis:
     draws_per_config: bool = False
     # Each value of its axis is a network of its own. Precision's tau is one network evaluated many times.
     axis_is_networks: bool = False
-    # It estimates pairs of channels. Without Y the pairs are channels of X, so a lag moves the first channel of each
-    # pair against the second through a copy of X (engine._run_preparation_grid).
+    # It estimates pairs of channels. Without Y the pairs are channels of X (engine.Call.pairs_of_one_signal), so a
+    # lag and a trial of the permutation test move the first channel of each pair against the second through a copy of
+    # X (engine._run_preparation_grid, permutation.shift_x).
     pairs_of_channels: bool = False
     # The streams that its rows read, from those of the call and its own settings. The lagged split of dimensionality()
     # reads X beside the samples of X temporal_lag later. Without it the rows read the streams of the call.

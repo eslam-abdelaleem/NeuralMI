@@ -210,6 +210,27 @@ def test_transfer_entropy_announces_the_networks_of_its_permutation_test(monkeyp
             if 'both_directions' in settings else 'the whole call' in cost and 'costs 2 times the call itself' in cost)
 
 
+@pytest.mark.parametrize('function, settings, announced, cost', [
+    (nmi.mi, {'lag': [0, 1]}, 9, 'Each permutation reruns the whole call with all 2 configurations of sweep_grid. The '
+                                 'test costs 2 times the call itself.'),
+    (nmi.transfer_entropy, {'history_window': 1, 'both_directions': True}, 8,
+     'Each permutation reruns the direction from the first channel of each pair to the second. The test costs 2 times '
+     'the estimate of this direction.'),
+], ids=['two lags', 'both directions'])
+def test_the_pairs_of_one_recording_announce_the_networks_of_their_permutation_test(monkeypatch, function, settings,
+                                                                                    announced, cost):
+    """A recording of two channels has one pair at the lag 0 and one pair for each order at another lag. Each of these
+    three estimates trains a network for its value and one for each of the two trials. A transfer entropy trains two
+    networks for each direction and for each trial. Its cost names the two channels of a pair."""
+    x = np.random.default_rng(0).standard_normal((200, 2)).astype(np.float32)
+    lines, trained = _announced_and_trained(monkeypatch, lambda: function(
+        x, pairwise=True, permutation=nmi.Permutation(n_permutations=2, warn_permutations_below=1),
+        model=nmi.Model(hidden_dim=8, embedding_dim=2), training=nmi.Training(max_epochs=1, batch_size=64), n_workers=1,
+        seed=0, show_progress=False, **settings))
+    assert trained == announced and f"This call trains {announced} networks." in lines
+    assert cost in lines
+
+
 def test_a_call_warns_above_warn_networks_above_and_runs():
     x = np.random.default_rng(0).standard_normal((200, 2)).astype(np.float32)
     with pytest.warns(UserWarning, match=r"This call trains 3 networks, more than mi\(warn_networks_above=2\)\."):

@@ -235,15 +235,6 @@ class TestPairwisePermutation:
         cost = [w for w in caught if "reruns the whole call" in str(w.message)]
         assert len(cost) == 1
 
-    def test_self_pairwise_permutation_test_is_refused(self):
-        """Without Y every pair is two channels of X, which a shift moves together: no null to compute,
-        so the request is refused before any work, as every request that an analysis cannot serve."""
-        rng = np.random.default_rng(0)
-        x = rng.standard_normal((N, 3)).astype('float32')
-        with pytest.raises(ValueError, match="permutation=True needs a second signal, because the null moves `x` against it"):
-            nmi.mi(x, pairwise=True, model=self._MODEL_P, training=self._TRAINING_P,
-                   permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
-
 
 class TestConditionalInteractionRawDeferredPermutation:
     """The trials of a conditioning variable that is windowed together with X
@@ -637,34 +628,234 @@ class TestACircularShiftWithoutRoomStopsTheCall:
 
 
 class TestThePairsOfOneRecording:
-    """The pairs of the channels of one recording move together under a permutation, so they leave no null. Every
-    function of pairs stops such a call, with a text that names what the null would move."""
+    """A trial of the pairs of the channels of one recording moves the first channel of each pair and leaves the second
+    channel and the third signal in place. A call with the recording as both signals and the same list of pairs moves
+    and leaves the same channels, so the two calls give the same numbers."""
+
+    ONCE = [(0, 1), (0, 2), (1, 2)]
+    ORDERS = [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)]
+    GAUSSIAN = dict(estimator=nmi.Estimator('gaussian'))
+    WINDOW = dict(GAUSSIAN, window_size=5)
+    OVER_TIME = dict(GAUSSIAN, history_window=2)
+    STILL = nmi.Training(use_random_window_offset=False)
+    # The function, the form of the recording, the settings and the pairs of the call. A case without a list of pairs
+    # has pairwise=True.
+    CASES = {
+        'rows': (nmi.mi, 'array', GAUSSIAN, ONCE),
+        'rows with KSG': (nmi.mi, 'array', dict(estimator=nmi.Estimator('ksg')), ONCE),
+        'rows of two samples': (nmi.mi, 'rows', GAUSSIAN, ONCE),
+        'windows that move': (nmi.mi, 'array', WINDOW, ONCE),
+        'windows that stay': (nmi.mi, 'array', dict(WINDOW, training=STILL), ONCE),
+        'windows on time stamps with jitter': (nmi.mi, 'jitter', WINDOW, ONCE),
+        'windows of standardised channels': (
+            nmi.mi, 'array', dict(WINDOW, preprocessing=nmi.Preprocessing(channel_transform='std')), ONCE),
+        'spike times': (nmi.mi, 'spikes', dict(GAUSSIAN, window_size=2), ONCE),
+        'spikes in bins': (nmi.mi, 'bins', WINDOW, ONCE),
+        'blocks of samples': (nmi.mi, 'array', dict(WINDOW, shuffle_method='block'), ONCE),
+        'blocks of spike times': (nmi.mi, 'spikes', dict(GAUSSIAN, window_size=2, shuffle_method='block'), ONCE),
+        'a third signal': (nmi.conditional_mi, 'jitter', WINDOW, ONCE),
+        'a lag': (nmi.mi, 'array', dict(WINDOW, lag=2), ORDERS),
+        'lags with equal rows': (nmi.mi, 'array', dict(WINDOW, lag=[0, 20], equalize_rows=True), ORDERS),
+        'two estimators': (nmi.mi, 'array', dict(sweep_grid={'estimator': ['gaussian', 'ksg']}), ONCE),
+        'two windows': (nmi.mi, 'array', dict(GAUSSIAN, sweep_grid={'window_size': [2, 4]}), ONCE),
+        'two repeats': (nmi.mi, 'array', dict(GAUSSIAN, n_repeats=2), ONCE),
+        'the rigorous correction': (nmi.mi, 'array', dict(GAUSSIAN, rigorous=nmi.Rigorous(n_chunks=[1, 2, 3])), ONCE),
+        'a list of pairs': (nmi.mi, 'array', dict(WINDOW, pairwise=[(2, 0), (0, 1)]), [(2, 0), (0, 1)]),
+        'a network': (nmi.mi, 'array', dict(
+            window_size=5, pairwise=[(0, 1)], model=nmi.Model(embedding_dim=2, hidden_dim=8, n_layers=1),
+            training=nmi.Training(max_epochs=1, batch_size=32)), [(0, 1)]),
+        'transfer entropy': (nmi.transfer_entropy, 'array', OVER_TIME, ONCE),
+        'transfer entropy with a pause': (nmi.transfer_entropy, 'pause', OVER_TIME, ONCE),
+        'transfer entropy at two lags': (nmi.transfer_entropy, 'array', dict(OVER_TIME, lag=[0, 2]), ONCE),
+        'transfer entropy in both directions': (
+            nmi.transfer_entropy, 'array', dict(OVER_TIME, both_directions=True), ONCE),
+        'transfer entropy given a third signal': (nmi.conditional_transfer_entropy, 'bins', OVER_TIME, ONCE),
+    }
 
     @staticmethod
-    def _recording():
-        z = np.random.default_rng(0).normal(size=(400, 3))
-        z[1:, 1] += 0.9 * z[:-1, 0]
-        return z
+    def _recording(form='array'):
+        """A recording of three channels and a third signal in one form of a signal. Channel 1 follows channel 0 one
+        sample later, and channel 2 follows channel 0 in the same sample. The neurons fire in different stretches of
+        time, so the extent of the population is that of none of them."""
+        rng = np.random.default_rng(0)
+        if form in ('spikes', 'bins'):
+            first = np.sort(rng.uniform(0, 300, size=400))
+            trains = [first[first > 40], first[first < 250] + 0.4, np.sort(rng.uniform(20, 200, size=250))]
+            bins = {'bin_size': 1.0} if form == 'bins' else {}
+            return nmi.Spikes(trains, **bins), nmi.Spikes([np.sort(rng.uniform(0, 300, size=200))], **bins)
+        values, third = rng.normal(size=(300, 3)), rng.normal(size=(300, 1))
+        values[1:, 1] += values[:-1, 0]
+        values[:, 2] += 0.5 * values[:, 0]
+        if form == 'rows':
+            return tuple(np.stack([signal[:-1], signal[1:]], axis=-1) for signal in (values, third))
+        stamps = {'jitter': np.arange(300) + rng.uniform(-0.1, 0.1, size=300),
+                  'pause': np.concatenate([np.arange(150.0), np.arange(400.0, 550.0)])}
+        if form in stamps:
+            return tuple(nmi.Continuous(signal, timestamps=stamps[form]) for signal in (values, third))
+        return values, third
 
-    def test_transfer_entropy_stops_as_mi_does(self):
-        test = nmi.Permutation(n_permutations=3, warn_permutations_below=1)
-        with pytest.raises(ValueError, match=r"permutation=True needs a second signal, because the null moves the "
-                                             r"source against the target\. The pairs of the channels of one "
-                                             r"recording move together and leave no null to compute\."):
-            nmi.transfer_entropy(self._recording(), history_window=1, pairwise=[(0, 1)], permutation=test,
-                                 estimator=nmi.Estimator('ksg'), show_progress=False)
-        with pytest.raises(ValueError, match=r"because the null moves `x` against it"):
-            nmi.mi(self._recording(), pairwise=[(0, 1)], permutation=test, estimator=nmi.Estimator('ksg'),
-                   show_progress=False)
+    @classmethod
+    def _call(cls, case, *, twice=False, test=True):
+        """The result of a case: one recording alone, or with ``twice`` the recording as both signals with the list of
+        the pairs of the case. ``test`` adds a permutation test of three trials."""
+        function, form, settings, pairs = cls.CASES[case]
+        settings, (x, third) = {'pairwise': True, **settings}, cls._recording(form)
+        method = settings.pop('shuffle_method', 'circular')
+        if twice:
+            settings['pairwise'] = pairs
+        if test:
+            settings['permutation'] = nmi.Permutation(n_permutations=3, shuffle_method=method)
+        if function in (nmi.conditional_mi, nmi.conditional_transfer_entropy):
+            settings['given'] = third
+        over_time = function in (nmi.transfer_entropy, nmi.conditional_transfer_entropy)
+        signals = {'x': x} if not twice else {'source': x, 'target': x} if over_time else {'x': x, 'y': x}
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            return function(**signals, seed=1, show_progress=False, **settings)
 
-    def test_two_signals_and_one_series_keep_their_null(self):
-        test = nmi.Permutation(n_permutations=3, warn_permutations_below=1)
-        z = self._recording()
-        two = nmi.transfer_entropy(source=z[:, :1], target=z[:, 1:2], history_window=1, permutation=test,
-                                   estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
-        one = nmi.active_information_storage(z[:, :1], history_window=1, permutation=test,
-                                             estimator=nmi.Estimator('ksg'), show_progress=False, seed=0)
-        assert 'p_value' in two.dataframe and 'p_value' in one.dataframe
+    @staticmethod
+    def _numbers(result):
+        """The estimate, the p-value and the values of the trials of each row, by its configuration and its pair."""
+        first, second = result.view['axis']
+        out = {}
+        for row in result.dataframe.to_dict(orient='records'):
+            cid, pair = row['config_id'], (row[first], row[second])
+            out[(cid, *pair)] = (row['estimate_mean'], row['p_value'], result.details[cid]['null_distribution'][pair],
+                                 result.details[cid]['null_distribution_raw'][pair])
+        return out
+
+    @pytest.mark.parametrize('case', list(CASES))
+    def test_the_call_gives_the_numbers_of_the_recording_as_both_signals(self, case):
+        """The estimate, the p-value and every trial of each pair are the same numbers. The part of a call at the lag 0
+        estimates each pair once, so the call with both signals has more rows there."""
+        one, twice = self._numbers(self._call(case)), self._numbers(self._call(case, twice=True))
+        assert {(i, j) for _, i, j in one} == set(self.CASES[case][3])
+        assert all(len(trials) == 3 for _, _, trials, _ in one.values())
+        assert one == {row: twice[row] for row in one}
+
+    @pytest.mark.parametrize('case', list(CASES))
+    def test_the_observed_values_are_those_of_the_call_without_the_test(self, case):
+        """The test adds the p-values and the trials. Every other column and the matrix of the pairs stay as they are,
+        so a pair whose order makes no difference has its value in both cells."""
+        tested, plain = self._call(case), self._call(case, test=False)
+        assert tested.dataframe.drop(columns='p_value').equals(plain.dataframe)
+        for cid, entry in plain.details.items():
+            np.testing.assert_array_equal(tested.details[cid]['estimate_matrix'], entry['estimate_matrix'])
+
+    def test_the_p_values_find_the_pairs_that_share_information(self):
+        """Channel 1 is channel 0 with noise of the same variance, so the two share 0.5 bits. Channel 2 is
+        independent of both. The estimate of the first pair lies above each of the 25 trials, so its p-value is 1/26.
+        The p-values of the other two pairs are not small."""
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(1500, 3))
+        x[:, 1] += x[:, 0]
+        result = nmi.mi(x, pairwise=True, permutation=nmi.Permutation(n_permutations=25), seed=0, show_progress=False,
+                        **self.GAUSSIAN)
+        frame = result.dataframe.set_index(['channel_x', 'channel_y'])
+        assert frame.loc[(0, 1), 'estimate_mean'] == pytest.approx(0.5, abs=0.05)
+        assert frame.loc[(0, 1), 'p_value'] == pytest.approx(1 / 26)
+        assert (frame.loc[[(0, 2), (1, 2)], 'p_value'] > 0.1).all()
+
+    def test_the_p_values_find_the_direction_of_a_transfer(self):
+        """Channel 1 is channel 0 one sample earlier with noise of the same variance. Channel 2 is half of channel 1
+        two samples earlier with noise of the variance 1. The transfer is 0.5 * log2(2) bits from 0 to 1,
+        0.5 * log2(1.5 / 1.25) bits from 0 to 2 and 0.5 * log2(1.5) bits from 1 to 2. Each of the three lies above the
+        25 trials, so its p-value is 1/26. Nothing goes from 1 to 0, so the p-value of the pair (1, 0) is not small."""
+        x = np.random.default_rng(0).normal(size=(1500, 3))
+        x[1:, 1] += x[:-1, 0]
+        x[2:, 2] += 0.5 * x[:-2, 1]
+        known = {(0, 1): 0.5 * np.log2(2), (0, 2): 0.5 * np.log2(1.5 / 1.25), (1, 2): 0.5 * np.log2(1.5)}
+        result = nmi.transfer_entropy(x, history_window=3, pairwise=[*known, (1, 0)], seed=0, show_progress=False,
+                                      permutation=nmi.Permutation(n_permutations=25), **self.GAUSSIAN)
+        frame = result.dataframe.set_index(['channel_source', 'channel_target'])
+        for pair, bits in known.items():
+            assert frame.loc[pair, 'estimate_mean'] == pytest.approx(bits, abs=0.05), pair
+            assert frame.loc[pair, 'p_value'] == pytest.approx(1 / 26), pair
+        assert frame.loc[(1, 0), 'p_value'] > 0.1
+
+    def test_under_a_lag_a_channel_is_tested_against_itself(self):
+        """Channel 0 is an autoregressive process with the coefficient 0.8, so its samples two steps apart correlate by
+        0.64 and share -0.5 * log2(1 - 0.64 ** 2) bits. The samples of channel 1 are independent of each other."""
+        x = np.random.default_rng(1).normal(size=(3000, 2))
+        for i in range(1, len(x)):
+            x[i, 0] += 0.8 * x[i - 1, 0]
+        result = nmi.mi(x, pairwise=[(0, 0), (1, 1)], lag=2, permutation=nmi.Permutation(n_permutations=25), seed=0,
+                        show_progress=False, **self.GAUSSIAN)
+        estimate, p_value = result.dataframe['estimate_mean'], result.dataframe['p_value']
+        assert estimate[0] == pytest.approx(-0.5 * np.log2(1 - 0.64 ** 2), abs=0.05)
+        assert p_value[0] == pytest.approx(1 / 26) and p_value[1] > 0.1
+
+    def test_the_pair_in_the_other_order_tests_the_reverse_direction(self):
+        """``both_directions=True`` adds the reverse direction of each pair without a p-value. The call that lists the
+        pair in the other order gives the same estimate with a p-value."""
+        keys = dict(seed=0, show_progress=False, permutation=nmi.Permutation(n_permutations=25), **self.OVER_TIME)
+        x, _ = self._recording()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            both = nmi.transfer_entropy(x, pairwise=[(1, 0)], both_directions=True, **keys)
+            other = nmi.transfer_entropy(x, pairwise=[(0, 1)], **keys)
+        assert [column for column in both.dataframe if 'p_value' in column] == ['p_value']
+        assert both.dataframe['p_value'][0] > 0.1 and other.get('p_value') == pytest.approx(1 / 26)
+        assert both.dataframe['estimate_reverse_mean'][0] == other.dataframe['estimate_mean'][0]
+
+    @pytest.mark.parametrize('route', ['rows', 'unfold', 'unfold, cut', 'grid'])
+    def test_the_plan_of_a_trial_has_the_recording_in_place_as_y(self, route):
+        """The plan of the call has no Y. The plan of a trial reads the rows of the recording in place as Y and the
+        moved recording as X, for rows built already, for windows cut by sample number, for the first rows of such
+        windows and for windows cut on the grid in time."""
+        from neural_mi.analysis.permutation import shift_x
+        from neural_mi.data.plan import RowPlan, Stream, resolve_stream
+        x = np.random.default_rng(0).normal(size=(300, 3))
+        stamps = np.arange(300) + np.random.default_rng(1).uniform(-0.1, 0.1, size=300) if route == 'grid' else None
+        plan = (RowPlan({'x': Stream(x[:, :, None])}) if route == 'rows' else
+                RowPlan({'x': resolve_stream(x, stamps, 'continuous', {'window_size': 5})}, shift=True))
+        if route == 'unfold, cut':
+            plan = plan.first(30)
+        assert plan.route == route.split(',')[0]
+        np.random.seed(0)
+        trial = shift_x(plan, {}, 'circular', min_shift_fraction=MIN_SHIFT)
+        observed, moved = plan.rows()['windows']['x'], trial.rows()['windows']
+        assert torch.equal(moved['y'], observed) and not torch.equal(moved['x'], observed)
+        given, shifted = plan.streams['x'].data, trial.streams['x'].data
+        [offset] = [k for k in range(len(given)) if np.array_equal(np.roll(given, k, axis=0), shifted)]
+        assert MIN_SHIFT * len(given) <= offset <= (1 - MIN_SHIFT) * len(given)
+
+
+@pytest.mark.parametrize('lag', [0, [0, 2]], ids=['one lag', 'two lags'])
+def test_the_trials_of_a_pair_have_its_channels_as_their_key(lag):
+    """The key is the pair of the whole numbers that the table has. The dict of a result has the same pair as text."""
+    x = np.random.default_rng(0).normal(size=(200, 3))
+    result = nmi.mi(x, pairwise=[(0, 1), (2, 0)], window_size=2, lag=lag, seed=0, show_progress=False,
+                    permutation=nmi.Permutation(n_permutations=2, warn_permutations_below=1),
+                    estimator=nmi.Estimator('gaussian'))
+    for config in result.details:
+        for name in ('null_distribution', 'null_distribution_raw'):
+            assert repr(list(result.details[config][name])) == '[(0, 1), (2, 0)]'
+            assert list(result.to_dict()['details'][str(config)][name]) == ['(0, 1)', '(2, 0)']
+
+
+@pytest.mark.parametrize('both', [True, False])
+def test_the_line_about_both_directions_belongs_to_the_call(both, caplog):
+    """A trial estimates one order of each pair in a call with ``both_directions=True`` as well, so its line gives no
+    advice about the other order."""
+    x = np.random.default_rng(0).normal(size=(200, 2))
+    with caplog.at_level('INFO', logger='neural_mi'), warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        nmi.transfer_entropy(x, pairwise=True, history_window=1, both_directions=both, seed=0, show_progress=False,
+                             permutation=nmi.Permutation(n_permutations=2), estimator=nmi.Estimator('gaussian'))
+    ends = [record.getMessage().partition('each from its first channel to its second.')[2] for record in caplog.records
+            if 'pairs of channels, each from' in record.getMessage()]
+    advice = 'also estimates' if both else 'would also estimate'
+    assert ends == [f' both_directions=True {advice} the other order of each pair.', '', '']
+
+
+def test_one_series_over_time_has_a_null_of_its_own():
+    """A quantity over time on one series tests the past of the series against its future."""
+    z = np.random.default_rng(0).normal(size=(400, 1))
+    result = nmi.active_information_storage(z, history_window=1, estimator=nmi.Estimator('ksg'), seed=0,
+                                            permutation=nmi.Permutation(n_permutations=3, warn_permutations_below=1),
+                                            show_progress=False)
+    assert len(result.get('null_distribution')) == 3 and 'p_value' in result.dataframe
 
 
 class TestRowsGivenAsAList:

@@ -686,9 +686,18 @@ The default `Permutation(shuffle_method='circular')` shifts X by one random offs
 
 The null has one set of trials per row of `dataframe`. A lag scan gets a null at every lag, and a pairwise matrix gets one for every pair. A trial moves X and tests the direction from X to Y. `transfer_entropy(both_directions=True)` therefore gives the reverse direction no `p_value`, and the call warns. `details[config_id]['null_distribution']` contains the trial values: a list for a configuration without an axis and a dict keyed by the axis value otherwise. For a quantity that cannot be negative, the trials are reported like the result, with no value below zero ([THEORY.md](THEORY.md#the-reported-number)). `null_distribution_raw` keeps the same trials as measured. `dataframe['p_value']` is $(1 + \#\{\text{null} \geq \text{observed}\}) / (1 + n)$.
 
+The pairs of the channels of one recording have no second signal. The first channel of each pair takes the place of X and the second the place of Y. A trial moves the first channel of each pair and leaves the second channel and the signal of `given` in place.
+
+```python
+result = nmi.mi(x, pairwise=True, permutation=nmi.Permutation(n_permutations=200), n_workers=8, seed=0)
+result.dataframe[['channel_x', 'channel_y', 'estimate_mean', 'p_value']]
+```
+
+The estimates, the trials and the p-values are those of the call that takes the recording as both signals with the same list of pairs. For three channels this is `nmi.mi(x, x, pairwise=[(0, 1), (0, 2), (1, 2)])` with the same settings. Without a lag `pairwise=True` lists each pair once with the smaller channel first. A list of pairs gives the channel that a trial moves, so `pairwise=[(1, 0)]` moves channel 1. At every `lag` of a call a trial moves the first channel of each pair.
+
 The smallest p-value that $n$ trials can give is $1/(n+1)$, so a test with fewer than `Permutation(warn_permutations_below=...)` trials warns, 20 by default. Every trial reruns the whole call with every configuration of the grid, so the test costs $n$ times as much as the call.
 
-`coding_precision` and `dimensionality` refuse a permutation test before doing any work, because their result is a curve rather than a single value that a null could be compared with. So does `pairwise` without `y`, because moving X would move both sides of each pair.
+`coding_precision` and `dimensionality` refuse a permutation test before doing any work, because their result is a curve rather than a single value that a null could be compared with.
 
 ### Repeats and configurations
 

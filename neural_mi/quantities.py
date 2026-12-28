@@ -120,8 +120,9 @@ _CHECKS_DOC = """    rigorous : bool or Rigorous, default=False
         fit, and ``Rigorous(...)`` sets them.
     permutation : bool or Permutation, default=False
         Tests every row of the result against a null built by rerunning the call with the first signal moved in
-        time (the source of a function with a direction), and adds a ``p_value`` column. ``True`` takes the
-        defaults of the test, and ``Permutation(...)`` sets them.
+        time (the source of a function with a direction), and adds a ``p_value`` column. For the pairs of the
+        channels of one recording, the first channel of each pair moves and the second stays in place. ``True``
+        takes the defaults of the test, and ``Permutation(...)`` sets them.
 """
 _SETTINGS_DOC = """    preprocessing, model, training, evaluation, split, estimator, output : objects of their classes, optional
         The groups of settings: the transforms of the signals, the networks, their training, how an estimate is

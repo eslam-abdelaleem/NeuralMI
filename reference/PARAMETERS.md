@@ -39,7 +39,7 @@ The arguments of `nmi.mi(x, y, ...)` beside its two signals and the groups of se
 | `verbose` | `None` | `True` logs informational messages for the call and `False` only warnings and errors. `None` keeps the level set by `nmi.set_verbosity()`. |
 | `show_progress` | `True` | Show progress bars: one for the list of the trainings and one for the epochs of each training. A training that runs in a worker (`n_workers`) shows no bar. |
 | `device` | `None` | Compute device, `'cpu'`, `'cuda'` or `'mps'`. `None` trains on the CPU unless a GPU, timed on the call's first network, is clearly faster ([USING.md](USING.md#speed-memory-and-logging)). |
-| `permutation` | `False` | Test every row of the result against a null built by rerunning the call with X moved in time, and add a `p_value` column. `True` takes the settings of `Permutation` at their defaults, and `permutation=Permutation(...)` sets them. A dict in place of the object stops the call and shows the object to write. |
+| `permutation` | `False` | Test every row of the result against a null built by rerunning the call with X moved in time, and add a `p_value` column. For the pairs of the channels of one recording, the first channel of each pair moves and the second stays in place. `True` takes the settings of `Permutation` at their defaults, and `permutation=Permutation(...)` sets them. A dict in place of the object stops the call and shows the object to write. |
 
 ## The records of a signal
 

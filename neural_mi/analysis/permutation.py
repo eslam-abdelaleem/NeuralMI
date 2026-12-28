@@ -10,6 +10,12 @@ the rest is broken. The trial's repeats are averaged into one value per
 ``dataframe`` row, so the observed value and every null value are built the
 same way, and each row gets its own null and its own ``p_value``.
 
+The pairs of the channels of one recording have no signal Y. A trial moves the
+first channel of each pair and leaves the second in place. The plan of the
+trial has the recording in place as Y beside the moved X (:func:`shift_x`). A
+pair of a quantity over time moves the rows that it builds from its first
+channel (:func:`_trial`).
+
 Two shuffles are available through ``shuffle_method``:
 
 ``'circular'`` (default)
@@ -57,29 +63,35 @@ def circular_room(length: int, min_shift_fraction: float) -> Tuple[int, int]:
     return max(1, int(math.ceil(lo))), min(int(length) - 1, int(math.floor(hi)))
 
 
-def check_circular_room(plan: RowPlan, min_shift_fraction: float, unit: str = 'samples') -> None:
+def tested_signals(pairs_of_one_signal: bool) -> Tuple[str, str]:
+    """The words of a message for the signal that a trial moves and for the signal that stays in place beside it: X
+    and Y, or the first and the second channel of each pair of one recording."""
+    if pairs_of_one_signal:
+        return "the first channel of each pair", "the second"
+    return signal_name('x'), signal_name('y')
+
+
+def check_circular_room(plan: RowPlan, min_shift_fraction: float, moved: str, unit: str = 'samples') -> None:
     """Refuse a circular shuffle whose X leaves no whole shift between its two bounds (:func:`circular_room`). Every
     trial would then run the observed call again. A spike population moves by a time. A time always lies between
     the bounds, so a spike population has room. ``plan`` is the plan whose X a trial moves: the plan of the call, or
-    the plan of a pair of a quantity that builds the rows of its pairs by offset. Its processor of X says whether
-    X is a spike population, so rows that a caller gives as a list move as rows. ``unit`` names in the messages what
-    a trial moves: the samples of X, its windows where they stay at every epoch, or its rows in a quantity over
-    time."""
+    the plan of a pair of a quantity that builds the rows of its pairs by offset. ``moved`` names in the messages the
+    signal that a trial moves (:func:`tested_signals`). ``unit`` names what a trial moves of it: its samples, its
+    windows where they stay at every epoch, or its rows in a quantity over time."""
     stream = plan.streams['x']
     if stream.processor == 'spike':
         return
-    data = stream.data
-    n = data.shape[0] if hasattr(data, 'shape') else len(data)
+    n = len(stream.data)
     lo, hi = circular_room(n, min_shift_fraction)
     if hi >= lo:
         # Rows that a stride thins and that move each epoch are in the plan at every step (RowPlan(phases=...)).
         thinned = f" The estimate reads one in {plan.phases} of these {unit}." if plan.phases > 1 else ""
         logger.info(f"Permutation(min_shift_fraction={min_shift_fraction:g}) shifts the {n} {unit} of "
-                    f"{signal_name('x')} by {lo} to {hi} {unit}.{thinned}")
+                    f"{moved} by {lo} to {hi} {unit}.{thinned}")
     if hi < lo:
         raise InsufficientDataError(
             f"Permutation(min_shift_fraction={min_shift_fraction:g}) leaves no circular shift of the {n} {unit} of "
-            f"{signal_name('x')}. A shift is drawn from {min_shift_fraction:g} to {1.0 - min_shift_fraction:g} of the "
+            f"{moved}. A shift is drawn from {min_shift_fraction:g} to {1.0 - min_shift_fraction:g} of the "
             f"{unit}, here from {lo} to {hi} {unit}. No whole number of {unit} lies in that range. A smaller "
             f"Permutation(min_shift_fraction=...) leaves room for a shift.")
 
@@ -175,13 +187,13 @@ def _stream_window_rows(stream) -> int:
 def _roll_rows(x: Any, offset: int) -> Any:
     if torch.is_tensor(x):
         return torch.roll(x, shifts=offset, dims=0)
-    return np.roll(np.asarray(x), offset, axis=0)
+    return np.roll(x, offset, axis=0)
 
 
 def _reorder_rows(x: Any, order: np.ndarray) -> Any:
     if torch.is_tensor(x):
         return x[torch.as_tensor(order)]
-    return np.asarray(x)[order]
+    return x[order]
 
 
 def shift_x(plan: RowPlan, settings: Dict[str, Any], shuffle_method: str, *, min_shift_fraction: float) -> RowPlan:
@@ -190,13 +202,19 @@ def shift_x(plan: RowPlan, settings: Dict[str, Any], shuffle_method: str, *, min
 
     See the module docstring for the two shuffles. A spike population is moved in time. Any other X is moved along
     its first (time or sample) axis. The processor of X in the plan says which of the two X is.
+
+    A plan without Y is the plan of the pairs of the channels of one recording. Both channels of such a pair are
+    channels of X. A trial moves the first and leaves the second in place, so the shifted plan has X in place as Y.
     """
     # X moves inside the quantity's plan. The grid of the plan stays where it is, so every term of the trial reads
     # the same rows as every other.
     stream = plan.streams['x']
-    return plan.replace('x', _move_stream(stream.data, stream.params if stream.processor is not None else {},
-                                          shuffle_method, min_shift_fraction, lambda: _window_rows(plan, settings),
-                                          spikes=stream.processor == 'spike'))
+    data = {'x': _move_stream(stream.data, stream.params if stream.processor is not None else {}, shuffle_method,
+                              min_shift_fraction, lambda: _window_rows(plan, settings),
+                              spikes=stream.processor == 'spike')}
+    if 'y' not in plan.streams:
+        data['y'] = stream.data
+    return plan.replace(**data)
 
 
 def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_shift_fraction: float,
@@ -214,7 +232,7 @@ def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_s
             block = settings.get('window_size') or (t_end - t_start) / 10.0
             return _block_shuffle_spike_population(data, t_start, t_end, block)
         return _circular_shift_spike_population(data, t_start, t_end, min_shift_fraction)
-    n = data.shape[0] if hasattr(data, 'shape') else len(data)
+    n = len(data)
     if shuffle_method == 'block':
         rows = block_rows()
         starts = np.arange(0, n, rows)
@@ -343,8 +361,9 @@ def attach_nulls(result, trials, axis_keys) -> None:
     """
     frame = result.dataframe
     p_values, without = [], set()
-    for _, row in frame.iterrows():
-        cid = int(row['config_id'])
+    # A record keeps the type of each column, so the key of a pair is its two channels as the table has them.
+    for row in frame.to_dict(orient='records'):
+        cid = row['config_id']
         axis = tuple(hashable(row[k]) for k in axis_keys)
         key = (cid, *axis)
         null = [t[key][0] for t in trials if t is not None and key in t]

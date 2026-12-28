@@ -161,6 +161,15 @@ class TestTheArgumentsOfAFunction:
                                                   permutation=test, **KSG))
         assert not any('tests the direction' in text for text in said)
 
+    def test_a_permutation_test_of_both_directions_of_the_pairs_of_one_recording(self):
+        """Both signals of such a call are `x`, so the warning names the two channels of a pair."""
+        test = nmi.Permutation(n_permutations=3, warn_permutations_below=1)
+        said = _said(lambda: nmi.transfer_entropy(X, history_window=2, pairwise=True, both_directions=True,
+                                                  permutation=test, **KSG))
+        assert ("The permutation test moves the first channel of each pair and tests the direction from the first "
+                "channel of each pair to the second only. both_directions=True adds the reverse direction without a "
+                "p_value.") in said
+
 
 class TestAFixedSettingThatTheGridAlsoSets:
     """Every configuration reads the value of the grid, so a value that a group, the estimator or a record fixes goes

@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: The permutation test runs on the pairs of the channels of one recording (F-110)
+
+- The step repairs R157, R275 and R276. The owner decided on 27 Dec 2026 that this call runs.
+- `permutation=True` with `pairwise=True` runs on one recording in `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy`. A trial moves the first channel of each pair and leaves the second channel and the signal of `given` in place. The numbers are those of the call that takes the recording as both signals with the same list of pairs.
+- The trials of a pair in `details[config_id]['null_distribution']` have the pair of its channels as their key, such as `(0, 1)`. The key was a pair of floats of numpy before. The JSON file of a result has the channels as well.
+- The log of a trial gave advice about `both_directions=True` in a call that had this setting. The line belongs to the call alone.
+
 ### Changed: The encoders for windows read rows without a window and the CNN reads a kernel of an even size (F-109)
 
 - The step repairs R143, R175 and R272 to R274. The owner decided on 27 Dec 2026 that these calls run.

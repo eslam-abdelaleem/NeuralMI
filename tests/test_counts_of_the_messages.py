@@ -3,7 +3,7 @@
 
 - A block of a block shuffle is one window long, for the rows of a quantity over time as well.
 - The line and the refusal about a circular shift count the rows of a quantity over time. They count windows where the
-  windows stay in place and samples elsewhere.
+  windows stay in place and samples elsewhere. For the pairs of one recording they name the first channel of each pair.
 - The lines about samples and spikes that no window reads give their number and the reason that applies.
 - The warning about signals without a clock that differ in length counts the samples that no window reads.
 - The line of a lag names every signal that the lag moves.
@@ -158,6 +158,23 @@ class TestTheUnitOfACircularShift:
             "Permutation(min_shift_fraction=0.45) leaves no circular shift of the 9 rows of `x`. A shift is drawn from "
             "0.45 to 0.55 of the rows, here from 5 to 4 rows. No whole number of rows lies in that range. A smaller "
             "Permutation(min_shift_fraction=...) leaves room for a shift.")
+
+    @pytest.mark.parametrize('call, bounds', [
+        (lambda **k: nmi.mi(X, pairwise=True, window_size=5, **k), '600 samples of {} by 60 to 540 samples'),
+        (lambda **k: nmi.mi(X, pairwise=True, window_size=5, training=STILL, **k),
+         '120 windows of {} by 12 to 108 windows'),
+        (lambda **k: nmi.transfer_entropy(X, pairwise=True, history_window=3, **k), '597 rows of {} by 60 to 537 rows'),
+    ], ids=['windows that move', 'windows that stay', 'transfer_entropy'])
+    def test_the_line_of_the_pairs_of_one_recording_names_the_channel_that_moves(self, call, bounds):
+        """Both channels of a pair are channels of `x`. A trial moves the first and leaves the second in place."""
+        assert self._shift(call)[0] == (f"Permutation(min_shift_fraction=0.1) shifts the "
+                                        f"{bounds.format('the first channel of each pair')}.")
+
+    def test_the_refusal_of_the_pairs_of_one_recording_names_the_channel_that_moves(self):
+        with pytest.raises(ValueError, match=r"leaves no circular shift of the 101 samples of the first channel of "
+                                             r"each pair\. A shift is drawn from 0\.499 to 0\.501 of the samples"):
+            nmi.mi(X[:101], pairwise=True, permutation=nmi.Permutation(n_permutations=1, min_shift_fraction=0.499),
+                   **GAUSSIAN)
 
     @pytest.mark.parametrize('settings', [{}, {'window_size': 5}])
     def test_the_line_of_mi_counts_samples(self, settings):
