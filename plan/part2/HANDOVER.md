@@ -736,7 +736,7 @@ For the owner, from this batch:
 
 ### 28 Dec 2026: the audit before the release, its fixes and the small test suite
 
-`7_audit_before_release.md` is the record of this work. It has the findings of the audit of 25 Dec 2026, the steps F-66 to F-126, the cleaning step, and the final test of 28 Dec 2026 with the steps F-127 to F-136.
+`7_audit_before_release.md` is the record of this work. It has the findings of the audit of 25 Dec 2026, the steps F-66 to F-126, the cleaning step, and the final test of 28 Dec 2026 with the steps F-127 to F-137.
 
 The cleaning step replaced the test suite of the development with a small suite for the core of the library. It has 21 files and runs in about half a minute with `python -m pytest`. This file and the steps of the plan name test files, stored numbers and the mark `slow` of the suite before it. That suite is in the repository at `dfca7a0`.
 

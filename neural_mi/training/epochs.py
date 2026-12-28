@@ -468,13 +468,14 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
 
     # All-negative warning and zeroing (now that train_mi_raw is set)
     if all_negative:
+        overfitting = " and most likely reflects overfitting" if train_mi_raw > 0 else ""
         warnings.warn(
             f"Every held-out MI of the training history is at most 0 "
             f"(the largest is {max(valid_history) * scale:.4f} {units} at epoch {int(np.nanargmax(history))}). "
             f"The network learned no representation that generalises. This usually "
             f"means {'too few epochs, ' if ran_to_limit else ''}too high a learning rate or degenerate data. "
             f"The training MI is reported as 0 {units}. The raw training MI was "
-            f"{train_mi_raw * scale:.4f} {units} and most likely reflects overfitting. "
+            f"{train_mi_raw * scale:.4f} {units}{overfitting}. "
             f"{'Raise Training(max_epochs=...), lower' if ran_to_limit else 'Lower'} Training(learning_rate=...) "
             f"or inspect the data.{_few_held_out_note(few_held_out, log_n_ceiling)}",
             UserWarning,

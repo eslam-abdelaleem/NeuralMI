@@ -3297,3 +3297,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-134 The recorded lag and the messages about samples fit the rows
 - [x] F-135 Twelve statements of the pages say what the library does
 - [x] F-136 The page says exactly which starts read the first sample of a stretch
+- [x] F-137 A warning calls a training MI overfitting only when it is above 0

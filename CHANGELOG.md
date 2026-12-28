@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: A warning calls a training MI overfitting only when it is above 0 (F-137)
+
+- The warning "Every held-out MI of the training history is at most 0" gives the raw training MI. It said that this value "most likely reflects overfitting" even when the value was below 0. A training of one epoch on 100 rows gave -1.17 bits, for example. The warning calls the value overfitting only when it is above 0.
+
 ### Fixed: The page says exactly which starts read the first sample of a stretch (F-136)
 
 - `reference/USING.md` said that a start is read from 0.45 sample periods before the first sample of a stretch. A start at exactly 0.45 periods before it is not read, because the earlier of two samples comes first at that place. The page says that the start lies less than 0.45 periods before the first sample.
