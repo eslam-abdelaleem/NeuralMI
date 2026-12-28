@@ -46,6 +46,29 @@ Point 41. Two arrays of 400 numbers
    nmi.transfer_entropy(source=x, target=y, history_window=2): DataShapeError: `source` is a 1-D array. A function over time reads a plain array as a series of shape (n_samples, n_channels)
    the same with nmi.Continuous: 0.0015 bits
    nmi.estimators.gaussian_mi(x, y): 0.5573 bits
+
+OUTPUT of 28 Dec 2026 after the step F-124. Every line that is not listed is the same. The folder of the saved
+network is written as ... here.
+Point 1. The windows of 3 s with a step of 1 s in a recording from 0 to 10 s
+   spike times, duration=10: 7 windows, the last one from 6 to 9 s
+   spikes in bins, duration=10: 7 windows, the last one from 6 to 9 s
+   spike times up to 10 s, no duration: 6 windows, the last one from 5 to 8 s
+Point 2. The curve of coding_precision for a signal that is 0 in half of its samples
+   noise, the signal: 1.25 bits at 0, 1.20 bits at 0.1, 0.41 bits at 0.5, 0.00 bits at 1
+   rounding, the signal: 1.25 bits at 0, 1.11 bits at 0.1, 0.00 bits at 0.5, 0.00 bits at 1
+Point 5. extract_embeddings(path, x, y, model=...) on a network that was saved with the default settings
+   activation='tanh': ValueError: The network of '.../network.pt' was trained with acti, 0 warnings
+   hidden_dim=8: ValueError: The network of '.../network.pt' was trained with hidd, 0 warnings
+Point 6. A random split leaves 128, 129 and 130 training rows, and a batch has 128 rows
+   144 rows: infonce 0.0075 bits, smile 0.0076 bits, tuba 0.0076 bits, infonce with batch norm 0.0144 bits
+Point 34. custom_quantity with a signal that no group of the spec reads
+   x, y and 300 samples of w: 1.2026 bits
+Point 40. One value of 1e10 in 400 rows of two channels
+   the value masked: ValueError: `x` holds 1 value that is NaN, infinite or masked, in channel 0. Remove or fill each such value before the cal
+   the value replaced by NaN: ValueError: `x` holds 1 value that is NaN, infinite or masked, in channel 0. Remove or fill each such value before the cal
+Point 41. Two arrays of 400 numbers
+   nmi.mi(x, y): 0.5573 bits
+   nmi.transfer_entropy(source=x, target=y, history_window=2): 0.0015 bits
 """
 import os
 import tempfile
