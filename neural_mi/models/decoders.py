@@ -39,7 +39,7 @@ from typing import Optional, Tuple
 from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
 from neural_mi.models.embeddings import resolve_activation, xavier, check_heads
-from neural_mi.models.embeddings import LRUBlock
+from neural_mi.models.embeddings import LRUBlock, SameConv1d, SameConv2d
 
 
 # build_decoder reads the encoder of a class of the caller as this prefix followed by the name of the class.
@@ -118,15 +118,12 @@ def _feature_map(expand: nn.Module, z: torch.Tensor, base: Tuple[int, ...], size
 
 def _conv_stack(conv: type, hidden_dim: int, n_channels: int, n_layers: int, kernel_size: int,
                 act: type) -> nn.ModuleList:
-    """``n_layers`` convolutions of the kind ``conv`` with 'same' padding and the activation between two of them.
-    Each keeps ``hidden_dim`` channels but the last, which maps to ``n_channels``. An even ``kernel_size`` grows by
-    one, so that the padding centres the kernel."""
-    if kernel_size % 2 == 0:
-        kernel_size = kernel_size + 1
-    pad = kernel_size // 2
+    """``n_layers`` convolutions of the kind ``conv``, :class:`~neural_mi.models.embeddings.SameConv1d` or
+    :class:`~neural_mi.models.embeddings.SameConv2d`, and the activation between two of them. The last one maps to
+    ``n_channels`` channels and every other one keeps ``hidden_dim`` channels."""
     blocks = []
     for i in range(n_layers):
-        blocks.append(conv(hidden_dim, hidden_dim if i < n_layers - 1 else n_channels, kernel_size, padding=pad))
+        blocks.append(conv(hidden_dim, hidden_dim if i < n_layers - 1 else n_channels, kernel_size))
         if i < n_layers - 1:
             blocks.append(act())
     return nn.ModuleList(blocks)
@@ -215,7 +212,7 @@ class CNN1DDecoder(BaseDecoder):
         # Start from a small spatial dimension; expand in two stages.
         self._base_len = _base_size(window_size, n_layers, 4)
         self.expand_linear = _expansion(embedding_dim, hidden_dim, self._base_len, act)
-        self.conv_layers = _conv_stack(nn.Conv1d, hidden_dim, n_channels, n_layers, kernel_size, act)
+        self.conv_layers = _conv_stack(SameConv1d, hidden_dim, n_channels, n_layers, kernel_size, act)
         self._init_weights()
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
@@ -451,7 +448,7 @@ class CNN2DDecoder(BaseDecoder):
         self._base_h = _base_size(height, n_layers, 2)
         self._base_w = _base_size(width, n_layers, 2)
         self.expand_linear = _expansion(embedding_dim, hidden_dim, self._base_h * self._base_w, act)
-        self.conv_layers = _conv_stack(nn.Conv2d, hidden_dim, n_channels, n_layers, kernel_size, act)
+        self.conv_layers = _conv_stack(SameConv2d, hidden_dim, n_channels, n_layers, kernel_size, act)
         self._init_weights()
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:

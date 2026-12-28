@@ -33,7 +33,7 @@ from neural_mi.messages import function_name
 from neural_mi.messages import logger
 from neural_mi.places import setting_place, wrong_value
 from neural_mi.data.arrays import (float_tensor, refuse_no_rows, refuse_values_that_are_no_numbers,
-                                   signal_array)
+                                   signal_array, with_window_axis)
 from neural_mi.devices import check_device, get_device
 from neural_mi.models.factory import build_critic, check_model_settings, library_encoders
 
@@ -188,6 +188,16 @@ def _trained_rows(build_params: Dict[str, Any], side: str) -> str:
     return f"rows of {name} with {_channels_of(channels, values)}"
 
 
+def _rows_of(part, channels, values) -> torch.Tensor:
+    """The rows ``part`` as a network reads them. The rows of its training had ``channels`` channels and ``values``
+    values in all. A call reads rows without a window as windows of one sample (``with_window_axis``), so a network of
+    such windows reads rows of two axes in this form here as well."""
+    # The last digits of a product of two matrices depend on the order of the values in memory, so the values of a row
+    # follow each other.
+    rows = float_tensor(part).contiguous()
+    return with_window_axis(rows) if isinstance(channels, int) and channels == values else rows
+
+
 def _has_trained_channels(rows: torch.Tensor, channels: int, values: int) -> bool:
     """Whether ``rows`` have the channels of the rows of the training. Those rows had ``channels`` channels and
     ``values`` values in all. Rows with a channel axis, ``(rows, channels, ...)``, must have that many channels.
@@ -225,11 +235,12 @@ def extract_embeddings(
     model_path : str
         Path to the saved model file (``.pt`` or ``.pth``).
     x : array-like, or a tuple of two
-        The rows of X. Their shape must match what the network was trained
-        on (e.g., ``(n_samples, input_dim_x)`` for MLP, or
-        ``(n_samples, n_channels, window_size)`` for CNN/GRU). The joint term
-        of a difference quantity reads X as the pair ``(rest of X,
-        conditioning set)``, and its saved network takes that tuple.
+        The rows of X, in the form of the rows of the training:
+        ``(n_samples, n_channels)`` for rows without a window and
+        ``(n_samples, n_channels, window_size)`` for windows. An MLP reads
+        windows as flat rows, ``(n_samples, n_channels * window_size)``, too.
+        The joint term of a difference quantity reads X as the pair ``(rest
+        of X, conditioning set)``. Its saved network takes that tuple.
     y : array-like
         The rows of Y.
     model : nmi.Model, optional
@@ -297,10 +308,9 @@ def extract_embeddings(
     for name, part in [('x', part) for part in (x if pair else (x,))] + [('y', y)]:
         refuse_no_rows(name, part)
         refuse_values_that_are_no_numbers(f'`{name}`', part)
-    # The last digits of a product of two matrices depend on the order of the values in memory, so the values of a row
-    # follow each other.
-    x_t = tuple(float_tensor(part).contiguous() for part in x) if pair else float_tensor(x).contiguous()
-    y_t = float_tensor(y).contiguous()
+    sizes = {side: (bp.get(f'n_channels_{side}'), bp.get(f'input_dim_{side}')) for side in ('x', 'y')}
+    x_t = tuple(map(_rows_of, x, *sizes['x'])) if pair else _rows_of(x, *sizes['x'])
+    y_t = _rows_of(y, *sizes['y'])
 
     for part in (x_t if pair else (x_t,)):
         if part.shape[0] != y_t.shape[0]:
@@ -308,7 +318,7 @@ def extract_embeddings(
                                  f"{y_t.shape[0]}.")
 
     def another_form() -> DataShapeError:
-        shapes = (tuple(tuple(part.shape) for part in x_t) if pair else tuple(x_t.shape), tuple(y_t.shape))
+        shapes = (tuple(tuple(part.shape) for part in x) if pair else tuple(x.shape), tuple(y.shape))
         return DataShapeError(
             f"The network of '{model_path}' cannot read rows of the shapes {shapes[0]} and {shapes[1]}. It was "
             f"trained on {_trained_rows(bp, 'x')} and {_trained_rows(bp, 'y')}. {rows_wanted}")
@@ -330,7 +340,6 @@ def extract_embeddings(
     # scaling of the input repeats a row of one channel for every channel of the training. An encoder that flattens
     # its rows reads the values of other channels in the place of its own. The MLP is the only encoder of the library
     # that reads rows of more than four axes. The LRU returns values for one such row.
-    sizes = {side: (bp.get(f'n_channels_{side}'), bp.get(f'input_dim_{side}')) for side in ('x', 'y')}
     encoders = {side: name for side, (_, name) in library_encoders(bp).items()}
     given = [('x', *part) for part in (zip(x_t, *sizes['x']) if pair else [(x_t, *sizes['x'])])]
     for side, rows, channels, values in given + [('y', y_t, *sizes['y'])]:

@@ -1,5 +1,7 @@
 """Tests for the models in neural_mi."""
 
+import warnings
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -20,6 +22,8 @@ from neural_mi.models.embeddings import (
     TCN,
     Transformer,
     LRUEncoder,
+    SameConv1d,
+    SameConv2d,
 )
 
 # --- Fixtures ---
@@ -650,15 +654,6 @@ class TestPerSideEncoders:
             r = self._go(Model(**base, critic='concat'))
         assert np.isfinite(r.estimate)
 
-    def test_a_sequential_encoder_on_a_static_y_is_caught(self):
-        from neural_mi import Model, Training
-        x, y = self._pair()
-        with pytest.raises(ValueError, match="encoder_y='gru'"):
-            nmi.mi(x, y,
-                   model=Model(encoder='mlp', encoder_y='gru',
-                                embedding_dim=8, hidden_dim=16, n_layers=1),
-                   training=Training(max_epochs=1), n_workers=1, show_progress=False)
-
 
 class TestZeroLayers:
     """n_layers=0 is a linear MLP; encoders that cannot have zero layers refuse it."""
@@ -826,3 +821,84 @@ def test_the_transformer_encodes_a_window_of_any_length():
     assert out.shape == (2, 8) and torch.isfinite(out).all()
     assert encoder(torch.randn(2, 2, 8)).shape == (2, 8)
     assert not [key for key in encoder.state_dict() if key.endswith('.pe')]
+
+
+@pytest.mark.parametrize('encoder', ['gru', 'lstm'])
+def test_a_recurrent_encoder_reads_rows_without_a_window_as_a_single_step(encoder):
+    """The numbers of the rows (samples, channels) are those of the windows (samples, channels, 1), for X, for Y, for
+    a third signal, for the pairs of channels and for the halves of dimensionality()."""
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(200, 3)).astype(np.float32)
+    y = (x + rng.normal(size=(200, 3))).astype(np.float32)
+    small = dict(model=nmi.Model(encoder=encoder, hidden_dim=8, n_layers=1, embedding_dim=4),
+                 training=nmi.Training(max_epochs=2, batch_size=64), seed=0, show_progress=False)
+    of_y = dict(small, model=nmi.Model(encoder_y=encoder, hidden_dim=8, n_layers=1, embedding_dim=4))
+    halves = dict(model=nmi.Model(encoder=encoder, hidden_dim=8, n_layers=1), training=small['training'], seed=0,
+                  show_progress=False, embedding_dims=[1], n_channel_splits=1)
+    calls = (lambda a, b: nmi.mi(a, b, **small), lambda a, b: nmi.mi(a, b, **of_y),
+             lambda a, b: nmi.conditional_mi(a, b, given=a[::-1].copy(), **small),
+             lambda a, b: nmi.mi(a, b, pairwise=True, **small), lambda a, b: nmi.dimensionality(a, **halves))
+    for call in calls:
+        rows, windows = call(x, y), call(x[:, :, None], y[:, :, None])
+        assert rows.dataframe.astype(str).equals(windows.dataframe.astype(str))
+
+
+class TestSamePadding:
+    """The convolutions of the CNN encoders and of their decoders keep the length of the window for every size of the
+    kernel."""
+
+    @pytest.mark.parametrize('kernel_size, sums', [(3, [3, 6, 9, 12, 15, 18, 21, 15]),
+                                                   (4, [6, 10, 14, 18, 22, 26, 21, 15])])
+    def test_the_places_that_a_kernel_reads(self, kernel_size, sums):
+        """With weights of ones the output at t is the sum of the inputs around t: from t - 1 to t + 1 for 3 samples
+        and from t - 1 to t + 2 for 4, with zeros outside the window."""
+        conv = SameConv1d(1, 1, kernel_size, bias=False)
+        nn.init.ones_(conv.weight)
+        assert conv(torch.arange(1.0, 9.0).view(1, 1, 8)).flatten().tolist() == sums
+
+    @pytest.mark.parametrize('kernel_size', [1, 2, 3, 4, 8])
+    @pytest.mark.parametrize('conv, torch_conv, shape', [(SameConv1d, nn.Conv1d, (3, 2, 5)),
+                                                         (SameConv2d, nn.Conv2d, (3, 2, 5, 3))])
+    def test_the_padding_is_that_of_torch(self, conv, torch_conv, shape, kernel_size):
+        """For an odd kernel the weights that a seed draws and the output are those of torch to the last bit. An even
+        kernel gives no warning, and torch warns about its own padding='same'."""
+        torch.manual_seed(0)
+        ours = conv(2, 3, kernel_size)
+        torch.manual_seed(0)
+        theirs = torch_conv(2, 3, kernel_size, padding='same')
+        x = torch.randn(shape)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            out = ours(x)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            expected = theirs(x)
+        assert [k for k in ours.state_dict()] == [k for k in theirs.state_dict()]
+        assert all(torch.equal(a, b) for a, b in zip(ours.state_dict().values(), theirs.state_dict().values()))
+        if kernel_size % 2:
+            assert torch.equal(out, expected)
+        else:
+            assert torch.allclose(out, expected, atol=1e-6)
+
+    @pytest.mark.parametrize('pooling_method', ['flatten', 'mean'])
+    @pytest.mark.parametrize('kernel_size', [2, 4, 8])
+    def test_an_even_kernel_keeps_the_length_of_the_window(self, kernel_size, pooling_method):
+        """Also a kernel that is longer than the window."""
+        for window in (1, 3, 8):
+            encoder = CNN1D(2, [8, 6], 4, 2, kernel_size=kernel_size, window_size=window, norm_layer='batch',
+                            pooling_method=pooling_method)
+            x = torch.randn(5, 2, window)
+            assert encoder.conv_layers(x).shape == (5, 6, window)
+            assert encoder(x).shape == (5, 4)
+
+    @pytest.mark.parametrize('use_decoder', [False, True])
+    def test_a_call_with_an_even_kernel_runs(self, use_decoder):
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(600, 2)).astype(np.float32)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = nmi.mi(x, x + rng.normal(size=x.shape).astype(np.float32), window_size=8,
+                            model=nmi.Model(encoder='cnn', kernel_size=4, hidden_dim=8, use_decoder=use_decoder),
+                            training=nmi.Training(max_epochs=2), seed=0, show_progress=False)
+        assert np.isfinite(result.estimate)
+        assert not [w for w in caught if "padding='same'" in str(w.message)]

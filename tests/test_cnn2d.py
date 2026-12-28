@@ -46,9 +46,14 @@ class TestCNN2DModel:
         out = model(torch.randn(4, 1, 8, 8))
         assert out.shape == (4, 16)
 
-    def test_even_kernel_raises(self):
-        with pytest.raises(ValueError, match="odd"):
-            CNN2D(input_dim=3, hidden_dim=16, embedding_dim=8, n_layers=1, kernel_size=4)
+    @pytest.mark.parametrize('kernel_size', [2, 4, 8])
+    def test_an_even_kernel_keeps_the_size_of_the_image(self, kernel_size):
+        """Also a kernel that is longer than the image."""
+        model = CNN2D(input_dim=3, hidden_dim=[8, 6], embedding_dim=4, n_layers=2, kernel_size=kernel_size)
+        for h, w in [(1, 1), (3, 5), (8, 8)]:
+            x = torch.randn(2, 3, h, w)
+            assert model.conv_layers(x).shape == (2, 6, h, w)
+            assert model(x).shape == (2, 4)
 
     def test_kernel_size_1(self):
         """kernel_size=1 is the 1×1 conv case — valid."""
@@ -674,9 +679,8 @@ class TestAnImageAsWindows:
     OTHER = np.random.default_rng(5).normal(size=(96, 2, 4, 3)).astype(np.float32)
     WINDOWS = np.random.default_rng(6).normal(size=(96, 2, 5)).astype(np.float32)
 
-    @pytest.mark.parametrize('encoder, place', [
-        (encoder, place) for encoder in ENCODERS for place in ('x', 'y', 'given', 'x and y')
-        if encoder not in ('gru', 'lstm') or 'x' not in place])
+    @pytest.mark.parametrize('place', ['x', 'y', 'given', 'x and y'])
+    @pytest.mark.parametrize('encoder', ENCODERS)
     def test_the_numbers_are_those_of_the_windows_in_every_place(self, encoder, place):
         """A call gives the warning about the first image. It counts the warning about a second one."""
         signals = {'x': self.WINDOWS, 'y': self.OTHER.reshape(96, 3, 8)}
@@ -690,14 +694,6 @@ class TestAnImageAsWindows:
         assert about == [[f"Model(encoder='{encoder}') received 4-D input of shape (96, 2, 3, 4). The encoder flattens "
                           f"the spatial axes H and W. Model({own}='cnn2d') keeps them for data with a spatial "
                           f"structure."], []]
-
-    @pytest.mark.parametrize('encoder', ['gru', 'lstm'])
-    def test_a_recurrent_encoder_refuses_the_image_of_the_side_that_names_it(self, encoder):
-        reason = "needs rows with a time axis. The call takes the rows of `{side}` as given, so they have none."
-        with pytest.raises(ValueError, match=rf"^Model\(encoder='{encoder}'\) {reason.format(side='x')}"):
-            _call(self.IMAGE, self.WINDOWS, encoder=encoder)
-        with pytest.raises(ValueError, match=rf"^Model\(encoder_y='{encoder}'\) {reason.format(side='y')}"):
-            _call(self.WINDOWS, self.IMAGE, encoder_y=encoder)
 
     @pytest.mark.parametrize('settings', [
         {'use_input_scaling': False, 'use_bias': False}, {'critic': 'hybrid', 'use_spectral_norm': False},
@@ -802,12 +798,8 @@ class TestRowsOfMoreThanFourAxes:
                 (self.X, self.ROWS, None, {'encoder_y': 'mlp'}, 'x', (96, 2, 2, 3, 2), 'encoder'),
                 (self.WINDOWS, self.Y, None, {}, 'y', (96, 1, 2, 2, 3), 'encoder_y'),
                 (self.WINDOWS, self.ROWS, self.W, {'encoder_y': 'mlp'}, 'given', (96, 2, 2, 1, 3), 'encoder')):
-            if name == 'x' and encoder in ('gru', 'lstm'):
-                match = rf"^Model\(encoder='{encoder}'\) needs rows with a time axis."
-            else:
-                match = (rf"Model\(encoder='{encoder}'\) reads {reads}. The rows of `{name}` have the shape "
-                         rf"{re.escape(str(shape))}. Model\({own}='mlp'\) reads the values of each row as one flat "
-                         rf"row.$")
+            match = (rf"Model\(encoder='{encoder}'\) reads {reads}. The rows of `{name}` have the shape "
+                     rf"{re.escape(str(shape))}. Model\({own}='mlp'\) reads the values of each row as one flat row.$")
             with pytest.raises(ValueError, match=match):
                 _call(x, y, given=w, encoder=encoder, **model)
 

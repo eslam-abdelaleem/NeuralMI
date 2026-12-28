@@ -846,7 +846,7 @@ Each side passes through an encoder before the critic scores it. Every encoder o
 | `'deepsets'` | `(N, C, W)` | raw spike times, invariant to the order of a window's spikes |
 | a network of torchvision, such as `'resnet18'` | `(N, C, H, W)` | images, with a network of `torchvision.models` and an MLP head ([below](#networks-of-torchvision-pretrained-weights-and-frozen-encoders)) |
 
-The encoder classes in the table are importable from `neural_mi.models`. The class `TorchvisionEncoder` builds a network of torchvision. A function over time builds its rows as windows of shape `(N, C, W)`, so it refuses an encoder that reads images. `'lru'`, `'tcn'`, `'transformer'` and `'deepsets'` read an image `(N, C, H, W)` as windows `(N, C, H*W)` with a warning. `'gru'` and `'lstm'` do the same for an image that is the third signal or that is Y under the encoder of X. The call refuses any other image for these two, because they need rows with a time axis.
+The encoder classes in the table are importable from `neural_mi.models`. The class `TorchvisionEncoder` builds a network of torchvision. Every encoder for `(N, C, W)` reads rows without a window, `(N, C)`, as windows of one sample. `'gru'` and `'lstm'` then read each row as a single time step. A function over time builds its rows as windows of shape `(N, C, W)`, so it refuses an encoder that reads images. `'gru'`, `'lstm'`, `'lru'`, `'tcn'`, `'transformer'` and `'deepsets'` read an image `(N, C, H, W)` as windows `(N, C, H*W)` with a warning.
 
 `encoder` sets the encoder of both sides. `encoder_y`, `custom_encoder_y`, `hidden_dim_y`, `n_layers_y` and `embedding_dim_y` override it for Y:
 

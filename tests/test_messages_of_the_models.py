@@ -57,18 +57,6 @@ def _ignored(model, **call):
     return ' '.join(str(w.message) for w in caught if 'have no effect' in str(w.message))
 
 
-class TestARefusalAdvisesWhatTheLibraryTakes:
-    """reference/PARAMETERS.md, encoder: the names that the setting takes. 'linear' is none of them."""
-
-    @pytest.mark.parametrize('side, depth', [('encoder', 'n_layers'), ('encoder_y', 'n_layers_y')])
-    def test_rows_without_a_time_axis(self, side, depth):
-        with pytest.raises(ValueError) as error:
-            _call(dict(SMALL, **{side: 'gru'}))
-        assert f"or set Model({side}='mlp'). An MLP with Model({depth}=0) is a linear map." in str(error.value)
-        assert "'linear'" not in str(error.value)
-        assert np.isfinite(_call(dict(SMALL, **{side: 'mlp', depth: 0})).estimate)
-
-
 def _halves(model, x=SERIES, **call):
     """dimensionality() of one signal, whose two sides are halves of X."""
     return nmi.dimensionality(x, embedding_dims=[1, 2], model=nmi.Model(hidden_dim=8, n_layers=1, **model),
@@ -76,8 +64,8 @@ def _halves(model, x=SERIES, **call):
 
 
 class TestTheRowsOfYAreHalvesOfXWithoutASignalY:
-    """The library refuses only what it cannot do. Without a signal Y, the rows of the Y side are cut out of X, so the
-    window of X gives them their time axis."""
+    """The library refuses only what it cannot do. Without a signal Y, the rows of the Y side are cut out of X, so an
+    encoder of Y reads the windows of X."""
 
     def test_a_sequential_encoder_of_y_reads_the_window_of_x(self):
         halves = _halves({'encoder_y': 'gru'}, n_channel_splits=1, window_size=8)
@@ -85,11 +73,6 @@ class TestTheRowsOfYAreHalvesOfXWithoutASignalY:
         pairs = nmi.mi(SERIES[:, :2], pairwise=True, window_size=8, model=nmi.Model(encoder_y='gru', **SMALL),
                        training=nmi.Training(max_epochs=1, batch_size=32), seed=0, show_progress=False)
         assert np.isfinite(pairs.dataframe['estimate_mean']).all()
-
-    def test_rows_without_a_time_axis_are_refused_with_the_name_of_x(self):
-        with pytest.raises(ValueError, match=r"Model\(encoder_y='gru'\) needs rows with a time axis. The call takes the "
-                                             r"rows of `x` as given"):
-            _halves({'encoder_y': 'gru'}, ROWS, n_channel_splits=1)
 
     def test_an_encoder_of_images_is_refused_for_other_rows(self):
         with pytest.raises(ValueError, match=r"Model\(encoder_y='cnn2d'\) reads images"):
@@ -121,11 +104,11 @@ class TestAGridOverAClassOfTheCaller:
 
     def test_no_configuration_reads_the_name(self):
         grid = {'custom_encoder': [Flat, Set]}
-        assert len(_call(dict(SMALL, encoder='gru'), sweep_grid=grid).dataframe) == 2
+        assert len(_call(dict(SMALL, encoder='cnn2d'), sweep_grid=grid).dataframe) == 2
 
     def test_one_configuration_reads_the_name(self):
-        with pytest.raises(ValueError, match=r"Model\(encoder='gru'\) needs rows with a time axis"):
-            _call(dict(SMALL, custom_encoder=Flat, encoder='gru'), sweep_grid={'custom_encoder': [Flat, None]})
+        with pytest.raises(ValueError, match=r"Model\(encoder='cnn2d'\) reads images"):
+            _call(dict(SMALL, custom_encoder=Flat, encoder='cnn2d'), sweep_grid={'custom_encoder': [Flat, None]})
 
     def test_a_depth_beside_a_list_is_named_where_a_network_takes_the_list(self):
         def warned(grid):

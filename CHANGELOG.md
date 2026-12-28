@@ -65,6 +65,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: The encoders for windows read rows without a window and the CNN reads a kernel of an even size (F-109)
+
+- The step repairs R143, R175 and R272 to R274. The owner decided on 27 Dec 2026 that these calls run.
+- `Model(encoder='gru')` and `Model(encoder='lstm')` read rows without a window as windows of one sample, as every other encoder for windows does. They read an image as `'lru'`, `'tcn'`, `'transformer'` and `'deepsets'` read it. The warning about the image is the same. The class attribute `needs_time_axis` of an encoder is gone.
+- `Model(encoder='cnn', kernel_size=4)` and `Model(encoder='cnn2d', kernel_size=4)` run with a kernel of 4. The decoders of these encoders read an even `kernel_size` at its own size as well. They read it as one larger before.
+- `nmi.extract_embeddings()` reads the rows without a window that trained a network, for every encoder. Only the MLP read them before.
+- A class of `Model(custom_encoder=...)` gets its settings by name in every quantity. A difference such as `conditional_mi` passed them by place before, so the example classes of `reference/USING.md` stopped there.
+
 ### Changed: `nmi.mi` reads labels that are words or dates (F-108)
 
 - The step repairs R129 and R269 to R271. The owner decided on 27 Dec 2026 that words run as labels.

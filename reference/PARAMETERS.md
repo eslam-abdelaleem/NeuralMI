@@ -132,7 +132,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `critic` | `'separable'` | How the embeddings are scored: `'separable'` (dot product), `'concat'` (one network on the joined inputs) or `'hybrid'` (separate embeddings scored by a small network on their concatenation). `dimensionality()` uses `'hybrid'` when unset. |
 | `hidden_dim_head` | `None` | Width of the head of the hybrid critic. `None` takes `min(64, hidden_dim)`, with the last width of a list and with 64 for an empty list. A list sets each hidden layer of the head and overrides `n_layers_head`. The call warns as it does for `hidden_dim`. The head needs at least one hidden layer, so an empty list for this setting is refused. |
 | `n_layers_head` | `None` | Depth of the head of the hybrid critic. `None` takes `max(1, n_layers - 1)`. |
-| `kernel_size` | `3` | Kernel width of the CNN, CNN2D and TCN encoders. |
+| `kernel_size` | `3` | Kernel width of the CNN, CNN2D and TCN encoders. An even kernel of the CNN and of the CNN2D reads one sample or pixel more after its place than before it. The window or the image keeps its size under every kernel. |
 | `pooling_method` | `'flatten'` | How the CNN encoder combines its convolutions. `'flatten'` keeps every position of the window, so it keeps where a pattern occurs, as a lag or a history window needs. `'mean'` averages over the window and ignores where a pattern occurs. |
 | `use_bidirectional` | `False` | Bidirectional GRU or LSTM. |
 | `n_heads` | `4` | Attention heads of the transformer encoder. |

@@ -44,6 +44,13 @@ class TestBuildDecoderDispatch:
         out = d(torch.randn(3, 4))
         assert out.shape == (3, 1, 8, 8)
 
+    @pytest.mark.parametrize('encoder, sizes, shape', [
+        ('cnn', dict(window_size=3), (3, 2, 3)), ('cnn2d', dict(window_size=12, height=3, width=4), (3, 2, 3, 4))])
+    def test_an_even_kernel_has_its_own_size_in_a_convolutional_decoder(self, encoder, sizes, shape):
+        d = _build(encoder, embedding_dim=4, hidden_dim=8, n_channels=2, n_layers=2, kernel_size=4, **sizes)
+        assert {k for layer in d.conv_layers[::2] for k in layer.kernel_size} == {4}
+        assert d(torch.randn(3, 4)).shape == shape
+
     def test_unknown_encoder_falls_back_to_mlp_and_says_so(self):
         with pytest.warns(UserWarning, match="has no decoder of its own") as rec:
             d = _build('some_unregistered_model', embedding_dim=4, hidden_dim=8,

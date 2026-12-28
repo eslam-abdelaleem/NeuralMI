@@ -12,6 +12,7 @@ import neural_mi as nmi
 from neural_mi import Rigorous
 from neural_mi import Model, Training
 from neural_mi.analysis import task as task_module
+from neural_mi.models import BaseEncoder
 from neural_mi.models.embeddings import BranchedEncoder, GRU, InputScaling, MLP
 
 
@@ -180,6 +181,38 @@ class TestEveryTermOfADifference:
         with pytest.raises(ValueError, match="use_shared_encoder"):
             nmi.transfer_entropy(source=x, target=y, history_window=3,
                                  **{**_FAST, 'model': Model(use_shared_encoder=True)})
+
+
+class _InTheOrderOfTheLibrary(BaseEncoder):
+    def __init__(self, input_dim, hidden_dim, embedding_dim, n_layers):
+        super().__init__()
+        self.net = torch.nn.Sequential(torch.nn.Linear(input_dim, hidden_dim), torch.nn.ReLU(),
+                                       torch.nn.Linear(hidden_dim, embedding_dim))
+
+    def forward(self, x):
+        return self.net(x.flatten(1))
+
+
+class _InAnotherOrder(_InTheOrderOfTheLibrary):
+    """The signature of the example class of reference/USING.md. The depth arrives in ``**kwargs``."""
+
+    def __init__(self, input_dim, embedding_dim, hidden_dim=64, **kwargs):
+        super().__init__(input_dim, hidden_dim, embedding_dim, kwargs['n_layers'])
+
+
+@pytest.mark.parametrize('call', [
+    lambda x, y, w, **settings: nmi.mi(x, y, **settings),
+    lambda x, y, w, **settings: nmi.conditional_mi(x, y, given=w, **settings),
+    lambda x, y, w, **settings: nmi.interaction_information(x, y, w, **settings),
+    lambda x, y, w, **settings: nmi.transfer_entropy(source=x, target=y, history_window=3, **settings),
+], ids=['mi', 'conditional_mi', 'interaction_information', 'transfer_entropy'])
+def test_a_class_gets_its_settings_by_name_in_every_quantity(call):
+    """A class of the caller can take the settings of nmi.Model in any order. The two classes build one network, so the
+    two calls give the same numbers."""
+    x, y, w = _data()
+    first, second = (call(x, y, w, **{**_FAST, 'model': Model(custom_encoder=cls, hidden_dim=8, embedding_dim=4)})
+                     for cls in (_InTheOrderOfTheLibrary, _InAnotherOrder))
+    assert first.dataframe.astype(str).equals(second.dataframe.astype(str))
 
 
 class TestPairOfDifferentLengths:

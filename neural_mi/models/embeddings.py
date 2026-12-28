@@ -3,6 +3,7 @@
 import functools
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 import math
 import numpy as np
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple
@@ -112,11 +113,29 @@ def check_heads(hidden_dim: int, n_heads: int, name: str = 'hidden_dim') -> None
                                      f"a multiple of nmi.Model(n_heads={n_heads})"))
 
 
-def _check_odd_kernel(kernel_size: int) -> None:
-    """Refuse an even kernel, which 'same' padding cannot centre on its sample."""
-    if kernel_size % 2 == 0:
-        raise ValueError(wrong_value(setting_place('kernel_size'), kernel_size,
-                                     "an odd number, so that the kernel centres on its sample"))
+class _SamePadding:
+    """A convolution with 'same' padding: every axis of the window or of the image keeps its length, with zeros outside
+    it. A kernel of ``k`` samples gets ``k - 1`` zeros along each axis. An odd kernel is centred on its sample. An even
+    one has one zero more at the end, as ``padding='same'`` of torch places it, so it reads one sample more after its
+    place than before it."""
+
+    def __init__(self, in_channels: int, out_channels: int, kernel_size: int, bias: bool = True):
+        super().__init__(in_channels, out_channels, kernel_size, padding=(kernel_size - 1) // 2, bias=bias)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # The layer pads both ends by the same number of zeros. The one zero more of an even kernel is added here,
+        # because padding='same' of torch warns about an even kernel.
+        if self.kernel_size[0] % 2 == 0:
+            x = F.pad(x, (0, 1) * len(self.kernel_size))
+        return super().forward(x)
+
+
+class SameConv1d(_SamePadding, nn.Conv1d):
+    """``nn.Conv1d`` with 'same' padding for a kernel of any size."""
+
+
+class SameConv2d(_SamePadding, nn.Conv2d):
+    """``nn.Conv2d`` with 'same' padding for a kernel of any size."""
 
 
 class BaseEncoder(nn.Module):
@@ -151,12 +170,10 @@ class BaseEncoder(nn.Module):
     about a setting that no network of the call reads (``reads``). A custom
     class receives every ``Model`` setting its ``__init__`` names.
 
-    Six more class attributes say what the library may assume about the class.
+    Five more class attributes say what the library may assume about the class.
     ``image_input`` is true for a class that reads images ``(N, C, H, W)`` without a warning, and ``needs_image`` is
     true for a class that reads nothing else.
-    ``needs_time_axis`` is true for a class that a call refuses on rows without
-    a time axis, as the recurrent networks are. A class that reads such rows as
-    windows of one sample leaves it false. ``hidden_dim_list`` is
+    ``hidden_dim_list`` is
     true for a class that takes a list in ``hidden_dim``, one width for each
     hidden layer, and false for one that builds every layer at one width, so
     that a list is refused. ``None`` means that the class reads ``hidden_dim``
@@ -171,7 +188,6 @@ class BaseEncoder(nn.Module):
     settings: FrozenSet[str] = frozenset()
     image_input: bool = False
     needs_image: bool = False
-    needs_time_axis: bool = False
     hidden_dim_list: Optional[bool] = None
     needs_rectangular_input: bool = False
     has_pretrained_weights: bool = False
@@ -417,7 +433,8 @@ class CNN1D(_Convolutional):
             The nonlinearity after each convolutional layer and in the final
             layers, a name in ``ACTIVATIONS``. Defaults to 'leaky_relu'.
         kernel_size : int, optional
-            The size of the convolutional kernel. Must be an odd number.
+            The size of the convolutional kernel. An even kernel reads one sample more after its place than before it
+            (:class:`SameConv1d`).
         window_size : int, optional
             The window length. ``build_critic`` passes it. Needed by
             ``pooling_method='flatten'``.
@@ -439,15 +456,13 @@ class CNN1D(_Convolutional):
                 "Model(pooling_method='flatten') reads every position of the window and needs the length of the "
                 "window. Pass window_size=..., or Model(pooling_method='mean') to average over the window."
             )
-        _check_odd_kernel(kernel_size)
-
         activation_fn = resolve_activation(activation)
         ch = hidden_widths(hidden_dim, n_layers)
 
         layers = []
         for c_in, c_out in zip([input_dim, *ch[:-1]], ch):
             layers += _normed(
-                nn.Conv1d(in_channels=c_in, out_channels=c_out, kernel_size=kernel_size, padding='same', bias=use_bias),
+                SameConv1d(c_in, c_out, kernel_size, bias=use_bias),
                 _make_channel_norm(norm_layer, c_out, use_bias), activation_fn())
         self.conv_layers = nn.Sequential(*layers)
         # 'same' padding keeps the window length, so flattening gives ch[-1] * window_size
@@ -491,7 +506,6 @@ class _Recurrent(_WindowEncoder):
     the window, and the output layer maps the last hidden state to the embedding. ``GRU`` and ``LSTM`` are its two
     registered names (``cell`` 'gru' and 'lstm')."""
     settings = frozenset({'use_bidirectional', 'dropout', 'norm_layer', 'use_bias'})
-    needs_time_axis = True
     hidden_dim_list = False
     reads = classmethod(_recurrent_reads)
     cell = 'gru'
@@ -996,22 +1010,20 @@ class CNN2D(_Convolutional):
             The nonlinearity after each Conv2d layer and in the final layers, a
             name in ``ACTIVATIONS``. Defaults to 'leaky_relu'.
         kernel_size : int, optional
-            Convolutional kernel size; must be odd for symmetric same-padding.
-            Defaults to 3.
+            Convolutional kernel size, for the height and for the width. An even kernel reads one pixel more after
+            its place than before it (:class:`SameConv2d`). Defaults to 3.
         norm_layer : {None, 'batch', 'layer'}, optional
             Normalisation over the channels after each convolution and after
             the hidden linear layer of the final layers, before the activation.
             ``None`` (default) adds none.
         """
         super().__init__()
-        _check_odd_kernel(kernel_size)
-        padding = kernel_size // 2
         activation_fn = resolve_activation(activation)
         ch = hidden_widths(hidden_dim, n_layers)
 
         layers = []
         for c_in, c_out in zip([input_dim, *ch[:-1]], ch):
-            layers += _normed(nn.Conv2d(c_in, c_out, kernel_size=kernel_size, padding=padding, bias=use_bias),
+            layers += _normed(SameConv2d(c_in, c_out, kernel_size, bias=use_bias),
                               _make_channel_norm(norm_layer, c_out, use_bias), activation_fn())
         self.conv_layers = nn.Sequential(*layers)
         # AdaptiveAvgPool2d(1) collapses any (H, W) → (1, 1), giving a fixed-size
@@ -1514,7 +1526,7 @@ class BranchedEncoder(BaseEncoder):
     input_dim : int or tuple of (int, int)
         The input size of each part, ``(dim_a, dim_c)`` for a joint X, in ``branch_cls``'s own convention.
     hidden_dim, embedding_dim, n_layers
-        Passed to every branch.
+        Passed to every branch by name, so ``branch_cls`` can take them in any order.
     branch_cls : type
         The encoder class of every branch.
     window_size : int or tuple of (int, int), optional
@@ -1533,7 +1545,7 @@ class BranchedEncoder(BaseEncoder):
         dims = input_dim if isinstance(input_dim, tuple) else (input_dim,)
         windows = window_size if isinstance(window_size, tuple) else (window_size,) * len(dims)
         self.branches = nn.ModuleList(
-            branch_cls(dim, hidden_dim, embedding_dim, n_layers,
+            branch_cls(dim, hidden_dim=hidden_dim, embedding_dim=embedding_dim, n_layers=n_layers,
                        **(branch_kwargs if window is None else dict(branch_kwargs, window_size=window)))
             for dim, window in zip(dims, windows))
         self.head = MLP(len(dims) * embedding_dim, embedding_dim, embedding_dim, 1, **(head or {}))

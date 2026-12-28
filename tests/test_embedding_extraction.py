@@ -517,6 +517,43 @@ def test_an_encoder_of_sequences_reads_an_image_as_the_windows_of_its_training(t
     assert np.array_equal(found, expected)
 
 
+class _MeanOverTheWindow(nmi.models.BaseEncoder):
+    """An encoder of the caller that reads the last axis of its rows."""
+    input_style = 'channels'
+
+    def __init__(self, input_dim, embedding_dim, **settings):
+        super().__init__()
+        self.layer = torch.nn.Linear(input_dim, embedding_dim)
+
+    def forward(self, x):
+        return self.layer(x.mean(dim=2))
+
+
+@pytest.mark.parametrize('encoder', ['mlp', 'cnn', 'gru', 'lstm', 'tcn', 'transformer', 'lru', 'deepsets',
+                                     _MeanOverTheWindow], ids=lambda e: e if isinstance(e, str) else 'custom_encoder')
+def test_a_network_reads_the_rows_without_a_window_that_trained_it(tmp_path, encoder):
+    """A call reads rows without a window as windows of one sample. The saved network reads both forms of the rows,
+    also as the two parts of a joint term. A refusal gives the shapes that the caller passed."""
+    rng = np.random.default_rng(0)
+    x, y, w = (rng.standard_normal((60, n)).astype(np.float32) for n in (3, 2, 4))
+    windows = [rows[:, :, None] for rows in (x, y, w)]
+    kind = 'encoder' if isinstance(encoder, str) else 'custom_encoder'
+    settings = dict(training=Training(max_epochs=1), model=Model(hidden_dim=8, embedding_dim=4, n_layers=1,
+                                                                 **{kind: encoder}), show_progress=False, seed=0)
+    path = str(tmp_path / 'rows.pt')
+    nmi.mi(x, y, output=Output(save_best_model_path=path), **settings)
+    for found, expected in zip(nmi.extract_embeddings(path, x, y), nmi.extract_embeddings(path, *windows[:2])):
+        assert found.shape == (60, 4) and np.array_equal(found, expected)
+    with pytest.raises(nmi.DataShapeError, match=r"cannot read rows of the shapes \(60, 4\) and \(60, 2\). It was "
+                                                 r"trained on rows of X with 3 channels of 1 value"):
+        nmi.extract_embeddings(path, w, y)
+    nmi.conditional_mi(x, y, given=w, output=Output(save_best_model_path=str(tmp_path / 'cmi.pt')), **settings)
+    joint = str(tmp_path / 'cmi_term-mi_xw_y.pt')
+    for found, expected in zip(nmi.extract_embeddings(joint, (x, w), y),
+                               nmi.extract_embeddings(joint, (windows[0], windows[2]), windows[1])):
+        assert found.shape == (60, 4) and np.array_equal(found, expected)
+
+
 def test_rows_of_one_axis_are_refused_with_the_form_of_the_training(tmp_path):
     rng = np.random.default_rng(0)
     x = rng.standard_normal((300, 1)).astype(np.float32)

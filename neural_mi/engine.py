@@ -46,7 +46,7 @@ from neural_mi.defaults import (ARGUMENTS, PERMUTATION_SETTINGS, PROCESSOR_PARAM
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import (call_verbosity, function_name, logger, signal_name, signal_words,
                                 user_stacklevel)
-from neural_mi.models.embeddings import ENCODERS, encoder_class
+from neural_mi.models.embeddings import encoder_class
 from neural_mi.models.factory import SIDE_ENCODER_SETTINGS, check_custom_critic, image_decoders, library_encoders
 from neural_mi.training.epochs import check_custom_smoothing
 from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
@@ -1230,20 +1230,6 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
                 f"{'The decoder of ' if decodes else ''}Model({name}='{encoder}') {'rebuilds' if decodes else 'reads'} "
                 f"images, rows of shape (samples, channels, height, width). {have} an encoder for rows of their shape, "
                 f"such as Model({'encoder' if own == 'x' else 'encoder_y'}='mlp')."
-            )
-        # The time axis of Y is checked for a Y side that names its encoder. The time axis of the third signal is
-        # not checked, as the time axis of a signal Y is not checked under the encoder of X. A decoder rebuilds rows
-        # without a time axis as windows of one sample.
-        if decodes or stream == 'w' or (stream == 'y' and name == 'encoder'):
-            continue
-        side_time_dim = hasattr(side_data, 'ndim') and side_data.ndim == 3
-        if (processor_of[stream] is None and getattr(ENCODERS.get(str(encoder)), 'needs_time_axis', False)
-                and not side_time_dim and not offsets):
-            raise ValueError(
-                f"Model({name}='{encoder}') needs rows with a time axis. The call takes the rows of "
-                f"{signal_name(stream)} as given, so they have none. Pass window_size=... so that the window of the "
-                f"call cuts {signal_name(stream)}, or set Model({name}='mlp'). An MLP with "
-                f"Model({'n_layers_y' if name == 'encoder_y' else 'n_layers'}=0) is a linear map."
             )
 
     # How the encoders scale each stream (Model(use_input_scaling=...)), decided once here from the kind of rows each
