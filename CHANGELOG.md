@@ -65,6 +65,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: The test suite is shorter and checks the same rules
+
+- The owner asked for this step on 28 Dec 2026. The library does not change.
+- The suite has 313 test functions in place of 357 and 608 tests that run in place of 683. It takes 37 s in place of 45 s on a machine with twelve cores. It is smaller than the suite of the cleaning step. The steps F-125 to F-138 had added tests. Most of these tests checked one repaired case.
+- A test went when another test checks the same rule. Several tests of one rule became one test with several inputs. The suite runs as many lines of the library as before. It catches each of the 113 faults that the longer suite caught in 240 copies of the library with one random fault each.
+- The test of the chunks of the rigorous correction reads spikes as well. No test of the small suite had done this.
+- `reference/TESTING.md` tells a contributor to look first for a test that can take a new case as one more input.
+
 ### Changed: The Gaussian estimator warns when the mean of a channel is far from zero (F-139)
 
 - The data check warns when the mean of a channel is more than 30 times its standard deviation and an estimator of the call is `'gaussian'`. Before the step the warning came at 100,000 for every estimator. It still does for the others. A call stores its rows in 32 bits. This rounding adds a noise to a channel whose mean is far from zero. The noise can raise the value of the Gaussian estimator when channels are combinations of each other or when a window contains many samples of a slow signal.

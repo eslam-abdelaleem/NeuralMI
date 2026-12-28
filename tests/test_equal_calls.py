@@ -114,10 +114,8 @@ class TestTheFormOfTheData:
         assert rate.estimate == stamps.estimate == samples.estimate
 
     @pytest.mark.parametrize('kept, settings, window_size', [
-        (np.arange(600), {}, 0.002), (np.arange(600), {}, 0.0025),
-        (np.arange(600), {'interpolation_method': 'previous'}, 0.002),
-        (np.flatnonzero(np.arange(600) % 20), {'gap_factor': 2.0}, 0.005)],
-        ids=['two samples', 'two samples and a half', 'the last value', 'missing samples'])
+        (np.arange(600), {}, 0.0025), (np.flatnonzero(np.arange(600) % 20), {'gap_factor': 2.0}, 0.005)],
+        ids=['every sample', 'missing samples'])
     def test_a_recording_that_starts_at_another_time(self, kept, settings, window_size):
         """The time of the first sample plays no part, also for the time stamps of a clock that counts from 1970."""
         t = np.arange(600) / 1000.0
@@ -126,30 +124,12 @@ class TestTheFormOfTheData:
                   for start in (0.0, -3.0, 1.7e9)]
         assert values[0] == values[1] == values[2]
 
-    @pytest.mark.parametrize('lag', [0.0, -0.003, 0.0055, 0.024])
-    def test_a_small_error_of_one_time_stamp(self, lag):
-        """Windows on regular clocks are cut by sample number. One uneven time stamp puts them on a grid in time."""
-        t = np.arange(600) / 100.0
-        uneven = t + 1e-4 * (np.arange(600) == 300)
-        even, other = (quietly(nmi.mi, nmi.Continuous(X, timestamps=t), nmi.Continuous(Y, timestamps=stamps), lag=lag,
-                               window_size=0.02, **KSG) for stamps in (t, uneven))
-        assert even.estimate == other.estimate
-        assert even.repeats['train_eval_rows'][0] == other.repeats['train_eval_rows'][0]
-
     def test_spike_times_in_any_order(self):
         x, y = spike_trains(seed=0), spike_trains(seed=1)
         mixed = [np.random.default_rng(0).permutation(train) for train in x]
         call = dict(window_size=1.0, **KSG)
         assert (quietly(nmi.mi, nmi.Spikes(mixed, bin_size=0.5), nmi.Spikes(y, bin_size=0.5), **call).estimate
                 == quietly(nmi.mi, nmi.Spikes(x, bin_size=0.5), nmi.Spikes(y, bin_size=0.5), **call).estimate)
-
-    def test_labels_as_words_and_as_numbers(self):
-        numbers = np.random.default_rng(0).integers(0, 3, 600)
-        words = np.array(['left', 'right', 'up'])[numbers]
-        y = numbers[:, None] + 0.5 * np.random.default_rng(1).standard_normal((600, 1))
-        values = [estimate(nmi.mi, nmi.Categorical(labels), nmi.Continuous(y), window_size=1)
-                  for labels in (numbers, words)]
-        assert values[0] == values[1]
 
     @pytest.mark.parametrize('unit', [1e-6, 1e6])
     @pytest.mark.parametrize('settings', [KSG, FAST], ids=['ksg', 'network'])
@@ -159,15 +139,8 @@ class TestTheFormOfTheData:
                 == pytest.approx(quietly(nmi.mi, X, Y, **settings).estimate, abs=0.01))
 
 
-class TestTheWorkersOfACall:
-    """One worker and two workers give the same numbers up to the rounding of the processor."""
-
-    def test_the_configurations_of_a_grid(self):
-        grids = [quietly(nmi.mi, X, Y, sweep_grid={'embedding_dim': [2, 3]}, n_repeats=2, n_workers=n, **FAST).repeats
-                 for n in (1, 2)]
-        np.testing.assert_allclose(grids[0]['estimate'], grids[1]['estimate'], rtol=1e-3)
-
-    def test_the_chunks_of_the_correction(self):
-        fits = [quietly(nmi.mi, X, Y, rigorous=nmi.Rigorous(n_chunks=[1, 2, 3]), n_workers=n, **KSG).estimate
-                for n in (1, 2)]
-        assert fits[0] == pytest.approx(fits[1], rel=1e-6)
+def test_one_worker_and_two_workers_give_the_same_numbers():
+    """The numbers agree up to the rounding of the processor."""
+    grids = [quietly(nmi.mi, X, Y, sweep_grid={'embedding_dim': [2, 3]}, n_repeats=2, n_workers=n, **FAST).repeats
+             for n in (1, 2)]
+    np.testing.assert_allclose(grids[0]['estimate'], grids[1]['estimate'], rtol=1e-3)

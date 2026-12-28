@@ -129,7 +129,7 @@ class TestTheSettingsOfATraining:
         dict(optimizer='sgd', learning_rate=0.01), dict(scheduler='cosine'),
         dict(optimizer=torch.optim.AdamW, optimizer_params={'weight_decay': 5.0}),
         dict(scheduler='plateau', scheduler_params={'patience': 0, 'threshold': 10.0}), dict(scheduler='cosine_warmup'),
-        dict(max_gradient_norm=0.01), dict(learning_rate_factor_head=2.0), dict(use_mixed_precision=False),
+        dict(max_gradient_norm=0.01), dict(learning_rate_factor_head=2.0),
         dict(augmentation_params={'gaussian_noise': {'std': 0.1}})], ids=lambda t: ' '.join(map(str, t)))
     def test_each_changes_the_training(self, training):
         x, y = noisy_copy(n=400)
@@ -137,7 +137,7 @@ class TestTheSettingsOfATraining:
         plain, changed = (
             quietly(nmi.mi, x, y, model=model, training=nmi.Training(max_epochs=4, batch_size=64, **extra), seed=0,
                     device='cpu', show_progress=False).estimate for extra in ({}, training))
-        assert np.isfinite(changed) and (changed != plain or 'use_mixed_precision' in training)
+        assert np.isfinite(changed) and changed != plain
 
     @pytest.mark.parametrize('method', ['blocked', 'random'])
     def test_an_estimate_can_read_a_part_of_the_training_rows(self, method):
@@ -163,30 +163,22 @@ class TestTheSettingsOfATraining:
         histories = [row[name] for name in ('test_mi_history', 'train_mi_history', 'embedding_spectrum_history')]
         assert [len(history) for history in histories] == [3, 3, 3]
 
-    @staticmethod
-    def columns_are_independent(x, y):
-        """Whether each column of X follows one column of Y and no other."""
-        cross = (x - x.mean(axis=0)).T @ (y - y.mean(axis=0))
-        return np.abs(cross - np.diag(np.diag(cross))).max() < 1e-3 * np.abs(cross).max()
-
-    def test_rotated_embeddings_have_independent_columns(self):
-        output = nmi.Output(return_embeddings=True, return_rotated_embeddings=True, embedding_whitening_method='none')
-        kept = quietly(nmi.mi, *noisy_copy(n=500), output=output, **FAST).details[0]['embeddings'][0]
-        assert self.columns_are_independent(kept['embeddings_x_rotated'], kept['embeddings_y_rotated'])
-        assert not self.columns_are_independent(kept['embeddings_x'], kept['embeddings_y'])
-
     @pytest.mark.parametrize('each_epoch, independent', [(True, [True, True, True]), (False, [False, False, True])])
-    def test_the_embeddings_of_every_epoch_can_be_rotated(self, each_epoch, independent):
+    def test_rotated_embeddings_have_independent_columns(self, each_epoch, independent):
         """Each epoch has a rotation of its own, or every epoch has the rotation of the best one, the third here."""
-        output = nmi.Output(track_embeddings=100, return_rotated_embeddings=True, rotate_each_epoch=each_epoch,
-                            embedding_whitening_method='none')
+        output = nmi.Output(return_embeddings=True, track_embeddings=100, return_rotated_embeddings=True,
+                            rotate_each_epoch=each_epoch, embedding_whitening_method='none')
         r = quietly(nmi.mi, *noisy_copy(n=500), output=output, **FAST)
-        x, y = (r.details[0]['embeddings'][0][f'embedding_history_{side}_rotated'] for side in 'xy')
-        assert r.repeats['best_epoch'][0] == 2 and np.shape(x) == (3, 100, 4)
-        assert [self.columns_are_independent(*epoch) for epoch in zip(x, y)] == independent
+        kept = r.details[0]['embeddings'][0]
 
-    def test_the_device_of_the_call_is_recorded(self):
-        assert quietly(nmi.mi, *noisy_copy(n=300), **FAST).repeats['device'][0] == 'cpu'
+        def are_independent(x, y):
+            """Whether each column of X follows one column of Y and no other."""
+            cross = (x - x.mean(axis=0)).T @ (y - y.mean(axis=0))
+            return np.abs(cross - np.diag(np.diag(cross))).max() < 1e-3 * np.abs(cross).max()
+        assert are_independent(kept['embeddings_x_rotated'], kept['embeddings_y_rotated'])
+        assert not are_independent(kept['embeddings_x'], kept['embeddings_y'])
+        epochs = zip(kept['embedding_history_x_rotated'], kept['embedding_history_y_rotated'])
+        assert r.repeats['best_epoch'][0] == 2 and [are_independent(*epoch) for epoch in epochs] == independent
 
 
 def test_no_batch_has_one_row():
@@ -206,20 +198,10 @@ class TestAugmentations:
         out = apply_augmentations(rows, {name: sure})
         assert out.shape == rows.shape and not torch.equal(out, rows)
 
-    def test_flips(self):
-        for name, axis in (('random_flip_horizontal', 3), ('random_flip_vertical', 2)):
-            flipped = apply_augmentations(self.ROWS, {name: {'prob': 1.0}})
-            torch.testing.assert_close(flipped, self.ROWS.flip(axis))
-
-    def test_the_size_of_a_change(self):
-        twice = apply_augmentations(self.ROWS, {'intensity_scale': {'lo': 2, 'hi': 2}})
-        torch.testing.assert_close(twice, 2 * self.ROWS)
-        rows = torch.zeros(4000, 1)
-        assert apply_augmentations(rows, {'gaussian_noise': {'std': 0.5}}).std().item() == pytest.approx(0.5, rel=0.05)
-
-    def test_channel_dropout(self):
-        assert not apply_augmentations(self.ROWS, {'channel_dropout': {'prob': 1.0}}).any()
-
-    def test_a_function_of_the_caller_runs_last(self):
-        out = apply_augmentations(self.ROWS, {'random_flip_vertical': {'prob': 1.0}, 'custom': lambda x: 0 * x + 7})
-        assert (out == 7).all()
+    @pytest.mark.parametrize('settings, expected', [
+        ({'random_flip_horizontal': {'prob': 1}}, ROWS.flip(3)), ({'random_flip_vertical': {'prob': 1}}, ROWS.flip(2)),
+        ({'intensity_scale': {'lo': 2, 'hi': 2}}, 2 * ROWS), ({'channel_dropout': {'prob': 1}}, 0 * ROWS),
+        ({'custom': lambda x: 0 * x + 7, 'random_flip_vertical': {'prob': 1}}, 0 * ROWS + 7)],
+        ids=['a flip left to right', 'a flip upside down', 'a scale', 'channel dropout', 'a function of the caller'])
+    def test_the_rows_after_a_change(self, settings, expected):
+        torch.testing.assert_close(apply_augmentations(self.ROWS, settings), expected)

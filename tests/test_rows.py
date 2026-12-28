@@ -85,15 +85,6 @@ class TestContinuousSignals:
                           nmi.Continuous(ramp(200), timestamps=t, interpolation_method=method), window_size=5)
         assert y[2, 0, 0] == pytest.approx(expected)
 
-    def test_an_interpolation_at_the_times_of_the_samples_gives_the_samples(self):
-        """The rows are the same at both edges of a pause. The windows of an interpolated signal move by a part of a
-        sample, so the last window has no room to move and is left out."""
-        t = np.r_[np.arange(43.0), np.arange(60.0, 101.0)]
-        plain, read = (rows_of(nmi.Continuous(np.sin(t)[:, None], timestamps=t, interpolation_method=method),
-                               window_size=5, step_size=1)[0] for method in (None, 'linear'))
-        assert len(plain) == 39 + 37
-        np.testing.assert_allclose(plain[:-1], read, atol=1e-6)
-
     def test_an_interpolation_reads_up_to_the_edges_of_a_pause(self):
         """The samples of X lie in the middle between two samples of Y."""
         t = np.r_[np.arange(10.0), np.arange(20.0, 30.0)]
@@ -110,12 +101,6 @@ class TestContinuousSignals:
                           nmi.Continuous(wave(t)[:, None], timestamps=t, interpolation_method='sinc'), window_size=5)
         inside = slice(10, -10)                 # the sum of sinc functions needs samples on both sides
         np.testing.assert_allclose(y[inside, 0, 0], wave(x[inside, 0, 0] + 0.6), atol=0.02)
-
-    def test_a_signal_without_an_interpolation_gives_recorded_samples(self):
-        t = np.arange(200.0)
-        _, y, _ = rows_of(nmi.Continuous(ramp(200), timestamps=t + 0.6), nmi.Continuous(ramp(200), timestamps=t),
-                          window_size=5)
-        assert np.all(y == np.round(y))
 
     def test_small_errors_of_the_time_stamps_change_no_row(self):
         """Y lies half a sample after X. The time stamps of Y are off by about 5 % of a sample."""
@@ -136,18 +121,12 @@ class TestContinuousSignals:
         np.testing.assert_array_equal(y[:, 0, 0], np.where(after_the_middle <= 0.05, t[earlier], t[earlier + 1]))
         assert starts[0] == 0 and starts[-1] == 28.55
 
-    @pytest.mark.parametrize('t, farthest', [
-        (np.cumsum(0.01 * (1 + 2e-3 * np.linspace(0, 1, 20000))), 0.0057),
-        (np.cumsum(0.01 * (1 + np.random.default_rng(0).normal(0, 0.01, 20000))), 0.0081),
-        (np.r_[np.arange(1800) / 30, 63 + np.arange(900) / 30, 93 + np.arange(900) / 25], 0.022)],
-        ids=['a rate that falls', 'intervals that vary', 'a pause and a rate that falls'])
-    def test_a_window_starts_near_its_first_sample_when_the_time_stamps_drift(self, t, farthest):
-        """The value of each sample is its time. The other signal has a regular clock. A window reads the earlier
-        sample up to 0.55 of the way to the next one. A time stamp within a quarter of a period of the regular clock
-        that fits the time stamps counts at its place on this clock."""
+    def test_a_window_starts_near_its_first_sample_when_the_time_stamps_drift(self):
+        """The rate of X falls by 0.2 % during the recording. The value of each sample is its time."""
+        t = np.cumsum(0.01 * (1 + 2e-3 * np.linspace(0, 1, 20000)))
         x, _, built = rows_of(nmi.Continuous(t[:, None], timestamps=t),
                               nmi.Continuous(ramp(20000, 0.01), sample_rate=100.0), window_size=0.05)
-        assert np.abs(x[:, 0, 0] - built.window_times).max() < farthest
+        assert np.abs(x[:, 0, 0] - built.window_times).max() < 0.006
 
     @pytest.mark.parametrize('settings, window', [
         ({}, [25, 26, 27, 28, 29]), (dict(gap_factor=2.5), [20, 21, 22, 24, 25]),
@@ -240,20 +219,15 @@ class TestLabels:
                                       window_size=1.0)
         np.testing.assert_array_equal(labels.reshape(len(labels), -1).argmax(axis=1), position[:, 0, 0] // 10 % 2)
 
-    def test_a_label_that_is_slower_than_the_window_belongs_to_one_window(self):
-        """One label each second and windows of half a second. The windows between two labels are dropped."""
-        labels = nmi.Categorical(np.arange(20) % 3, timestamps=np.arange(20.0))
-        rows, position, _ = rows_of(labels, nmi.Continuous(ramp(200, 0.1), sample_rate=10.0), window_size=0.5)
-        np.testing.assert_allclose(position[:, 0, 0], np.arange(20), atol=1e-5)
-        np.testing.assert_array_equal(rows[:, 0].argmax(axis=1), np.arange(20) % 3)
-
-    def test_slow_labels_at_uneven_times_are_read_once(self):
-        """One label every 1.5 to 2.5 s and windows of half a second. Each label is a category of its own."""
-        t = np.cumsum(np.random.default_rng(0).uniform(1.5, 2.5, 200))
-        position = nmi.Continuous(ramp(int(100 * t[-1]), 0.01), sample_rate=100.0)
-        _, rows, _ = rows_of(position, nmi.Categorical(np.arange(200), timestamps=t), window_size=0.5)
+    @pytest.mark.parametrize('t, farthest', [
+        (np.arange(200.0), 1e-4), (np.cumsum(np.random.default_rng(0).uniform(1.5, 2.5, 200)), 0.8)],
+        ids=['even times', 'uneven times'])
+    def test_a_label_that_is_slower_than_the_window_belongs_to_one_window(self, t, farthest):
+        """Each label is a category of its own. A window of half a second between two labels is dropped."""
+        position, rows, _ = rows_of(nmi.Continuous(ramp(int(100 * t[-1]), 0.01), sample_rate=100.0),
+                                    nmi.Categorical(np.arange(200), timestamps=t), window_size=0.5)
         labels = rows[:, 0].argmax(axis=1)
-        assert len(labels) == len(np.unique(labels)) >= 195
+        assert len(labels) == len(np.unique(labels)) >= 195 and np.abs(position[:, 0, 0] - t[labels]).max() < farthest
 
     @pytest.mark.parametrize('least, starts', [(0.2, [0, 5, 10, 15, 20]), (0.7, [0, 10, 15, 20]), (0.9, [0, 15, 20])])
     def test_a_window_with_few_labels_is_dropped(self, least, starts):
@@ -310,8 +284,6 @@ class TestRowsOverTime:
     def test_a_row_has_the_steps_of_its_groups(self):
         a, b, c = build_offset_arrays({'x': ramp(20), 'y': 100 + ramp(20)}, self.SPEC)
         assert a[0].ravel().tolist() == [0, 1] and b[0].item() == 102 and c[0].item() == 101 and len(a) == 18
-
-    def test_the_stride_is_the_distance_between_two_rows(self):
         _, b, _ = build_offset_arrays({'x': ramp(20), 'y': ramp(20)}, self.SPEC, stride=5)
         assert b.ravel().tolist() == [2, 7, 12, 17]
 
@@ -351,36 +323,21 @@ class TestLags:
                     window_size=0.02, lag=[-0.06, 0.0, 0.06], **KSG)
         assert r.dataframe['estimate_mean'].idxmax() == 2 and r.dataframe['estimate_mean'][2] > 3
 
-    def test_a_lag_between_two_samples_reads_the_nearest_sample(self):
+    @pytest.mark.parametrize('error', [0, 0.001], ids=['even time stamps', 'one uneven time stamp'])
+    def test_a_lag_between_two_samples_reads_the_nearest_sample(self, error):
         """The clock of Y starts 0.03 s after the clock of X. At a lag of 0.26 s the nearest sample of Y is the one that
         lies 0.23 s after the sample of X. Y repeats X there. The other two lags read the sample before it and the one
         after it."""
         x, t = np.random.default_rng(0).standard_normal(2000), np.arange(2000) / 10
-        r = quietly(nmi.mi, nmi.Continuous(x, timestamps=t), nmi.Continuous(np.roll(x, 2), timestamps=t + 0.03),
+        late = t + 0.03 + error * (np.arange(2000) == 300)
+        r = quietly(nmi.mi, nmi.Continuous(x, timestamps=t), nmi.Continuous(np.roll(x, 2), timestamps=late),
                     window_size=0.1, lag=[0.16, 0.26, 0.36], **KSG)
         assert r.dataframe['estimate_mean'].idxmax() == 1 and r.dataframe['estimate_mean'][1] > 3
         assert [lags['y'] for lags in r.repeats['row_lags']] == [0.1, 0.2, 0.3]
 
-    @pytest.mark.parametrize('y, window, lag, read, words', [
-        (nmi.Continuous(ramp(300), timestamps=np.arange(300) / 10), 0.2, 0.25, 0.2, 'uses a lag of 2 samples (0.2)'),
-        (nmi.Continuous(ramp(750), sample_rate=25.0), 0.1, 0.25, 0.25, 'moves these windows by 0.25 in time'),
-        (nmi.Categorical(np.arange(30) % 3, timestamps=np.arange(30.0)), 0.1, 0.3, 0.3,
-         'moves these windows by 0.3 in time'),
-        (nmi.Categorical(np.arange(300) % 3, timestamps=np.arange(300) / 10, reading_method='timestamps'), 0.25, 0.25,
-         0.25, '')], ids=['one rate', 'two rates', 'slow labels', 'labels at their time stamps'])
-    def test_the_recorded_lag_is_the_lag_that_the_rows_read(self, y, window, lag, read, words):
-        """X has a sample every 0.1 s and a pause, so the windows lie on one grid in time."""
-        t = np.r_[np.arange(100), np.arange(103, 300)] / 10
-        r, texts = with_warnings(nmi.mi, nmi.Continuous(ramp(297), timestamps=t), y, window_size=window, lag=lag, **KSG)
-        said = ' '.join(text for text in texts if text.startswith('In samples of the signal `y`'))
-        assert r.repeats['row_lags'][0]['y'] == read and words in said and bool(said) == bool(words)
-
-    def test_every_lag_reads_as_many_rows_when_the_caller_asks_for_it(self):
-        x, y = np.random.default_rng(0).standard_normal((2, 300, 1))
-        call = dict(lag=[0, 50], window_size=2, **KSG)
-        unequal, equal = (quietly(nmi.mi, x, y, equalize_rows=flag, **call).repeats['train_eval_rows']
-                          for flag in (False, True))
-        assert unequal[0] > unequal[1] and equal[0] == equal[1] == unequal[1]
+    def test_a_lag_that_leaves_no_row_stops(self):
+        with pytest.raises(ValueError, match='lag'):
+            nmi.mi(ramp(400), ramp(400), lag=400, **KSG)
 
 
 class TestWhatACallLeavesOut:
@@ -410,15 +367,6 @@ class TestWhatACallLeavesOut:
     def test_it_warns_when_the_window_does_not_fit_the_clocks(self, signals, words):
         _, texts = with_warnings(create_dataset, *signals, window_size=1.0)
         assert any(re.search(words, text) for text in texts), texts
-
-    @pytest.mark.parametrize('step, distance', [(0.04, ''), (0.05, 'A window starts up to 0.01 away')])
-    def test_it_names_the_distance_of_a_window_from_its_first_sample(self, step, distance):
-        """Y has a sample every 0.02 s. At a step of 0.04 s each window starts on a sample, up to the rounding of the
-        times."""
-        t = np.r_[np.arange(500), np.arange(700, 1200)] / 100
-        signals = nmi.Continuous(ramp(1000), timestamps=t), nmi.Continuous(ramp(500), timestamps=t[::2])
-        text = ' '.join(with_warnings(create_dataset, *signals, window_size=0.05, step_size=step)[1])
-        assert 'Each window takes 3 samples' in text and distance in text and (' away ' in text) == bool(distance)
 
     def test_two_recordings_of_different_times_stop(self):
         t = np.arange(100.0)

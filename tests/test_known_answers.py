@@ -88,24 +88,26 @@ def test_interaction_information_is_positive_for_an_exclusive_or():
 
 
 def test_the_two_directions_of_transfer_entropy(model):
+    """The index of the direction is the difference of the two values divided by their sum."""
     r = nmi.transfer_entropy(source=model.x, target=model.y, history_window=2, both_directions=True, **GAUSSIAN)
-    row = r.dataframe.iloc[0]
-    assert row['estimate_reverse_mean'] == pytest.approx(model.exact(past('y'), [('x', 0)], past('x')), abs=0.03)
+    there, back, index = r.dataframe[['estimate_mean', 'estimate_reverse_mean', 'directionality_index_mean']].iloc[0]
+    assert back == pytest.approx(model.exact(past('y'), [('x', 0)], past('x')), abs=0.03)
+    assert index == pytest.approx((there - back) / (there + back), abs=1e-6)
 
 
 def test_the_matrix_of_the_pairs_of_channels(model):
-    r = nmi.mi(np.hstack([model.x, model.y, model.w]), pairwise=True, **GAUSSIAN)
+    matrix = nmi.mi(np.hstack([model.x, model.y, model.w]), pairwise=True, **GAUSSIAN).details[0]['estimate_matrix']
     for (i, a), (j, b) in ((p, q) for p in enumerate('xyw') for q in enumerate('xyw') if p[0] < q[0]):
-        exact = model.exact([(a, 0)], [(b, 0)])
-        assert r.details[0]['estimate_matrix'][i, j] == pytest.approx(exact, rel=0.15, abs=0.03)
+        assert matrix[i, j] == matrix[j, i] == pytest.approx(model.exact([(a, 0)], [(b, 0)]), rel=0.15, abs=0.03)
 
 
 @pytest.mark.parametrize('settings', [KSG, GAUSSIAN], ids=['ksg', 'gaussian'])
 def test_independent_signals_have_no_information(settings):
-    x, y, w = np.random.default_rng(0).standard_normal((3, 3000, 1))
-    assert nmi.mi(x, y, **settings).estimate < 0.03
-    assert nmi.conditional_mi(x, y, given=w, **settings).estimate < 0.03
-    assert nmi.transfer_entropy(source=x, target=y, history_window=2, **settings).estimate < 0.03
+    """KSG measures a value below 0 in each of the three calls. No call reports one."""
+    x, y, w = np.random.default_rng(3).standard_normal((3, 3000, 1))
+    for r in (quietly(nmi.mi, x, y, **settings), quietly(nmi.conditional_mi, x, y, given=w, **settings),
+              quietly(nmi.transfer_entropy, source=x, target=y, history_window=2, **settings)):
+        assert 0 <= r.estimate < 0.03 and (r.repeats['estimate_raw'][0] < 0) == (settings is KSG)
 
 
 def test_the_estimate_is_largest_at_the_lag_of_the_data():

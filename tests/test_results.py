@@ -59,49 +59,30 @@ class TestWhatAResultSays:
         r = nmi.mi(X, Y, **KSG)
         assert repr(r).startswith('Results(mi()') and f'estimate={r.estimate:.4f}' in repr(r)
 
-    def test_keys_lists_what_get_reads(self):
-        r = nmi.mi(X, Y, **KSG)
-        assert {'estimate', 'estimate_raw', 'config_id'} <= set(r.keys()) and r.get('estimate') == r.estimate
-
-    def test_the_summary_of_a_measurement(self, capsys):
-        r = quietly(nmi.dimensionality, X, Y, embedding_dims=[1, 2], reference_dim=3, n_restarts=1, **FAST)
-        r.summary()
-        assert 'dimension' in capsys.readouterr().out.lower()
-
-    def test_the_summary_of_the_pairs_has_the_range_of_the_matrix(self, capsys):
-        r = nmi.mi(X, Y, pairwise=True, **GAUSSIAN)
-        r.summary()
-        values = r.dataframe['estimate_mean']
-        assert f'range {values.min():.4f} to {values.max():.4f} bits' in capsys.readouterr().out
-
-    def test_the_summary_of_a_transfer_entropy_has_its_terms(self, capsys):
-        r = quietly(nmi.transfer_entropy, source=X, target=Y, history_window=1, both_directions=True, **GAUSSIAN)
-        r.summary()
-        text = capsys.readouterr().out
-        for label, column in (('I(xy_past;y_future)', 'mi_both_pasts_target_future'),
-                              ('I(y_past;y_future)', 'mi_target_past_target_future'),
-                              ('I(yx_past;x_future)', 'mi_both_pasts_source_future'),
-                              ('I(x_past;x_future)', 'mi_source_past_source_future')):
-            assert f'{label}: {r.dataframe[column + "_mean"][0]:.4f} bits' in text
-
-    def test_the_settings_of_the_call_and_the_defaults(self):
-        settings = nmi.mi(X, Y, estimator=nmi.Estimator('ksg', n_neighbors=7), seed=3, show_progress=False).settings
-        assert settings['n_neighbors'] == 7 and settings['seed'] == 3 and settings['units'] == 'bits'
-
     def test_get_reads_a_value_by_its_name(self):
         r = quietly(CALLS['the permutation test'])
-        assert r.get('p_value') == r.dataframe['p_value'][0] and len(r.get('null_distribution')) == 5
-        assert r.get('no such value', default=7) == 7
+        assert r.get('p_value') == r.dataframe['p_value'][0] and r.get('estimate') == r.estimate
+        assert len(r.get('null_distribution')) == 5 and r.get('no such value', default=7) == 7
+        assert {'estimate', 'p_value', 'null_distribution', 'config_id'} <= set(r.keys())
+
+    @pytest.mark.parametrize('call, words', [
+        (lambda: nmi.mi(X, Y, pairwise=True, **GAUSSIAN),
+         lambda values: f"range {values['estimate_mean'].min():.4f} to {values['estimate_mean'].max():.4f} bits"),
+        (lambda: nmi.transfer_entropy(source=X, target=Y, history_window=1, both_directions=True, **GAUSSIAN),
+         lambda values: f"I(yx_past;x_future): {values['mi_both_pasts_source_future_mean'][0]:.4f} bits"),
+        (lambda: nmi.mi(X, Y, sweep_grid={'embedding_dim': [2, 4]}, **FAST), lambda values: 'Best by held-out MI'),
+        (lambda: nmi.dimensionality(X, Y, embedding_dims=[1, 2], reference_dim=3, n_restarts=1, **FAST),
+         lambda values: 'dimension')], ids=['pairs', 'both directions', 'a grid', 'a measurement'])
+    def test_the_summary_has_what_belongs_to_the_call(self, call, words, capsys):
+        r = quietly(call)
+        r.summary()
+        assert words(r.dataframe) in capsys.readouterr().out
 
     def test_a_repeat_that_measured_nothing_counts_as_a_zero(self):
         """The mean is over every repeat, and ``n_zero_repeats`` says how many of them gave 0."""
         x, y = np.random.default_rng(1).standard_normal((2, 200, 2))
         r = quietly(nmi.mi, x, y, n_repeats=4, **FAST)
         assert r.dataframe['n_zero_repeats'][0] == (r.repeats['estimate'] == 0).sum()
-
-    def test_the_summary_of_a_grid_names_the_best_configuration(self, capsys):
-        quietly(nmi.mi, X, Y, sweep_grid={'embedding_dim': [2, 4]}, **FAST).summary()
-        assert 'Best by held-out MI' in capsys.readouterr().out
 
 
 def test_saving_twice_keeps_both_files(tmp_path):

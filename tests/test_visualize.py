@@ -77,19 +77,14 @@ class TestTheFigureOfAResult:
 
 
 class TestTheOptionsOfAFigure:
-    RESULT = nmi.mi(X, Y, **KSG)
-
-    def test_an_axis_of_the_caller_is_used(self):
-        _, ax = plt.subplots()
-        assert self.RESULT.plot(ax=ax, title='A title', show=False) is ax and ax.get_title() == 'A title'
-
-    def test_a_figure_in_other_units(self):
-        nats = heights(self.RESULT.plot(units='nats', show=False))
-        assert nats == pytest.approx([self.RESULT.estimate * np.log(2)])
+    def test_an_axis_of_the_caller_and_other_units(self):
+        r, (_, ax) = nmi.mi(X, Y, **KSG), plt.subplots()
+        assert r.plot(ax=ax, title='A title', units='nats', show=False) is ax and ax.get_title() == 'A title'
+        assert heights(ax) == pytest.approx([r.estimate * np.log(2)])
 
     def test_an_unknown_option_is_refused(self):
         with pytest.raises(TypeError, match='figsize'):
-            self.RESULT.plot(figsiz=(3, 3), show=False)
+            nmi.mi(X, Y, **KSG).plot(figsiz=(3, 3), show=False)
 
     def test_one_configuration_of_a_grid(self):
         r = quietly(nmi.mi, X, Y, sweep_grid={'embedding_dim': [2, 4]}, **FAST)
@@ -116,21 +111,15 @@ class TestSeveralResultsInOneFigure:
                                  quietly(nmi.mi, X, Y, **CORRECTED)], show=False)
 
 
-@pytest.mark.parametrize('method', ['pca', 'none', 'tsne'])
-def test_the_embeddings_are_points(method):
+@pytest.mark.parametrize('method, n_components, color', [
+    ('pca', 2, np.arange(60.0)), ('none', 3, np.array(['left', 'right', 'up'] * 20)), ('tsne', 2, np.arange(60) % 3),
+    ('auto', 2, None)], ids=['pca', 'three axes', 'tsne', 'the default'])
+def test_the_embeddings_are_points(method, n_components, color):
     z = np.random.default_rng(0).standard_normal((60, 4))
-    ax = quietly(nmi.visualize.plot_embeddings, z, color=np.arange(60) % 3, reduction_method=method, show=False)
-    assert len(ax.collections[0].get_offsets()) == 60
-
-
-@pytest.mark.parametrize('color', [np.arange(60.0), np.array(['left', 'right', 'up'] * 20), None],
-                         ids=['numbers', 'words', 'no colour'])
-@pytest.mark.parametrize('n_components', [2, 3])
-def test_the_colours_of_the_embeddings(color, n_components):
-    z = np.random.default_rng(0).standard_normal((60, 4))
-    ax = quietly(nmi.visualize.plot_embeddings, z, color=color, n_components=n_components, show=False)
+    ax = quietly(nmi.visualize.plot_embeddings, z, color=color, reduction_method=method, n_components=n_components,
+                 show=False)
     assert sum(len(points.get_offsets()) for points in ax.collections) == 60
-    if isinstance(color, np.ndarray) and color.dtype.kind == 'U':
+    if n_components == 3:
         assert {text.get_text() for text in ax.get_legend().get_texts()} == {'left', 'right', 'up'}
 
 

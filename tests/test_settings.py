@@ -128,8 +128,3 @@ def test_the_classes_of_the_networks_have_the_defaults_of_the_settings():
 def test_the_record_of_a_call_has_the_value_of_every_setting():
     settings = quietly(nmi.mi, X, Y, **FAST).settings
     assert settings['hidden_dim'] == 16 and settings['learning_rate'] == BASE_PARAMS_SCHEMA['learning_rate']['default']
-
-
-def test_the_estimate_depends_on_the_seed():
-    values = {quietly(nmi.mi, X, Y, **{**FAST, 'seed': seed}).repeats['train_mi_raw'][0] for seed in (0, 1)}
-    assert len(values) == 2

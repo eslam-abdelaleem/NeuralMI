@@ -31,9 +31,8 @@ def test_the_value_is_the_difference_of_its_terms(name):
     assert measured == pytest.approx(row[terms[0]] - sum(row[term] for term in terms[1:]), abs=1e-6)
 
 
-@pytest.mark.parametrize('name', DIFFERENCES)
-def test_every_repeat_is_kept_and_the_result_averages_them(name):
-    r = quietly(DIFFERENCES[name][0], n_repeats=3, **FAST)
+def test_every_repeat_is_kept_and_the_result_averages_them():
+    r = quietly(DIFFERENCES['conditional_mi'][0], n_repeats=3, **FAST)
     measured = r.repeats.get('estimate_raw', r.repeats['estimate'])
     assert len(measured) == 3 and r.dataframe['estimate_std'][0] == pytest.approx(measured.std())
     assert r.dataframe.get('estimate_raw_mean', r.dataframe['estimate_mean'])[0] == pytest.approx(measured.mean())
@@ -57,27 +56,12 @@ def test_a_value_below_zero_is_reported_as_zero_with_the_measured_one_beside_it(
     assert r.repeats['estimate_raw'][0] < 0 == r.estimate and any('reported as 0' in text for text in texts)
 
 
-def test_interaction_information_keeps_its_sign():
-    r = quietly(nmi.interaction_information, X, Y, X + 0.1 * W, **GAUSSIAN)
-    assert r.estimate < -0.1
-
-
 def test_a_small_difference_of_large_terms_gives_a_warning():
     """The error of each term is a small part of the term and a large part of the difference."""
     r, texts = with_warnings(nmi.conditional_mi, X + 0.1 * W, Y, given=X, model=nmi.Model(hidden_dim=16),
                              training=nmi.Training(max_epochs=20), device='cpu', seed=0, show_progress=False)
     assert r.dataframe['error_amplification'][0] > 10
     assert any('error-amplification factor' in text for text in texts)
-
-
-def test_both_directions_of_transfer_entropy():
-    """The source drives the target one step later."""
-    source = np.random.default_rng(0).standard_normal((3000, 1))
-    target = np.r_[np.zeros((1, 1)), source[:-1]] + np.random.default_rng(1).standard_normal((3000, 1))
-    row = nmi.transfer_entropy(source=source, target=target, history_window=1, both_directions=True,
-                               **GAUSSIAN).dataframe.iloc[0]
-    assert row['estimate_mean'] == pytest.approx(0.5, abs=0.06) and row['estimate_reverse_mean'] < 0.02
-    assert row['directionality_index_mean'] > 0.9
 
 
 def test_a_signal_may_be_conditioned_on_labels():

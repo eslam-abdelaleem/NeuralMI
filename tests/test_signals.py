@@ -36,8 +36,7 @@ class TestARecord:
 class TestAMissingValue:
     """No value stands for a missing one, so the call stops and says where the value is."""
 
-    @pytest.mark.parametrize('value', [np.nan, np.inf, -np.inf])
-    @pytest.mark.parametrize('place', ['x', 'y', 'given'])
+    @pytest.mark.parametrize('place, value', [('x', np.nan), ('y', np.inf), ('given', -np.inf)])
     def test_in_each_signal(self, place, value):
         signals = dict(x=X, y=Y, given=np.random.default_rng(1).standard_normal((200, 2)))
         signals[place] = signals[place].copy()

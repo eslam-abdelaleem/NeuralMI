@@ -90,19 +90,10 @@ def test_a_caller_can_catch_the_errors_of_the_library_under_one_name():
     assert all(issubclass(error, ValueError) for error in about_the_data)
 
 
-SCRIPT = """\
-import numpy as np
-import neural_mi as nmi
-x = np.random.default_rng(0).normal(size=(200, 2))
-{guard}print(len(nmi.mi(x, x, n_repeats=2, n_workers=2, estimator=nmi.Estimator('ksg'), show_progress=False).repeats))
-"""
-
-
-@pytest.mark.parametrize('guard, runs', [('', False), ("if __name__ == '__main__': ", True)], ids=['without', 'with'])
-def test_a_script_with_several_workers_needs_the_guard(tmp_path, guard, runs):
+def test_a_script_with_several_workers_needs_the_guard(tmp_path):
     """A worker imports the script again, so a call outside the guard would run again in each worker."""
     path = tmp_path / 'script.py'
-    path.write_text(SCRIPT.format(guard=guard))
+    path.write_text("import numpy as np\nimport neural_mi as nmi\nx = np.random.default_rng(0).normal(size=(200, 2))\n"
+                    "nmi.mi(x, x, n_repeats=2, n_workers=2, estimator=nmi.Estimator('ksg'), show_progress=False)\n")
     done = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, timeout=300)
-    assert (done.returncode == 0) == runs and ('2' in done.stdout) == runs
-    assert runs or "if __name__ == '__main__':" in done.stderr
+    assert done.returncode != 0 and "if __name__ == '__main__':" in done.stderr

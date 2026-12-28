@@ -70,11 +70,6 @@ class TestInACall:
             plain = quietly(nmi.mi, x, y, **settings).estimate
             assert quietly(nmi.mi, x * [1e-13, 1.0], y, **settings).estimate == pytest.approx(plain, abs=0.01)
 
-    def test_the_copula_and_the_gaussian_estimator_ignore_a_monotone_change(self):
-        x, y = noisy_copy(n=2000)
-        call = dict(preprocessing=nmi.Preprocessing(channel_transform='copula'), **GAUSSIAN)
-        assert nmi.mi(np.exp(3 * x), y, **call).estimate == pytest.approx(nmi.mi(x, y, **call).estimate, abs=1e-6)
-
     def test_a_transform_of_the_caller(self):
         class Square(Transform):
             domain = 'channel'

@@ -15,32 +15,26 @@ SMALL = dict(device='cpu', seed=0, show_progress=False)
 
 
 class TestDimensionality:
-    @pytest.mark.parametrize('n_shared', [2, 3])
-    def test_the_number_of_shared_dimensions(self, n_shared):
-        """The six channels of each signal read ``n_shared`` independent latents. The dimension of the embedding that
-        reads all of the information is an upper bound of that number, and the participation ratio is close to it."""
+    def test_the_number_of_shared_dimensions(self):
+        """The six channels of each signal read three independent latents. The dimension of the embedding that reads
+        all of the information is an upper bound of that number, and the participation ratio is close to it."""
         rng = np.random.default_rng(0)
-        latent = rng.standard_normal((2000, n_shared))
-        x, y = (np.repeat(latent, 6 // n_shared, axis=1) + 0.5 * rng.standard_normal((2000, 6)) for _ in range(2))
+        latent = rng.standard_normal((2000, 3))
+        x, y = (np.repeat(latent, 2, axis=1) + 0.5 * rng.standard_normal((2000, 6)) for _ in range(2))
         details = quietly(nmi.dimensionality, x, y, embedding_dims=[1, 2, 3, 4, 5], reference_dim=8, n_restarts=1,
                           model=nmi.Model(hidden_dim=32, n_layers=1),
                           training=nmi.Training(max_epochs=20, learning_rate=3e-3, batch_size=64), **SMALL).details[0]
-        assert n_shared <= details['dimension_at_most'] <= n_shared + 1
-        assert details['participation_ratio_singular'] == pytest.approx(n_shared, abs=0.7)
+        assert details['dimension_at_most'] in (3, 4)
+        assert details['participation_ratio_singular'] == pytest.approx(3, abs=0.7)
 
-    def test_one_signal_is_split_into_two_halves(self):
-        x = np.random.default_rng(0).standard_normal((300, 4))
-        r = quietly(nmi.dimensionality, x, embedding_dims=[1, 2], reference_dim=4, n_restarts=1, n_channel_splits=2,
-                    **FAST)
-        assert sorted(r.dataframe['channel_split_id'].unique()) == [0, 1]
-        assert set(r.details[0]['dimension_at_most_per_split']) == {0, 1}
-
-    def test_the_number_of_random_halves(self):
-        """The call draws five divisions of the channels when it names no number, and no division twice."""
-        for n_channels, n_divisions in ((6, 5), (4, 3)):
-            x = np.random.default_rng(0).standard_normal((200, n_channels))
-            r = quietly(nmi.dimensionality, x, embedding_dims=[1], reference_dim=2, n_restarts=1, **FAST)
-            assert len(r.details[0]['dimension_at_most_per_split']) == n_divisions
+    @pytest.mark.parametrize('n_channels, settings, n_splits', [
+        (6, {}, 5), (4, {}, 3), (6, {'n_channel_splits': 2}, 2)], ids=['six channels', 'four channels', 'a number'])
+    def test_the_number_of_random_splits_of_one_signal(self, n_channels, settings, n_splits):
+        """The call draws five splits of the channels when it names no number, and no split twice. Four channels have
+        three splits into two halves."""
+        x = np.random.default_rng(0).standard_normal((200, n_channels))
+        r = quietly(nmi.dimensionality, x, embedding_dims=[1], reference_dim=2, n_restarts=1, **settings, **FAST)
+        assert len(r.details[0]['dimension_at_most_per_split']) == n_splits
 
     @pytest.mark.parametrize('method, x', [
         ('spatial', (300, 4)), ('lagged', (300, 4)), ('horizontal', (120, 1, 8, 8)), ('vertical', (120, 1, 8, 8)),
@@ -68,17 +62,6 @@ class TestDimensionality:
         for critic, warns in (('separable', True), ('hybrid', False)):
             _, texts = with_warnings(nmi.dimensionality, *noisy_copy(n=300), model=nmi.Model(critic=critic), **call)
             assert any('overstates the dimension' in text for text in texts) == warns
-
-    def test_the_caller_can_name_the_channels_of_one_side(self):
-        """Channel 3 repeats channel 0, and the other channels are noise."""
-        rng = np.random.default_rng(0)
-        x = rng.standard_normal((1000, 4))
-        x[:, 3] = x[:, 0] + 0.1 * rng.standard_normal(1000)
-        call = dict(embedding_dims=[4], reference_dim=5, n_restarts=1, model=nmi.Model(hidden_dim=16, n_layers=1),
-                    training=nmi.Training(max_epochs=15, batch_size=64, learning_rate=3e-3), **SMALL)
-        apart, together = (quietly(nmi.dimensionality, x, first_side_channels=side, **call).dataframe['estimate_mean']
-                           .max() for side in ([0, 1], [0, 3]))
-        assert apart > 1 and together < 0.1
 
 
 class TestTheReadingOfTheCurve:
@@ -130,14 +113,6 @@ class TestCodingPrecision:
         assert values[1] == pytest.approx(values[0], abs=0.02) and np.all(np.diff(values[1:]) < 0)
         assert 0.1 < r.details[0]['coding_precision'] <= 1.0
 
-    def test_a_value_of_zero_gets_noise_like_every_other_value(self):
-        """X is 0 or 1. Noise of the size 2 hides which one it is from the network, which learned the clean values."""
-        x = np.random.default_rng(0).integers(0, 2, (2000, 1)).astype(float)
-        r = quietly(nmi.coding_precision, x, x + 0.1 * self.Y, corruption_levels=[0, 2.0], corruption_method='noise',
-                    **self.TRAINED)
-        whole, hidden = r.dataframe['estimate_mean']
-        assert whole > 0.7 and hidden < 0.1
-
     def test_each_threshold_has_its_own_reading(self):
         r = quietly(nmi.coding_precision, self.X, self.Y, corruption_levels=[0, 0.1, 0.3, 1.0, 3.0],
                     threshold_fraction=[0.9, 0.5], **self.TRAINED)
@@ -145,7 +120,9 @@ class TestCodingPrecision:
         assert by_threshold[0.9]['coding_precision'] < by_threshold[0.5]['coding_precision']
 
     def test_the_two_ways_to_corrupt_a_signal(self):
+        """A value of 0 gets noise as well."""
         x = torch.randn(500, 1, 1, generator=torch.Generator().manual_seed(0))
+        x[::2] = 0
         rounded, noisy = (corrupt(x, 0.5, method) for method in ('rounding', 'noise'))
         torch.testing.assert_close(rounded, 0.5 * (torch.floor(x / 0.5) + 0.5))
         assert 0.2 < (noisy - x).abs().max() <= 0.25 + 1e-6 and len(noisy.unique()) == 500

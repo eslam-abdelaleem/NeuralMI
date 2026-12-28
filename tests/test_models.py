@@ -43,12 +43,6 @@ class TestTheEncoders:
         z.pow(2).sum().backward()
         assert z.shape == (12, 4) and all(p.grad is not None for p in encoder.parameters() if p.requires_grad)
 
-    @pytest.mark.parametrize('name', [n for n in ENCODERS if n != 'cnn2d'])
-    def test_each_runs_in_a_call(self, name):
-        x, y = noisy_copy(n=600)
-        settings = {**FAST, 'model': nmi.Model(encoder=name, embedding_dim=4, hidden_dim=16, n_layers=1)}
-        assert np.isfinite(quietly(nmi.mi, x, y, window_size=4, **settings).estimate)
-
     def test_an_encoder_of_images_reads_images_alone(self):
         images = np.random.default_rng(0).standard_normal((200, 1, 8, 8))
         settings = {**FAST, 'model': nmi.Model(encoder='cnn2d', embedding_dim=4, hidden_dim=16, n_layers=1)}
@@ -109,11 +103,6 @@ class TestTheCritics:
         critic = critic_of(use_variational=True)
         assert critic(rows_for('mlp'), rows_for('mlp'))[1].item() > 0
 
-    def test_an_image_or_a_window_of_any_scale_enters_at_unit_scale(self):
-        x, y = noisy_copy(n=500)
-        plain, scaled = (quietly(nmi.mi, a, y, **FAST).estimate for a in (x, 1e4 * x + 100))
-        assert scaled == pytest.approx(plain, abs=0.01)
-
 
 class TestTheDecoders:
     @pytest.mark.parametrize('name', ENCODERS)
@@ -129,9 +118,9 @@ class TestTheDecoders:
 
 
 class OwnEncoder(BaseEncoder):
-    """An encoder of a caller."""
+    """An encoder of a caller. A call gives it the sizes that it names."""
 
-    def __init__(self, input_dim, hidden_dim, embedding_dim, n_layers):
+    def __init__(self, input_dim, embedding_dim):
         super().__init__()
         self.layer = nn.Linear(input_dim, embedding_dim)
 
@@ -157,6 +146,17 @@ class TestTheNetworksOfTheCaller:
         call = {**FAST, 'model': model, 'training': nmi.Training(max_epochs=20, learning_rate=5e-3)}
         r = quietly(nmi.mi, *noisy_copy(n=400, noise=0.3), n_repeats=2, **call)
         assert r.repeats['estimate'].nunique() == 2 and np.isfinite(r.repeats['estimate']).all()
+
+    def test_an_encoder_gets_the_sizes_that_it_names(self):
+        """Another size gives a warning. An argument that is no size of the call stops it."""
+        class NeedsADepth(OwnEncoder):
+            def __init__(self, input_dim, depth):
+                super().__init__(input_dim, 4)
+        x, y = noisy_copy(n=300)
+        _, texts = with_warnings(nmi.mi, x, y, **{**FAST, 'model': nmi.Model(custom_encoder=OwnEncoder, hidden_dim=16)})
+        assert any('takes no `hidden_dim`' in text for text in texts)
+        with pytest.raises(TypeError, match="requires 'depth'"):
+            nmi.mi(x, y, **{**FAST, 'model': nmi.Model(custom_encoder=NeedsADepth)})
 
     def test_a_network_that_is_built_already_is_refused(self):
         """Two trainings would train one network."""
@@ -199,50 +199,6 @@ class TestTheSettingsOfTheNetworks:
                      'freeze_encoder_y'}
         named = {name for _, changes in self.CHANGES for name in changes}
         assert named | elsewhere == {field.name for field in dataclasses.fields(nmi.Model)}
-
-
-def test_a_setting_that_no_network_of_the_call_reads_gives_a_warning():
-    _, texts = with_warnings(nmi.mi, *noisy_copy(n=300), **{**FAST, 'model': nmi.Model(encoder='mlp', kernel_size=5)})
-    assert any('kernel_size' in text for text in texts)
-
-
-class SizesOnly(BaseEncoder):
-    """A custom encoder that takes the input size and the width of its embedding."""
-
-    def __init__(self, input_dim, embedding_dim):
-        super().__init__()
-        self.net = nn.Linear(input_dim, embedding_dim)
-
-    def forward(self, x):
-        return self.net(x.flatten(1))
-
-
-class FixedWidth(SizesOnly):
-    def __init__(self, input_dim):
-        super().__init__(input_dim, 4)
-
-
-class NeedsADepth(SizesOnly):
-    def __init__(self, input_dim, depth):
-        super().__init__(input_dim, 4)
-
-
-def test_a_custom_encoder_receives_the_sizes_that_it_takes():
-    x, y = noisy_copy(n=300)
-
-    def call(cls, function=nmi.mi, **settings):
-        signals = dict(given=y[::-1].copy()) if function is nmi.conditional_mi else {}
-        return with_warnings(function, x, y, **signals, **{**FAST, 'model': nmi.Model(custom_encoder=cls, **settings)})
-
-    for function in (nmi.mi, nmi.conditional_mi):
-        result, texts = call(SizesOnly, function, critic='hybrid', embedding_dim=4, hidden_dim=16)
-        assert np.isfinite(result.estimate) and not [text for text in texts if 'have no effect' in text]
-        assert np.isfinite(call(FixedWidth, function, critic='hybrid', embedding_dim=4)[0].estimate)
-    _, texts = call(SizesOnly, critic='separable', hidden_dim=16, n_layers=3)
-    assert any('Model(hidden_dim=...) (Model(custom_encoder=SizesOnly) takes no `hidden_dim`)' in t for t in texts)
-    assert any('takes no `n_layers`' in text for text in texts)
-    with pytest.raises(TypeError, match=r"Model\(custom_encoder=NeedsADepth\) requires 'depth'"):
-        call(NeedsADepth)
 
 
 def test_spikes_of_two_neurons_reach_the_encoder_as_one_row():

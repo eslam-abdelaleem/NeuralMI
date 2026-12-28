@@ -61,9 +61,3 @@ class TestTheNull:
 def test_too_few_trials_for_the_usual_level_give_a_warning():
     _, texts = with_warnings(nmi.mi, *noisy_copy(n=300), permutation=nmi.Permutation(n_permutations=5), **GAUSSIAN)
     assert any('n_permutations' in text for text in texts)
-
-
-@pytest.mark.parametrize('function', [nmi.dimensionality, nmi.coding_precision])
-def test_the_measurements_have_no_permutation_test(function):
-    with pytest.raises(TypeError, match='permutation'):
-        function(*noisy_copy(), permutation=True)

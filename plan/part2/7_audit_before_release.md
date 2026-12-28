@@ -1,6 +1,6 @@
 # Part 2: the audit before the release
 
-**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-126 of the part "The fixes" fix the entries that they name. Two parts follow the fixes. "The cleaning step of 28 Dec 2026" describes the small test suite. "The final test of 28 Dec 2026" describes the test of ten agents after it and has the steps F-127 to F-139. The step F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of an earlier round. It is done as well. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The steps F-127 to F-139 added the entries R285 to R328. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
+**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-126 of the part "The fixes" fix the entries that they name. Three parts follow the fixes. "The cleaning step of 28 Dec 2026" describes the small test suite. "The final test of 28 Dec 2026" describes the test of ten agents after it and has the steps F-127 to F-139. "The second look at the test suite of 28 Dec 2026" describes the tests that went after it. The step F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of an earlier round. It is done as well. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The steps F-127 to F-139 added the entries R285 to R328. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
 
 The audit applies the written rules, as `CLAUDE.md` asks ("An audit or a review applies the written rules"). A finding quotes the rule that it rests on. The scripts and the outputs of the audit are in the scratch folder `/private/tmp/claude-505/s/376931306150/scratchpad/audit/`. That folder does not survive a restart of the machine, so this file holds every result. The scripts with the calls of the audit are copied to `established/audit_before_release_probes/`.
 
@@ -4472,3 +4472,56 @@ The calls of `established/rules_as_checks.py` and of `established/wider_record_o
 ### The finding of the step F-139
 
 R328. *No warning comes when the mean of a signal is far enough from zero to raise the value of the Gaussian estimator.* The limit was 100,000 standard deviations for every estimator.
+
+## The second look at the test suite of 28 Dec 2026
+
+The owner asked for this step with "before pushing again, audit the test suite again, see if we bloated it without need as we did earlier and if there's any pruning possible". The same message has the answer that led to the step F-139. The suite had grown since the cleaning step. The steps F-125 to F-138 had added tests. Most of these tests checked one repaired case. The suite is smaller after this step than it was after the cleaning step. It runs as many lines of the library as before and catches the same faults.
+
+| | after the cleaning step (`7bb759d`) | after the step F-138 (`baf54f6`) | after this step |
+|---|---|---|---|
+| test functions | 340 | 357 | 313 |
+| tests that run, because a function can run on several inputs | 642 | 683 | 608 |
+| lines | 3215 | 3434 | 3131 |
+| time of the suite on twelve cores | not compared | 45 s | 37 s |
+| time of all tests together | not measured | 263 s | 217 s |
+| lines of the library that run inside a test | not measured | 10268 | 10271 |
+| faults that the suite catches, of 240 | not measured | 113 | 113 |
+
+The time of all tests together and the lines come from a run with the coverage tool.
+
+### How the session judged a test
+
+1. The session recorded the lines of the library that each test runs. 202 of the 357 test functions ran no line that no other test runs.
+2. The session put 240 faults into copies of the library. Each copy had one operator, one condition or one number changed at a random place of the core. The run recorded the tests that fail on each copy, up to 20 of them.
+3. The session then read the tests. A test went when another test checks the same rule.
+
+### What went
+
+- *A test that repeats another one.* The test of the decoders runs each encoder in a call, so the test that ran each encoder in a call is gone. The tests with known answers run each estimator, so the test that ran each estimator by its name is gone.
+- *Several tests of one rule.* They became one or two tests with several inputs. Equal numbers of rows had five tests in two files and have two tests. The value of the Gaussian estimator, the changes of an augmentation and the summary of a result had four tests each and have one.
+- *Several inputs that the code treats in the same way.* A missing value had nine cases, for three signals and three values. It has three.
+- *A repaired case whose rule another test checks.* One example is the lag that a result records, in four forms of a call.
+- *A slow test.* The colours of the embeddings took 31 s in six cases, because each case computed a map with the default method. The cases are part of a test with four methods.
+
+The tests of the pages, of the release and of the generators stay as they are.
+
+### What the faults showed
+
+Only removed or changed tests had caught 23 of the 113 faults. The shortened suite caught 21 of them. Two changes of existing tests catch the other two. The test of `result.get` compares the estimate again. The test of the chunks of a recording reads spikes beside a continuous signal. No test of the small suite had cut a recording of spikes into the chunks of the rigorous correction. At the end the session ran the final suite on each of the 113 copies. It fails on every one.
+
+28 of the other faults are on a line that no test runs. On 99 copies the changed line runs and no test fails. The session read the code at these 99 places. Most of the faults move a limit by one value, change a message or a progress bar, or change nothing that a usual call returns. The others change a case that no test has, such as a spike exactly at the end of a recording.
+
+`reference/TESTING.md` tells a contributor to look first for a test that can take a new case as one more input.
+
+### The checks after this step
+
+| Check | Result |
+|---|---|
+| The test suite on Python 3.13 | 608 passed |
+| The same suite on Python 3.12 | 607 passed and one was skipped, because this installation has no torchvision |
+| Eleven of its files on Python 3.11 | 363 passed |
+| The documentation site | It builds without a warning |
+| The examples of `README.md`, `reference/ANATOMY.md` and `reference/USING.md` | They print the same lines as after the step F-125, apart from the seconds |
+| `established/networks_against_exact_values.py` | Its 26 estimates are the same as after the step F-125 |
+| `established/rows_of_every_path.py` | It prints the same lines as in the checks after the final test |
+| `established/traces_of_the_development.py` | It finds no trace |

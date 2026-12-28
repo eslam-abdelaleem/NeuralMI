@@ -44,7 +44,7 @@ GitHub runs the tests on Python 3.11, 3.12 and 3.13 with the latest release of e
 | `test_measurements.py` | `dimensionality()` and `coding_precision()` |
 | `test_rigorous.py` | the correction for the number of samples: the chunks, the line and its checks |
 | `test_permutation.py` | the permutation test: the p-value and what the null keeps |
-| `test_sweeps.py` | several values of a setting, several repeats, pairs of channels and lags |
+| `test_sweeps.py` | several values of a setting, several repeats, pairs of channels and equal numbers of rows |
 
 ### Data
 
@@ -92,6 +92,7 @@ GitHub runs the tests on Python 3.11, 3.12 and 3.13 with the latest release of e
 
 ## Adding a test
 
+- Look first for a test that can take the new case as one more value of its parameters. The suite stays small when each rule of the library has one test. A repaired fault gets a test of its own only when no test checks the rule that it broke.
 - Test what a user sees. Call a public function on small data and check its value, its table or its message.
 - Give the data an answer that is known without the library: an exact value of a generator, a ramp whose samples name themselves, or a second call that must agree.
 - Use `FAST`, `KSG` or `GAUSSIAN` of `tests/helpers.py` for the settings. A test of an estimate by a network needs a longer training than `FAST`. Keep such tests few.

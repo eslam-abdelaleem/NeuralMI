@@ -13,7 +13,7 @@ from neural_mi.analysis.ladder import fit_ladder
 from neural_mi.data import create_dataset
 from neural_mi.defaults import rigorous_settings
 from neural_mi.exceptions import InsufficientDataError
-from tests.helpers import FAST, GAUSSIAN, KSG, noisy_copy, quietly, with_warnings
+from tests.helpers import FAST, GAUSSIAN, KSG, noisy_copy, quietly, spike_trains, with_warnings
 
 
 def ladder(values, noise=0.0, seed=0):
@@ -72,13 +72,16 @@ class TestInACall:
         rows = r.details[0]['trainings'].groupby('n_chunks')['train_eval_rows']
         assert rows.size().to_dict() == {1: 1, 2: 2, 3: 3, 4: 4} and set(rows.sum()) == {1200}
 
-    def test_a_chunk_of_a_recording_is_one_stretch_of_time(self):
-        """The windows of a chunk are windows of the whole recording."""
-        plan = create_dataset(np.arange(1000.0)[:, None], window_size=10).plan
-        whole = plan.rows()['windows']['x']
-        parts = [plan.cut(np.arange(len(plan) // 2)), plan.cut(np.arange(len(plan) // 2, len(plan)))]
-        joined = np.concatenate([np.asarray(part.rows()['windows']['x']) for part in parts])
-        np.testing.assert_array_equal(joined, np.asarray(whole))
+    @pytest.mark.parametrize('others', [
+        [], [nmi.Spikes([np.arange(100.0), *spike_trains(duration=99.0)], bin_size=0.5)]],
+        ids=['one signal', 'spikes beside it'])
+    def test_the_windows_of_the_chunks_are_the_windows_of_the_recording(self, others):
+        """The first neuron fires at the start of each window."""
+        plan = create_dataset(nmi.Continuous(np.arange(1000.0), sample_rate=10.0), *others, window_size=1.0).plan
+        parts = [plan.cut(rows) for rows in np.array_split(np.arange(len(plan)), 3)]
+        for name, whole in plan.rows()['windows'].items():
+            joined = np.concatenate([np.asarray(part.rows()['windows'][name]) for part in parts])
+            np.testing.assert_array_equal(joined, np.asarray(whole))
 
     @pytest.mark.parametrize('settings, chunks', [({'window_size': 2}, 'blocked'), ({}, 'random')],
                              ids=['a recording', 'rows of the caller'])
