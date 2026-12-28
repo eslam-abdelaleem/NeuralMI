@@ -98,7 +98,44 @@ def test_empty_value_follows_each_sides_processor():
     for streams in ({'x': x, 'y': Stream(np.zeros((5, 1)))}, {'x': x}):
         call = SimpleNamespace(x_stream=lambda: x, streams=streams)
         assert precision_module.side_padding(call)['empty_values'] == (-1.0, -1.0)
-    assert empty(resolve_stream(np.zeros((5, 1)), None, 'continuous', {'window_size': 1.0})) == 0.0
+    # A label that a window does not contain has a zero in its column.
+    assert empty(resolve_stream(np.array([0, 1, 1, 0, 1]), None, 'categorical', {'window_size': 1.0})) == 0.0
+    # In a continuous signal and in an array a value of 0 is a measurement like every other value.
+    assert empty(resolve_stream(np.zeros((5, 1)), None, 'continuous', {'window_size': 1.0})) is None
+    assert empty(Stream(np.zeros((5, 1)))) is None
+
+
+@pytest.mark.parametrize('method', ['rounding', 'noise'])
+@pytest.mark.parametrize('form', ['rows', 'array', 'record'])
+def test_a_value_of_zero_of_a_continuous_signal_is_corrupted(monkeypatch, method, form):
+    """A speed of 0 is a measurement, so the function corrupts it as it corrupts every other value. The curve
+    therefore changes little when a very small number is added to the signal."""
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    latent = rng.normal(size=(600, 1))
+    x = np.maximum(latent + 0.2 * rng.normal(size=(600, 1)), 0)
+    y = latent + 0.2 * rng.normal(size=(600, 1))
+    read, window = {'rows': (lambda a: a, {}), 'array': (lambda a: a, {'window_size': 1}),
+                    'record': (lambda a: nmi.Continuous(a, sample_rate=10.0), {'window_size': 0.1})}[form]
+    corrupted = []
+
+    def spy(data, tau, *args, **kwargs):
+        out = corrupt(data, tau, *args, **kwargs)
+        if tau > 0:
+            corrupted.append((data.detach().clone(), out.detach().clone()))
+        return out
+
+    monkeypatch.setattr(precision_module, 'corrupt', spy)
+    curves = [nmi.coding_precision(read(signal), read(y), corruption_levels=[0.5, 1.0], corruption_method=method,
+                                   n_noise_draws=2, model=nmi.Model(embedding_dim=4, hidden_dim=16, n_layers=1),
+                                   training=nmi.Training(max_epochs=30, batch_size=64, learning_rate=5e-3),
+                                   show_progress=False, seed=0, device='cpu', **window).dataframe['estimate_mean']
+              for signal in (x, x + 1e-6)]
+    for before, after in corrupted:
+        assert not torch.any(after == before)
+    assert (corrupted[0][0] == 0).float().mean() > 0.4
+    assert curves[0][0] > 0.5
+    np.testing.assert_allclose(curves[0], curves[1], atol=0.01)
 
 
 def test_coding_precision_never_corrupts_unused_spike_slots(monkeypatch):

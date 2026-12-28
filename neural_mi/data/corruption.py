@@ -11,7 +11,7 @@ import torch
 METHODS = ('rounding', 'noise')
 
 
-def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: float = 0.0,
+def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: Optional[float] = None,
             generator: Optional[torch.Generator] = None, offset: float = 0.0) -> torch.Tensor:
     """Degrade the entries of `data` that hold a value, at resolution `tau`.
 
@@ -20,11 +20,12 @@ def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: float = 0.
     independent draw from :math:`U(-\\tau/2, \\tau/2)` to every held value.
 
     An entry equal to `empty_value` is read as no measurement. An unused
-    spike-time slot and an empty bin have that value. A continuous sample can
-    have it as well. Such an entry is left as it is, so corruption never creates
-    activity where none was recorded. Bin centres lie :math:`\\tau/2` away from every multiple of
-    :math:`\\tau`, so rounding never moves a held value onto an empty value of
-    zero either, and the number of spikes stays the same.
+    spike-time slot and an empty bin have that value. Such an entry is left as
+    it is, so corruption never creates activity where none was recorded. Bin
+    centres lie :math:`\\tau/2` away from every multiple of :math:`\\tau`, so
+    rounding never moves a held value onto an empty value of zero either, and
+    the number of spikes stays the same. A value of 0 of a continuous signal is a
+    measurement like every other value, so such a signal has no `empty_value`.
 
     Parameters
     ----------
@@ -36,7 +37,8 @@ def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: float = 0.
         How to degrade. ``coding_precision()`` refuses any other method before
         it calls this function.
     empty_value : float, optional
-        The value of an entry that holds no measurement. Defaults to 0.
+        The value of an entry that holds no measurement. Without one every
+        entry is a measurement.
     generator : torch.Generator, optional
         A CPU generator the noise is drawn from. Without one it comes from
         PyTorch's global state, which a training task seeds.
@@ -60,4 +62,5 @@ def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: float = 0.
         draw = (torch.rand(data.shape, generator=generator).to(device=data.device, dtype=data.dtype)
                 if generator is not None else torch.rand_like(data))
         degraded = measured + (draw - 0.5) * tau
-    return torch.where(data != empty_value, degraded + offset, data)
+    degraded = degraded + offset
+    return degraded if empty_value is None else torch.where(data != empty_value, degraded, data)

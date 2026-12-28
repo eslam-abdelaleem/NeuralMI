@@ -323,6 +323,6 @@ The arguments of `nmi.coding_precision(x, y, ...)` that are its own. The functio
 |--|--|----|
 | `corruption_levels` | required | The corruption levels $\tau$ to evaluate. |
 | `corrupted_signal` | `'x'` | Which signal is corrupted: `'x'`, `'y'` or `'both'`. |
-| `corruption_method` | `'rounding'` | `'rounding'` (move each value to the centre of its bin of width $\tau$) or `'noise'` (add uniform jitter on $[-\tau/2, \tau/2]$). Either way, entries that contain no measurement, such as unused spike-time slots, stay as they are. |
+| `corruption_method` | `'rounding'` | `'rounding'` (move each value to the centre of its bin of width $\tau$) or `'noise'` (add uniform jitter on $[-\tau/2, \tau/2]$). Either way, entries that contain no measurement, such as unused spike-time slots, stay as they are. A value of 0 of a continuous signal is a measurement like every other value. |
 | `n_noise_draws` | `50` | Noise draws per $\tau$ under `'noise'`. |
 | `threshold_fraction` | `0.9` | The coding precision is the smallest $\tau$ at which MI falls below this fraction of the baseline. A list gives one threshold per value. |

@@ -29,14 +29,16 @@ import warnings
 from neural_mi.messages import logger, user_stacklevel
 
 
-def _empty_value(stream) -> float:
+def _empty_value(stream) -> Optional[float]:
     """The value of an entry that holds no measurement in the windows of the record ``stream``
-    (:class:`neural_mi.data.plan.Stream`).
+    (:class:`neural_mi.data.plan.Stream`), or None for a stream whose every entry is a measurement.
 
-    Spike times are windowed into fixed slots padded with ``padding_value``.
-    Every other representation (binned spikes, continuous samples,
-    unwindowed arrays) marks an empty entry with zero.
+    Spike times are windowed into fixed slots padded with ``padding_value``. Binned spikes and labels mark an empty
+    entry with zero. Every value of a continuous signal is a measurement. An array without a record is a continuous
+    signal.
     """
+    if stream.processor in (None, 'continuous'):
+        return None
     if stream.processor == 'spike' and stream.params.get('bin_size') is None:
         return float(processor_setting('spike', stream.params, 'padding_value'))
     return 0.0
@@ -51,7 +53,7 @@ def _pad(stream, window: Optional[float]) -> float:
     return float(processor_setting('spike', stream.params, 'start_pad_fraction') or 0.0) * float(window or 0.0)
 
 
-def side_padding(call) -> Dict[str, Tuple[float, float]]:
+def side_padding(call) -> Dict[str, Tuple[Optional[float], Optional[float]]]:
     """The value of an empty entry and the pad of the spike times of X and of Y, read from the records of the call
     (``Call.streams``). Y reads X's record where the call has no Y, and its empty value with X's record when it has
     no processor of its own."""
@@ -64,7 +66,8 @@ def side_padding(call) -> Dict[str, Tuple[float, float]]:
 def run_precision_analysis(
     plan: RowPlan, settings: Dict[str, Any], *,
     corruption_levels: List[float], corrupted_signal: str, corruption_method: str, n_noise_draws: int,
-    threshold_fraction: Union[float, List[float]], empty_values: Tuple[float, float], pads: Tuple[float, float],
+    threshold_fraction: Union[float, List[float]], empty_values: Tuple[Optional[float], Optional[float]],
+    pads: Tuple[float, float],
 ) -> Dict[str, Any]:
     """The MI of one trained network at each corruption level, and the level of spike-timing precision.
 
@@ -176,8 +179,8 @@ def run_precision_analysis(
     # Force 0.0 into the grid to log the exact baseline
     sorted_tau = sorted(list(set([0.0] + corruption_levels)))
 
-    # Entries that count as no measurement (unused spike-time slots, empty bins,
-    # values of exactly 0) are never corrupted, so neither method invents activity.
+    # Entries that count as no measurement (unused spike-time slots and empty bins)
+    # are never corrupted, so neither method invents activity.
     (empty_x, empty_y), (pad_x, pad_y) = empty_values, pads
     noise = corruption_method == 'noise'
     # The noise comes from the call's seed (neural_mi/seeds.py), not from

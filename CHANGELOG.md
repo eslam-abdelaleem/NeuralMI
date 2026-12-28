@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `coding_precision` corrupts every value of a continuous signal (F-113)
+
+- The step repairs R9. The owner answered the point on 28 Dec 2026.
+- A value of exactly 0 of a continuous signal is a measurement, so the function corrupts it as it corrupts every other value. Before the step it left such a value as it was. The curve of a signal with zeros falls at a finer level after the step.
+- An array without a record is a continuous signal. The unused slots of spike windows that a call receives as an array are therefore corrupted as well. `nmi.Spikes(...)` with a `window_size` keeps them.
+- Unused slots of spike times, empty bins and the columns of labels keep their rule.
+
 ### Changed: The labels of a categorical signal are numbered in sorted order, whatever their type (F-112)
 
 - The step repairs R242 and R279. The owner decided on 27 Dec 2026 how integer labels are read.

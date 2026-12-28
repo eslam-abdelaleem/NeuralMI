@@ -3253,3 +3253,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-110 The permutation test runs on the pairs of the channels of one recording
 - [x] F-111 All pairs of channels share one clock, and a pair keeps the windows of its own spike trains
 - [x] F-112 The labels of a categorical signal are numbered in sorted order, whatever their type
+- [x] F-113 `coding_precision` corrupts every value of a continuous signal
