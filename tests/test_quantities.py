@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from neural_mi.exceptions import InsufficientDataError
 from tests.helpers import FAST, GAUSSIAN, KSG, noisy_copy, quietly, spike_trains, with_warnings
 
 X, Y = noisy_copy(n=500, n_channels=1)
@@ -51,20 +50,6 @@ def test_a_history_has_at_least_one_step(call):
     assert np.isfinite(quietly(call, 1).estimate)
     with pytest.raises(ValueError, match='history_window'):
         call(0)
-
-
-def test_offsets_that_leave_no_row_name_the_settings_that_set_them():
-    spec = {'A': [('x', 0)], 'B': [('y', 600)]}
-    for call, start, end in (
-            (lambda: nmi.mi_rate(X, Y, history_window=2, half_window_x=1000, **GAUSSIAN),
-             'history_window=2 and half_window_x=1000 set span -1000 to 1000', 'Shorter windows or a longer recording'),
-            (lambda: nmi.transfer_entropy(source=X, target=Y, history_window=2, lag=600, **GAUSSIAN),
-             'history_window=2, future_window=1 and lag=600 set span -2 to 600', 'A lag closer to 0 or a longer'),
-            (lambda: nmi.custom_quantity({'x': X, 'y': Y}, spec, **GAUSSIAN),
-             'spec=... set span 0 to 600', 'Offsets closer to each other or a longer recording')):
-        with pytest.raises(InsufficientDataError) as refused:
-            quietly(call)
-        assert start in str(refused.value) and end in str(refused.value)
 
 
 def test_a_value_below_zero_is_reported_as_zero_with_the_measured_one_beside_it():

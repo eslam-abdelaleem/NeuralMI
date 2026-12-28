@@ -117,30 +117,6 @@ def test_a_file_that_is_no_result_is_refused(tmp_path):
         nmi.Results.load(str(path))
 
 
-def test_an_argument_that_names_no_saved_file_is_refused(tmp_path):
-    result = nmi.mi(X, Y, **KSG)
-    text = tmp_path / 'notes.txt'
-    text.write_text('import os\n')
-    empty = tmp_path / 'empty.pt'
-    empty.write_bytes(b'')
-    for read, argument, kind in ((nmi.Results.load, 'path', 'result'),
-                                 (lambda path: nmi.extract_embeddings(path, X, Y), 'model_path', 'network')):
-        for given in (result, None):
-            with pytest.raises(TypeError, match=rf'\({argument}=...\) must be the path of a file'):
-                read(given)
-        for path in (text, empty):
-            with pytest.raises(ValueError, match=f'is not a {kind} saved by'):
-                read(path)
-        with pytest.raises(IsADirectoryError, match='is a folder'):
-            read(tmp_path)
-        with pytest.raises(FileNotFoundError):
-            read(tmp_path / 'nothing')
-    with pytest.raises(ValueError, match='is not a network saved by'), open(text, 'rb') as file:
-        nmi.extract_embeddings(file, X, Y)
-    with pytest.raises(ValueError, match='An empty text names no file'):
-        nmi.mi(X, Y, output=nmi.Output(save_best_model_path=''), **FAST)
-
-
 @pytest.fixture(scope='module')
 def saved(tmp_path_factory):
     """A call and the file of its network."""

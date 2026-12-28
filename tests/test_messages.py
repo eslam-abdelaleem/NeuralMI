@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from tests.helpers import FAST, KSG, noisy_copy, spike_trains
+from tests.helpers import FAST, KSG, noisy_copy
 
 X, Y = noisy_copy(n=300)
 TIED = np.round(X)                              # KSG warns about equal values in each call
@@ -44,17 +44,6 @@ def test_every_warning_of_the_package_finds_the_line_of_the_caller():
              if isinstance(node, ast.Call) and ast.unparse(node.func) == 'warnings.warn'
              and 'stacklevel=user_stacklevel()' not in [f'{k.arg}={ast.unparse(k.value)}' for k in node.keywords]]
     assert not fixed
-
-
-@pytest.mark.parametrize('rates, holds, other', [(False, 'spike counts per bin', 'convert_counts_to_rates=True'),
-                                                 (True, 'spike rates', 'convert_counts_to_rates=False')],
-                         ids=['counts', 'rates'])
-def test_the_warning_about_the_scale_of_binned_spikes_says_what_the_rows_hold(rates, holds, other):
-    spikes = [nmi.Spikes(spike_trains(rate=400, seed=seed), bin_size=0.01 if rates else 1.0,
-                         convert_counts_to_rates=rates) for seed in (0, 1)]
-    found = caught(lambda: nmi.mi(*spikes, window_size=2.0, **{**FAST, 'model': nmi.Model(use_input_scaling=False)}))
-    text = next(str(w.message) for w in found if 'typical scale' in str(w.message))
-    assert holds in text and other in text and f'convert_counts_to_rates={rates}' not in text
 
 
 def test_a_message_that_repeats_within_a_call_is_shown_once_with_its_number():

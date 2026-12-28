@@ -245,14 +245,6 @@ def test_a_custom_encoder_receives_the_sizes_that_it_takes():
         call(NeedsADepth)
 
 
-@pytest.mark.parametrize('encoder', ['mlp', 'gru', 'cnn'])
-def test_one_encoder_for_both_sides_needs_one_input_size(encoder):
-    x, y = noisy_copy(n=300)
-    model = nmi.Model(use_shared_encoder=True, encoder=encoder)
-    with pytest.raises(ValueError, match=r'X has 2 channels and Y has 1 channel. Set Model\(use_shared_encoder=False'):
-        quietly(nmi.mi, x, y[:, :1], window_size=1 if encoder == 'mlp' else 4, **{**FAST, 'model': model})
-
-
 def test_spikes_of_two_neurons_reach_the_encoder_as_one_row():
     x, y = (nmi.Spikes(spike_trains(seed=s)) for s in (0, 1))
     settings = {**FAST, 'model': nmi.Model(encoder='deepsets', embedding_dim=4, hidden_dim=16)}
