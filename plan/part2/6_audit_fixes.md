@@ -3299,3 +3299,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-136 The page says exactly which starts read the first sample of a stretch
 - [x] F-137 A warning calls a training MI overfitting only when it is above 0
 - [x] F-138 The default ridge of the Gaussian estimator is 1e-12
+- [x] F-139 The Gaussian estimator warns when the mean of a channel is far from zero

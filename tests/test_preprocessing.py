@@ -115,14 +115,21 @@ class TestInACall:
 class TestTheDataCheck:
     @pytest.mark.parametrize('change, words', [
         (lambda x: np.c_[x, np.full(len(x), 2.0)], r'constant channel\(s\) \[2\]'),
-        (lambda x: x * [1.0, 1e5], 'warn_scale_spread_above'),
-        (lambda x: x + [1e7, 0.0], 'standard deviations from zero'),
-        (lambda x: np.r_[x[:-5], 1e4 * x[-5:]], 'copula')],
-        ids=['constant', 'two units', 'far from zero', 'heavy tail'])
+        (lambda x: x * [1.0, 1e5], 'warn_scale_spread_above'), (lambda x: np.r_[x[:-5], 1e4 * x[-5:]], 'copula')],
+        ids=['constant', 'two units', 'heavy tail'])
     def test_it_warns_about_a_channel_that_changes_how_a_result_reads(self, change, words):
         x, y = noisy_copy(n=1000)
         _, texts = with_warnings(nmi.mi, change(x), y, **FAST)
         assert any(re.search(words, text) for text in texts), texts
+
+    @pytest.mark.parametrize('settings, limit', [(GAUSSIAN, 30), (KSG, 1e5)], ids=['gaussian', 'ksg'])
+    def test_it_warns_about_a_mean_far_from_zero(self, settings, limit):
+        """The Gaussian estimator reads small differences between channels. The rounding of a call to 32 bits reaches
+        them at a smaller mean."""
+        x, y = noisy_copy(n=1000)
+        said = [any('standard deviations from zero' in text for text in with_warnings(
+            nmi.mi, x / x.std(axis=0) + mean, y, **settings)[1]) for mean in (0.9 * limit, 1.1 * limit)]
+        assert said == [False, True]
 
     @pytest.mark.parametrize('call', [
         lambda x, y: nmi.mi(x, y, **FAST), lambda x, y: nmi.mi(x, y, window_size=2, **FAST),

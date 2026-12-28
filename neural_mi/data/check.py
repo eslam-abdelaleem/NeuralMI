@@ -15,7 +15,7 @@ import torch
 
 from neural_mi.config import SIGNALS
 from neural_mi.data.arrays import as_array, not_finite, not_finite_text, refuse_not_finite
-from neural_mi.defaults import CHECK_SETTINGS, setting
+from neural_mi.defaults import CHECK_SETTINGS, OFFSET_LIMITS, setting
 from neural_mi.messages import logger, signal_name, streams_of_each_signal, user_stacklevel
 from neural_mi.data.processors import builds_its_rows
 from neural_mi.transforms import ARWhitening, constant_channels, describe
@@ -151,7 +151,8 @@ def refuse_values_that_are_not_finite(streams) -> None:
 
 def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]], *, quantity: str,
                   rate: bool, preprocessing=None, encoder_scales: Optional[Dict[str, bool]] = None,
-                  direct: Optional[DirectReading] = None, missing=None) -> None:
+                  direct: Optional[DirectReading] = None, covariance_reader: Optional[str] = None,
+                  missing=None) -> None:
     """Report what the streams of a call look like before rows are built from them. The check changes no stream.
 
     For each regularly sampled stream or array of rows: its channels, their
@@ -174,7 +175,10 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     that it leaves out is not scaled. ``direct`` is for a call whose estimators train
     no network and is None for every other call. Such a call builds no encoder, so the
     warnings about scales, spreads and tails are raised where ``direct`` says that they
-    change the estimate. The check reads every row in stretches of
+    change the estimate. ``covariance_reader`` names the estimator of the call that reads the
+    covariance of the rows, also in a grid beside an estimator that trains a network
+    (:func:`neural_mi.analysis.report.covariance_reader`). The warning about a mean far from
+    zero comes at a smaller mean for it. The check reads every row in stretches of
     ``check_rows_at_once`` rows, so it never copies a large stream, fits the own past on
     the first ``check_rows_at_once`` rows, and reads quartiles and repeated values from
     the first ``check_first_rows``. Its thresholds come from ``preprocessing``
@@ -187,6 +191,8 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     rows, check_first_rows = setting(checks, 'check_rows_at_once'), setting(checks, 'check_first_rows')
     warn_scale_spread_above, warn_offset_above = setting(checks, 'warn_scale_spread_above'), setting(checks, 'warn_offset_above')
     warn_heavy_tail_above, warn_constant_fraction_above = setting(checks, 'warn_heavy_tail_above'), setting(checks, 'warn_constant_fraction_above')
+    if warn_offset_above is None:
+        warn_offset_above = OFFSET_LIMITS['other' if covariance_reader is None else 'covariance']
     parts, any_scaled = [], False
     # A signal that several streams read is described once, by its first stream. Under a lag the pairs of one
     # recording read the recording through two streams (messages.streams_of_each_signal).
@@ -241,12 +247,17 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                 _warn_spread(name, spread, warn_scale_spread_above, scaled, direct)
             far = live_index[np.abs(live_mean) > warn_offset_above * live].tolist()
             if far:
+                effect = ("Single precision resolves the variation of such a channel only coarsely, so no scaling of "
+                          "the rows can recover what is lost." if covariance_reader is None else
+                          f"nmi.Estimator('{covariance_reader}') reads small differences between channels and between "
+                          f"the samples of a window. The rounding of such a channel adds a noise to them, so the "
+                          f"estimate can come out too high when channels are combinations of each other or when a "
+                          f"window contains many samples of a slow signal.")
                 warnings.warn(
                     f"{_channels(far).capitalize()} of the signal {signal_name(name)} "
                     f"{'lies' if len(far) == 1 else 'lie'} more than Preprocessing(warn_offset_above="
                     f"{warn_offset_above:g}) of {'its' if len(far) == 1 else 'their'} standard deviations from zero. "
-                    f"The call builds its rows in single precision. Single precision resolves the variation of "
-                    f"such a channel only coarsely, so no scaling of the rows can recover what is lost. Subtract each "
+                    f"The call builds its rows in single precision. {effect} Subtract each "
                     f"channel's mean before the call, while the data are in double precision, or set "
                     f"Preprocessing(channel_transform='std'), which centres each channel before the rows are built.",
                     UserWarning, stacklevel=user_stacklevel())

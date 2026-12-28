@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: The Gaussian estimator warns when the mean of a channel is far from zero (F-139)
+
+- The data check warns when the mean of a channel is more than 30 times its standard deviation and an estimator of the call is `'gaussian'`. Before the step the warning came at 100,000 for every estimator. It still does for the others. A call stores its rows in 32 bits. This rounding adds a noise to a channel whose mean is far from zero. The noise can raise the value of the Gaussian estimator when channels are combinations of each other or when a window contains many samples of a slow signal.
+- The message says this and names the remedy, `Preprocessing(channel_transform='std')`. The default of `Preprocessing(warn_offset_above=...)` is `None`. It takes 30 or 100,000 by the estimator of the call. A number sets one limit for every estimator. `float('inf')` turns the warning off.
+- No estimate changes.
+
 ### Changed: The default ridge of the Gaussian estimator is 1e-12 (F-138)
 
 - `ridge_fraction` of `nmi.Estimator('gaussian')` is 1e-12 by default. It was 1e-6. That ridge hid the small differences between the neighbouring samples of a slow signal that is sampled very often. A transfer entropy depends on these differences. Two oscillations of 3 Hz at 1000 samples per second gave 0.007 bits. They give 0.248 bits with the new default, as a regression on the same rows does.

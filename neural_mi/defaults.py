@@ -258,8 +258,8 @@ BASE_PARAMS_SCHEMA = {
     # of warn_scale_spread_above warn: scaling channel by channel gives them equal weight.
     'warn_scale_spread_above': {'type': float, 'min': 1.0, 'infinite': True, 'default': 10.0},
     # A channel whose mean lies more than warn_offset_above of its standard deviations from
-    # zero warns: in single precision its variation is resolved coarsely.
-    'warn_offset_above': {'type': float, 'min': 1.0, 'infinite': True, 'default': 1e5},
+    # zero warns: in single precision its variation is resolved coarsely. None takes a value of OFFSET_LIMITS.
+    'warn_offset_above': {'type': float, 'min': 1.0, 'infinite': True, 'default': None},
     # A channel whose standard deviation exceeds warn_heavy_tail_above interquartile ranges warns
     # that its tails are heavy.
     'warn_heavy_tail_above': {'type': float, 'min': 0.0, 'infinite': True, 'default': 1.5},
@@ -302,6 +302,10 @@ ARGUMENTS = {
 # Preprocessing(...).
 CHECK_SETTINGS = ('warn_scale_factor_above', 'warn_predictable_fraction_above', 'check_rows_at_once', 'check_first_rows', 'warn_scale_spread_above', 'warn_offset_above',
                   'warn_heavy_tail_above', 'warn_constant_fraction_above')
+
+# The limits that warn_offset_above=None takes. An estimator that reads the covariance of the rows reads small
+# differences between the channels, and the rounding to single precision reaches them at a smaller mean.
+OFFSET_LIMITS = {'covariance': 30.0, 'other': 1e5}
 
 # The settings that a call reads while it prepares its data, before the configurations of a grid exist.
 # use_input_scaling decides how the encoders scale each stream, from the kind of rows the stream gives.

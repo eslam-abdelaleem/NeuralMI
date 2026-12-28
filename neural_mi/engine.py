@@ -25,7 +25,7 @@ from neural_mi.analysis.analyses import ANALYSES, named, networks_of, produce, r
 from neural_mi.analysis.pairwise import PairsOfAPlan, channel_pairs, check_pairs, n_channels, report_pair_rows
 from neural_mi.analysis.permutation import attach_nulls, check_circular_room, permutation_nulls, tested_signals
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity, takes_a_list
-from neural_mi.analysis.report import direct_reading, scaled_inputs
+from neural_mi.analysis.report import covariance_reader, direct_reading, scaled_inputs
 from neural_mi.analysis.runner import one_call
 from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing, Rigorous,
                               Split, Training)
@@ -1274,7 +1274,8 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', List[int]]:
     if not offsets:
         prepared = _prepare_streams(OrderedDict(x=x_data, y=y_data, w=w_data), processor_of, call.preprocessing,
                                     quantity=named(call.analysis, call.function), rate=False,
-                                    encoder_scales=scaled_inputs(settings), direct=direct)
+                                    encoder_scales=scaled_inputs(settings), direct=direct,
+                                    covariance_reader=covariance_reader(settings, grid))
         x_data, y_data, w_data = prepared['x'], prepared['y'], prepared['w']
     # Every analysis cuts its rows from one plan of the streams it reads (neural_mi/data/plan.py). Under use_random_window_offset
     # the rows move each epoch, so a call whose rows move leaves the cutting to each training task.

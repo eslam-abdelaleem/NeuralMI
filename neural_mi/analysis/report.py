@@ -47,19 +47,20 @@ def direct_reading(settings: dict, sweep_grid: Optional[dict] = None) -> Optiona
     return DirectReading(
         scales_columns=next((p['estimator'] for p in scales), None),
         divides_by_deviation=next((p['estimator'] for p in scales if not setting(p, 'gaussianize')), None),
-        reads_covariance=_covariance_reader(configs))
+        reads_covariance=covariance_reader(settings, sweep_grid))
 
 
-def _covariance_reader(configs) -> Optional[str]:
-    """The name of the first estimator among the settings ``configs`` that reads the covariance of the rows, or None."""
-    specs = (ESTIMATORS.get(p.get('estimator')) for p in configs)
+def covariance_reader(settings: dict, sweep_grid: Optional[dict] = None) -> Optional[str]:
+    """The name of the first estimator of a call, or of a configuration of ``sweep_grid``, that reads the covariance of
+    the rows, or None. A grid can have it beside an estimator that trains a network."""
+    specs = (ESTIMATORS.get(p.get('estimator')) for p in grid_settings(settings, sweep_grid, ('estimator',)))
     return next((spec.name for spec in specs if spec is not None and spec.reads_covariance), None)
 
 
 def warn_padded_times(settings: dict, sweep_grid: Optional[dict], times) -> None:
     """Warn when an estimator of the call, or of a configuration of ``sweep_grid``, reads the covariance of rows of
     padded spike times, which has no meaning. ``times`` gives the streams of the call with such rows."""
-    reader = _covariance_reader(grid_settings(settings, sweep_grid, ('estimator',)))
+    reader = covariance_reader(settings, sweep_grid)
     if reader is not None and times:
         warnings.warn(
             f"nmi.Estimator('{reader}') reads the covariance of the rows. The rows of "

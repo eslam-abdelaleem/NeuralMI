@@ -29,7 +29,7 @@ from neural_mi.analysis.ladder import (FIT_KEYS, PER_GAMMA_KEYS, fit_ladders, la
 from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, error_amplification, combine_results,
                                          directionality_index, warn_combination)
 from neural_mi.analysis import report
-from neural_mi.analysis.report import direct_reading, scaled_inputs
+from neural_mi.analysis.report import covariance_reader, direct_reading, scaled_inputs
 from neural_mi.analysis.runner import Batch
 from neural_mi.data.arrays import as_tensor
 from neural_mi.data.plan import (RowPlan, Stream, TermRows, drop_note, report_dropped, retention_record, warn_filled,
@@ -696,6 +696,7 @@ def _offset_series(call, where: str):
     prepared = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.rate,
                        encoder_scales=scaled_inputs(params, scaled_streams(params, kinds)),
                        direct=direct_reading(params, call.grid),
+                       covariance_reader=covariance_reader(params, call.grid),
                        missing=None if missing is None else missing.rows)
     if missing is not None:
         missing = missing.after_preprocessing(missing_after(series, prepared, missing.rows))
