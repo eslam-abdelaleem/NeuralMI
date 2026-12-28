@@ -31,7 +31,7 @@ from neural_mi.training.spectrum import (compute_cross_covariance_rotation, comp
                                          compute_spectral_metrics)
 from neural_mi.training.augmentations import apply_augmentations
 from neural_mi.training.split import (blocks_note, blocks_of, check_training_rows, evaluated_rows, split_rows,
-                                      subset_rows)
+                                      subset_rows, training_batches)
 from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
 from neural_mi.estimators import ESTIMATORS
 
@@ -533,7 +533,8 @@ class Trainer:
         for epoch in epoch_iterator:
             self._train_mode()
             # Manual batching for efficiency and temporal shifting support
-            for batch_idx in train_indices[torch.randperm(train_indices.nelement())].split(batch_size):
+            order = train_indices[torch.randperm(train_indices.nelement())]
+            for batch_idx in training_batches(order, batch_size):
                 self._step(dataset, batch_idx, scaler)
 
             # Fast evaluation using safety chunking

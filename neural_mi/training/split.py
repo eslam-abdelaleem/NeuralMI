@@ -308,6 +308,20 @@ def blocks_of(n_rows: int, max_rows: int) -> Tuple[int, int]:
     return n_blocks, -(-n_rows // n_blocks)
 
 
+def n_training_batches(n_rows: int, batch_size: int) -> int:
+    """The number of batches of one epoch over ``n_rows`` training rows. A last row that would be a batch of its own
+    joins the batch before it. In a batch of one row an estimator has no negative to score and a batch norm has no
+    spread to measure."""
+    return max(1, -(-(n_rows - 1) // batch_size))
+
+
+def training_batches(order, batch_size: int) -> list:
+    """The rows ``order`` of one epoch in its batches (:func:`n_training_batches`). The last batch has the rows that are
+    left, and every other batch has ``batch_size`` rows."""
+    last = (n_training_batches(len(order), batch_size) - 1) * batch_size
+    return [order[start:start + batch_size] for start in range(0, last, batch_size)] + [order[last:]]
+
+
 def blocks_note(n_rows: int, max_rows: int) -> str:
     """The sentences of the log about an evaluation of ``n_rows`` rows in blocks of at most ``max_rows`` rows."""
     _, per_block = blocks_of(n_rows, max_rows)

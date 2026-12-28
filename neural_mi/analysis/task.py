@@ -16,7 +16,7 @@ from neural_mi.devices import free_memory, get_device
 from neural_mi.exceptions import InsufficientDataError, TrainingError, TrainingFailedWarning
 from neural_mi.models.embeddings import encoder_class
 from neural_mi.training.optim import build_optimizer_and_scheduler
-from neural_mi.training.split import held_out_rows
+from neural_mi.training.split import held_out_rows, n_training_batches
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
 from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic, library_encoders, side_encoders
 from neural_mi.estimators import ESTIMATORS, options_in, trains_network
@@ -321,7 +321,7 @@ def _train(task: Task, dataset, rows, sizes: Dict[str, Any], device, task_seed, 
         # timing takes no more steps than the networks of its list train together (Task.n_networks).
         n_train = len(dataset) - held_out_rows(len(dataset), setting(settings, 'train_fraction'))
         batch_size = max(1, min(settings['batch_size'], n_train))
-        steps_per_epoch = -(-n_train // batch_size)
+        steps_per_epoch = n_training_batches(n_train, batch_size)
         trained = steps_per_epoch * setting(settings, 'max_epochs') * task.n_networks
         return {'seconds_per_step': trainer.seconds_per_step(dataset, batch_size, most=trained),
                 'steps_per_epoch': steps_per_epoch}

@@ -9,6 +9,7 @@ Each class below tests one rule of the reference pages.
 - A blocked split places its blocks at random. Every row can be held out, and no two blocks touch.
 - A blocked split whose blocks have no room in the rows warns and splits the rows at random.
 - A call whose split leaves no row to train on stops with a message of the library.
+- The last row of an epoch joins the batch before it when it would be a batch of its own.
 - ``decoder_recon_loss`` is the loss of the decoders of the best epoch.
 - The rotation and the crop of images refuse rows that they cannot use with a message of the library. The blur
   warns once about a kernel of an even size.
@@ -35,7 +36,8 @@ from neural_mi.models.embeddings import MLP
 from neural_mi.training import trainer as trainer_module
 from neural_mi.training.augmentations import apply_augmentations, check_augmentations
 from neural_mi.training.optim import build_optimizer_and_scheduler
-from neural_mi.training.split import block_layout, blocks_have_room, create_blocked_split, split_rows
+from neural_mi.training.split import (block_layout, blocks_have_room, create_blocked_split, n_training_batches,
+                                      split_rows, training_batches)
 from neural_mi.training.trainer import Trainer
 
 N_ROWS, N_TEST = 400, 40          # the default split holds out a tenth of the rows
@@ -474,6 +476,37 @@ class TestASplitThatLeavesNoRowToTrainOn:
         result, _ = _messages(lambda: nmi.mi(x, y, estimator=nmi.Estimator('ksg'), split=nmi.Split(train_fraction=0.05),
                                              **QUIET))
         assert np.isfinite(result.dataframe['estimate_mean'].iloc[0])
+
+
+class TestALastRowOfAnEpoch:
+    """144 rows leave 129 training rows under a random split. The batches of 128 rows leave one row over. It joins the
+    batch before it, because an estimator has no negative in a batch of one row."""
+
+    @pytest.mark.parametrize('batch_size', [2, 3, 7, 16])
+    def test_no_batch_has_one_row_and_every_row_trains(self, batch_size):
+        for n_rows in range(2, 60):
+            order = torch.randperm(n_rows)
+            batches = training_batches(order, batch_size)
+            assert torch.equal(torch.cat(batches), order)
+            assert len(batches) == n_training_batches(n_rows, batch_size)
+            assert all(len(batch) == batch_size for batch in batches[:-1])
+            assert 2 <= len(batches[-1]) <= batch_size + 1
+
+    @pytest.mark.parametrize('settings', [
+        {'estimator': nmi.Estimator('infonce')}, {'estimator': nmi.Estimator('smile')},
+        {'estimator': nmi.Estimator('tuba')}, {'estimator': nmi.Estimator('nwj')},
+        {'model': nmi.Model(norm_layer='batch', **SMALL)}], ids=['infonce', 'smile', 'tuba', 'nwj', 'batch norm'])
+    def test_every_estimator_and_the_batch_norm_train(self, monkeypatch, settings):
+        sizes = []
+        step = Trainer._step
+        monkeypatch.setattr(Trainer, '_step', lambda self, dataset, rows, scaler:
+                            sizes.append(len(rows)) or step(self, dataset, rows, scaler))
+        result, messages = _messages(lambda: nmi.mi(
+            *_signals(rows=144), split=nmi.Split(split_method='random'), training=nmi.Training(max_epochs=4),
+            **{'model': nmi.Model(**SMALL), **settings}, **QUIET))
+        assert np.isfinite(result.estimate)
+        assert not any('failed to train' in message for message in messages)
+        assert sizes == [129] * 4
 
 
 class TestTheDecodersOfTheBestEpoch:

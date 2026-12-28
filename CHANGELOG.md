@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: The last row of an epoch joins the batch before it when it would be a batch of its own (F-115)
+
+- The step repairs R80. The owner answered the point on 28 Dec 2026.
+- When one training row is left after the last full batch, it joins that batch. Before the step it was a batch of its own. SMILE, TUBA and NWJ then returned no estimate, and a batch norm stopped the call with an error of torch.
+- The number of a call changes only when its training rows leave one row over.
+
 ### Changed: `extract_embeddings` stops when a setting of `model` differs from the saved one (F-114)
 
 - The step repairs R76 and R280. The owner answered R76 on 28 Dec 2026.
