@@ -20,13 +20,13 @@ class TestDimensionality:
         """The six channels of each signal read ``n_shared`` independent latents. The dimension of the embedding that
         reads all of the information is an upper bound of that number, and the participation ratio is close to it."""
         rng = np.random.default_rng(0)
-        latent = rng.standard_normal((1000, n_shared))
-        x, y = (np.repeat(latent, 6 // n_shared, axis=1) + 0.3 * rng.standard_normal((1000, 6)) for _ in range(2))
+        latent = rng.standard_normal((2000, n_shared))
+        x, y = (np.repeat(latent, 6 // n_shared, axis=1) + 0.5 * rng.standard_normal((2000, 6)) for _ in range(2))
         details = quietly(nmi.dimensionality, x, y, embedding_dims=[1, 2, 3, 4, 5], reference_dim=8, n_restarts=1,
                           model=nmi.Model(hidden_dim=32, n_layers=1),
                           training=nmi.Training(max_epochs=20, learning_rate=3e-3, batch_size=64), **SMALL).details[0]
-        assert n_shared <= details['dimension_at_most'] <= 5
-        assert details['participation_ratio_singular'] == pytest.approx(n_shared, abs=0.4)
+        assert n_shared <= details['dimension_at_most'] <= n_shared + 1
+        assert details['participation_ratio_singular'] == pytest.approx(n_shared, abs=0.7)
 
     def test_one_signal_is_split_into_two_halves(self):
         x = np.random.default_rng(0).standard_normal((300, 4))

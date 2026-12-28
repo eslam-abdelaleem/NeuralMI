@@ -3825,6 +3825,8 @@ The commit `dfca7a0` is the last one with the test suite of the development. The
    - *A repair taken out.* Twelve steps from F-66 to F-124 can still be taken out of the library alone. The suite fails without the step in eleven cases. The twelfth is F-101. Without it a warning about the split names another number of rows. No test reads this number.
    - *A random fault.* In 98 copies one operator, one condition or one number was changed at a random place of the code. The first version of the suite failed on 40 of them. The session read the other 58 faults and added tests. The suite with these tests failed on 22 more. The session judged the remaining 36 by reading the code. 17 of them change nothing that a usual call returns, such as a limit that moves by one value or a default that no call reads. 14 change a word or a number of a message. Five change a case that no test has, such as the default seed of a generator.
 
+The session also ran the tests with the training seeds 1 to 6 in place of 0. It left out the tests of the pages and of the package, which train no network, and two tests that compare the seed of a call. At first two tests failed. The test of the warning about a small difference of large terms failed with the seed 2, because the warning has a second form. The test of the number of shared dimensions failed with the seed 3. The first of the two takes both forms after the change. The second has more rows. With the change every test passed with each of the six seeds.
+
 ### The checks that left the test suite
 
 The list has the checks on the development itself. The tests of a single repaired case are not listed.

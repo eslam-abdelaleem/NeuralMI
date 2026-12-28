@@ -67,7 +67,7 @@ def test_a_small_difference_of_large_terms_gives_a_warning():
     r, texts = with_warnings(nmi.conditional_mi, X + 0.1 * W, Y, given=X, model=nmi.Model(hidden_dim=16),
                              training=nmi.Training(max_epochs=20), device='cpu', seed=0, show_progress=False)
     assert r.dataframe['error_amplification'][0] > 10
-    assert any('has an error-amplification factor of' in text for text in texts)
+    assert any('error-amplification factor' in text for text in texts)
 
 
 def test_both_directions_of_transfer_entropy():
