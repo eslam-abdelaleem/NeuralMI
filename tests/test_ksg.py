@@ -42,8 +42,13 @@ class TestEstimator:
         assert abs(ksg_mi(x, _pair(seed=1)[1])) < 0.02
 
     def test_gaussianizing_ignores_monotone_transforms(self):
+        """The noise sets only the order of equal values. In y ** 41 most values lie closer together than 1e-8 standard
+        deviations, and so do all values but one beside a largest value of 1e10."""
         x, y = _pair()
-        assert ksg_mi(x, y) == ksg_mi(np.exp(x), np.arcsinh(3 * y))
+        broken = np.where(y == y.max(), 1e10, y)
+        estimates = {ksg_mi(x, a, exclusion_window=0, seed=seed) for a in (y, np.exp(3 * y), y ** 41, broken)
+                     for seed in (0, 1)}
+        assert len(estimates) == 1
 
     def test_conditional_recovers_gaussian_cmi(self):
         g = LatentGaussian.shared(n_channels={'x': 2, 'y': 2, 'z': 2}, latent_dim=2, phi=0.0, noise=0.6, seed=0)

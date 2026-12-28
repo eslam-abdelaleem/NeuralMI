@@ -9,13 +9,15 @@ conditional form estimates ``I(X; Y | Z)`` from one neighbour search in the
 space of all three (Frenzel and Pompe, 2007), so the biases of the terms cancel
 inside the estimate.
 
-Distances use the max norm. Before the search every column is scaled to unit
-variance and given tie-breaking noise of ``NOISE`` standard deviations, drawn
-from a seeded generator so a seeded call is reproducible. A call without a
-seed draws the noise from the seed 0. With ``gaussianize=True`` each column is
-then mapped through its ranks to a standard normal (Holmes and Nemenman, 2019):
-the information is unchanged, and KSG's bias falls on skewed and heavy-tailed
-data.
+Distances use the max norm. With ``gaussianize=True`` each column is mapped
+through its ranks to a standard normal before the search (Holmes and Nemenman,
+2019). The information is unchanged, and KSG's bias falls on skewed and
+heavy-tailed data. Equal values have no order, so noise sets the order of their
+ranks. It moves no other value. With ``gaussianize=False`` each column is scaled
+to unit variance and every value gets noise of ``NOISE`` standard deviations. This
+noise separates equal values. It also separates equal distances, as between
+evenly spaced values. The noise comes from a seeded generator, so a seeded call is
+reproducible. A call without a seed draws it from the seed 0.
 
 KSG assumes continuous values. On values that tie, such as a spike window's
 empty slots or a count, the noise breaks each variable's ties in an order of its
@@ -52,7 +54,7 @@ from neural_mi.parallel import in_worker, process_threads
 from neural_mi.places import check_options
 from neural_mi.transforms import Copula, Standardize, columns_without_variance
 
-NOISE = 1e-8              # tie-breaking noise, in standard deviations of each column
+NOISE = 1e-8              # tie-breaking noise without the ranks, in standard deviations of each column
 # The seed of the tie-breaking noise of a call that gives none, so that every such call reads the same noise.
 _NOISE_SEED = 0
 KD_TREE_MAX_DIM = 20      # in a worker, above this many dimensions comparing every pair is as fast as k-d trees
@@ -71,10 +73,11 @@ def tied_share(a: np.ndarray) -> np.ndarray:
 
 def prepare(a, gaussianize: bool, rng: np.random.Generator, name: str = 'a variable',
             warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> np.ndarray:
-    """Rows of ``a`` flattened to columns, each scaled to unit variance with tie-breaking noise, and with
-    ``gaussianize`` mapped through its ranks to a standard normal, by the transforms ``Preprocessing``
-    applies to streams (:mod:`neural_mi.transforms`). A column whose values mostly tie warns, naming
-    the variable as ``name``, when more than ``warn_tied_fraction_above`` of its rows tie."""
+    """Rows of ``a`` flattened to columns, each mapped through its ranks to a standard normal with ``gaussianize``
+    and scaled to unit variance with tie-breaking noise without it, by the transforms ``Preprocessing`` applies to
+    streams (:mod:`neural_mi.transforms`). The noise of ``rng`` sets the order of the ranks of equal values. A column
+    whose values mostly tie warns, naming the variable as ``name``, when more than ``warn_tied_fraction_above`` of
+    its rows tie."""
     a = np.asarray(a, dtype=float).reshape(len(a), -1)
     share = tied_share(a) if len(a) > 1 else np.zeros(a.shape[1])
     if share.size and share.max() > warn_tied_fraction_above:
@@ -86,10 +89,12 @@ def prepare(a, gaussianize: bool, rng: np.random.Generator, name: str = 'a varia
             f"An estimate conditioned on that copy then comes out different from zero where the true value is "
             f"0. Use the trained estimators on spike windows, counts and other values that tie.",
             UserWarning, stacklevel=user_stacklevel())
-    a = Standardize().fit(a).transform(a) + NOISE * rng.standard_normal(a.shape)
-    if gaussianize:
-        a = Copula().fit(a).transform(a)
-    return a
+    noise = rng.standard_normal(a.shape)
+    if not gaussianize:
+        return Standardize().fit(a).transform(a) + NOISE * noise
+    # The place of each value in its sorted column. The noise is read only where two values are equal.
+    ranks = np.argsort(np.lexsort((noise, a), axis=0), axis=0).astype(float)
+    return Copula().fit(ranks).transform(ranks)
 
 
 def autocorrelation_time(*arrays) -> int:

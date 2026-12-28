@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: The ranks of KSG follow the values, and noise only sets the order of equal values (F-121)
+
+- The step repairs R164. The owner answered the point on 28 Dec 2026.
+- `nmi.Estimator('ksg')` with the default `gaussianize=True` takes the ranks of the values themselves. Noise only sets the order of equal values. Before the step the noise came first, so one value far from the others mixed up the order of all other values. One sample of 1e10 among 2000 changed an estimate from 1.13 to 0.05 bits. After the step it gives 1.13 bits.
+- A monotone change of a column leaves the estimate unchanged at a given exclusion window. With `gaussianize=False` nothing changes.
+
 ### Fixed: A masked value stops the call like every other missing value (F-120)
 
 - The step repairs R267 and R281. The owner answered the first point on 28 Dec 2026.
