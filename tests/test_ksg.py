@@ -50,6 +50,13 @@ class TestEstimator:
                      for seed in (0, 1)}
         assert len(estimates) == 1
 
+    def test_the_noise_of_a_call_without_a_seed_is_no_copy_of_the_data(self):
+        """The noise orders the values of a constant y. Data from numpy with the seed of the noise can be the same
+        numbers, and the estimate is then far above 0."""
+        for seed in range(5):
+            draws = np.random.default_rng(seed).standard_normal((3, 1000, 1))
+            assert max(ksg_mi(x, np.ones((1000, 1)), exclusion_window=0) for x in draws) < 0.1
+
     def test_conditional_recovers_gaussian_cmi(self):
         g = LatentGaussian.shared(n_channels={'x': 2, 'y': 2, 'z': 2}, latent_dim=2, phi=0.0, noise=0.6, seed=0)
         s = g.sample(5000, seed=0)

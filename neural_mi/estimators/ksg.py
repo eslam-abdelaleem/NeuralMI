@@ -17,7 +17,7 @@ ranks. It moves no other value. With ``gaussianize=False`` each column is scaled
 to unit variance and every value gets noise of ``NOISE`` standard deviations. This
 noise separates equal values. It also separates equal distances, as between
 evenly spaced values. The noise comes from a seeded generator, so a seeded call is
-reproducible. A call without a seed draws it from the seed 0.
+reproducible. A call without a seed draws it from one fixed seed.
 
 KSG assumes continuous values. On values that tie, such as a spike window's
 empty slots or a count, the noise breaks each variable's ties in an order of its
@@ -55,8 +55,9 @@ from neural_mi.places import check_options
 from neural_mi.transforms import Copula, Standardize, constant_columns
 
 NOISE = 1e-8              # tie-breaking noise without the ranks, in standard deviations of each column
-# The seed of the tie-breaking noise of a call that gives none, so that every such call reads the same noise.
-_NOISE_SEED = 0
+# The seed of the tie-breaking noise of a call that gives none, so that every such call reads the same noise. Data from
+# numpy with the same seed can be the same numbers as the noise, so this seed is one that a caller does not choose.
+_NOISE_SEED = 7_346_209_158_620_417_359
 KD_TREE_MAX_DIM = 20      # in a worker, above this many dimensions comparing every pair is as fast as k-d trees
 _CHUNK = 256              # rows compared with every row at once on the brute-force path
 
@@ -220,7 +221,9 @@ def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool
     ``I = psi(k) + <psi(M + 1)> - <psi(n_x + 1) + psi(n_y + 1)>``, where ``k`` is ``n_neighbors``, ``n_x``
     and ``n_y`` count the rows strictly within the distance to the k-th joint
     neighbour in each marginal space, and ``M`` is the number of rows a row can
-    have as neighbours (``N - 1`` without an exclusion window).
+    have as neighbours (``N - 1`` without an exclusion window). ``seed`` draws the
+    tie-breaking noise. Give another seed than the one that drew the data, because
+    the same numbers in both look like information.
     """
     check_options('ksg_mi', n_neighbors=n_neighbors, gaussianize=gaussianize, exclusion_window=exclusion_window,
                   warn_tied_fraction_above=warn_tied_fraction_above)

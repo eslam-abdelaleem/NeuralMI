@@ -65,6 +65,11 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: A direct call of KSG without a seed draws its noise from a seed that no caller chooses (F-123)
+
+- The step repairs R148. The owner answered the point on 28 Dec 2026.
+- `ksg_mi` and `ksg_cmi` without `seed` drew their tie-breaking noise from the seed 0. Data from `np.random.default_rng(0)` could be the same numbers, and the estimate was then far too high. For two counts from this generator the call gave 1.17 nats instead of 0.39 nats. The noise of such a call now comes from a fixed seed of 19 digits. The functions of the library, such as `nmi.mi`, never had the fault.
+
 ### Fixed: A channel is constant by its own values and not beside the largest channel (F-122)
 
 - The step repairs R150. The owner answered the point on 28 Dec 2026.
