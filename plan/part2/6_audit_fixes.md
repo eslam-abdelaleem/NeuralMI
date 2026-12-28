@@ -3265,3 +3265,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-122 A channel is constant by its own values and not beside the largest channel
 - [x] F-123 A direct call of KSG without a seed draws its noise from a seed that no caller chooses
 - [x] F-124 A call takes a NumPy number as the width of the hidden layers
+- [x] F-125 A function over time gives no warning about a window, and a warning names no distance that is only rounding

@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: A function over time gives no warning about a window, and a warning names no distance that is only rounding (F-125)
+
+- The step repairs R283 and R284.
+- `nmi.transfer_entropy(source=..., target=..., history_window=2)` on signals of 100 Hz and 50 Hz had warned "In samples of the signal `target`, window_size=0.01 is 0.5." A function over time takes no window. The call gives no such warning, and neither do the other functions over time.
+- The warning about a window that is no whole number of samples gives the distance between the start of a window and its first sample. It leaves out a distance within a hundredth of a sample. It had given distances such as 7.10543e-15 that come from the rounding of the times.
+- No estimate changes.
+
 ### Changed: A small test suite for the core of the library replaces the suite of the development
 
 - The owner asked for this step on 28 Dec 2026, after the fixes of the library. No behaviour of the library changes.

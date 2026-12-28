@@ -230,7 +230,7 @@ def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_dev
     streams = OrderedDict(entries) if records else resolve_streams(entries)
     refuse_values_that_are_not_finite(streams)
     plan = RowPlan(streams, shift=shift, keep_every_window=keep_every_window,
-                   in_single_precision=in_single_precision)
+                   in_single_precision=in_single_precision, over_time=over_time)
     if not over_time:
         # A wrong time stamp can leave a call without a row, so this warning comes before the rows are built.
         warn_first_interval([plan])

@@ -463,15 +463,20 @@ class RowPlan:
         (:func:`neural_mi.data.arrays.float_type_of`). The grid of a quantity defined by time offsets is built so,
         because ``Preprocessing`` and the check of the signals read its series before the rows of the quantity
         are built.
+    over_time : bool, optional
+        The plan is the grid of a quantity defined by time offsets. Its window is the shortest time step of the
+        signals. The caller wrote no window, so the plan gives no warning about the size of the window in samples
+        (:func:`_say_samples`).
     """
 
     def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None,
                  row_geometry=None, phases: int = 1, kinds=None, keep_every_window: bool = False,
-                 in_single_precision: bool = True):
+                 in_single_precision: bool = True, over_time: bool = False):
         self.streams = OrderedDict((name, replace(s, name=name)) for name, s in OrderedDict(streams).items())
         self.shift = bool(shift)
         self.keep_every_window = bool(keep_every_window)
         self.in_single_precision = bool(in_single_precision)
+        self.over_time = bool(over_time)
         self._times = times if times is None or isinstance(times, ChosenTimes) else np.asarray(times, dtype=float)
         self._periods = None if periods is None else dict(periods)
         self._identity = identity
@@ -761,7 +766,8 @@ class RowPlan:
             notes[name] = _samples_note(self.streams[moved], self.window, self.step, specs[moved]['period'],
                                         step_samples=specs[moved]['step_size'],
                                         lag_samples=offsets[moved] if self.streams[moved].lag else None)
-        _say_samples(notes)
+        if not self.over_time:
+            _say_samples(notes)
         # Row i of a stream starts at its sample offset + i * step. A negative lag leaves the first rows without a
         # sample in a lagged stream, so every stream starts at the first row that all of them hold.
         low = max([0] + [math.ceil(-offsets[name] / spec['step_size']) for name, spec in specs.items()])
@@ -878,7 +884,8 @@ class RowPlan:
                                             fit=common_period(periods), lag_samples=samples[moved])
             elif self.streams[name].processor == 'spike' and self.streams[name].params.get('bin_size'):
                 notes[name] = _bins_note(self.window, self.streams[name].params['bin_size'])
-        _say_samples(notes)
+        if not self.over_time:
+            _say_samples(notes)
         # Where each neuron fired, for the pairs of channels. A signal that keeps its silent windows drops none.
         fired = OrderedDict((name, Fired.of(ds)) for name, ds in datasets.items()
                             if isinstance(ds, SpikeTrains) and ds.drop_empty_windows and not self.keep_every_window)
@@ -1121,9 +1128,10 @@ def _samples_note(stream: Stream, window: float, step: float, period: float, ste
     A window takes every sample inside it (:func:`samples_in`). On the unfold route the windows step by
     ``step_samples`` samples. On the grid route the step stays a duration. A continuous stream then reads the samples
     nearest to each start, up to ``distance`` away from it, and ``fit`` is the smallest step that is a whole number
-    of samples of every stream. A stream that is read by its samples reads its lag at the sample that a start at
-    that time reads, ``lag_samples`` of its samples (:func:`nearest_index`). The text names each setting with the
-    value that the caller wrote."""
+    of samples of every stream. A distance within a hundredth of a sample counts as none (:func:`whole_number`), so
+    the text leaves it out. A stream that is read by its samples reads its lag at the sample that a start at that time
+    reads, ``lag_samples`` of its samples (:func:`nearest_index`). The text names each setting with the value that the
+    caller wrote."""
     lag = float(stream.lag or 0.0)
     in_window, in_step, in_lag = window / period, step / period, lag / period
     odd_window, odd_step = whole_number(in_window) is None, whole_number(in_step) is None
@@ -1149,7 +1157,7 @@ def _samples_note(stream: Stream, window: float, step: float, period: float, ste
             tail += f" The windows step by {step_samples} {'sample' if step_samples == 1 else 'samples'}."
         else:
             tail += f" The windows start {step:g} apart in time."
-            if distance:
+            if distance is not None and whole_number(distance / period) != 0:
                 tail += f" A window starts up to {distance:g} away from the first sample that it reads."
             if fit is not None:
                 tail += f" A step that is a multiple of {fit:g} is a whole number of samples of every signal."

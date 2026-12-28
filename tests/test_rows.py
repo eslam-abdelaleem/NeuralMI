@@ -273,6 +273,7 @@ class TestRowsOverTime:
         assert there > max(before, after) + 1
         with pytest.raises(InsufficientDataError, match="interpolation_method='linear'"):
             nmi.transfer_entropy(source=fast, target=slow, history_window=2, **GAUSSIAN)
+        assert not with_warnings(nmi.transfer_entropy, source=fast, target=filled, history_window=2, **GAUSSIAN)[1]
 
     def test_a_series_that_is_too_short_stops(self):
         with pytest.raises(InsufficientDataError):
@@ -325,6 +326,15 @@ class TestWhatACallLeavesOut:
     def test_it_warns_when_the_window_does_not_fit_the_clocks(self, signals, words):
         _, texts = with_warnings(create_dataset, *signals, window_size=1.0)
         assert any(re.search(words, text) for text in texts), texts
+
+    @pytest.mark.parametrize('step, distance', [(0.04, ''), (0.05, 'A window starts up to 0.01 away')])
+    def test_it_names_the_distance_of_a_window_from_its_first_sample(self, step, distance):
+        """Y has a sample every 0.02 s. At a step of 0.04 s each window starts on a sample, up to the rounding of the
+        times."""
+        t = np.r_[np.arange(500), np.arange(700, 1200)] / 100
+        signals = nmi.Continuous(ramp(1000), timestamps=t), nmi.Continuous(ramp(500), timestamps=t[::2])
+        text = ' '.join(with_warnings(create_dataset, *signals, window_size=0.05, step_size=step)[1])
+        assert 'Each window takes 3 samples' in text and distance in text and (' away ' in text) == bool(distance)
 
     def test_two_recordings_of_different_times_stop(self):
         t = np.arange(100.0)
