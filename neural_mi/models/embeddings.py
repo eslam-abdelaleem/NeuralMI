@@ -105,6 +105,11 @@ def hidden_widths(hidden_dim, n_layers: int) -> List[int]:
     return list(hidden_dim) if isinstance(hidden_dim, list) else [hidden_dim] * n_layers
 
 
+def no_widths(hidden_dim) -> bool:
+    """Whether ``hidden_dim`` is an empty list of widths, which asks for an encoder without a hidden layer."""
+    return isinstance(hidden_dim, list) and not hidden_dim
+
+
 def check_heads(hidden_dim: int, n_heads: int, name: str = 'hidden_dim') -> None:
     """Refuse a width of a transformer that its number of heads does not divide. ``name`` is the setting that
     gave the width."""

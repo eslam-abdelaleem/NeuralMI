@@ -406,6 +406,8 @@ def test_a_numpy_number_is_the_number_of_python():
     assert len(nmi.mi(X, Y, sweep_grid={'max_epochs': list(np.arange(1, 3))}, **QUIET).dataframe) == 2
     assert len(nmi.mi(X, Y, rigorous=nmi.Rigorous(n_chunks=list(np.arange(1, 4))), **KSG).dataframe) == 1
     assert len(nmi.mi(X, Y, model=nmi.Model(hidden_dim=[np.int64(8), 4]), **NET).dataframe) == 1
+    assert len(nmi.mi(X, Y, model=nmi.Model(hidden_dim=np.int64(8), hidden_dim_y=np.int32(8)), **NET).dataframe) == 1
+    assert len(nmi.mi(X, Y, model=nmi.Model(hidden_dim_y=np.int64(8), n_layers=0), **NET).dataframe) == 1
 
 
 def test_values_that_the_code_can_use_run():

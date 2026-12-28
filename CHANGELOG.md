@@ -65,6 +65,11 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: A call takes a NumPy number as the width of the hidden layers (F-124)
+
+- The step repairs R282.
+- `nmi.Model(hidden_dim=np.int64(16))` stopped a call with the error "The truth value of an empty array is ambiguous", and so did `hidden_dim_y` beside `n_layers=0`. A loop over `np.array([16, 32])` gives such numbers. The call reads them as the numbers of Python, as it does for every other setting.
+
 ### Fixed: A direct call of KSG without a seed draws its noise from a seed that no caller chooses (F-123)
 
 - The step repairs R148. The owner answered the point on 28 Dec 2026.

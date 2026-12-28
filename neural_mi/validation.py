@@ -30,7 +30,7 @@ from neural_mi.places import (Place, check_value, estimator_place, grid_place, l
                               setting_with)
 from neural_mi.models.critics import CRITICS, ConcatCritic, embeds_each_side
 from neural_mi.models.embeddings import (ENCODERS, MLP, TorchvisionEncoder, encoder_class, hidden_widths,
-                                         loads_pretrained_weights, unknown_encoder)
+                                         loads_pretrained_weights, no_widths, unknown_encoder)
 from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_CHOICES, MODEL_SETTINGS, SIDE_ENCODER_SETTINGS,
                                       accepts_kwarg, names, critic_recipe_takes, encoders_scale, read_by_decoders,
                                       side_encoders, takes_width_list)
@@ -395,11 +395,11 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
                 or any(MLP.reads(name, depth) for depth in frozen_heads))
 
     # The setting that makes an MLP of this call a single linear layer, for the text of the warning.
-    of_x = 'hidden_dim=[]' if model.hidden_dim == [] else 'n_layers=0'
+    of_x = 'hidden_dim=[]' if no_widths(model.hidden_dim) else 'n_layers=0'
     linear = [of_x] if (x_cls is MLP and x_depth == 0 and sides) or head_depth == 0 else []
     if sides and y_cls is MLP and y_depth == 0:
-        linear.append('hidden_dim_y=[]' if model.hidden_dim_y == [] else
-                      of_x if model.hidden_dim_y is None and model.hidden_dim == [] else
+        linear.append('hidden_dim_y=[]' if no_widths(model.hidden_dim_y) else
+                      of_x if model.hidden_dim_y is None and no_widths(model.hidden_dim) else
                       'n_layers_y=0' if model.n_layers_y == 0 else 'n_layers=0')
     linear = ' and '.join(f"Model({item})" for item in dict.fromkeys(linear))
 

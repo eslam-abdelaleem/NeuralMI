@@ -19,7 +19,7 @@ from neural_mi.models.critics import (CRITICS, BaseCritic, ConcatCritic, HybridC
 from neural_mi.models.decoders import OUTPUT_ACTIVATIONS, decoder_class
 from neural_mi.models.embeddings import (ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS, POOLING_METHODS, BranchedEncoder,
                                          FrozenEncoder, InputScaling, TorchvisionEncoder, VariationalWrapper,
-                                         check_heads, encoder_class, hidden_widths, unknown_encoder)
+                                         check_heads, encoder_class, hidden_widths, no_widths, unknown_encoder)
 
 
 
@@ -572,7 +572,7 @@ def _library_critic(critic: str, settings: Dict[str, Any],
     # was read. A custom class reads the list as it likes.
     _linear_by_list = {}
     for _side, _spec in (('X', spec_x), ('Y', spec_y)):
-        if _spec['hidden_dim'] == [] and not _spec['custom_cls'] and _spec['encoder'] == 'mlp':
+        if no_widths(_spec['hidden_dim']) and not _spec['custom_cls'] and _spec['encoder'] == 'mlp':
             _own_y = _side == 'Y' and settings.get('hidden_dim_y') is not None
             _linear_by_list.setdefault('hidden_dim_y' if _own_y else 'hidden_dim', []).append(_side)
     for _name, _sides in _linear_by_list.items():
