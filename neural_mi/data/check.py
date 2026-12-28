@@ -86,11 +86,7 @@ def _fmt(value: float) -> str:
 def _channel_view(chunk) -> np.ndarray:
     """A stretch of a stream with its channels as columns, without converting its type."""
     array = as_array(chunk)
-    if array.ndim == 1:
-        return array[:, None]
-    if array.ndim == 2:
-        return array
-    return np.moveaxis(array, 1, -1).reshape(-1, array.shape[1])
+    return array if array.ndim == 2 else np.moveaxis(array, 1, -1).reshape(-1, array.shape[1])
 
 
 def _channel_moments(data, rows: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -199,10 +195,9 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         if data is None:
             continue
         processor = processors.get(name)
-        if builds_its_rows(processor, data):
+        if builds_its_rows(processor):
             if name in firsts:
-                parts.append(f"{signal_name(name)}: " + ("rows in a list" if processor is None else
-                                                         f"the rows that nmi.{SIGNALS[processor].__name__}() builds"))
+                parts.append(f"{signal_name(name)}: the rows that nmi.{SIGNALS[processor].__name__}() builds")
             continue
         series = np.ndim(data) <= 2
         marks = None if missing is None else missing.get(name)

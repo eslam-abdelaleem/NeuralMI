@@ -14,7 +14,6 @@ from dataclasses import fields
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
-import torch
 
 from neural_mi.analysis.grid import grid_settings
 from neural_mi.analysis.analyses import ANALYSES, analysis_settings, named, refusal, refuse
@@ -38,7 +37,7 @@ from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_CHOICES, MODEL_SETT
                                       side_encoders, takes_width_list)
 from neural_mi.data.arrays import refuse_values_that_are_no_numbers
 from neural_mi.data.check import unread_checks
-from neural_mi.data.plan import RECORD_CHOICES, check_window, no_signal, refuse_no_data
+from neural_mi.data.plan import RECORD_CHOICES, check_window, refuse_no_data
 from neural_mi.training.augmentations import check_augmentations
 from neural_mi.training.epochs import EPOCH_RULES
 from neural_mi.training.optim import OPTIMIZERS, SCHEDULER_NAMES, class_of, keywords_taken
@@ -59,9 +58,6 @@ ALLOWED_VALUES = {
     'embedding_whitening_method': [None, *WHITENING_METHODS],
     'epoch_selection_method': list(EPOCH_RULES),
 }
-
-# The kinds of data that a signal of a call takes beside a record of a signal (config.SIGNALS).
-ARRAY_KINDS = (np.ndarray, torch.Tensor, list)
 
 
 def holds_numbers(array: np.ndarray) -> bool:
@@ -85,13 +81,11 @@ def holds_numbers(array: np.ndarray) -> bool:
 
 
 def check_signal(name: str, data: Any, labels: bool = False) -> None:
-    """Refuse a signal that is neither array-like (a numpy array, a torch.Tensor or a list) nor a record of a signal,
-    such as ``nmi.Continuous(data)``, a signal without data and a signal of values that are no real numbers. ``name``
-    is the name of the signal in a message (``messages.signal_name``). ``labels`` says that the values are the labels
-    of a categorical signal (``data.arrays.refuse_values_that_are_no_numbers``). A record checks its own data
+    """Refuse a signal without data and a signal of values that are no real numbers. The call has read the signal
+    (``data.plan.read_signal``). ``name`` is the name of the signal in a message (``messages.signal_name``).
+    ``labels`` says that the values are the labels of a categorical signal
+    (``data.arrays.refuse_values_that_are_no_numbers``). A record checks its own data
     (``data.plan.check_record``)."""
-    if not isinstance(data, (*ARRAY_KINDS, *SIGNALS.values())):
-        raise no_signal(name, data)
     if isinstance(data, tuple(SIGNALS.values())):
         return
     refuse_no_data(name, data)
@@ -101,7 +95,7 @@ def check_signal(name: str, data: Any, labels: bool = False) -> None:
 
 
 class DataValidator:
-    """Validates the type, the shape and the content of each stream of a call, and X and Y against each other."""
+    """Validates the values and the shape of each stream of a call, and X and Y against each other."""
     def __init__(self, x_data: Any, y_data: Any, processor_x: Optional[str], processor_y: Optional[str],
                  names: Tuple[str, str] = ('x', 'y'), others: Sequence[Tuple[Any, Optional[str], str]] = (),
                  over_time: bool = False):
@@ -150,15 +144,15 @@ class DataValidator:
     def _validate_shape(self, data: Any, name: str, proc_type: Optional[str]):
         """Refuses a plain array that has no axis of channels. The data of a record were checked with the record
         (:func:`neural_mi.data.plan.check_record`)."""
-        if proc_type is None and isinstance(data, (np.ndarray, torch.Tensor)) and data.ndim < 2:
+        if proc_type is None and data.ndim == 1:
             if self.over_time:
                 raise DataShapeError(
-                    f"{name} is a {data.ndim}-D array. A function over time reads a plain array as a series of shape "
-                    f"(n_samples, n_channels). The series of one channel is the column data[:, None]."
+                    f"{name} is a 1-D array. A function over time reads a plain array as a series of shape "
+                    f"(n_samples, n_channels). The series of one channel is the column data[:, None] of an array."
                 )
             raise DataShapeError(
                 f"{name} holds the rows of the call as given, of shape (samples, channels) or (samples, channels, "
-                f"window). It is a {data.ndim}-D array. The rows of one channel are the column data[:, None], and "
+                f"window). It is a 1-D array. The rows of one channel are the column data[:, None] of an array, and "
                 f"window_size=... cuts a signal of one channel into rows."
             )
 

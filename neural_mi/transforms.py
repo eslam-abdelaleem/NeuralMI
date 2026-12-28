@@ -393,22 +393,18 @@ def _like(original, array: np.ndarray):
     return array
 
 
-def _channels_last(array: np.ndarray) -> Tuple[np.ndarray, tuple]:
-    """A stream's channels as columns: a series as it is, rows with every time point of every row a sample."""
-    if array.ndim == 1:
-        return array[:, None], (array.shape, None)
+def _channels_last(array: np.ndarray) -> Tuple[np.ndarray, Optional[tuple]]:
+    """A stream's channels as columns, and the shape of its rows with the channels as the last axis. A series is given
+    as it is and has no such shape. In rows built already every time point of every row is a sample."""
     if array.ndim == 2:
-        return array, (array.shape, None)
+        return array, None
     moved = np.moveaxis(array, 1, -1)
-    return moved.reshape(-1, array.shape[1]), (array.shape, moved.shape)
+    return moved.reshape(-1, array.shape[1]), moved.shape
 
 
-def _restore(columns: np.ndarray, layout: tuple) -> np.ndarray:
-    shape, moved = layout
-    if moved is None:
-        return columns.reshape(shape[0], -1) if len(shape) == 2 else columns[:, 0] if columns.shape[1] == 1 \
-            else columns
-    return np.moveaxis(columns.reshape(*moved[:-1], columns.shape[1]), -1, 1)
+def _restore(columns: np.ndarray, moved: Optional[tuple]) -> np.ndarray:
+    """The transformed ``columns`` in the axes of the stream that :func:`_channels_last` read them from."""
+    return columns if moved is None else np.moveaxis(columns.reshape(*moved[:-1], columns.shape[1]), -1, 1)
 
 
 def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[str]], preprocessing, *,
@@ -455,13 +451,7 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
         if data is None:
             continue
         processor = processors.get(name)
-        if builds_its_rows(processor, data):
-            if processor is None:
-                warnings.warn(
-                    f"Preprocessing leaves {signal_name(name)} as it is, because its rows are a list. A transform "
-                    f"reads an array, as in np.asarray(data).",
-                    UserWarning, stacklevel=user_stacklevel())
-                continue
+        if builds_its_rows(processor):
             settings = ("its bin_size and convert_counts_to_rates" if processor == 'spike' else "its encoding_method")
             warnings.warn(
                 f"Preprocessing leaves {signal_name(name)}, a nmi.{SIGNALS[processor].__name__}() signal, as it is. "

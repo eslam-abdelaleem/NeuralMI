@@ -329,12 +329,12 @@ def test_the_items_of_a_list_of_widths_are_checked(no_training, widths):
              r"least 1.")
 
 
-@pytest.mark.parametrize('given', ['a', 5])
-def test_a_signal_of_another_kind_is_refused(no_training, given):
+@pytest.mark.parametrize('given, kind', [('a', "the string 'a'"), (5, 'of the type int')])
+def test_a_signal_of_another_kind_is_refused(no_training, given, kind):
     """The conditioning signal is checked as the first two signals are."""
     _refused(lambda: nmi.conditional_mi(X, Y, given=given, **KSG), TypeError,
-             r"`given` must be an np.ndarray, a torch.Tensor, a list or a record of a signal, such as "
-             r"nmi.Continuous\(data\). It is of the type")
+             r"`given` must be array-like \(a numpy array, a torch.Tensor, a list, a tuple or a table of pandas\) or a "
+             rf"record of a signal, such as nmi.Continuous\(data\). It is {kind}.")
 
 
 @pytest.mark.parametrize('names', [['a'], ['a', 'b', 'c', 'd'], 'abc', 5])

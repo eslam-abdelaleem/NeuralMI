@@ -30,11 +30,10 @@ from neural_mi.analysis.report import direct_reading, scaled_inputs
 from neural_mi.analysis.runner import one_call
 from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing, Rigorous,
                               Split, Training)
-from neural_mi.data.arrays import refuse_uneven_parts
 from neural_mi.data.check import data_check_settings, refuse_values_that_are_not_finite
 from neural_mi.data.grid import refuse_mixed_streams, sample_clock
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_rate, check_record, clock_of, drop_note,
-                                 record_without_window, refuse_spike_times, refuse_step_without_window,
+                                 read_signal, record_without_window, refuse_step_without_window,
                                  refuse_unread_grid_keys, report_dropped, resolve_streams, signal_entry,
                                  say_unread_samples, warn_filled, warn_first_interval, warn_labels_off_clock,
                                  warn_long_bins, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
@@ -524,9 +523,6 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
                  if not over_time or records else None)
         if entry is not None:
             described[name] = entry
-        else:
-            refuse_spike_times(name, signal)
-            refuse_uneven_parts(name, signal)
     # A grid over sample_rate gives each record that holds time stamps each of its values (data.plan.check_rate).
     for value in (grid or {}).get('sample_rate') or ():
         for name, record in records.items():
@@ -601,8 +597,8 @@ def _words_of(quantity) -> Dict[str, str]:
 
 
 def run(
-    x_data: Union[np.ndarray, torch.Tensor, List],
-    y_data: Optional[Union[np.ndarray, torch.Tensor, List]] = None,
+    x_data: Any,
+    y_data: Any = None,
     *,
     # The quantity that a named function sets (analysis.quantity.Quantity). No page documents it.
     _quantity: Optional[Union[str, Quantity]] = None,
@@ -660,6 +656,8 @@ def run(
         clock when the call has a window. Without a window a plain array of
         shape ``(n_samples, n_channels)`` holds the rows as given, and one of
         shape ``(n_samples, n_channels, window_size)`` holds rows built already.
+        A list, a tuple and a table of pandas give the result of the array of
+        their numbers.
 
         Rows given as they are carry no order in time, so a rigorous ladder cuts
         them in a random order. A window of one sample (``window_size=1``) reads the rows as
@@ -1019,10 +1017,12 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     # How each stream is read, resolved once with every setting of its processor (data.plan.resolve_streams). Y is
     # resolved without data too, because a producer that builds its Y from the channels of X reads it with the
     # processor and the settings of X.
-    data_of = OrderedDict(named_streams) if named_streams is not None else OrderedDict(
-        (name, data) for name, data in (('x', x_data), ('y', y_data), ('w', w_data)) if data is not None)
-    for name, signal in data_of.items():
-        check_signal(signal_name(name), signal)
+    given = named_streams.items() if named_streams is not None else [
+        (name, data) for name, data in (('x', x_data), ('y', y_data), ('w', w_data)) if data is not None]
+    data_of = OrderedDict()
+    for name, signal in given:
+        data_of[name] = read_signal(name, signal)
+        check_signal(signal_name(name), data_of[name])
     # A record of a signal (Continuous, Spikes, Categorical) describes its stream, and a plain array that the window
     # of the call cuts is a continuous signal without a clock.
     described, labels = _described_signals(data_of, window, kind, grid)

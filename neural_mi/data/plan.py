@@ -31,11 +31,10 @@ the grid in time, a row whose moved window fails a stream's rule (a silent
 spike window, a continuous window across a gap) keeps its unmoved windows in
 every stream for that epoch. Evaluation reads the unmoved rows.
 
-Besides the plan, the module holds two blocks. The first checks the records of the signals
-of a call and turns each into a stream (:func:`check_record`, :func:`signal_entry`, :func:`check_clocks`,
-:func:`resolve_stream` and :func:`resolve_streams`, with the refusals :func:`no_signal`, :func:`refuse_no_axis`,
-:func:`refuse_no_data`, :func:`refuse_string`, :func:`refuse_spike_times`, :func:`refuse_step_without_window`,
-:func:`window_without_signal` and :func:`record_without_window`). The second says
+Besides the plan, the module holds two blocks. The first reads the signals of a call and turns each into a
+stream (:func:`read_signal`, :func:`check_record`, :func:`signal_entry`, :func:`check_clocks`,
+:func:`resolve_stream` and :func:`resolve_streams`, with the refusals :func:`refuse_no_data`,
+:func:`refuse_step_without_window`, :func:`window_without_signal` and :func:`record_without_window`). The second says
 which windows a plan dropped and why (:func:`drop_message`, :func:`drop_details`, :func:`drop_note` and
 :func:`report_dropped`). It also warns about filled values, labels off their clock, spikes at the start of a window, an
 irregular first interval and the settings of a record that the call does not read. A grid over such a setting is refused
@@ -57,8 +56,8 @@ from neural_mi.devices import storage_device
 from neural_mi.exceptions import DataShapeError, InsufficientDataError
 
 from neural_mi.places import check_value, class_place, listed_as, name_error, read_as, wrong_value
-from neural_mi.data.arrays import (as_array, float_tensor, placed, plain_numbers, refuse_values_that_are_no_numbers,
-                                   uneven_shapes, with_window_axis)
+from neural_mi.data.arrays import (as_array, float_tensor, placed, plain_numbers, refuse_uneven_parts,
+                                   refuse_values_that_are_no_numbers, signal_array, uneven_shapes, with_window_axis)
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (EARLIER_UP_TO, ONE_MISSING, PAUSE_TOLERANCE, WHOLE_TOLERANCE, WindowManager,
                                  common_period, edge_tolerance, nearest_index, offsets_inside, one_grid,
@@ -191,7 +190,7 @@ def check_record(record, where: str) -> None:
     """Refuse a record whose data, clock or step a call cannot read, with the reason. ``where`` names the record as
     the call wrote it, as in "nmi.Continuous() of `x`". The other settings are checked where the call resolves them
     (:func:`resolve_stream`)."""
-    data = plain_numbers(record.data)
+    data = plain_numbers(record.data) if record.kind == 'spike' else signal_array(record.data)
     if data is None:
         raise ValueError(f"{where} holds no data.")
     check_record_settings(record, where)
@@ -203,15 +202,16 @@ def check_record(record, where: str) -> None:
         _check_channel_names(record, len(data), where)
         return
     if _ragged(data):
-        raise DataShapeError(f"The data of {where} is a list of arrays of different lengths, so it has no samples. A "
-                             f"list with one array of spike times for each neuron is read by nmi.Spikes(...).")
+        raise DataShapeError(f"The data of {where} is a {type(data).__name__} of arrays of different lengths, so it "
+                             f"has no samples. A list with one array of spike times for each neuron is read by "
+                             f"nmi.Spikes(...).")
     uneven = uneven_shapes(data)
     if uneven or np.ndim(data) not in (1, 2):
-        got = (f"It is a list of parts with different shapes, such as {uneven[0]} and {uneven[1]}." if uneven else
-               f"It has the shape {tuple(np.shape(data))}.")
+        got = (f"It is a {type(data).__name__} of parts with different shapes, such as {uneven[0]} and {uneven[1]}."
+               if uneven else f"It has the shape {tuple(np.shape(data))}.")
         raise DataShapeError(f"The data of {where} must be an array of shape (samples, channels), or of shape "
                              f"(samples,) for one channel. {got}")
-    _check_channel_names(record, 1 if np.ndim(data) == 1 else np.shape(data)[1], where)
+    _check_channel_names(record, _column(data).shape[1], where)
     try:
         clock = clock_of(record)
     except (TypeError, ValueError):
@@ -300,17 +300,41 @@ def _check_order(record, clock: np.ndarray, where: str) -> None:
 
 
 def _column(data):
-    """The data of one channel, of shape (samples,), as a column of shape (samples, 1)."""
-    return data.reshape(-1, 1) if hasattr(data, 'reshape') else np.asarray(data).reshape(-1, 1)
+    """The samples of a signal with one axis are those of one channel, so they become a column."""
+    return data.reshape(-1, 1) if data.ndim == 1 else data
+
+
+def read_signal(name: str, signal):
+    """A signal of a call as the library reads it. A record of a signal stays as it is. Every other signal becomes an
+    array or a tensor (:func:`neural_mi.data.arrays.signal_array`). A signal that forms no array with an axis is
+    refused with the reason. ``name`` is the name of its stream."""
+    if isinstance(signal, tuple(SIGNALS.values())):
+        return signal
+    data, named = signal_array(signal), signal_name(name)
+    if isinstance(data, (np.ndarray, torch.Tensor)):
+        if data.ndim == 0:
+            raise DataShapeError(f"{named} is a 0-D array, so it has no rows. A signal has the shape (n_samples, "
+                                 f"n_channels).")
+        return data
+    if not isinstance(data, (list, tuple)):
+        given = f"the string {data!r}" if isinstance(data, str) else f"of the type {type(data).__name__}"
+        raise TypeError(f"{named} must be array-like (a numpy array, a torch.Tensor, a list, a tuple or a table of "
+                        f"pandas) or a record of a signal, such as nmi.Continuous(data). It is {given}.")
+    if _ragged(data):
+        raise DataShapeError(f"{named} is a {type(data).__name__} of {len(data)} arrays with different lengths, so it "
+                             f"has no rows. If each array contains the spike times of one neuron, pass "
+                             f"nmi.Spikes({named.strip('`')}, bin_size=...).")
+    refuse_uneven_parts(name, data)
+    return data
 
 
 def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None) -> Optional[tuple]:
     """The stream that a signal of a call describes, as ``(data, clock, processor, settings)``.
 
     A record of a signal (``nmi.Continuous``, ``nmi.Spikes``, ``nmi.Categorical``) gives its data, its clock, its
-    kind and its settings, and the window ``window`` joins its settings. A plain array of one or two dimensions that
-    the window cuts is a continuous signal without a clock. The data of one channel become a column. The samples of
-    a record that are a list become an array, so the data of a stream are an array, a tensor or a list of spike
+    kind and its settings, and the window ``window`` joins its settings. A plain array of one or two axes that the
+    window cuts is a continuous signal without a clock (:func:`read_signal` gives every other form as an array). The
+    data of one channel become a column. The data of a stream are therefore an array, a tensor or a list of spike
     trains. None for a signal whose rows the call takes as given.
 
     A record is checked first (:func:`check_record`). ``where`` names it in a message.
@@ -318,25 +342,22 @@ def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None) ->
     if isinstance(signal, tuple(SIGNALS.values())):
         where = where or f"nmi.{type(signal).__name__}()"
         check_record(signal, where)
-        data, clock = plain_numbers(signal.data), getattr(signal, 'timestamps', None)
+        clock = getattr(signal, 'timestamps', None)
         if signal.kind == 'spike':
             # numpy subtracts no bools, so an array of bools becomes an array of floats, as a list of times does.
             data = [train if isinstance(train, np.ndarray) and train.dtype != bool else np.asarray(train, dtype=float)
-                    for train in data]
+                    for train in plain_numbers(signal.data)]
         else:
-            # A list of samples is read as an array, so that a list is a list of spike trains for every later
-            # reader. numpy reads the labels and the time stamps. A column of time stamps gives one time for each
-            # sample.
-            if isinstance(data, list) or signal.kind == 'categorical':
+            # numpy reads the labels and the time stamps. A column of time stamps gives one time for each sample.
+            data = _column(signal_array(signal.data))
+            if signal.kind == 'categorical':
                 data = as_array(data)
-            if np.ndim(data) == 1:
-                data = _column(data)
             if clock is not None:
                 clock = as_array(clock)
                 clock = clock[:, 0] if clock.ndim == 2 else clock
         return (data, clock, signal.kind, {**signal.settings(), **window})
-    if 'window_size' in window and getattr(signal, 'ndim', None) in (1, 2):
-        return (_column(signal) if signal.ndim == 1 else signal, None, 'continuous', dict(window))
+    if 'window_size' in window and signal.ndim in (1, 2):
+        return (_column(signal), None, 'continuous', dict(window))
     return None
 
 
@@ -390,45 +411,11 @@ def record_without_window(label: str, record, function: str) -> ValueError:
                       f"has no window_size. Pass window_size=... to {function}.")
 
 
-def no_signal(named: str, data) -> TypeError:
-    """The refusal of data of a type that no signal has. ``named`` is the signal as the message writes it."""
-    return TypeError(f"{named} must be an np.ndarray, a torch.Tensor, a list or a record of a signal, such as "
-                     f"nmi.Continuous(data). It is of the type {type(data).__name__}.")
-
-
-def refuse_no_axis(name: str, data) -> None:
-    """Refuse data without an axis of samples: an array or a tensor of a single value, and an object such as None, a
-    number, a dict or a set. ``name`` is the name of its stream."""
-    if isinstance(data, (list, tuple)) or np.ndim(data) > 0:
-        return
-    if isinstance(data, (np.ndarray, torch.Tensor)):
-        raise DataShapeError(f"{signal_name(name)} is a 0-D array, so it has no rows. A signal has the shape "
-                             f"(n_samples, n_channels).")
-    raise no_signal(signal_name(name), data)
-
-
 def refuse_no_data(named: str, data) -> None:
     """Refuse a signal without a value. ``named`` is the signal as the message writes it."""
     if (data.numel() if isinstance(data, torch.Tensor) else np.size(data) if isinstance(data, np.ndarray)
             else len(data)) == 0:
         raise InsufficientDataError(f"{named} holds no data.")
-
-
-def refuse_string(name: str, data) -> None:
-    """Refuse a signal that is a string, because a string has no samples. ``name`` is the name of its stream."""
-    if isinstance(data, str):
-        raise TypeError(f"The signal {signal_name(name)} is the string {data!r}. A signal is array-like (a list, a "
-                        f"numpy array or a torch.Tensor) or a record of its kind, as in nmi.Continuous(data).")
-
-
-def refuse_spike_times(name: str, data) -> None:
-    """Refuse a signal that is a list of arrays with different lengths, because such a list has no rows. ``name`` is
-    the name of its stream."""
-    if _ragged(plain_numbers(data)):
-        named = signal_name(name)
-        raise DataShapeError(f"{named} is a list of {len(data)} arrays with different lengths, so it has no rows. "
-                             f"If each array contains the spike times of one neuron, pass "
-                             f"nmi.Spikes({named.strip('`')}, bin_size=...).")
 
 
 def resolve_streams(entries) -> 'OrderedDict[str, Stream]':

@@ -1,10 +1,11 @@
 """Small helpers that turn the data of a call into tensors.
 
-A stream arrives as a numpy array, a tensor or a list of spike times. These helpers give it the form that the
-library works with: a tensor of floats, on the CPU when it crosses to a worker process, with a trailing window
-axis of 1 when it has none. The rows of a network are float32. Data in double precision stay so where the caller of
-a helper keeps the precision.
+A stream arrives as a numpy array, a tensor or a list of spike times, because :func:`signal_array` makes an array of
+every other form of a signal. These helpers give it the form that the library works with: a tensor of floats, on the
+CPU when it crosses to a worker process, with a trailing window axis of 1 when it has none. The rows of a network are
+float32. Data in double precision stay so where the caller of a helper keeps the precision.
 """
+import warnings
 from itertools import chain
 from typing import List, Optional, Tuple
 
@@ -63,6 +64,23 @@ def plain_numbers(data):
     return data
 
 
+def signal_array(data):
+    """The samples of a signal, or the rows that a call gives, as an array or a tensor.
+
+    A list, a tuple, a table of pandas and every other object that numpy reads as an array give the result of that
+    array. An array and a tensor are returned as they are. So are data that form no array with an axis, such as None, a
+    number, a text and a list of parts with different shapes. The checks of a signal refuse such data
+    (:func:`neural_mi.data.plan.read_signal`)."""
+    data = plain_numbers(data)
+    if isinstance(data, (np.ndarray, torch.Tensor)):
+        return data
+    try:
+        array = np.asarray(data)
+    except (TypeError, ValueError):
+        return data
+    return data if array.ndim == 0 else array
+
+
 def as_array(data, dtype=None) -> np.ndarray:
     """``data`` as an array of numpy, for the numbers that numpy reads: time stamps, labels, the indices of a split and
     the rows of a direct call of an estimator. A tensor of a GPU is copied to the main memory."""
@@ -102,11 +120,13 @@ def _runs(read) -> bool:
 
 
 def refuse_values_that_are_no_numbers(named: str, data, spike_times: bool = False, labels: bool = False) -> None:
-    """Stop when ``data`` holds complex numbers, or objects or text that do not read as numbers. ``named`` is the
-    argument as the message writes it, as in '`x`'. A complex number is refused, because one value of a signal is one
-    real number. An array of spike times is refused also when it holds dates or text that spells numbers, because numpy
-    compares neither with a time. ``labels`` says that the values are the labels of a categorical signal. Each
-    distinct label is one category, so labels that numpy sorts pass this check, complex numbers included."""
+    """Stop when ``data`` holds complex numbers, dates, durations, or objects or text that do not read as numbers.
+    ``named`` is the argument as the message writes it, as in '`x`'. A complex number is refused, because one value of
+    a signal is one real number. A date is refused, because the number that numpy makes of it depends on the unit in
+    which numpy keeps it. An array of spike times is refused also when it holds text that spells numbers, because numpy
+    does not compare such text with a time. ``labels`` says that the values are the labels of a categorical signal.
+    Each distinct label is one category, so labels that numpy sorts pass this check, complex numbers and dates
+    included."""
     data = plain_numbers(data)
     for part in data if spike_times else [data]:
         for values in _arrays_in(part):
@@ -118,20 +138,12 @@ def refuse_values_that_are_no_numbers(named: str, data, spike_times: bool = Fals
                                 f"{advice}")
             if torch.is_tensor(values):
                 continue
-            no_time = spike_times and isinstance(part, np.ndarray) and part.size and _holds(
-                values, 'SUmMV', (str, bytes, np.datetime64, np.timedelta64))
+            text = spike_times and isinstance(part, np.ndarray) and part.size and _holds(values, 'SUV', (str, bytes))
+            date = _holds(values, 'mM', (np.datetime64, np.timedelta64)) and not labels
             reads = values.dtype.kind not in 'OSU' or _runs(lambda: values.astype(float)) or (
                 labels and _runs(lambda: np.unique(values)))
-            if no_time or not reads:
+            if text or date or not reads:
                 raise TypeError(f"{named} must contain numeric data and holds type {values.dtype}.")
-
-
-def is_spike_input(data) -> bool:
-    """Raw spike times arrive as a list of one ragged array per neuron."""
-    return isinstance(data, (list, tuple)) and not isinstance(data, torch.Tensor) and (
-        len(data) > 0 and all(np.ndim(np.asarray(d, dtype=object)) <= 1 for d in data)
-        and not np.isscalar(data[0])
-    )
 
 
 def not_finite(data, spike_times: bool = False, in_single_precision: bool = True) -> Tuple[int, List[int]]:
@@ -231,10 +243,11 @@ def uneven_shapes(data) -> Optional[Tuple[tuple, tuple]]:
 def refuse_uneven_parts(name: str, data) -> None:
     """Refuse a signal that is a list of parts with different shapes, such as recordings with different numbers of
     channels, because such a list is no array of rows. ``name`` is the name of its stream."""
-    uneven = uneven_shapes(plain_numbers(data))
+    uneven = uneven_shapes(data)
     if uneven:
-        raise DataShapeError(f"{signal_name(name)} is a list of parts with different shapes, such as {uneven[0]} and "
-                             f"{uneven[1]}, so it has no rows. A signal has the shape (n_samples, n_channels).")
+        raise DataShapeError(f"{signal_name(name)} is a {type(data).__name__} of parts with different shapes, such as "
+                             f"{uneven[0]} and {uneven[1]}, so it has no rows. A signal has the shape (n_samples, "
+                             f"n_channels).")
 
 
 def refuse_no_rows(name: str, data) -> None:
@@ -254,13 +267,14 @@ def rows_of_a_direct_call(**rows) -> List[np.ndarray]:
     different numbers of rows. Rows that hold a value that is NaN or infinite are refused, as a call of the library
     refuses such a signal (:func:`refuse_not_finite`). Such an estimator computes in 64 bits, so a value beyond the
     range of 32 bits is a finite number for it. Every column gets a finite variance
-    (:func:`_with_finite_variances`)."""
+    (:func:`_with_finite_variances`). The values of a row follow each other in memory, because the last digits of a
+    product of two matrices depend on this order."""
     arrays = []
     for name, data in rows.items():
         data = plain_numbers(data)
         refuse_no_rows(name, data)
         refuse_not_finite(f"`{name}`", data, in_single_precision=False)
-        arrays.append(_with_finite_variances(as_array(data, float)))
+        arrays.append(_with_finite_variances(np.ascontiguousarray(as_array(data, float))))
     counts = [len(array) for array in arrays]
     if len(set(counts)) > 1:
         raise DataShapeError(f"Every argument must have the same number of rows, because one row of each is one "
@@ -297,9 +311,13 @@ def float_type_of(data) -> type:
 
 def _tensor_of(array: np.ndarray, kind: type) -> torch.Tensor:
     """``array`` as a tensor of the floats ``kind``. torch reads no array of objects, of long doubles, of the other
-    order of bytes or with a negative stride, so the tensor of such an array holds a copy of it."""
+    order of bytes or with a negative stride, so the tensor of such an array holds a copy of it. torch warns about an
+    array that is read-only, such as the values of a table of pandas or a file that numpy maps into the memory. The
+    library writes into no signal, so it leaves this warning out and copies nothing."""
     try:
-        return torch.as_tensor(array, dtype=torch.float32 if kind is np.float32 else torch.float64)
+        with warnings.catch_warnings():
+            warnings.filterwarnings('ignore', message='The given NumPy array is not writable')
+            return torch.as_tensor(array, dtype=torch.float32 if kind is np.float32 else torch.float64)
     except (TypeError, ValueError):
         return torch.from_numpy(array.astype(kind))
 
@@ -325,24 +343,11 @@ def with_window_axis(t: torch.Tensor) -> torch.Tensor:
     return t.unsqueeze(-1) if t.ndim == 2 else t
 
 
-def as_tensor(data, signal: str = 'the signal') -> torch.Tensor:
+def as_tensor(data) -> torch.Tensor:
     """The series of a quantity over time as a tensor. A tensor stays as it is. An array becomes floats of the type
     that keeps every value of it (:func:`float_type_of`), because the preprocessing and the check of the signals
-    read the series before the rows of 32 bits are built. Raw spike times are no series, so they are refused.
-    ``signal`` is the signal in that message, as in "the signal `x`"."""
-    if isinstance(data, torch.Tensor):
-        return data
-    if is_spike_input(data):
-        raise TypeError(
-            f"The data of {signal} are raw spike times. A quantity that indexes by integer "
-            f"time offset needs a regularly sampled (n_samples, "
-            f"n_channels) series. nmi.Spikes(data, bin_size=b) puts the spikes on a "
-            f"grid of one bin per row first, keeping silent bins so that consecutive "
-            f"rows stay one bin apart. mi() with a window_size cuts windows of the "
-            f"spike times of nmi.Spikes(data) itself."
-        )
-    array = np.asarray(data)
-    return _tensor_of(array, float_type_of(array))
+    read the series before the rows of 32 bits are built."""
+    return data if isinstance(data, torch.Tensor) else _tensor_of(data, float_type_of(data))
 
 
 def placed(rows, device: torch.device):

@@ -42,9 +42,10 @@ are configurations of one :class:`~neural_mi.results.Results`.
 """
 import functools
 import inspect
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+import pandas as pd
 import torch
 
 from neural_mi.analysis.analyses import ANALYSES, refusal
@@ -58,9 +59,9 @@ from neural_mi.places import (ARGUMENTS_OF_THE_CALL, function_place, grid_keys, 
                               register_function)
 from neural_mi.results import Results
 
-# A signal as a function takes it: an array or a tensor of samples or of rows built already, a list with one array
-# of spike times for each neuron, or a record of the signal.
-Signal = Union[np.ndarray, torch.Tensor, List[np.ndarray], Continuous, Spikes, Categorical]
+# A signal as a function takes it: an array or a tensor of samples or of rows built already, a list, a tuple or a table
+# of pandas with the numbers of such an array, or a record of the signal.
+Signal = Union[np.ndarray, torch.Tensor, Sequence, pd.DataFrame, pd.Series, Continuous, Spikes, Categorical]
 # A value of the window of a call, or a list of values that each run as a configuration of the result.
 Window = Optional[Union[float, List[float]]]
 # A lag, or a list of lags that each run as a configuration of the result.
@@ -310,7 +311,8 @@ def mi(x: Signal, y: Optional[Signal] = None, *, window_size: Window = None, ste
         times, one for each channel, and ``nmi.Categorical(labels)`` for labels. A plain array of one or two
         dimensions is a continuous signal without a clock when the call has a window. Without a window a plain
         array holds rows that are built already, of the shape ``(n_samples, n_channels)`` or
-        ``(n_samples, n_channels, window_size)``, with the same number of rows in both signals.
+        ``(n_samples, n_channels, window_size)``, with the same number of rows in both signals. A list, a tuple and
+        a table of pandas give the result of the array of their numbers.
     window_size, step_size, step_fraction : number, optional
         The window of the call. It cuts the rows of every signal that the call reads: a record of a signal
         (:class:`~neural_mi.Continuous`, :class:`~neural_mi.Spikes`, :class:`~neural_mi.Categorical`) and a plain

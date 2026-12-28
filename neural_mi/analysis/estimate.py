@@ -568,12 +568,12 @@ def stream_records(plan: RowPlan) -> Tuple[Stream, Optional[Stream], Optional[St
 
 
 def _series_of(data, name: str, where: str):
-    """The stream ``name`` as a ``(T, C)`` series, or a one-dimensional one: the form that rows by offset are built
-    from. A ``(T, C, 1)`` array counts as ``(T, C)``."""
-    tensor = as_tensor(data, f"the signal {signal_name(name)}")
+    """The stream ``name`` as a ``(T, C)`` series, the form that rows by offset are built from. A ``(T, C, 1)`` array
+    counts as ``(T, C)``."""
+    tensor = as_tensor(data)
     if tensor.ndim == 3 and tensor.shape[-1] == 1:
         tensor = tensor.reshape(tensor.shape[0], tensor.shape[1])
-    if tensor.ndim not in (1, 2):
+    if tensor.ndim != 2:
         raise DataShapeError(
             f"{where} builds its rows from (n_samples, n_channels) series, and the signal {signal_name(name)} has "
             f"shape {tuple(tensor.shape)}. Pass the series unwindowed, or put spike times and "

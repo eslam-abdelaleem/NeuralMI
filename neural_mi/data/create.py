@@ -14,13 +14,12 @@ from typing import Optional, Tuple
 import numpy as np
 import torch
 
-from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, no_signal, record_without_window,
-                                 refuse_no_axis, refuse_no_data, refuse_spike_times, refuse_step_without_window,
-                                 refuse_string, report_dropped, resolve_streams, say_unread_samples,
-                                 signal_entry, warn_filled, warn_first_interval, warn_labels_off_clock,
-                                 warn_long_bins, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
-                                 warn_unread_record_settings, window_without_signal)
-from neural_mi.data.arrays import placed, refuse_uneven_parts
+from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, read_signal, record_without_window,
+                                 refuse_no_data, refuse_step_without_window, report_dropped, resolve_streams,
+                                 say_unread_samples, signal_entry, warn_filled, warn_first_interval,
+                                 warn_labels_off_clock, warn_long_bins, warn_spikes_at_window_start,
+                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
+from neural_mi.data.arrays import placed
 from neural_mi.data.check import refuse_values_that_are_not_finite
 from neural_mi.defaults import default_of
 from neural_mi.devices import check_device, storage_device
@@ -37,6 +36,13 @@ def _width(data):
     if isinstance(data, tuple):
         return tuple(d.shape[-1] for d in data)
     return data.shape[-1]
+
+
+def _is_pair(signal) -> bool:
+    """Whether a signal is the pair of the rows of a joint term (:func:`_width`): a tuple of tensors of two or more
+    axes. The two parts can have different numbers of channels. Any other tuple gives the result of its array."""
+    return isinstance(signal, tuple) and bool(signal) and all(
+        torch.is_tensor(part) and part.ndim > 1 for part in signal)
 
 
 class PreparedRows:
@@ -120,9 +126,10 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
                    device=None, dataset_device=None, keep_every_window=False) -> 'PreparedRows':
     """Build the rows of one, two or any number of signals on the row plan that an estimate trains on.
 
-    The function takes the signals and the window as an estimate takes them. A signal is a record of its kind
-    (:class:`~neural_mi.Continuous`, :class:`~neural_mi.Spikes`, :class:`~neural_mi.Categorical`), a plain array of
-    one or two dimensions that the window cuts, or rows built already:
+    The function takes the signals and the window as an estimate takes them. A list, a tuple and a table of pandas
+    give the rows of the array of their numbers. A signal is a record of its kind (:class:`~neural_mi.Continuous`,
+    :class:`~neural_mi.Spikes`, :class:`~neural_mi.Categorical`), a plain array of one or two dimensions that the
+    window cuts, or rows built already:
 
     .. code-block:: python
 
@@ -180,21 +187,15 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
         signals = OrderedDict([('x', x)] + ([('y', y)] if y is not None else []))
     if not signals:
         raise ValueError("create_dataset needs at least one signal.")
-    for name, signal in signals.items():
-        refuse_string(name, signal)
     refuse_step_without_window(window)
     entries = OrderedDict()
     for name, signal in signals.items():
+        if _is_pair(signal):
+            entries[name] = (signal, None, None, None)
+            continue
+        signal = read_signal(name, signal)
         entry = signal_entry(signal, window, where=f"nmi.{type(signal).__name__}() of {signal_name(name)}")
         if entry is None:
-            # A tuple of tensors is the pair of the rows of a joint term (_width). The two parts can have different
-            # numbers of channels. Any other tuple is no signal.
-            if isinstance(signal, tuple) and not (signal and all(torch.is_tensor(part) for part in signal)):
-                raise no_signal(signal_name(name), signal)
-            refuse_no_axis(name, signal)
-            refuse_spike_times(name, signal)
-            if not isinstance(signal, tuple):
-                refuse_uneven_parts(name, signal)
             entry = (signal, None, None, None)
         elif 'window_size' not in window:
             raise record_without_window(signal_name(name), signal, 'create_dataset')

@@ -32,8 +32,8 @@ from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import function_name
 from neural_mi.messages import logger
 from neural_mi.places import setting_place, wrong_value
-from neural_mi.data.arrays import (float_tensor, plain_numbers, refuse_no_rows,
-                                   refuse_values_that_are_no_numbers)
+from neural_mi.data.arrays import (float_tensor, refuse_no_rows, refuse_values_that_are_no_numbers,
+                                   signal_array)
 from neural_mi.devices import check_device, get_device
 from neural_mi.models.factory import build_critic, check_model_settings, library_encoders
 
@@ -224,13 +224,13 @@ def extract_embeddings(
     ----------
     model_path : str
         Path to the saved model file (``.pt`` or ``.pth``).
-    x : np.ndarray or torch.Tensor, or a tuple of two
+    x : array-like, or a tuple of two
         The rows of X. Their shape must match what the network was trained
         on (e.g., ``(n_samples, input_dim_x)`` for MLP, or
         ``(n_samples, n_channels, window_size)`` for CNN/GRU). The joint term
         of a difference quantity reads X as the pair ``(rest of X,
         conditioning set)``, and its saved network takes that tuple.
-    y : np.ndarray or torch.Tensor
+    y : array-like
         The rows of Y.
     model : nmi.Model, optional
         The settings of the network that could not be saved with it, such as a
@@ -285,17 +285,22 @@ def extract_embeddings(
     # --- Prepare tensors ---
     rows_wanted = ("extract_embeddings() cuts no window, so the rows must have the form of the rows of the "
                    "training, as nmi.data.create_dataset(x, y, window_size=...) builds them.")
-    pair = isinstance(x, tuple)
+    # A tuple is the pair of a joint term, or rows as a tuple gives them. A network of a joint term reads the pair. For
+    # every other network a tuple of two arrays of two or more axes is a pair, and the call refuses it.
     takes_pair = isinstance(bp.get('n_channels_x'), tuple)
+    pair = isinstance(x, tuple) and (takes_pair or (len(x) == 2 and all(getattr(part, 'ndim', 0) > 1 for part in x)))
     if pair != takes_pair or (pair and len(x) != 2):
         given = f"a tuple of {len(x)} parts" if pair else "one array"
         raise DataShapeError(
             f"The network of '{model_path}' was trained on {_trained_rows(bp, 'x')}. `x` is {given}. {rows_wanted}")
+    x, y = tuple(signal_array(part) for part in x) if pair else signal_array(x), signal_array(y)
     for name, part in [('x', part) for part in (x if pair else (x,))] + [('y', y)]:
-        refuse_no_rows(name, plain_numbers(part))
+        refuse_no_rows(name, part)
         refuse_values_that_are_no_numbers(f'`{name}`', part)
-    x_t = tuple(float_tensor(part) for part in x) if pair else float_tensor(x)
-    y_t = float_tensor(y)
+    # The last digits of a product of two matrices depend on the order of the values in memory, so the values of a row
+    # follow each other.
+    x_t = tuple(float_tensor(part).contiguous() for part in x) if pair else float_tensor(x).contiguous()
+    y_t = float_tensor(y).contiguous()
 
     for part in (x_t if pair else (x_t,)):
         if part.shape[0] != y_t.shape[0]:

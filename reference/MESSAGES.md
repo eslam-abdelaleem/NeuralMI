@@ -195,8 +195,6 @@ Whether a property of a signal needs attention depends on the estimator of the c
 
 **`Preprocessing leaves ..., a ... signal, as it is`** A record of spikes or of labels has no continuous values to transform. The settings of its record set the values of its rows (`bin_size` and `convert_counts_to_rates` for spikes, `encoding_method` for labels). For spikes in a call that trains a network, the default `Model(use_input_scaling=True)` divides the rows that an encoder receives by one number for the whole signal.
 
-**`Preprocessing leaves ... as it is, because its rows are a list`** The rows of the signal came as a plain list. A transform reads an array, so the signal keeps its values. Pass the rows as an array, as in `np.asarray(data)`.
-
 **`Preprocessing(time_transform=...) leaves ... as it is in time`** The signal came as rows that were already built (three or more dimensions), so there is no single series to filter. It still takes the channel transform. Pass the series instead, so that the window of the call or a quantity over time builds the rows.
 
 **`Preprocessing applies ..., a transform of your own`** The library cannot check what a transform of your own does to the information in a signal. An invertible transform keeps the information, but one that drops, merges or clips values does not. The built-in transforms are invertible, apart from `PCA` with fewer components than channels.

@@ -27,6 +27,7 @@ import logging
 import warnings
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 
@@ -340,10 +341,6 @@ class TestTheNameOfASignal:
             lambda: nmi.conditional_mi(X, Y, given=nmi.Categorical(LABELS), window_size=2, preprocessing=STANDARD,
                                        **GAUSSIAN),
             "Preprocessing leaves `given`, a nmi.Categorical() signal, as it is."),
-        'a list under a transform': (
-            lambda: nmi.mi(X.tolist(), Y, preprocessing=STANDARD, **GAUSSIAN),
-            "Preprocessing leaves `x` as it is, because its rows are a list. A transform reads an array, as in "
-            "np.asarray(data)."),
         'rows under a filter in time': (
             lambda: nmi.conditional_mi(X[..., None], Y[..., None], given=W[..., None], **GAUSSIAN,
                                        preprocessing=nmi.Preprocessing(time_transform='ar')),
@@ -397,9 +394,10 @@ class TestTheNameOfASignal:
             "The first inter-sample interval of the signal `x`", "The first inter-sample interval of the signal `y`"]
 
     REFUSALS = {
-        'raw spike times': (
-            lambda: nmi.transfer_entropy(source=[np.arange(3.0), np.arange(3.0)], target=Y, history_window=1, **KSG),
-            "The data of the signal `source` are raw spike times."),
+        'spike times without a record': (
+            lambda: nmi.transfer_entropy(source=(np.arange(3.0), np.arange(4.0)), target=Y, history_window=1, **KSG),
+            "`source` is a tuple of 2 arrays with different lengths, so it has no rows. If each array contains the "
+            "spike times of one neuron, pass nmi.Spikes(source, bin_size=...)."),
         'negative labels': (
             lambda: create_dataset({'position': nmi.Continuous(X), 'state': nmi.Categorical(LABELS - 1)},
                                    window_size=2),
@@ -509,8 +507,9 @@ class TestTheFormsOfASignal:
 
     @pytest.mark.parametrize('empty', [
         lambda: np.zeros((0, 2)), lambda: np.zeros((400, 0)), lambda: np.zeros((400, 2, 0)), lambda: [],
-        lambda: torch.zeros(0, 2),
-    ], ids=['no row', 'no channel', 'no sample in a row', 'an empty list', 'an empty tensor'])
+        lambda: torch.zeros(0, 2), lambda: (), lambda: pd.DataFrame(),
+    ], ids=['no row', 'no channel', 'no sample in a row', 'an empty list', 'an empty tensor', 'an empty tuple',
+            'an empty table'])
     def test_a_signal_without_data(self, empty):
         text = "holds no data."
         assert _refusal(lambda: nmi.mi(empty(), Y, **GAUSSIAN)) == ('InsufficientDataError', f"`x` {text}")
@@ -528,11 +527,13 @@ class TestTheFormsOfASignal:
                      lambda: create_dataset(record(), window_size=5)):
             assert _refusal(call) == ('InsufficientDataError', '`x` holds no data.')
 
-    @pytest.mark.parametrize('thing, kind', [(None, 'NoneType'), (3.0, 'float'), ({1, 2}, 'set'), ({'a': 1}, 'dict')],
-                             ids=['None', 'a number', 'a set', 'a dict'])
-    def test_an_object_that_is_no_signal(self, thing, kind):
-        text = ("must be an np.ndarray, a torch.Tensor, a list or a record of a signal, such as nmi.Continuous(data). "
-                f"It is of the type {kind}.")
+    @pytest.mark.parametrize('thing, given', [
+        (None, 'of the type NoneType'), (3.0, 'of the type float'), ({1, 2}, 'of the type set'),
+        ({'a': 1}, 'of the type dict'), (iter([1.0]), 'of the type list_iterator'), ('x.npy', "the string 'x.npy'"),
+    ], ids=['None', 'a number', 'a set', 'a dict', 'an iterator', 'the path of a file'])
+    def test_an_object_that_is_no_signal(self, thing, given):
+        text = ("must be array-like (a numpy array, a torch.Tensor, a list, a tuple or a table of pandas) or a record "
+                f"of a signal, such as nmi.Continuous(data). It is {given}.")
         assert _refusal(lambda: nmi.custom_quantity({'x': thing, 'y': Y}, {'A': [('x', 0)], 'B': [('y', 0)]},
                                                     **GAUSSIAN)) == ('TypeError', f"`x` {text}")
         assert _refusal(lambda: create_dataset({'x': X, 'w': thing})) == ('TypeError', f"`w` {text}")
@@ -543,6 +544,9 @@ class TestTheFormsOfASignal:
         text = "`x` is a 0-D array, so it has no rows. A signal has the shape (n_samples, n_channels)."
         assert _refusal(lambda: create_dataset(value)) == ('DataShapeError', text)
         assert _refusal(lambda: build_offset_arrays({'x': value}, SPEC)) == ('DataShapeError', text)
+        assert _refusal(lambda: nmi.mi(value, Y, **GAUSSIAN)) == ('DataShapeError', text)
+        assert _refusal(lambda: nmi.active_information_storage(value, history_window=1, **GAUSSIAN)) == (
+            'DataShapeError', text)
 
     @pytest.mark.parametrize('form', [
         lambda v: v, lambda v: v.tolist(), torch.tensor, lambda v: [torch.tensor(row) for row in v],
@@ -566,13 +570,27 @@ class TestTheFormsOfASignal:
         result = nmi.active_information_storage(paused, history_window=1, **GAUSSIAN)
         assert result.repeats.iloc[0]['retained_window_fraction'] == pytest.approx(388 / 399)
 
-    @pytest.mark.parametrize('rows', [(X, Y), (1.0, 2.0), ()], ids=['two arrays', 'numbers', 'nothing'])
-    def test_a_tuple_is_no_signal(self, rows):
-        text = ("must be an np.ndarray, a torch.Tensor, a list or a record of a signal, such as nmi.Continuous(data). "
-                "It is of the type tuple.")
-        assert _refusal(lambda: create_dataset(rows)) == ('TypeError', f"`x` {text}")
-        assert _refusal(lambda: create_dataset(X, rows)) == ('TypeError', f"`y` {text}")
-        assert _refusal(lambda: nmi.mi(rows, Y, **GAUSSIAN)) == ('TypeError', f"`x` {text}")
+    @pytest.mark.parametrize('form', [tuple, list], ids=['a tuple', 'a list'])
+    def test_two_arrays_are_two_rows(self, form):
+        """The rows of a list and of a tuple are its parts, as they are for numpy. Two signals are the two arguments of
+        a call."""
+        assert create_dataset(form((X, Y))).x_data.shape == (2, 400, 2)
+        for call in (lambda: create_dataset(form((X, Y)), Y), lambda: nmi.mi(form((X, Y)), Y, **GAUSSIAN)):
+            kind, text = _refusal(call)
+            assert kind == 'DataShapeError' and "`x` has 2 and `y` has 400" in text
+
+    @pytest.mark.parametrize('form', [tuple, list], ids=['a tuple', 'a list'])
+    def test_parts_of_different_shapes(self, form):
+        """The message names the form that the call got."""
+        name = form.__name__
+        assert _refusal(lambda: nmi.mi(form((X, W)), Y, **GAUSSIAN)) == (
+            'DataShapeError', f"`x` is a {name} of parts with different shapes, such as (400, 2) and (400, 1), so it "
+                              f"has no rows. A signal has the shape (n_samples, n_channels).")
+        assert _refusal(lambda: nmi.mi(nmi.Continuous(form((X[:, 0], Y[:9, 0]))), nmi.Continuous(Y), window_size=2,
+                                       **GAUSSIAN)) == (
+            'DataShapeError', f"The data of nmi.Continuous() of `x` is a {name} of arrays of different lengths, so it "
+                              f"has no samples. A list with one array of spike times for each neuron is read by "
+                              f"nmi.Spikes(...).")
 
     def test_a_tuple_of_tensors_is_the_pair_of_a_joint_term(self):
         """This test pins the rows of the X side of a joint term."""
@@ -710,6 +728,8 @@ class TestASignalOfOneAxis:
     `window_size`"."""
 
     ONE = X[:, 0]
+    FORMS = {'an array': lambda v: v, 'a list': lambda v: v.tolist(), 'a tuple': tuple, 'a series': pd.Series,
+             'a tensor': torch.tensor}
 
     @pytest.mark.parametrize('call, name', [
         (lambda v: nmi.transfer_entropy(source=v, target=Y, history_window=1, **GAUSSIAN), 'source'),
@@ -719,9 +739,11 @@ class TestASignalOfOneAxis:
         (lambda v: nmi.custom_quantity({'a': v}, spec={'A': [('a', -1)], 'B': [('a', 0)]}, **GAUSSIAN), 'a'),
     ], ids=['the source', 'the target', 'storage', 'mi_rate', 'custom_quantity'])
     def test_a_function_over_time(self, call, name):
-        assert _refusal(lambda: call(self.ONE)) == (
-            'DataShapeError', f"`{name}` is a 1-D array. A function over time reads a plain array as a series of shape "
-                              f"(n_samples, n_channels). The series of one channel is the column data[:, None].")
+        for make in self.FORMS.values():
+            assert _refusal(lambda: call(make(self.ONE))) == (
+                'DataShapeError', f"`{name}` is a 1-D array. A function over time reads a plain array as a series of "
+                                  f"shape (n_samples, n_channels). The series of one channel is the column "
+                                  f"data[:, None] of an array.")
         assert np.isfinite(_said(lambda: call(self.ONE[:, None]))[0].estimate)
 
     @pytest.mark.filterwarnings('ignore')
@@ -733,9 +755,11 @@ class TestASignalOfOneAxis:
         (lambda v: nmi.coding_precision(X, v, corruption_levels=[0.1], **SMALL), 'y'),
     ], ids=['mi', 'conditional_mi', 'interaction_information', 'dimensionality', 'coding_precision'])
     def test_a_function_that_takes_a_window(self, call, name):
-        kind, text = _refusal(lambda: call(self.ONE))
-        assert kind == 'DataShapeError' and text.startswith(f"`{name}` holds the rows of the call as given")
-        assert text.endswith("window_size=... cuts a signal of one channel into rows.")
+        for make in self.FORMS.values():
+            kind, text = _refusal(lambda: call(make(self.ONE)))
+            assert kind == 'DataShapeError' and text.startswith(f"`{name}` holds the rows of the call as given")
+            assert text.endswith("The rows of one channel are the column data[:, None] of an array, and "
+                                 "window_size=... cuts a signal of one channel into rows.")
 
 
 class TestAHint:

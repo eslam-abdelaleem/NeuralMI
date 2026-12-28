@@ -65,6 +65,17 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: a list, a tuple and a table of pandas give the result of the array of the same numbers (F-107)
+
+- The step repairs R126, R222 and R264 to R266. The owner decided on 27 Dec 2026 that a list, a tuple and a table give the result of the array.
+- Every signal of a call, of `create_dataset` and of `build_offset_arrays` can be a list, a tuple, a table or a series of pandas, a memory view or any other object that numpy reads as an array. The data of `nmi.Continuous` and of `nmi.Categorical` and the rows of `extract_embeddings` can be such an object as well. `nmi.mi(x.tolist(), y.tolist(), window_size=3)` stopped before, and `nmi.mi(table, y)` was refused.
+- A transform of `Preprocessing` reads a list. The warning "Preprocessing leaves ... as it is, because its rows are a list" is gone.
+- A list of numbers in a function over time is refused as the array of one axis is refused. It ran as one channel before.
+- A call refuses dates and durations as samples and as time stamps. They ran before as counts of the unit in which numpy keeps them, so a window of 1.0 was one microsecond for the dates of pandas. `reference/USING.md` gives the expression that turns dates into seconds. A date stays a label.
+- `gaussian_cmi`, the other direct calls of an estimator and `extract_embeddings` give the same last digits for every order of the values in memory.
+- A read-only array, such as the array of a table of pandas 3, gives no warning of torch. The call copies nothing.
+- The refusal of a signal that forms no array has one text in every place. It names the form that the caller passed.
+
 ### Changed: one name for the reduction of embeddings, for the width of a generated signal and for the rows of a transfer entropy (F-106)
 
 - The step repairs the findings 16 and 17 of the scan of the audit and R64. No number changes. No earlier name stays as an alias.

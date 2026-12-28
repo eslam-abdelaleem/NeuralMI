@@ -2,11 +2,12 @@
 """A call reads the same numbers in the same way in every form, in each place where it takes numbers.
 
 The forms are the ones that numpy or torch does not read as they are, such as an array of objects, a view that starts
-at its last row, a tensor that requires grad and a tensor of whole numbers without a sign. Complex numbers and whole
-numbers beyond the range of a float are refused in each place but as labels. Values that are no numbers are refused in
-each place. A direct call of an estimator without a network reads a finite value whose square is beyond the range of 64
-bits. A signal of floats of 16 bits gives no warning of numpy and has the value of the same numbers in 64 bits. A
-network trains on rows that lie on the GPU.
+at its last row, a tensor that requires grad and a tensor of whole numbers without a sign, and the objects that numpy
+reads as an array, such as a list, a tuple and a table of pandas. Complex numbers and whole numbers beyond the range of
+a float are refused in each place but as labels. Values that are no numbers are refused in each place. A direct call of
+an estimator without a network reads a finite value whose square is beyond the range of 64 bits. A signal of floats of
+16 bits gives no warning of numpy and has the value of the same numbers in 64 bits. A network trains on rows that lie
+on the GPU.
 """
 import math
 import warnings
@@ -21,6 +22,7 @@ import neural_mi as nmi
 from neural_mi.analysis.report import held_out_count
 from neural_mi.data import create_dataset
 from neural_mi.data.arrays import as_tensor, float_tensor, plain_numbers, rows_of_a_direct_call
+from neural_mi.data.offsets import build_offset_arrays
 from neural_mi.estimators.gaussian import gaussian_cmi, gaussian_mi
 from neural_mi.estimators.ksg import ksg_cmi, ksg_mi
 
@@ -45,6 +47,13 @@ def _backwards(values):
     return values[::-1].copy()[::-1]
 
 
+def _locked(values):
+    """The same values in an array that nobody may write into."""
+    values = values.copy()
+    values.flags.writeable = False
+    return values
+
+
 # Each form with the type of the plain array of the same numbers.
 FORMS = {
     'an array of objects': (lambda v: v.astype(object), np.float64),
@@ -54,18 +63,35 @@ FORMS = {
     'such a view of 32 bits': (lambda v: _backwards(v.astype(np.float32)), np.float32),
     'a tensor that requires grad': (lambda v: torch.tensor(v, dtype=torch.float64, requires_grad=True), np.float64),
     'a tensor of bfloat16': (lambda v: torch.tensor(v, dtype=torch.bfloat16), np.float32),
-}
-LISTS = {
+    'an array in the order of Fortran': (lambda v: np.asfortranarray(v.astype(np.float64)), np.float64),
+    'a transposed tensor': (lambda v: torch.tensor(np.ascontiguousarray(v.T), dtype=torch.float64).mT if v.ndim == 2
+                            else torch.tensor(v, dtype=torch.float64), np.float64),
+    'an array that is read-only': (lambda v: _locked(v.astype(np.float64)), np.float64),
+    'such an array of 32 bits': (lambda v: _locked(v.astype(np.float32)), np.float32),
+    'a list': (lambda v: v.astype(np.float64).tolist(), np.float64),
+    'a list of arrays': (lambda v: list(v.astype(np.float64)), np.float64),
+    'a tuple': (lambda v: tuple(map(tuple, v.astype(np.float64))) if v.ndim == 2 else tuple(v.astype(np.float64)),
+                np.float64),
+    'a table or a series of pandas': (lambda v: (pd.DataFrame if v.ndim == 2 else pd.Series)(v.astype(np.float64)),
+                                      np.float64),
+    'such a table of 32 bits': (lambda v: (pd.DataFrame if v.ndim == 2 else pd.Series)(v.astype(np.float32)),
+                                np.float32),
+    'a memory view': (lambda v: memoryview(v.astype(np.float64)), np.float64),
     'a list of tensors': (lambda v: list(torch.tensor(v, dtype=torch.float64)), np.float64),
     'a list of tensors that require grad': (lambda v: list(torch.tensor(v, dtype=torch.float64, requires_grad=True)),
                                             np.float64),
     'a list of tensors of bfloat16': (lambda v: list(torch.tensor(v, dtype=torch.bfloat16)), np.float32),
 }
+RANKED = nmi.Preprocessing(channel_transform='copula')
+WHITENED = nmi.Preprocessing(time_transform='ar', channel_transform='zca')
 
 # Each place with the numbers that it takes and a call that reads them.
 PLACES = {
     'rows of an estimator': (X, lambda v: nmi.mi(v, Y, **GAUSSIAN).estimate),
     'rows of a network': (X, lambda v: nmi.mi(v, Y, **NETWORK).estimate),
+    'rows under a transform': (X, lambda v: nmi.mi(v, Y, preprocessing=RANKED, **GAUSSIAN).estimate),
+    'the channels of pairs': (X, lambda v: nmi.mi(v, Y, pairwise=True,
+                                                  **GAUSSIAN).dataframe['estimate_mean'].tolist()),
     'a conditioning signal': (X, lambda v: nmi.conditional_mi(Y[:, :1], Y[:, 1:], given=v, **GAUSSIAN).estimate),
     'a plain signal under a window': (X, lambda v: nmi.mi(v, Y, window_size=2, **GAUSSIAN).estimate),
     'the samples of a record': (X, lambda v: nmi.mi(nmi.Continuous(v), nmi.Continuous(Y), window_size=2,
@@ -78,6 +104,10 @@ PLACES = {
     'labels': (LABELS, lambda v: nmi.mi(nmi.Categorical(v), nmi.Continuous(Y), window_size=2, **GAUSSIAN).estimate),
     'a plain signal over time': (X, lambda v: nmi.transfer_entropy(source=v, target=Y, history_window=2,
                                                                    **GAUSSIAN).estimate),
+    'a series under two transforms': (X, lambda v: nmi.transfer_entropy(
+        source=v, target=Y, history_window=2, preprocessing=WHITENED, **GAUSSIAN).estimate),
+    'a signal of a dict': (X, lambda v: nmi.custom_quantity({'a': v, 'b': Y}, {'A': [('a', -1)], 'B': [('b', 0)]},
+                                                            **GAUSSIAN).estimate),
     'a record over time': (X, lambda v: nmi.transfer_entropy(source=nmi.Continuous(v), target=nmi.Continuous(Y),
                                                              history_window=2, **GAUSSIAN).estimate),
     'gaussian_mi': (X, lambda v: gaussian_mi(v, Y)),
@@ -85,6 +115,9 @@ PLACES = {
     'ksg_mi': (X, lambda v: ksg_mi(v, Y)),
     'ksg_cmi': (X, lambda v: ksg_cmi(Y[:, :1], Y[:, 1:], v)),
     'rows of create_dataset': (X, lambda v: create_dataset(v, Y).x_data.tolist()),
+    'a plain signal of create_dataset': (X, lambda v: create_dataset(v, window_size=4).x_data.tolist()),
+    'a series of build_offset_arrays': (X, lambda v: build_offset_arrays(
+        {'a': v}, {'A': [('a', -1)], 'B': [('a', 0)]})[0].tolist()),
     'samples of create_dataset': (X, lambda v: create_dataset(nmi.Continuous(v), window_size=4).x_data.tolist()),
     'time stamps of create_dataset': (STAMPS, lambda v: create_dataset(nmi.Continuous(X, timestamps=v),
                                                                        window_size=4.0).x_data.tolist()),
@@ -92,8 +125,6 @@ PLACES = {
                                                                           window_size=4.0).x_data.tolist()),
     'labels of create_dataset': (LABELS, lambda v: create_dataset(nmi.Categorical(v), window_size=4).x_data.tolist()),
 }
-# A plain list is no array of samples, so these two places take a list only inside a record.
-NO_LIST = ('a plain signal under a window', 'a plain signal over time')
 
 
 def _outcome(call):
@@ -121,18 +152,37 @@ class TestEveryFormOfTheSameNumbers:
     @pytest.mark.parametrize('place', PLACES)
     def test_it_gives_the_result_of_the_plain_array(self, place):
         values, call = PLACES[place]
-        forms = FORMS if place in NO_LIST else {**FORMS, **LISTS}
-        assert {form: _outcome(lambda: call(make(values))) for form, (make, _) in forms.items()} == {
-            form: call(values.astype(kind)) for form, (_, kind) in forms.items()}
+        plain = {kind: call(values.astype(kind)) for kind in (np.float32, np.float64)}
+        assert {form: _outcome(lambda: call(make(values))) for form, (make, _) in FORMS.items()} == {
+            form: plain[kind] for form, (_, kind) in FORMS.items()}
 
     @pytest.mark.parametrize('signal', ['x', 'y'])
     def test_it_gives_the_embeddings_of_the_plain_array(self, saved_network, signal):
         def embeddings(values):
             rows = {'x': X, 'y': Y, signal: values}
             return [side.tolist() for side in nmi.extract_embeddings(saved_network, rows['x'], rows['y'])]
-        forms = {**FORMS, **LISTS}
-        assert {form: _outcome(lambda: embeddings(make(X))) for form, (make, _) in forms.items()} == {
-            form: embeddings(X) for form in forms}
+        plain = embeddings(X)
+        assert {form: _outcome(lambda: embeddings(make(X))) for form, (make, _) in FORMS.items()} == dict.fromkeys(
+            FORMS, plain)
+
+    def test_a_series_of_pandas_with_an_index_of_its_own(self):
+        """The rows of a table and of a series follow the order in which they stand. The index is not read."""
+        table = pd.DataFrame(X, index=np.arange(N)[::-1], columns=['a', 'b'])
+        over_time = PLACES['a plain signal over time'][1]
+        assert _outcome(lambda: over_time(table)) == over_time(X)
+        assert _outcome(lambda: nmi.mi(nmi.Continuous(table['a']), nmi.Continuous(Y), window_size=2,
+                                       **GAUSSIAN).estimate) == nmi.mi(
+            nmi.Continuous(X[:, 0]), nmi.Continuous(Y), window_size=2, **GAUSSIAN).estimate
+
+    @pytest.mark.parametrize('form', [torch.float64, torch.float32, torch.bfloat16], ids=str)
+    def test_a_tuple_of_tensors_gives_the_rows_of_their_array(self, form):
+        """The rows of a call are a tuple of rows. create_dataset reads the pair of a joint term, a tuple of tensors of
+        two or more axes (``tests/test_messages_of_the_data.py``)."""
+        for place in ('rows of an estimator', 'a plain signal under a window', 'a plain signal over time',
+                      'rows of create_dataset', 'a plain signal of create_dataset', 'ksg_mi'):
+            call = PLACES[place][1]
+            assert _outcome(lambda: call(tuple(torch.tensor(X, dtype=form)))) == call(
+                X.astype(np.float64 if form is torch.float64 else np.float32)), place
 
     # An index is a whole number, so these are forms of whole numbers. The check of the indices takes every shape.
     INDICES = {'an array of objects': lambda v: v.astype(object), 'a big-endian array': lambda v: v.astype('>i8'),
@@ -172,7 +222,7 @@ class TestEveryFormOfTheSameNumbers:
         def estimate(values):
             return nmi.mi(nmi.Continuous(X, timestamps=values), nmi.Continuous(Y, timestamps=stamps), window_size=2.0,
                           **GAUSSIAN).estimate
-        forms = {form: make for form, (make, kind) in {**FORMS, **LISTS}.items() if kind is np.float64}
+        forms = {form: make for form, (make, kind) in FORMS.items() if kind is np.float64}
         assert {form: _outcome(lambda: estimate(make(stamps))) for form, make in forms.items()} == {
             form: estimate(stamps) for form in forms}
 
@@ -207,12 +257,33 @@ class TestEveryFormOfTheSameNumbers:
         assert x.requires_grad and x.grad is None
 
     def test_an_array_that_torch_reads_is_not_copied(self):
-        """This test pins the memory of the plain forms."""
-        single, listed = X.astype(np.float32), X.tolist()
+        """This test pins the memory of the plain forms. A recording that numpy maps from a file (``np.load`` with
+        ``mmap_mode='r'``) is an array that is read-only."""
+        listed = X.tolist()
         assert plain_numbers(X) is X and plain_numbers(listed) is listed
-        assert np.shares_memory(as_tensor(X).numpy(), X)
-        assert np.shares_memory(as_tensor(single).numpy(), single)
-        assert np.shares_memory(float_tensor(single).numpy(), single)
+        for make in (np.array, _locked):
+            double, single = make(X), make(X.astype(np.float32))
+            assert np.shares_memory(as_tensor(double).numpy(), double)
+            assert np.shares_memory(as_tensor(single).numpy(), single)
+            assert np.shares_memory(float_tensor(single).numpy(), single)
+
+    @pytest.mark.parametrize('place', [place for place in PLACES if place != 'labels of create_dataset'])
+    def test_an_array_that_is_read_only_gives_no_warning_of_torch(self, place):
+        """The arrays of a table of pandas 3 are read-only. torch warns about such an array once in a session. A call
+        writes into no signal, so the warning says nothing to its caller."""
+        values, call = PLACES[place]
+        for kind in (np.float32, np.float64):
+            data = values.astype(kind)
+            data.flags.writeable = False
+            torch.set_warn_always(True)
+            try:
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter('always')
+                    call(data)
+            finally:
+                torch.set_warn_always(False)
+            assert [str(w.message) for w in caught if 'NumPy array' in str(w.message)] == []
+            assert np.array_equal(data, values)
 
 
 class TestComplexNumbers:
@@ -303,11 +374,43 @@ class TestValuesThatAreNoNumbers:
         assert _outcome(lambda: call([str(time) for time in train])) == call(train)
         assert _outcome(lambda: call(train[:0].astype(str))) == call(train[:0])
 
-    @pytest.mark.parametrize('place', ['spike times', 'spike times of create_dataset'])
+    @pytest.mark.parametrize('place', [place for place in PLACES if 'labels' not in place])
     @pytest.mark.parametrize('kind', ['datetime64[s]', 'timedelta64[s]'])
-    def test_dates_and_durations_as_spike_times(self, place, kind):
-        train, call = PLACES[place]
-        assert f'must contain numeric data and holds type {kind}.' in str(_outcome(lambda: call(train.astype(kind))))
+    def test_dates_and_durations_in_each_place(self, place, kind):
+        """A date and a duration of numpy are no numbers. The number that numpy makes of one depends on its unit."""
+        values, call = PLACES[place]
+        dates = np.abs(values).astype(kind)
+        text = ('must be an array of one time for each sample, as a real number' if 'time stamps' in place else
+                f'must contain numeric data and holds type {kind}.')
+        for form in (dates, list(dates)):
+            assert text in str(_outcome(lambda: call(form)))
+
+    @pytest.mark.parametrize('place', ['time stamps', 'time stamps of create_dataset'])
+    @pytest.mark.parametrize('make', [pd.DatetimeIndex, pd.TimedeltaIndex, pd.Series, lambda dates: dates.tolist()],
+                             ids=['an index of dates', 'an index of durations', 'a series', 'a list'])
+    def test_the_index_of_a_table_as_time_stamps(self, place, make):
+        """The index of a table is often one of dates. A call would read them in the unit of numpy, such as the
+        microsecond, so a window of 1.0 would not be a window of one second."""
+        stamps, call = PLACES[place]
+        seconds = (stamps * 1000).astype('timedelta64[ms]')
+        dates = make(seconds if make is pd.TimedeltaIndex else np.datetime64('2026-01-01') + seconds)
+        assert 'must be an array of one time for each sample, as a real number' in str(_outcome(lambda: call(dates)))
+
+    @pytest.mark.parametrize('make', [pd.DatetimeIndex, pd.Series, np.array],
+                             ids=['an index of dates', 'a series', 'an array'])
+    def test_the_way_from_dates_to_seconds(self, make):
+        """``reference/USING.md`` gives the call that makes seconds of dates."""
+        start = np.datetime64('2026-01-01')
+        t = make(start + (STAMPS * 1000).astype('timedelta64[ms]'))
+        seconds = (t - start) / np.timedelta64(1, 's')
+        for place in ('time stamps', 'time stamps of create_dataset'):
+            assert _outcome(lambda: PLACES[place][1](seconds)) == PLACES[place][1](STAMPS)
+
+    @pytest.mark.parametrize('place', ['labels of create_dataset'])
+    def test_each_distinct_date_is_one_category(self, place):
+        """This test pins dates as labels."""
+        labels, call = PLACES[place]
+        assert _outcome(lambda: call(np.datetime64('2026-01-01') + labels.astype('timedelta64[D]'))) == call(labels)
 
     @pytest.mark.parametrize('name, call', [(name, call) for name, (_, call) in PLACES.items() if name in (
         'gaussian_mi', 'gaussian_cmi', 'ksg_mi', 'ksg_cmi')])
@@ -423,9 +526,9 @@ class TestTensorsOfAGPU:
     @pytest.mark.parametrize('place', PLACES)
     def test_it_gives_the_result_of_the_array(self, place):
         values, call = PLACES[place]
-        assert _outcome(lambda: call(self._on_the_gpu(values))) == call(np.asarray(values, dtype=np.float32))
-        if place not in NO_LIST:
-            assert _outcome(lambda: call(list(self._on_the_gpu(values)))) == call(np.asarray(values, dtype=np.float32))
+        plain = call(np.asarray(values, dtype=np.float32))
+        assert _outcome(lambda: call(self._on_the_gpu(values))) == plain
+        assert _outcome(lambda: call(list(self._on_the_gpu(values)))) == plain
 
     def test_the_indices_of_a_split(self):
         indices = {'train_indices': torch.arange(150), 'test_indices': torch.arange(150, N)}

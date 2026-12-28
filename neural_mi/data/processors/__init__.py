@@ -140,10 +140,10 @@ def stream_kind_of(processor: Optional[str], params: Optional[Dict[str, Any]] = 
     return record.form(params or {}).kind if record is not None else 'continuous'
 
 
-def builds_its_rows(processor: Optional[str], data) -> bool:
+def builds_its_rows(processor: Optional[str]) -> bool:
     """Whether the processor of a stream builds its rows itself: a processor whose rows are not continuous
-    (:func:`stream_kind_of`), or spike times passed without a processor, which count as a spike stream."""
-    return stream_kind_of(processor) != 'continuous' or isinstance(data, list)
+    (:func:`stream_kind_of`)."""
+    return stream_kind_of(processor) != 'continuous'
 
 
 def stream_scaling(use_input_scaling: Optional[bool], kind: Optional[str]) -> Optional[str]:

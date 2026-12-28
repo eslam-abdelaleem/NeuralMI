@@ -24,12 +24,10 @@ import numpy as np
 import torch
 
 from neural_mi.config import SIGNALS
-from neural_mi.data.arrays import (float_tensor, plain_numbers, refuse_not_finite, refuse_uneven_parts,
-                                   refuse_values_that_are_no_numbers)
+from neural_mi.data.arrays import float_tensor, refuse_not_finite, refuse_values_that_are_no_numbers
 from neural_mi.data.create import prepared_rows
 from neural_mi.data.grid import PAUSE_TOLERANCE, whole_at_least
-from neural_mi.data.plan import (FilledRows, RowPlan, Stream, StreamDrop, refuse_no_axis, refuse_no_data,
-                                 refuse_spike_times, refuse_string)
+from neural_mi.data.plan import FilledRows, RowPlan, Stream, StreamDrop, read_signal, refuse_no_data
 from neural_mi.data.rows import RowGeometry, offset_rows
 from neural_mi.exceptions import DataShapeError, InsufficientDataError
 from neural_mi.messages import signal_name
@@ -351,26 +349,24 @@ def signals_by_name(function: str, data: Any) -> dict:
     return signals
 
 
-def _refuse_series(name: str, series: Any, missing: Optional[MissingRows]) -> None:
-    """Refuse a signal of :func:`build_offset_arrays` that :func:`neural_mi.data.create.create_dataset` refuses: a
-    string, an object without samples such as None, a signal without data, a list of arrays with different lengths or
-    of parts with different shapes, values that are no real numbers and values that are NaN or infinite. The series of
-    a grid are NaN in the rows that ``missing`` marks, so with ``missing`` such a value is no fault of the signal. A
-    record of a signal is refused, because its rows need a grid first."""
+def _read_series(name: str, series: Any, missing: Optional[MissingRows]):
+    """A signal of :func:`build_offset_arrays` as an array or a tensor (:func:`neural_mi.data.plan.read_signal`). The
+    signals that :func:`neural_mi.data.create.create_dataset` refuses are refused: one that forms no array, one without
+    data and one with values that are no real numbers, NaN or infinite. The series of a grid are NaN in the rows that
+    ``missing`` marks, so with ``missing`` such a value is no fault of the signal. A record of a signal is refused,
+    because its rows need a grid first."""
     if isinstance(series, tuple(SIGNALS.values())):
         raise TypeError(wrong_value(f"The signal {signal_name(name)}", series,
                                     "an array of shape (n_samples, n_channels)")
                         + " nmi.custom_quantity() puts the records of signals on one grid of rows and takes the same "
                           "spec.")
-    refuse_string(name, series)
-    refuse_no_axis(name, series)
+    series = read_signal(name, series)
     refuse_no_data(signal_name(name), series)
-    refuse_spike_times(name, series)
-    refuse_uneven_parts(name, series)
     if missing is None:
-        refuse_not_finite(signal_name(name), plain_numbers(series))
+        refuse_not_finite(signal_name(name), series)
     else:
         refuse_values_that_are_no_numbers(signal_name(name), series)
+    return series
 
 
 def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
@@ -451,9 +447,8 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     keeps its own.
     """
     groups = check_spec(spec)
-    data = signals_by_name('build_offset_arrays', data)
-    for name, series in data.items():
-        _refuse_series(name, series, missing)
+    data = {name: _read_series(name, series, missing)
+            for name, series in signals_by_name('build_offset_arrays', data).items()}
     return _rows_by_offset(data, groups, stride, missing, phases, set_by)
 
 

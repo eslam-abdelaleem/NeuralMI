@@ -498,10 +498,11 @@ class TestCreateDatasetDiagnostics:
         with pytest.raises(TypeError) as exc:
             create_dataset(np.random.randn(100, 2), 'continuous')
         msg = str(exc.value)
-        assert "The signal `y` is the string 'continuous'" in msg and 'nmi.Continuous(data)' in msg
+        assert msg.startswith('`y` must be array-like') and 'nmi.Continuous(data)' in msg
+        assert msg.endswith("It is the string 'continuous'.")
 
     def test_a_string_as_the_first_signal_is_caught_too(self):
-        with pytest.raises(TypeError, match="The signal `x` is the string"):
+        with pytest.raises(TypeError, match="^`x` must be array-like .* It is the string 'continuous'.$"):
             create_dataset('continuous', np.random.randn(100, 2))
 
     def test_legitimate_calls_are_unaffected(self):
