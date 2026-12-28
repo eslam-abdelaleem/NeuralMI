@@ -27,14 +27,17 @@ encoding on a slow label at 30 Hz. Part 5 puts labels that are slower than the w
 Part 6 does the same on exact time stamps with a step of one label period. A call in part 6 that stops with "No
 window is left" follows the rule when no window of its grid holds a label by the rule.
 
-Run it with `python plan/part2/established/rows_of_every_path.py 2>/dev/null`. It takes about a minute. The lines
-below are its output of 13 Dec 2026 after F-39, with the rule of a categorical window of the amended G-31 and the
-limit of F-39. The output of 10 Dec 2026 on commit f2a49a2 used the slot that a stamp falls in. The paragraphs
-**As executed** of F-32, F-37 and F-39 in `6_audit_fixes.md` give the counts of the code in between. On commit
-47841fb, before F-39, the two cases of part 1 with labels at half the rate and a window of 1 sample broke the rule.
-No case of part 5 followed it there. Part 6 was added with F-52 on 14 Dec 2026. On commit 6f23ef6, before F-52, 7
-of its 16 cases broke the rule, because such a call cut its rows by sample number. Parts 1 to 5 print the same
-lines before and after F-52.
+Run it with `python plan/part2/established/rows_of_every_path.py 2>/dev/null`. It takes about a minute. The
+lines below are its output of 27 Dec 2026 after F-112, with the rule of a categorical window of the amended G-31
+and the limit of F-39. Twelve of them count one window fewer than the output of 13 Dec 2026 after F-39, because
+the rows of `create_dataset` keep one step at the end since F-26. The output of 10 Dec 2026 on commit f2a49a2
+used the slot that a stamp falls in. The paragraphs **As executed** of F-32, F-37 and F-39 in `6_audit_fixes.md`
+give the counts of the code in between. On commit 47841fb, before F-39, the two cases of part 1 with labels at
+half the rate and a window of 1 sample broke the rule. No case of part 5 followed it there. Part 6 was added
+with F-52 on 14 Dec 2026. On commit 6f23ef6, before F-52, 7 of its 16 cases broke the rule, because such a call
+cut its rows by sample number. Parts 1 to 5 print the same lines before and after F-52. Before F-112 the column
+of a label was the label itself. Since that step the script reads a column as the place of a label among the
+labels of its signal. The step changed none of the lines.
 
 Part 1 | two signals on a clock
 continuous beside continuous | the same stamps | right in 3 of 3 windows
@@ -120,22 +123,22 @@ spikes beside categorical | spike times without bins, the second is 0.3 periods 
 categorical beside spikes | spike times without bins, the second is 0.3 periods late | right in 3 of 3 windows
 Parts 1 and 2 | 240 cases, 240 follow the rule of their kind of signal, 0 do not
 Part 3 | a categorical signal that shares its time stamps with a continuous signal
-jitter of 0.0% of a period, a window of 5 samples | 400 of 400 windows kept, 400 rows hold the labels of the samples of X, 0 rows have an empty slot
-jitter of 0.1% of a period, a window of 5 samples | 400 of 400 windows kept, 400 rows hold the labels of the samples of X, 0 rows have an empty slot
-jitter of 1.0% of a period, a window of 5 samples | 400 of 400 windows kept, 400 rows hold the labels of the samples of X, 0 rows have an empty slot
-jitter of 5.0% of a period, a window of 5 samples | 400 of 400 windows kept, 400 rows hold the labels of the samples of X, 0 rows have an empty slot
-jitter of 20.0% of a period, a window of 5 samples | 342 of 400 windows kept, 342 rows hold the labels of the samples of X, 0 rows have an empty slot
+jitter of 0.0% of a period, a window of 5 samples | 399 of 399 windows kept, 399 rows hold the labels of the samples of X, 0 rows have an empty slot
+jitter of 0.1% of a period, a window of 5 samples | 399 of 399 windows kept, 399 rows hold the labels of the samples of X, 0 rows have an empty slot
+jitter of 1.0% of a period, a window of 5 samples | 399 of 399 windows kept, 399 rows hold the labels of the samples of X, 0 rows have an empty slot
+jitter of 5.0% of a period, a window of 5 samples | 399 of 399 windows kept, 399 rows hold the labels of the samples of X, 0 rows have an empty slot
+jitter of 20.0% of a period, a window of 5 samples | 341 of 399 windows kept, 341 rows hold the labels of the samples of X, 0 rows have an empty slot
 jitter of 5.0% of a period, a window of 1 sample | 2000 of 2000 windows kept, 2000 rows hold the labels of the samples of X, 0 rows have an empty slot
-labels on a second clock that is 0.3 periods late, jitter of 5.0% in both, a window of 5 samples | 399 of 399 windows kept, 399 rows hold the labels of the samples of X, 0 rows have an empty slot
+labels on a second clock that is 0.3 periods late, jitter of 5.0% in both, a window of 5 samples | 398 of 398 windows kept, 398 rows hold the labels of the samples of X, 0 rows have an empty slot
 Part 4 | the default encoding on a slow label at 30 Hz, with the same time stamps for both signals
-jitter of 0.0% of a period, a window of 15 frames | 600 of 600 windows kept, 0 rows hold another label than most of their frames
-jitter of 0.0% of a period, a window of 3 frames | 3000 of 3000 windows kept, 0 rows hold another label than most of their frames
+jitter of 0.0% of a period, a window of 15 frames | 599 of 599 windows kept, 0 rows hold another label than most of their frames
+jitter of 0.0% of a period, a window of 3 frames | 2999 of 2999 windows kept, 0 rows hold another label than most of their frames
 jitter of 0.0% of a period, a window of 1 frame | 9000 of 9000 windows kept, 0 rows hold another label than most of their frames
-jitter of 0.1% of a period, a window of 15 frames | 600 of 600 windows kept, 0 rows hold another label than most of their frames
-jitter of 0.1% of a period, a window of 3 frames | 3000 of 3000 windows kept, 0 rows hold another label than most of their frames
+jitter of 0.1% of a period, a window of 15 frames | 599 of 599 windows kept, 0 rows hold another label than most of their frames
+jitter of 0.1% of a period, a window of 3 frames | 2999 of 2999 windows kept, 0 rows hold another label than most of their frames
 jitter of 0.1% of a period, a window of 1 frame | 9000 of 9000 windows kept, 0 rows hold another label than most of their frames
-jitter of 1.0% of a period, a window of 15 frames | 600 of 600 windows kept, 0 rows hold another label than most of their frames
-jitter of 1.0% of a period, a window of 3 frames | 3000 of 3000 windows kept, 0 rows hold another label than most of their frames
+jitter of 1.0% of a period, a window of 15 frames | 599 of 599 windows kept, 0 rows hold another label than most of their frames
+jitter of 1.0% of a period, a window of 3 frames | 2999 of 2999 windows kept, 0 rows hold another label than most of their frames
 jitter of 1.0% of a period, a window of 1 frame | 9000 of 9000 windows kept, 0 rows hold another label than most of their frames
 Part 5 | labels that are slower than the window, beside a continuous signal on a clock
 continuous beside slower labels | on the samples of X | right in 3 of 3 windows
@@ -177,7 +180,9 @@ class Signal:
     def __init__(self, kind, stamps=None, rate=None, period=P, bin_size=None, spikes=None, labels_or_values=None):
         self.kind, self.stamps, self.rate, self.period, self.bin_size, self.spikes = kind, stamps, rate, period, bin_size, spikes
         self.number = labels_or_values                                 # the sample number of each sample
-        self.n_labels = int((labels_or_values % K).max()) + 1 if kind == 'categorical' else None
+        # The rows have one column for each label that occurs in the signal, in sorted order (F-112).
+        self.labels = np.unique(labels_or_values % K) if kind == 'categorical' else None
+        self.n_labels = None if self.labels is None else len(self.labels)
 
     def record(self):
         if self.kind == 'continuous':
@@ -197,7 +202,7 @@ class Signal:
             return np.rint(row).astype(int)
         if self.kind == 'categorical':
             slots = row.reshape(-1, self.n_labels)
-            return np.where(slots.sum(1) > 0, slots.argmax(1), -1)
+            return np.where(slots.sum(1) > 0, self.labels[slots.argmax(1)], -1)
         if self.bin_size:
             return np.rint(row).astype(int)
         return np.round(row[row > 1e-6], 6)
