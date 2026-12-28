@@ -425,30 +425,23 @@ def stream_period(proc_params, timestamps):
     """Seconds per sample for one stream, or ``None`` if the route that windows by sample number (``unfold``)
     cannot serve it.
 
-    ``sample_rate`` states the period outright, as long as the time stamps of
-    the stream, when it has them, contain no hole and miss no sample. Time stamps state it too,
-    as long as the clock is regular: this route indexes a raw array by sample
-    number and converts a window size into a sample count once, up front, so a
-    clock with a gap in it has no single period that holds across the
-    recording. Such a stream belongs on the grid route, where each window reads
-    the samples of one stretch and a window that would reach across a hole is
-    dropped. A stream with neither is already in raw sample units, period 1.
+    This route converts a window into a sample count once and then finds every sample by its number. The time stamps of
+    a stream that has them must therefore lie on one regular clock. Each interval is then one period
+    (:func:`sample_clock`), and each stamp lies where its number puts it, within the hundredth of a period of
+    :func:`samples_in`. The stamps of a stream with a hole, of a stream whose stamps jitter and of a stream that runs
+    slightly faster or slower than its ``sample_rate`` lie on no such clock. Such a stream belongs on the grid route,
+    where a window reads the samples at their times and a window that would reach across a hole is dropped. A stream
+    without time stamps lies on the clock of its ``sample_rate``. A stream with neither is already in raw sample units,
+    period 1.
     """
-    rate = (proc_params or {}).get('sample_rate')
     stamps = None if timestamps is None else np.asarray(timestamps, dtype=float).ravel()
-    stamps, period = sample_clock(0 if stamps is None else len(stamps), stamps, rate)
+    stamps, period = sample_clock(0 if stamps is None else len(stamps), stamps, (proc_params or {}).get('sample_rate'))
     if len(stamps) < 2:
         return period
-    steps = np.diff(stamps)
-    if rate:
-        # The stamps of a stream with a rate decide its route too. A hole sends it to the grid in time, because only
-        # the grid drops the windows that reach across one. So does a missing sample that gap_factor lets a window
-        # reach across, because only the grid counts these windows. Labels have no gap_factor.
-        longest = min(ONE_MISSING, (proc_params or {}).get('gap_factor') or ONE_MISSING)
-        return None if np.any(steps > (longest + PAUSE_TOLERANCE) * period) else period
-    if period <= 0 or not np.all(np.abs(steps - period) <= PAUSE_TOLERANCE * period):
+    if period <= 0 or np.any(np.abs(np.diff(stamps) - period) > PAUSE_TOLERANCE * period):
         return None
-    return period
+    by_number = stamps[0] + np.arange(len(stamps)) * period
+    return period if np.all(np.abs(stamps - by_number) <= WHOLE_TOLERANCE * period) else None
 
 
 def refuse_mixed_streams(built, windowed) -> None:

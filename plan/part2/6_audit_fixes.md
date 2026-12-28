@@ -3287,3 +3287,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-124 A call takes a NumPy number as the width of the hidden layers
 - [x] F-125 A function over time gives no warning about a window, and a warning names no distance that is only rounding
 - [x] F-126 A direct KSG call draws its noise from a seed of its own
+- [x] F-127 The time stamps say when the samples of a signal with a sample rate were taken

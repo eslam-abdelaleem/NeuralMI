@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: The time stamps say when the samples of a signal with a sample rate were taken (F-127)
+
+- `nmi.Continuous(y, timestamps=t, sample_rate=30)` had its windows cut by sample number whenever no sample was missing. The time stamps were then not read. A camera that runs at 29.97 frames per second slid away from the other signal, by 0.6 s after 600 s. `nmi.mi` between a signal of 100 Hz and such a camera had given 0.08 bits. It gives 5.11 bits, as it does without the rate.
+- The rate still gives the period of the signal. Without time stamps it also gives the times of the samples, as before.
+- A signal with a rate and time stamps that carry small errors is read on the grid in time, as the same signal without the rate is.
+
 ### Fixed: A direct KSG call draws its noise from a seed of its own (F-126)
 
 - `ksg_mi(x, y, seed=0)` and `ksg_cmi(x, y, z, seed=0)` mix the seed with the name of the draw, as every other seed of the library is mixed (`neural_mi/seeds.py`). Data from `np.random.default_rng(0)` and the noise of `seed=0` had been the same numbers. For such a signal and a constant, `ksg_mi` had given 5.65 nats. It gives 0.00 nats.

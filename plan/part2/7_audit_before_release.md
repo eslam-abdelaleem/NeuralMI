@@ -3886,3 +3886,31 @@ A look through the lists of all steps found one open step of the library, F-64. 
 
 - `.github/workflows/tests.yml` says in a comment that the suite takes 10 to 16 minutes for each job. The step changed one line of this file. After the step the job of the tree of `main` names the two test files that read the files of the repository.
 - `CLAUDE.md` names `python -m pytest -m "not slow"`. No test has this mark after the step, so the command runs every test.
+
+## The final test of 28 Dec 2026
+
+The owner asked for this test on 28 Dec 2026: "why don't you give the library a final clean test, probably with fresh or targeted agents (wether smaller models or big ones as needed)?" Ten agents tested the library at the commit `da6b443`. None of them had seen the work before. Each one had a copy of the library, the pages of a user and one field to test. They reported 48 findings, and 38 of them are different ones. The session ran the scripts of the findings again and judged each finding by the written rules. The steps below repair them.
+
+### F-127 The time stamps say when the samples of a signal with a sample rate were taken
+
+**Why.** A signal can have both time stamps and a `sample_rate`. The library accepts a rate within 1 % of the rate of the time stamps. It then cut the windows of the signal by sample number, unless a sample was missing. The time stamps were not read. A camera is an example. Its file says 30 frames per second, but it runs at 29.97. After 600 s, a window by sample number starts 0.6 s away from its place. X is a signal of 100 Hz with a correlation time of about 0.1 s. Y is the signal of such a camera. It records the same process with noise. `nmi.mi(X, Y, window_size=0.1)` with the Gaussian estimator gave 0.083 bits with `sample_rate=30` and 5.110 bits without the rate.
+
+**Rule.** W-13, item 11 of `4_data_training.md`: "Make the check of the route read the time stamps of a stream that has them." The rule in detail of `README.md`, item 4: "A user whose samples are regular and whose stamps are wrong passes `sample_rate` and no time stamps." The check read the time stamps for a hole only.
+
+**Change.** `grid.stream_period` treats the time stamps of a signal with a rate as it treats those of a signal without one. Windows are cut by sample number only when each interval is one period and each stamp lies where its number puts it, within a hundredth of a period. Every other signal with time stamps is read on the grid in time. The rate still gives the period. `plan._reasons_unread` loses its case for a signal with a rate on irregular time stamps, because no such signal is cut by sample number after the step.
+
+**Tests.** `test_the_time_stamps_say_when_the_samples_of_a_signal_with_a_rate_are` in `tests/test_rows.py`. It fails on the code before the step.
+
+**Pages.** `reference/USING.md` ("Units of time") and `reference/PARAMETERS.md` (`sample_rate`) say that the time stamps give the time of each sample beside a rate. `reference/INTERNALS.md` says it for the row plan.
+
+**Numbers.** They change for a signal that has a rate and time stamps off the clock of this rate. The change has two forms. A clock that runs faster or slower than the rate reads other samples. A clock with small errors reads the same samples, but on the grid in time. There, a step that is no whole number of samples stays a duration, `gap_factor` is read and the last window can differ. The same signal without its rate had these readings before the step.
+
+**Done when.** A signal with a rate and time stamps gives the rows that it gives without the rate, apart from what the exact period changes.
+
+**As executed.** As described. A script of the session built 39,880 plans of two signals with 25 kinds of clocks on the code before and after the step. 1,074 plans differ. Each of them has a rate beside time stamps that are not exactly regular. The example gives 5.110, 5.099 and 5.124 bits for three seeds, as it does without the rate. Two cameras of 30 and 29.97 frames per second, both with `sample_rate=30`, give 4.744, 4.708 and 4.741 bits, as they do from their time stamps alone.
+
+### The finding of the step F-127
+
+The library had this fault before the step.
+
+R285. *A `sample_rate` beside time stamps switches the time stamps off.* `nmi.Continuous(y, timestamps=t, sample_rate=30)` with time stamps at 29.97 Hz pairs samples that lie up to 0.6 s apart after 600 s. No message says so.

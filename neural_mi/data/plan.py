@@ -1895,15 +1895,15 @@ def _reasons_unread(plan: 'RowPlan', stream: Stream, over_time: bool = False) ->
     ``over_time`` says that the call is a function over time.
 
     A pause and a first interval are read from time stamps. A signal without time stamps has neither. Time stamps on a
-    regular clock have no pause. Their first interval is as long as every other one. Windows that are cut by sample
-    number then need neither setting. The time stamps of a signal with a ``sample_rate`` can lie off a regular clock.
-    Such a signal reads both settings on every route. Each slot of a window that is cut by sample number holds a label.
+    regular clock have no pause. Their first interval is as long as every other one. The windows of a call are cut by
+    sample number only when the time stamps of every signal lie on a regular clock, so such a call needs neither
+    setting. Each slot of a window that is cut by sample number holds a label.
     A plan that keeps every window of its grid leaves out no window with few labels or without a spike."""
     settings, by_number = stream.params, plan.route == 'unfold'
     no_stamps = "{signals} no time stamps."
     stamps = ([no_stamps] if stream.time is None else
               ["{signals} time stamps on a regular clock, so the call cuts the windows by sample number."]
-              if by_number and stream_period({}, stream.time) is not None else [])
+              if by_number else [])
     keeps = []
     if over_time:
         keeps = ["A function over time keeps every bin of a spike signal, because dropping a bin would put two distant "

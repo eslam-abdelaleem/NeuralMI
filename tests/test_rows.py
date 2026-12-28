@@ -57,6 +57,14 @@ class TestContinuousSignals:
         np.testing.assert_array_equal(x[0, 0], [30, 31, 32, 33, 34])
         np.testing.assert_array_equal(y[0, 0], [0, 1, 2, 3, 4])
 
+    def test_the_time_stamps_say_when_the_samples_of_a_signal_with_a_rate_are(self):
+        """Y is a camera with 29.97 frames in a second. Its record gives the rate as 30. The value of each sample is its
+        time."""
+        t = np.arange(6000) / 29.97
+        x, y, _ = rows_of(nmi.Continuous(ramp(20000, 0.01), sample_rate=100.0),
+                          nmi.Continuous(t[:, None], timestamps=t, sample_rate=30.0), window_size=0.1)
+        assert len(x) > 1990 and np.abs(y[:, 0, 0] - x[:, 0, 0]).max() < 0.02
+
     @pytest.mark.parametrize('settings', [{}, {'sample_rate': 10.0}], ids=['time stamps', 'time stamps and a rate'])
     def test_no_window_reaches_across_a_pause(self, settings):
         t = np.r_[np.arange(50), np.arange(80, 130)] / 10
