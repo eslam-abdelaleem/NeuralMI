@@ -65,6 +65,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: `equalize_rows=True` gives every pair and both directions one number of rows without a list (F-131)
+
+- `equalize_rows=True` cuts the pairs of channels and the two directions of a transfer entropy in every call. It had needed a list of lags or of windows, or a grid over a setting of the rows. A call without one had cut nothing and had said that every configuration reads the same rows. In a recording of four neurons the six pairs keep between 22 and 428 windows. Each of them reads its first 22.
+- `row_lags` gives the lag that each signal read, also under `equalize_rows=True`. It had given 0 for every lag whose rows were cut.
+- A permutation trial moves the spikes of a call with `equalize_rows=True` and `nmi.Spikes(duration=...)` inside the windows that the call keeps. It had spread them over the whole recording, so the moved signal had fewer spikes in its windows. For 47 windows with 92 spikes it had left between 24 and 55 of them in the windows of the trials.
+- A grid over `Training(use_random_window_offset=...)` with a `stride` above 1 keeps the same number of rows at each value. The rows that move had been cut a second time by the stride, to 25 beside 100.
+- The warning that `equalize_rows=True` has no effect comes when nothing differs within a call that prepares its rows once. It names the configurations, the pairs or the directions that have the same number of rows.
+
 ### Fixed: The ends of a stretch and of a recording follow the rules of the page (F-130)
 
 - A window that starts in a pause of the recording is left out, also when the rate of the recording drifts. With a rate that falls from 30 to 25 Hz and a pause of 3 s, 7 of 635 windows had started inside the pause. They held the first samples after it, up to 1.37 s away. The call keeps 628 windows.

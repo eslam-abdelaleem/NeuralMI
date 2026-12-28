@@ -1088,12 +1088,14 @@ class RowPlan:
         return RowPlan(streams, shift=self.shift, times=times)
 
     def first(self, most: int) -> 'RowPlan':
-        """The plan of the first ``most`` rows, as ``equalize_rows=True`` cuts a point of a grid (engine._equalized).
-        A plan without more rows is returned as it is. The first rows keep the record of the windows that the whole
-        plan built and dropped, because the cut leaves out rows that the data give."""
-        if len(self) <= most:
+        """The plan of the first rows of which a task reads ``most``, as ``equalize_rows=True`` cuts a point of a
+        grid, a pair of channels or a direction (engine._equalized). A task reads one in every ``phases`` rows of a
+        plan (:func:`neural_mi.data.rows.kept_rows`). A plan without more rows is returned as it is. The first rows
+        keep the record of the windows that the whole plan built and dropped, because the cut leaves out rows that the
+        data give."""
+        if len(self) <= most * self.phases:
             return self
-        return self.cut(np.arange(most)).with_windows_of(self)
+        return self.cut(np.arange(most * self.phases)).with_windows_of(self)
 
     def replace(self, name: str, data) -> 'RowPlan':
         """The plan with one stream's data replaced and the grid kept: a permutation trial's moved X."""
@@ -1326,15 +1328,19 @@ def _cut_in_time(stream: Stream, start: float, end: float, window: float, clock=
     A spike stream keeps its spikes in ``[start, end)`` and the spikes up to the tolerance of an edge of a window
     before ``start`` (:func:`neural_mi.data.grid.time_tolerance`). Its readers count a spike that close to the start
     of a window in that window (:func:`neural_mi.data.processors.spikes.spikes_in_windows`). The trains are searched
-    in the order of time, as the readers search them (:func:`neural_mi.data.processors.spikes.sorted_trains`). A
-    stream of samples keeps its samples in ``[start, end)`` and the samples around them (:func:`_samples_around` and
-    :func:`_margin`). ``clock`` is the clock that the plan reads the stream on (:class:`Stream`). The part keeps the
-    times of its own samples on that clock."""
+    in the order of time, as the readers search them (:func:`neural_mi.data.processors.spikes.sorted_trains`). The
+    recording of the part ends at ``end``, so a ``duration`` after it becomes ``end``. A permutation trial moves the
+    spikes of the part inside this recording. A stream of samples keeps its samples in ``[start, end)`` and the samples
+    around them (:func:`_samples_around` and :func:`_margin`). ``clock`` is the clock that the plan reads the stream on
+    (:class:`Stream`). The part keeps the times of its own samples on that clock."""
     if stream.processor == 'spike':
         first = start - float(time_tolerance(window, start))
         neurons = sorted_trains(stream.data, stream.signal)
-        return replace(stream, data=[neuron[np.searchsorted(neuron, first, side='left'):
-                                            np.searchsorted(neuron, end, side='left')] for neuron in neurons])
+        duration = stream.params.get('duration')
+        params = stream.params if duration is None else {**stream.params, 'duration': min(duration, end)}
+        return replace(stream, params=params, data=[neuron[np.searchsorted(neuron, first, side='left'):
+                                                           np.searchsorted(neuron, end, side='left')]
+                                                    for neuron in neurons])
     stamps = _stamps(stream)
     a, b = _samples_around(stamps, start, end, _margin(stream, window))
     return replace(stream, data=stream.data[a:b], time=stamps[a:b],

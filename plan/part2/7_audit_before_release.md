@@ -4035,3 +4035,45 @@ R289. *A window that starts in a pause of a recording that drifts is kept.* It h
 R290. *A start inside a pause that a window crosses reads the farther sample.* The earlier sample came first up to 0.55 of the pause in place of a twentieth of a period after its middle.
 
 R291. *A window of labels ends after the recording of the labels.* `SampledStream.window_starts_end` had half a period of slack. The same function left out the windows from 0.5 to 0.55 periods after the last full window of a continuous signal, and the grid in time started at the first sample of a lagged signal.
+
+### F-131 `equalize_rows=True` gives every pair and both directions one number of rows without a list
+
+**Why.** The function that counts and cuts the rows (`engine._equalized`) ran only for a call that prepares its rows several times, such as a list of lags. The pairs of spike trains and the two directions of a transfer entropy have different numbers of rows in a call that prepares them once as well. Such a call cut nothing. Its warning said that every configuration reads the same rows. This was not so. Three more faults lay in the same place. The record of the lags was read from the plan after the cut, and the streams of a cut plan start at their lag. A cut spike train kept the `duration` of the whole recording. The number of the rows of a plan was compared with the number of the rows that a task reads, so a `stride` counted for one value of a grid and not for the other.
+
+**Rule.** `reference/USING.md` said of the pairs, after an example without a list: "With `equalize_rows=True` every pair keeps as many windows as the pair with the fewest." `reference/PARAMETERS.md` said: "With `both_directions=True` both directions of a transfer entropy keep that number." `reference/USING.md` on `lag`: "`repeats` records the lag that each signal read in `row_lags`." `reference/THEORY.md` on a permutation trial: "Only the alignment between X and the other variables is removed."
+
+**Change.**
+1. `_equalized` counts and cuts the parts of every call with `equalize_rows=True`. A call without a grid is one part. `_prepare` returns the numbers of the rows that a task reads, for each pair or each direction. The count of the pairs has one place (`PairsOfAPlan.fewest`), so `pairwise.pair_rows` is gone.
+2. `_prepare` records the lags of the plan before the cut.
+3. `plan._cut_in_time` ends the `duration` of a cut spike train at the end of the part.
+4. `RowPlan.first` keeps the rows of which a task reads the given number.
+5. The warning says what has the same number of rows: every configuration, every pair of channels or every direction. The line of the log says what is cut.
+
+**Tests.** Three new tests in `tests/test_sweeps.py` and one in `tests/test_permutation.py`. Their ten cases fail on the code before the step.
+
+**Pages.** `reference/PARAMETERS.md`, `reference/USING.md` (`lag`, `pairwise` and the counts of the windows), `reference/MESSAGES.md` and `reference/INTERNALS.md`, and the docstrings of the argument.
+
+**Numbers.** They change for a call with `equalize_rows=True` whose pairs or directions differ, and for a permutation test under `equalize_rows=True` and `duration`. A call without `equalize_rows` returns what it returned.
+
+**Done when.** Each pair and each direction of a call without a list reads the number of the one with the fewest. The estimate of a pair is that of the call on its two signals with these rows.
+
+**As executed.** One of the coding agents wrote the points 1, 2 and 5. The main session reviewed them and added the points 3 and 4. 112 calls were recorded before and after the step, 56 of them without `equalize_rows`. These 56 are equal in every digit and in every message. A script of the agent ran 840 calls with the setting. In 553 of them rows were cut. Every pair, direction and point of a grid then read the same number of rows.
+
+| Call | Before | After |
+|---|---|---|
+| Four neurons, `pairwise=True`, windows of 0.5 s: the rows of the six pairs | 182, 224, 22, 428, 48, 56 | 22 each |
+| `mi(x, y, lag=[1, 4, -3], equalize_rows=True)`: `row_lags` of Y | 0, 4, 0 | 1, 4, -3 |
+| A pair of spike trains under `lag=[0, 0.5]` and `duration=60`, 47 windows with 92 spikes of X: the spikes of X in these windows in four trials | 55, 24, 26, 35 | 77, 70, 60, 72 |
+| `active_information_storage(x, stride=4)` with the random offset on and off: the rows of the two values | 25, 100 | 99, 99 |
+
+### The findings of the step F-131
+
+The library had these faults before the step.
+
+R292. *`equalize_rows=True` cuts nothing in a call without a list.* The pairs of spike trains and the two directions of a transfer entropy keep different numbers of rows. The call says that the setting has no effect.
+
+R293. *`row_lags` is 0 for a lag whose rows `equalize_rows=True` cut.*
+
+R294. *A permutation trial spreads the spikes of a cut recording over its whole `duration`.* The null then has fewer spikes in the windows than the observed estimate.
+
+R295. *`equalize_rows=True` counts a `stride` twice in a grid over `use_random_window_offset`.*

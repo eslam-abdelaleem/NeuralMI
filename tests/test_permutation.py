@@ -53,6 +53,19 @@ class TestTheNull:
         r = quietly(nmi.conditional_mi, x, y, given=w, permutation=nmi.Permutation(n_permutations=10), **GAUSSIAN)
         assert np.abs(r.details[0]['null_distribution_raw']).max() < 0.02
 
+    def test_x_moves_inside_the_rows_that_a_call_keeps(self):
+        """equalize_rows keeps as many rows of the lag 0 as the lag of 20 s has. The null is that of the recording that
+        ends with these rows. It ends one window later, because a call leaves one step at its end for the random
+        offset of the windows."""
+        trains = [np.r_[0, spike_trains(1, rate=20.0, seed=s)[0]] for s in (0, 1)]
+        settings = dict(window_size=1.0, permutation=nmi.Permutation(n_permutations=5), **KSG)
+        kept = quietly(nmi.mi, *(nmi.Spikes([train], bin_size=0.5, duration=60.0) for train in trains), lag=[0, 20],
+                       equalize_rows=True, **settings)
+        end = kept.repeats['test_eval_rows'][0] + 1.0
+        short = quietly(nmi.mi, *(nmi.Spikes([train[train < end]], bin_size=0.5, duration=end) for train in trains),
+                        **settings)
+        assert kept.details[0]['null_distribution_raw'] == short.details[0]['null_distribution_raw']
+
     def test_a_network_is_trained_for_each_trial(self):
         r = quietly(nmi.mi, *noisy_copy(n=300), permutation=nmi.Permutation(n_permutations=2), **FAST)
         assert len(r.details[0]['null_distribution']) == 2

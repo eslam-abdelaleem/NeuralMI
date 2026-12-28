@@ -33,8 +33,8 @@ SPAN_KEY = 'row_span'
 # Rows built by offset at every step of their series, of which each task keeps
 # one in every _row_phases, at a phase drawn each epoch when windows shift.
 PHASES_KEY = '_row_phases'
-# The rows that every point of a grid keeps with equalize_rows=True: the first ones, as many as the point with
-# the fewest has (engine._equalized).
+# The rows that every point of a grid, every pair of channels and each direction of a transfer entropy keep with
+# equalize_rows=True: the first ones, as many as the one with the fewest has (engine._equalized).
 ROWS_AT_MOST_KEY = '_rows_at_most'
 # A task's result carries the identity of its rows under this key.
 IDENTITY_KEY = '_row_identity'

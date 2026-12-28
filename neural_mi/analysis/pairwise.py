@@ -92,9 +92,11 @@ def channel_pairs(n_x: int, n_y: Optional[int] = None, *, both_orders: bool = Fa
 class FewestWindows(NamedTuple):
     """The pair of channels that keeps the fewest windows of a call, for the messages of the call about its rows
     (:meth:`PairsOfAPlan.fewest`). ``rows`` says how many windows of the grid the pair keeps and why it drops the
-    others, under the keys of :meth:`neural_mi.data.plan.RowPlan.rows`."""
+    others, under the keys of :meth:`neural_mi.data.plan.RowPlan.rows`. ``of_each_pair`` gives the number of the
+    windows that each pair of the call keeps."""
     pair: Tuple[int, int]
     rows: Dict[str, Any]
+    of_each_pair: List[int]
 
     @property
     def count(self) -> int:
@@ -195,7 +197,7 @@ class PairsOfAPlan:
                 f"has a spike. {drop_details(self._record(0), drops)}"
                 + (f" A list of pairs leaves out a pair without a window, as in pairwise={others[:2]}." if others
                    else ""))
-        return FewestWindows(pair, {'retention': self._record(kept[pair]), 'drop': drops})
+        return FewestWindows(pair, {'retention': self._record(kept[pair]), 'drop': drops}, list(kept.values()))
 
     def rows_up_to(self, count: int) -> int:
         """The windows of the call up to the last of the first ``count`` windows that a pair keeps."""
@@ -206,9 +208,9 @@ class PairsOfAPlan:
     def plans(self, params: Dict[str, Any]) -> List[Tuple[int, int, RowPlan]]:
         """The plan of each pair: one channel of X and one channel of Y, or of X for the pairs of one recording, with a
         stream W whole. ``ctx['rows_at_most']`` keeps the first windows of each pair, the number that ``equalize_rows``
-        gives every pair at every point of a grid (engine._equalized). Windows that stay at every epoch are cut here
-        once. In a permutation trial (``ctx['trial']``) each pair moves its first channel. The second channel and W stay
-        in place, and the pair reads the windows of the observed estimate."""
+        gives every pair (engine._equalized). Windows that stay at every epoch are cut here once. In a permutation
+        trial (``ctx['trial']``) each pair moves its first channel. The second channel and W stay in place, and the
+        pair reads the windows of the observed estimate."""
         plan, trial, most = self.plan, self.ctx.get(TRIAL_KEY), self.ctx.get('rows_at_most')
         n_x, n_y = self.shape
         if self.cross:
@@ -262,9 +264,8 @@ def _plan_of_a_pair(series, pair: Tuple[int, int], cross: bool, kind, params: Di
     i of X as X and channel j of Y (or of X, without Y) as Y, with a stream W whole. Returns the plan, the plan of
     the reverse direction with ``both_directions`` (or None) and the parameters that the tasks of the pair read.
     ``ctx['rows_at_most']`` cuts the rows of each plan to its first ones, the number that ``equalize_rows`` gives
-    every point of a grid (engine._equalized, :func:`pair_rows`). In a permutation trial ``ctx['trial']`` gives the
-    move of the trial, and the rows of X of the plan are moved
-    (:func:`neural_mi.analysis.permutation.moved_by_trial`)."""
+    every pair and both directions (engine._equalized). In a permutation trial ``ctx['trial']`` gives the move of the
+    trial, and the rows of X of the plan are moved (:func:`neural_mi.analysis.permutation.moved_by_trial`)."""
     parameters, kinds, missing, reach, lags = ctx['offsets']
     cap = ctx.get('rows_at_most')
     i, j = pair
@@ -304,24 +305,18 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
     return plans, shape, cross
 
 
-def report_pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any], call) -> RowPlan:
+def report_pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any],
+                     call) -> Tuple[RowPlan, Optional[RowPlan]]:
     """Say once for a call of the pairs of a quantity that builds its rows by offset how many rows a pair reads,
     which rows the pairs dropped and whether few rows reach the estimator, as a call without pairs says it
     (:func:`neural_mi.analysis.estimate.report_offset_rows`). Every pair builds its rows from the same series with
-    the same offsets, so the rows of the first pair stand for the rows of each. Returns the plan of the first pair.
-    Its rows of X are as many as a permutation trial moves for each pair."""
+    the same offsets, so the rows of the first pair stand for the rows of each. Returns the plan of the first pair and
+    the plan of its reverse direction with ``both_directions`` (or None). The first plan has as many rows of X as a
+    permutation trial moves for each pair. ``equalize_rows`` counts the rows of both plans (engine._equalized)."""
     series, pairs, _, cross = _pairs_by_offset(series_plan, ctx)
-    plan, _, built = _plan_of_a_pair(series, pairs[0], cross, kind, params, ctx)
+    plan, reverse, built = _plan_of_a_pair(series, pairs[0], cross, kind, params, ctx)
     report_offset_rows(plan, kind, {**params, **built}, call, series, ctx['offsets'][1], of_each_pair=True)
-    return plan
-
-
-def pair_rows(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any]) -> int:
-    """The number of rows of the pair with the fewest, as the pairs of a quantity that builds its rows by offset
-    build them (:func:`_offset_pairs`), the reverse direction included. ``equalize_rows`` counts the rows of a
-    point of a grid with it (engine._equalized)."""
-    plans = _offset_pairs(series_plan, kind, params, {**ctx, 'rows_at_most': None})[0]
-    return min(min(len(plan), len(reverse) if reverse is not None else len(plan)) for _, _, plan, reverse, _ in plans)
+    return plan, reverse
 
 
 def produce_pairwise(plan, settings, grid, *, ctx, to_bits):

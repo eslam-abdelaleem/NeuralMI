@@ -135,7 +135,8 @@ _SETTINGS_DOC = """    preprocessing, model, training, evaluation, split, estima
         How many times each configuration runs. Each repeat trains its networks from seeds of its own.
     equalize_rows : bool, default=False
         Every point of a grid that changes the number of rows, such as a list of lags or of window sizes, keeps as
-        many rows as the point with the fewest rows has: its first ones.
+        many rows as the point with the fewest rows has: its first ones. The pairs of channels and the two directions
+        of a transfer entropy keep one number of rows in the same way, with or without a grid.
     n_workers : int, default=1
         Worker processes. A list of windows runs its values in parallel. Otherwise the workers run the training
         tasks of the call.

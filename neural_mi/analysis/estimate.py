@@ -609,8 +609,8 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     if ctx['both_directions']:
         ctx['reverse'] = offsets_plan(series, QUANTITIES[kind.reverse], parameters, params, kinds,
                                       missing=missing, reach=reach, lags=lags)[0]
-    # Every point of a grid keeps as many rows as the point with the fewest (equalize_rows): its first ones. The
-    # count, the data check and the small-sample warning read the rows that are kept.
+    # Under equalize_rows each direction keeps its first rows, as many as engine._equalized found. The count, the data
+    # check and the small-sample warning read the rows that are kept.
     cap = params.get(ROWS_AT_MOST_KEY)
     if cap is not None:
         plan = plan.first(cap)

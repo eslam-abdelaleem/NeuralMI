@@ -22,8 +22,7 @@ from neural_mi.analysis.assemble import build_results, merge_results
 from neural_mi.analysis.estimate import estimated_kind, offsets_of, prepare_offsets, stream_plan
 from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation, written_twice
 from neural_mi.analysis.analyses import ANALYSES, named, networks_of, produce, refusal, view_of
-from neural_mi.analysis.pairwise import (PairsOfAPlan, channel_pairs, check_pairs, n_channels, pair_rows,
-                                         report_pair_rows)
+from neural_mi.analysis.pairwise import PairsOfAPlan, channel_pairs, check_pairs, n_channels, report_pair_rows
 from neural_mi.analysis.permutation import attach_nulls, check_circular_room, permutation_nulls, tested_signals
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity, takes_a_list
 from neural_mi.analysis.report import direct_reading, scaled_inputs
@@ -40,7 +39,7 @@ from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_rate, chec
                                  warn_labels_off_clock, warn_long_bins, warn_spikes_at_window_start,
                                  warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
 from neural_mi.data.processors import scaled_streams, stream_kind_of
-from neural_mi.data.rows import ROWS_AT_MOST_KEY, SPAN_KEY, STEP_KEY, kept_rows, record_rows
+from neural_mi.data.rows import PHASES_KEY, ROWS_AT_MOST_KEY, SPAN_KEY, STEP_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams
 from neural_mi.defaults import (ARGUMENTS, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, RIGOROUS_SETTINGS,
                                 default_of, processor_setting, resolved as resolved_settings, setting)
@@ -246,7 +245,7 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
         refuse_unread_grid_keys(plans, tuple(prep_grid), over_time)
         # A wrong time stamp can leave a call without a row, so this warning comes before the rows are built.
         warn_first_interval(plans)
-    if len(records) > 1 and (call.equalize_rows or 'lag' in prep_grid):
+    if call.equalize_rows or (len(records) > 1 and 'lag' in prep_grid):
         # Every part is counted before any work, so that a lag that leaves no row stops the call first.
         records = _equalized(records, cut=call.equalize_rows)
     # Each value is prepared from the seed of the call, as a call of its own is. The trainings of every value then go
@@ -293,32 +292,49 @@ def _each_once(values: List[Any]) -> Any:
 
 
 def _equalized(records, cut: bool = True):
-    """The parts of a preparation grid, each counted on the plan of its rows before any work, and with ``cut`` cut to
-    the rows that the part with the fewest rows has (``equalize_rows=True``). A part keeps its first rows. A part
-    whose plan has no row stops the call with the reason of its plan before any part runs.
+    """The parts of a call, each counted on the plan of its rows before any work, and with ``cut`` cut to the smallest
+    of the numbers of rows (``equalize_rows=True``). A part is one point of a preparation grid, or the whole call
+    without such a grid. The pairs of channels and the two directions of a transfer entropy can have different numbers
+    of rows within a part. Every pair and each direction of every part keeps its first rows. A part whose plan has no
+    row stops the call with the reason of its plan before any part runs.
 
-    Each part is counted on the plan of its rows (:func:`_estimate` with ``rows_only``), on a copy of its record.
+    Each part is counted on the plan of its rows (:func:`_prepare` with ``rows_only``), on a copy of its record.
     The count trains nothing, keeps its messages to itself and leaves the random state as it found it, so the call
-    reads what the run reads.
+    reads what the run reads. A call of one part without pairs and without a second direction has one number of rows,
+    so it needs no count. A call of one part whose numbers of rows are equal stays as it is and warns.
     """
+    call = records[0][1]
+    # What can have a number of rows of its own within a part.
+    within = ('direction' if call.quantity_parameters.get('both_directions') else
+              'pair of channels' if ANALYSES[call.analysis].pairs_of_channels else None)
     counts = []
     state = (random.getstate(), np.random.get_state(), torch.get_rng_state())
     try:
         with call_verbosity(False), warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            for _, part in records:
+            for _, part in (records if within or len(records) > 1 else []):
                 copy = replace(part, settings=dict(part.settings), analysis_settings=dict(part.analysis_settings),
                                rigorous=dict(part.rigorous) if part.rigorous is not None else None)
-                counts.append(_estimate(copy, rows_only=True))
+                counts.append(_prepare(copy, rows_only=True))
     finally:
         random.setstate(state[0])
         np.random.set_state(state[1])
         torch.set_rng_state(state[2])
     if not cut:
         return records
-    least = min(counts)
-    logger.info(f"equalize_rows=True: every point of the grid keeps its first {least} rows, as many as the point "
-                f"with the fewest has.")
+    differ = any(len(set(rows)) > 1 for rows in counts)
+    if len(records) == 1 and not differ:
+        warnings.warn(f"equalize_rows=True has no effect here, because every {within or 'configuration'} of the call "
+                      f"has the same number of rows. equalize_rows cuts rows where the values of a list of lags or of "
+                      f"windows, the values of a grid over a setting of the rows, the pairs of channels or the two "
+                      f"directions of a transfer entropy have different numbers of rows.", UserWarning,
+                      stacklevel=user_stacklevel())
+        return records
+    least = min(min(rows) for rows in counts)
+    what = within if differ else 'point of the grid'
+    where = ' at every point of the grid' if differ and len(records) > 1 else ''
+    logger.info(f"equalize_rows=True: every {what}{where} keeps its first {least} rows, as many as the "
+                f"{what.split()[0]} with the fewest has.")
     return [(fixed, replace(part, settings={**part.settings, ROWS_AT_MOST_KEY: least})) for fixed, part in records]
 
 
@@ -712,7 +728,9 @@ def run(
     equalize_rows : bool, default=False
         Every point of a grid that changes the number of rows, such as a list
         of lags or of window sizes, keeps as many rows as the point with the
-        fewest rows has: its first ones.
+        fewest rows has: its first ones. The pairs of channels and the two
+        directions of a transfer entropy keep one number of rows in the same
+        way, with or without a grid.
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair,
         and a list of pairs ``[(i, j), ...]`` takes those pairs. Without
@@ -848,7 +866,8 @@ class Call:
     show_progress: bool
     device: Optional[str]
     warn_networks_above: int
-    # Every point of a grid that changes the rows keeps as many rows as the point with the fewest (_equalized).
+    # Every point of a grid that changes the rows, every pair of channels and each direction of a transfer entropy keeps
+    # as many rows as the one with the fewest (_equalized).
     equalize_rows: bool = False
     # The values that a part of a preparation grid holds fixed, or None for the whole call.
     grid_part: Optional[Dict[str, Any]] = None
@@ -1105,11 +1124,6 @@ def _run(call: Call) -> Results:
             prep_grid = _preparation_grid(call.grid, processors,
                                           quantity_keys=tuple(call.quantity.parameters) if call.quantity_named else ())
             _announce_call(call)
-            if call.equalize_rows and len(split_grid(prep_grid)[0]) < 2:
-                warnings.warn("equalize_rows=True has no effect here. The call prepares its rows once, so every "
-                              "configuration reads the same rows. equalize_rows cuts the rows of a call that prepares "
-                              "them for each value of a list of lags or of windows, or of a grid over a setting of the "
-                              "rows.", UserWarning, stacklevel=user_stacklevel())
             if call.permutation is not None and call.quantity_parameters.get('both_directions'):
                 moved, in_place = tested_signals(call.pairs_of_one_signal)
                 warnings.warn(f"The permutation test moves {moved} and tests the direction from {moved} to {in_place} "
@@ -1131,15 +1145,14 @@ def _seed(seed) -> None:
         torch.cuda.manual_seed_all(seed)
 
 
-def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
-    """One preparation of the data of a call and its result (:func:`_prepare` and :func:`_results`). With
-    ``rows_only`` it returns the number of rows of the plan and trains nothing (:func:`_equalized`)."""
-    if rows_only:
-        return _prepare(call, rows_only)
+def _estimate(call: Call) -> Results:
+    """One preparation of the data of a call and its result (:func:`_prepare` and :func:`_results`)."""
     plans = _row_plans([call])
     if plans:
         # A wrong time stamp can leave a call without a row, so this warning comes before the rows are built.
         warn_first_interval(plans)
+    if call.equalize_rows:
+        [(_, call)] = _equalized([({}, call)])
     value = _prepare(call)
     if plans:
         warn_unread_record_settings(plans, call.quantity.offsets is not None)
@@ -1159,10 +1172,11 @@ def _row_plans(parts) -> List[RowPlan]:
             for part in parts if all(s.processor is not None for s in part.streams.values())]
 
 
-def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
+def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', List[int]]:
     """One preparation of the data of a call: check the record and fill its defaults, check the streams, build the
-    plan of the rows and the settings of the producer of the analysis. With ``rows_only`` it returns the number of
-    rows of the plan (:func:`_equalized`)."""
+    plan of the rows and the settings of the producer of the analysis. With ``rows_only`` it returns the numbers of
+    rows that a task reads, as :func:`_equalized` compares them: one for the call, one for each pair of channels where
+    the pairs keep different windows, or one for each direction of a transfer entropy."""
     validator = ParameterValidator(call)
     validator.validate()
     validator.apply_defaults()
@@ -1306,12 +1320,12 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
             own = spec.prepare(call)
             pairs = PairsOfAPlan(plan, own)
             fewest = pairs.fewest()
-        # Every point of a grid keeps as many rows as the point with the fewest (equalize_rows): its first ones. Each
-        # pair of channels keeps the first ones of its own, so ``kept`` reaches up to the last one of them.
+        if rows_only:
+            return [len(plan)] if fewest is None else fewest.of_each_pair
+        # Under equalize_rows the plan keeps its first rows, as many as _equalized found. Each pair of channels keeps
+        # the first ones of its own, so ``kept`` reaches up to the last one of them.
         cap = settings.get(ROWS_AT_MOST_KEY)
         kept = plan if cap is None else plan.first(cap if fewest is None else pairs.rows_up_to(cap))
-        if rows_only:
-            return len(kept) if fewest is None else fewest.count
         # The rows at offset 0, built here for the count and the data check. Rows that do not shift are kept,
         # and every task reads them. Rows that shift stay unbuilt, and each task builds them in its own
         # process.
@@ -1327,8 +1341,9 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         warn_spikes_at_window_start(kept)
         warn_spikes_beyond_the_cap(kept)
         say_unread_samples(kept, moves=trains)
-        # The lag that each signal read (data.plan.RowPlan), recorded beside the lag of the call.
-        _record_lags(call, settings, kept.rows().get('lags'))
+        # The lag that each signal read (data.plan.RowPlan), recorded beside the lag of the call. The whole plan gives
+        # it, because the streams of a plan that equalize_rows cut can start at their lag (RowPlan.cut).
+        _record_lags(call, settings, plan.rows().get('lags'))
         built = kept.rows()
         if kept.geometry() is not None:
             record_rows(settings, kept.geometry())
@@ -1358,20 +1373,18 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         # The messages about the rows by offset name the function of the call.
         where = f"{call.function or kind.name}()"
         plan, built_ctx = prepare_offsets(call, where)
+        # The reverse direction of transfer entropy reads rows of its own.
+        directions = plan, built_ctx.get('reverse')
         if 'offsets' in built_ctx:
             # The pairs of channels build their rows afterwards, each from its own two channels, so the rows of the
             # pairs are counted and cut there (pairwise._offset_pairs). The plan holds the series. Any other plan
             # keeps its rows under equalize_rows where it is built (estimate.prepare_offsets).
             built_ctx['rows_at_most'] = settings.get(ROWS_AT_MOST_KEY)
-            of_pairs = {**built_ctx, **spec.prepare(call)}
-            if rows_only:
-                return pair_rows(plan, kind, settings, of_pairs)
             # The pairs say once for the call which rows they drop and whether few rows reach the estimator.
-            of_a_pair = report_pair_rows(plan, kind, settings, of_pairs, call)
+            directions = report_pair_rows(plan, kind, settings, {**built_ctx, **spec.prepare(call)}, call)
+            of_a_pair = directions[0]
         if rows_only:
-            # The reverse direction of transfer entropy reads rows of its own.
-            reverse = built_ctx.get('reverse')
-            return len(plan) if reverse is None else min(len(plan), len(reverse))
+            return [kept_rows(len(rows), {PHASES_KEY: rows.phases}) for rows in directions if rows is not None]
         ctx.update(built_ctx)
     if spec.prepare is not None:
         ctx.update(spec.prepare(call) if own is None else own)

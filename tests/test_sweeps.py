@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from tests.helpers import FAST, GAUSSIAN, KSG, noisy_copy, quietly, with_warnings
+from neural_mi.data import create_dataset
+from tests.helpers import FAST, GAUSSIAN, KSG, noisy_copy, quietly, spike_trains, with_warnings
 
 X, Y = noisy_copy(n=400)
 
@@ -88,6 +89,20 @@ class TestPairsOfChannels:
         matrix = r.details[0]['estimate_matrix']
         assert matrix[0, 1] > 0.3 and matrix[1, 0] < 0.05
 
+    @pytest.mark.parametrize('window_size', [0.5, [0.5]], ids=['one window', 'a list of one window'])
+    def test_every_pair_of_spike_trains_reads_as_many_windows_when_the_caller_asks_for_it(self, window_size):
+        """A pair has the windows in which both trains fire. It reads the first ones, as many as the pair with the
+        fewest has. The first spike of a recording starts its windows, so every train has a spike at time 0."""
+        trains = [np.r_[0, spike_trains(1, rate=rate, seed=n)[0]] for n, rate in enumerate((1.5, 3.0, 5.0))]
+        r = quietly(nmi.mi, nmi.Spikes(trains, bin_size=0.25), pairwise=True, window_size=window_size,
+                    equalize_rows=True, **GAUSSIAN).repeats
+        fewest, most = r['n_windows_retained'].min(), r['n_windows_retained'].max()
+        alone = []
+        for pair in zip(r['channel_x'], r['channel_y']):
+            rows = quietly(create_dataset, *(nmi.Spikes([trains[n]], bin_size=0.25) for n in pair), window_size=0.5)
+            alone.append(quietly(nmi.mi, rows.x_data[:fewest], rows.y_data[:fewest], **GAUSSIAN).estimate)
+        assert fewest < most and min(alone) > 0 and list(r['estimate']) == alone
+
 
 class TestALag:
     def test_it_pairs_x_with_a_later_y(self):
@@ -104,3 +119,28 @@ class TestALag:
     def test_a_lag_that_leaves_no_row_stops(self):
         with pytest.raises(ValueError, match='lag'):
             nmi.mi(X, Y, lag=400, **KSG)
+
+    @pytest.mark.parametrize('call', [dict(lag=[1, 4, -3]), dict(lag=[1, 4, -3], window_size=2),
+                                      dict(lag=[1, 4, -3], pairwise=True), dict(lag=2, window_size=[2, 4])],
+                             ids=['rows', 'windows', 'pairs', 'a list of windows'])
+    def test_the_result_has_the_lag_that_each_signal_read(self, call):
+        """The call cuts the rows of a lag to the rows of the lag with the fewest. The record keeps the lag."""
+        r = quietly(nmi.mi, X, Y, equalize_rows=True, **call, **GAUSSIAN).repeats
+        assert list(r['row_lags']) == [{'x': 0, 'y': lag} for lag in r['lag']]
+
+    @pytest.mark.parametrize('call', [
+        lambda x, y, **s: nmi.transfer_entropy(source=x, target=y, **s),
+        lambda x, y, **s: nmi.transfer_entropy(source=x, target=y, pairwise=True, **s),
+        lambda x, y, **s: nmi.conditional_transfer_entropy(source=x, target=y, given=x * y, **s)],
+        ids=['two signals', 'pairs', 'a condition'])
+    def test_both_directions_read_as_many_rows_when_the_caller_asks_for_it(self, call):
+        """At a lag of two steps the direction from the target to the source has one row more. Without its last row it
+        is this direction in the recording without its last step. At the lag 0 both directions have the same rows."""
+        settings = dict(history_window=3, both_directions=True, **GAUSSIAN)
+        own, shorter = (quietly(call, X[:n], Y[:n], lag=2, **settings).repeats for n in (400, 399))
+        equal, texts = with_warnings(call, X, Y, lag=2, equalize_rows=True, **settings)
+        assert list(equal.repeats['estimate']) == list(own['estimate'])
+        assert list(equal.repeats['estimate_reverse']) == list(shorter['estimate_reverse'])
+        assert not any('equalize_rows' in text for text in texts)
+        _, texts = with_warnings(call, X, Y, equalize_rows=True, **settings)
+        assert any('equalize_rows=True has no effect' in text for text in texts)
