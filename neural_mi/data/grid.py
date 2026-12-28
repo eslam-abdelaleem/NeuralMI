@@ -181,6 +181,16 @@ def edge_tolerance(scale: float, times) -> np.ndarray:
     the tolerance of the whole plan."""
     return np.maximum(PAUSE_TOLERANCE * scale, ROUNDING_STEPS * np.spacing(np.abs(np.asarray(times, dtype=float))))
 
+
+def first_sample_from(stamps: np.ndarray, time: float, period: float) -> int:
+    """The first sample of a stream at or after ``time``, or its last sample when every sample lies before ``time``.
+    The grid of a plan starts at such a sample. A sample whose time stamp lies before ``time`` only by its rounding
+    counts (:func:`edge_tolerance`)."""
+    stamps = np.asarray(stamps, dtype=float)
+    at = int(np.searchsorted(stamps, time - float(edge_tolerance(period, time))))
+    return min(at, len(stamps) - 1)
+
+
 # One missing sample makes a pause of two periods. A pause longer than this many periods holds a missing sample.
 # A window that gap_factor lets reach across such a pause takes a later sample in place of the missing one.
 ONE_MISSING = 1.5

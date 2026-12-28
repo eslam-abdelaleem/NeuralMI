@@ -3914,3 +3914,39 @@ The owner asked for this test on 28 Dec 2026: "why don't you give the library a 
 The library had this fault before the step.
 
 R285. *A `sample_rate` beside time stamps switches the time stamps off.* `nmi.Continuous(y, timestamps=t, sample_rate=30)` with time stamps at 29.97 Hz pairs samples that lie up to 0.6 s apart after 600 s. No message says so.
+
+### F-128 A lag and the first window follow the time stamps when two signals start a part of a sample apart
+
+**Why.** Two signals on regular clocks can start a part of a sample apart. The call cuts both by sample number, as long as the starts lie less than about half a sample apart. Two things then came from the sample numbers alone.
+
+*The lag.* It was rounded to whole samples without the distance between the two starts. X and Y have 10 samples per second. X starts at 0 s and Y at 0.03 s. With `lag=0.26`, a window of X at the time t reads Y at t + 0.26 s. The samples of Y lie at t + 0.23 s and at t + 0.33 s, so the first one is nearer. The call rounded 2.6 samples to 3 and read the sample at t + 0.33 s. The same call with one missing sample in the recording takes the grid in time. It read the sample at t + 0.23 s.
+
+*The first window.* It started at the first sample of X even when another signal started later. X has 1000 samples per second from 0 s on. Y has one sample per second from 0.4 s on. The first window of 5 s paired X from 0 s with Y from 0.4 s.
+
+**Rule.** `reference/USING.md` on `lag`: "A signal that is read by its samples starts each window on the sample that a start at the time t + lag reads. This is the nearest sample, or the earlier one at a tie." The same page on the grid: "The grid starts at the latest start among the signals and ends at the earliest end." `6_audit_fixes.md` has the rule for the first signal: "The grid starts on the first sample of X at or after the latest start of the signals." The grid in time follows these sentences. Windows that are cut by sample number did not.
+
+**Change.** `RowPlan._rows_unfold` starts the grid at the first sample of the first signal at or after the latest start (`grid.first_sample_from`). The first window of each signal starts with the sample that this start reads (`grid.nearest_index`). A lag moves the start before it is read. `row_lags` and the warning about a lag give the number of samples between the two readings. A chunk of a plan starts with the first sample of each of its parts, as before.
+
+**Tests.** Two tests in `tests/test_rows.py`. `test_a_lag_between_two_samples_reads_the_nearest_sample` has the example of the lag. `test_rows_start_where_the_latest_signal_starts` has a second case with a start 0.3 samples later. Both fail on the code before the step.
+
+**Pages.** `reference/INTERNALS.md` says how both ways of cutting the rows set the first window and the lag. The pages of a user had the right sentences.
+
+**Numbers.** They change for two signals on regular clocks that start a part of a sample apart. A lag can then read the next or the previous sample. One window at the start can go. Every other call keeps its rows.
+
+**Done when.** The lag of the example reads the sample at t + 0.23 s. The first window of the second example starts at 0.4 s in both signals.
+
+**As executed.** As described. 269 of the 39,880 plans of the script of F-127 differ before and after the step. In each of them one signal starts 0.3 samples after the other. The estimates below are KSG on white noise with a noisy copy at one lag, for three seeds.
+
+| Call | Before | After |
+|---|---|---|
+| 10 Hz, Y starts 0.03 s later, `lag=0.26`, the copy at 0.23 s | 0.0, 0.0 and 0.0 nats | 2.989, 3.008 and 3.009 nats |
+| X at 1000 Hz, Y at 100 Hz from 0.004 s on, `lag=0.016`, the copy at the nearest sample | 0.033, 0.038 and 0.036 bits | 3.305, 3.354 and 3.317 bits |
+| Labels at 10 Hz, X starts 0.03 s later, `lag=0.25` | 0.000, 0.002 and 0.000 bits | 0.934, 0.939 and 0.955 bits |
+
+### The findings of the step F-128
+
+The library had both faults before the step.
+
+R286. *A lag on two regular clocks that start a part of a sample apart reads the wrong sample.* Three testers found it, in a call on continuous signals and in a call on labels.
+
+R287. *The first window of two such signals starts before the latest start.* The windows of X and Y then cover two different stretches of time, up to half a sample period of the slower signal apart.

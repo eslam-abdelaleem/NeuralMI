@@ -65,6 +65,11 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: A lag and the first window follow the time stamps when two signals start a part of a sample apart (F-128)
+
+- Two signals on regular clocks that start less than half a sample apart have their windows cut by sample number. A lag then reads the sample nearest to the start plus the lag, as it does on the grid in time. It had been rounded to samples without the distance between the two starts. With X and Y at 10 Hz, Y from 0.03 s on and `lag=0.26`, the call had read the sample at 0.33 s after the start of X in place of the one at 0.23 s. For a copy of X at 0.23 s it had given 0.0 nats. It gives 2.99 nats.
+- The first window starts at the first sample of X that is not before the start of any signal. It had started at the first sample of X. With X at 1000 Hz from 0 s and Y at 1 Hz from 0.4 s, the first window had paired X from 0 s with Y from 0.4 s.
+
 ### Fixed: The time stamps say when the samples of a signal with a sample rate were taken (F-127)
 
 - `nmi.Continuous(y, timestamps=t, sample_rate=30)` had its windows cut by sample number whenever no sample was missing. The time stamps were then not read. A camera that runs at 29.97 frames per second slid away from the other signal, by 0.6 s after 600 s. `nmi.mi` between a signal of 100 Hz and such a camera had given 0.08 bits. It gives 5.11 bits, as it does without the rate.

@@ -50,12 +50,14 @@ class TestContinuousSignals:
         np.testing.assert_allclose(x[:, 0, 0], y[:, 0, 0], atol=1e-6)
         np.testing.assert_allclose(x[:, 0, 0], built.window_times, atol=1e-6)
 
-    def test_rows_start_where_the_latest_signal_starts(self):
+    @pytest.mark.parametrize('late, x_from, y_from', [(30, 30, 0), (0.3, 1, 1)])
+    def test_rows_start_where_the_latest_signal_starts(self, late, x_from, y_from):
+        """Y starts later than X. The first window starts at the first sample of X that is not before the start of Y."""
         t = np.arange(100.0)
-        x, y, _ = rows_of(nmi.Continuous(ramp(100), timestamps=t), nmi.Continuous(ramp(100), timestamps=t + 30),
+        x, y, _ = rows_of(nmi.Continuous(ramp(100), timestamps=t), nmi.Continuous(ramp(100), timestamps=t + late),
                           window_size=5)
-        np.testing.assert_array_equal(x[0, 0], [30, 31, 32, 33, 34])
-        np.testing.assert_array_equal(y[0, 0], [0, 1, 2, 3, 4])
+        np.testing.assert_array_equal(x[0, 0], x_from + np.arange(5))
+        np.testing.assert_array_equal(y[0, 0], y_from + np.arange(5))
 
     def test_the_time_stamps_say_when_the_samples_of_a_signal_with_a_rate_are(self):
         """Y is a camera with 29.97 frames in a second. Its record gives the rate as 30. The value of each sample is its
@@ -326,6 +328,16 @@ class TestLags:
         r = quietly(nmi.mi, nmi.Continuous(x, sample_rate=100.0), nmi.Continuous(late, sample_rate=rate_y),
                     window_size=0.02, lag=[-0.06, 0.0, 0.06], **KSG)
         assert r.dataframe['estimate_mean'].idxmax() == 2 and r.dataframe['estimate_mean'][2] > 3
+
+    def test_a_lag_between_two_samples_reads_the_nearest_sample(self):
+        """The clock of Y starts 0.03 s after the clock of X. At a lag of 0.26 s the nearest sample of Y is the one that
+        lies 0.23 s after the sample of X. Y repeats X there. The other two lags read the sample before it and the one
+        after it."""
+        x, t = np.random.default_rng(0).standard_normal(2000), np.arange(2000) / 10
+        r = quietly(nmi.mi, nmi.Continuous(x, timestamps=t), nmi.Continuous(np.roll(x, 2), timestamps=t + 0.03),
+                    window_size=0.1, lag=[0.16, 0.26, 0.36], **KSG)
+        assert r.dataframe['estimate_mean'].idxmax() == 1 and r.dataframe['estimate_mean'][1] > 3
+        assert [lags['y'] for lags in r.repeats['row_lags']] == [0.1, 0.2, 0.3]
 
     def test_every_lag_reads_as_many_rows_when_the_caller_asks_for_it(self):
         x, y = np.random.default_rng(0).standard_normal((2, 300, 1))

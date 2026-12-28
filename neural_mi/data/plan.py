@@ -60,9 +60,9 @@ from neural_mi.data.arrays import (as_array, float_tensor, placed, plain_numbers
                                    refuse_values_that_are_no_numbers, signal_array, uneven_shapes, with_window_axis)
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (EARLIER_UP_TO, ONE_MISSING, PAUSE_TOLERANCE, WHOLE_TOLERANCE, WindowManager,
-                                 common_period, edge_tolerance, nearest_index, offsets_inside, one_grid,
-                                 refuse_mixed_streams, rows_line_up, sample_clock, samples_in, stream_period,
-                                 whole_at_least, whole_number)
+                                 common_period, edge_tolerance, first_sample_from, nearest_index, offsets_inside,
+                                 one_grid, refuse_mixed_streams, rows_line_up, sample_clock, samples_in,
+                                 stream_period, whole_at_least, whole_number)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import (ENCODINGS, FAR_AFTER_SLOT, FAR_BEFORE_SLOT, READINGS,
                                                    warn_if_encoding_is_wide)
@@ -601,8 +601,7 @@ class RowPlan:
                 # that rule, so such a stream never takes the unfold route.
                 return 'grid'
             periods.append(period)
-            starts.append(float(np.asarray(s.time, dtype=float).ravel()[0])
-                          if s.time is not None and len(np.asarray(s.time)) else 0.0)
+            starts.append(_first_time(s))
             steps.append(samples_in(self.step, period) * period)
             lengths.append(len(s.data) * period)
         if any(nearest_index((starts[0] - start) / period) for start, period in zip(starts, periods)):
@@ -746,13 +745,24 @@ class RowPlan:
 
     def _rows_unfold(self) -> Dict[str, Any]:
         specs, widths, offsets, notes = OrderedDict(), OrderedDict(), OrderedDict(), OrderedDict()
+        # The windows start at samples of the first stream, from its first sample at or after the latest start of the
+        # streams, as on the grid in time. The first row of a chunk starts at the first sample of each of its streams.
+        first, whole = next(iter(self.streams)), self._periods is None
+        begins = OrderedDict((name, _first_time(s)) for name, s in self.streams.items())
+        origin = begins[first]
+        if whole:
+            stamps = _stamps(self.streams[first])
+            origin = float(stamps[first_sample_from(stamps, max(begins.values()), self._period(first))])
+        lag_samples = OrderedDict()
         for name, s in self.streams.items():
             period = self._period(name)
             raw, encoder, width = prep_shift_side(s.data, s.processor, s.params, s.width,
                                                   in_single_precision=self.in_single_precision)
             window, step = samples_in(self.window, period), samples_in(self.step, period)
-            # A lag moves the windows of a stream to the sample that a start at that time reads.
-            offsets[name] = nearest_index(s.lag / period) if s.lag else 0
+            # The first window of a stream starts with the sample that its start reads. A lag moves this start.
+            at_no_lag, offsets[name] = ((nearest_index((origin + lag - begins[name]) / period) for lag in (0.0, s.lag))
+                                        if whole else (0, 0))
+            lag_samples[name] = offsets[name] - at_no_lag
             if s.processor == 'categorical':
                 widths[name] = width
                 if s.params.get('encoding_method') == 'full_trajectory':
@@ -765,7 +775,7 @@ class RowPlan:
             moved = next((stream for stream in reads if self.streams[stream].lag), name)
             notes[name] = _samples_note(self.streams[moved], self.window, self.step, specs[moved]['period'],
                                         step_samples=specs[moved]['step_size'],
-                                        lag_samples=offsets[moved] if self.streams[moved].lag else None)
+                                        lag_samples=lag_samples[moved] if self.streams[moved].lag else None)
         if not self.over_time:
             _say_samples(notes)
         # Row i of a stream starts at its sample offset + i * step. A negative lag leaves the first rows without a
@@ -781,10 +791,7 @@ class RowPlan:
                     f"{_at_lag({n: st.lag for n, st in self.streams.items()})}. At this lag the windows of "
                     f"{signal_name(name)} start at its sample {firsts[name]}. The signal holds {held} samples.")
         shifter = BundleShifter(specs, shift=self.shift, offsets=self.offsets() if self.shift else None)
-        first = next(iter(self.streams.values()))
-        origin = (float(np.asarray(first.time, dtype=float).ravel()[0])
-                  if first.time is not None and len(np.asarray(first.time)) else 0.0)
-        reference = next(iter(specs.values()))
+        reference = specs[first]
         step = reference['step_size'] * reference['period']
         n = shifter.n_windows
         times = origin + (low + np.arange(n)) * step
@@ -793,7 +800,7 @@ class RowPlan:
                                             for name, spec in specs.items()},
                 'retention': (n, n, 1.0), 'shifter': shifter if self.shift else None, 'widths': widths,
                 'firsts': firsts, 'starts': times,
-                'lags': OrderedDict((name, _lag_read(self.streams[name].lag, spec['period'], offsets[name]))
+                'lags': OrderedDict((name, _lag_read(self.streams[name].lag, spec['period'], lag_samples[name]))
                                     for name, spec in specs.items())}
 
     def _rows_grid(self) -> Dict[str, Any]:
@@ -1881,6 +1888,12 @@ def say_unread_samples(plan: 'RowPlan', moves: bool = True) -> None:
     elif outside:
         logger.info(f"The signals cover different stretches of time. The windows read the stretch from {start:.6g} "
                     f"to {end:.6g} that every signal covers, so they leave out {listed_as(outside)}.")
+
+
+def _first_time(stream: Stream) -> float:
+    """The time of the first sample of a stream on a clock: its first time stamp, or 0 without time stamps."""
+    times = np.asarray([] if stream.time is None else stream.time, dtype=float).ravel()
+    return float(times[0]) if len(times) else 0.0
 
 
 def _stamps(stream: Stream) -> np.ndarray:
