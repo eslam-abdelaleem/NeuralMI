@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: The page says exactly which starts read the first sample of a stretch (F-136)
+
+- `reference/USING.md` said that a start is read from 0.45 sample periods before the first sample of a stretch. A start at exactly 0.45 periods before it is not read, because the earlier of two samples comes first at that place. The page says that the start lies less than 0.45 periods before the first sample.
+
 ### Fixed: Twelve statements of the pages say what the library does (F-135)
 
 - `reference/USING.md` says when the windows are cut by sample numbers and a step is rounded up to whole samples, and when they lie on one grid in time.

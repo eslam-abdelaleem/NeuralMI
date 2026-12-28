@@ -1,6 +1,6 @@
 # Part 2: the audit before the release
 
-**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-126 of the part "The fixes" fix the entries that they name. The last part of this file, "The cleaning step of 28 Dec 2026", describes the step that followed the fixes. The step F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of an earlier round. It is done as well. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
+**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-126 of the part "The fixes" fix the entries that they name. Two parts follow the fixes. "The cleaning step of 28 Dec 2026" describes the small test suite. "The final test of 28 Dec 2026" describes the test of ten agents after it and has the steps F-127 to F-136. The step F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of an earlier round. It is done as well. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The steps F-127 to F-136 added the entries R285 to R323. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The default of `ridge_fraction` waits for the owner as well (the part "The final test of 28 Dec 2026"). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
 
 The audit applies the written rules, as `CLAUDE.md` asks ("An audit or a review applies the written rules"). A finding quotes the rule that it rests on. The scripts and the outputs of the audit are in the scratch folder `/private/tmp/claude-505/s/376931306150/scratchpad/audit/`. That folder does not survive a restart of the machine, so this file holds every result. The scripts with the calls of the audit are copied to `established/audit_before_release_probes/`.
 
@@ -3889,7 +3889,70 @@ A look through the lists of all steps found one open step of the library, F-64. 
 
 ## The final test of 28 Dec 2026
 
-The owner asked for this test on 28 Dec 2026: "why don't you give the library a final clean test, probably with fresh or targeted agents (wether smaller models or big ones as needed)?" Ten agents tested the library at the commit `da6b443`. None of them had seen the work before. Each one had a copy of the library, the pages of a user and one field to test. They reported 48 findings, and 38 of them are different ones. The session ran the scripts of the findings again and judged each finding by the written rules. The steps below repair them.
+The owner asked for this test on 28 Dec 2026: "why don't you give the library a final clean test, probably with fresh or targeted agents (wether smaller models or big ones as needed)?" Ten agents tested the library at the commit `da6b443`. None of them had seen the work before. Each one had a copy of the library, the pages of a user and one field to test. They reported 48 findings. 38 of them are different ones. The session ran the scripts of the findings again and judged each finding by the written rules. The steps F-127 to F-135 repair 36 of them. One stays as it is. One waits for the owner.
+
+### What the ten agents tested
+
+| Field | What the agent compared | Findings |
+|---|---|---|
+| A user with spike trains | The calls of a normal analysis on spikes with a known delay, beside a signal of behaviour that has a pause: MI, lags, transfer entropy, pairs, rigorous fits, permutation tests, saved networks and saved results | 1 |
+| A user with continuous signals | The Gaussian estimator on autoregressive signals against formulas of the agent for ten functions, the identities between the quantities, units, time stamps, lags, rigorous fits and the messages of plausible wrong calls | 1 |
+| Wrong and unusual inputs | Wrong values for the signals, for the shared arguments and for the settings of every group | 7 |
+| Messages and results | The messages of `reference/MESSAGES.md` against calls that raise them, and the numbers in the figures against the numbers in the results | 2 |
+| `reference/USING.md`, first half | Its statements and its examples against runs of the library | 5 |
+| `reference/USING.md`, second half | The same, together with `reference/ANATOMY.md` | 3 |
+| Numbers | The twelve functions of a quantity against exact values, and KSG against a version that the agent wrote | 6 |
+| Rows of continuous signals and of spikes | About 600,000 windows of continuous signals and 960,000 windows of spikes against a reader that the agent wrote from the sentences of the page | 7 |
+| Rows of labels | About 620,000 windows of 4,700 random cases against a reader of the agent | 6 |
+| The changes of the package since the last review | 300 recordings of spikes that the agent counted by hand, 3,000 random splits, 348 pairs of channels against calls on the two channels, saved networks of 16 architectures and about 1,400 random combinations of settings | 10 |
+
+### What the agents confirmed
+
+- With the Gaussian estimator, the twelve functions of a quantity agree with their exact values within the noise of the sample. The smooth signals of the section "The ridge of the Gaussian estimator" are the exception. With KSG the largest gap is 4 %, for `mi_rate` on 3000 samples.
+- KSG gives the same values as the version of the agent for 1, 3, 4 and 10 neighbours.
+- No window of spikes had a wrong count or a wrong time. In the random cases of labels at lag 0, no row had a wrong label.
+- The rows of the chunks of a rigorous fit are the rows of the whole call. X and Y stay paired when the windows move. Each pair of channels gives the value of the call on its two channels.
+- The p-values of the permutation test are uniform on independent signals.
+- A result in bits and the same result in nats agree in every number. A saved network returns the embeddings of its call.
+
+### What became of the findings
+
+| Step | Different findings | What was wrong |
+|---|---|---|
+| F-127 | 1 | A `sample_rate` beside time stamps switched the time stamps off |
+| F-128 | 2 | The lag and the first window of two signals that start a part of a sample apart |
+| F-129 | 2 | The rounding of time stamps as large as Unix time decided which sample a window reads |
+| F-130 | 3 | Windows started in a pause or ended after a recording |
+| F-131 | 2 | `equalize_rows=True` cut nothing in a call without a list and recorded a wrong lag |
+| F-132 | 5 | Texts of messages and of a summary |
+| F-133 | 7 | Wrong inputs stopped without a message of the library or ran |
+| F-134 | 2 | The recorded lag and the messages about samples |
+| F-135 | 12 | Statements of the pages |
+| none | 1 | A scheduler class of torch without its required arguments stops with the message of torch. This stays. The step F-57 says of the two dicts of the optimizer and of the scheduler: "The two dicts of torch stay as they are, because torch is the one place that knows its arguments (principle 1)" |
+| none | 1 | The default `ridge_fraction=1e-6` of the Gaussian estimator is too large for smooth signals. This waits for the owner, because it changes numbers |
+
+`established/rows_of_the_final_test.py` shows eight of the faults in rows and lags on data whose right rows are known. Its docstring has the output before the steps and after them.
+
+### The ridge of the Gaussian estimator
+
+The estimator adds `ridge_fraction` to the diagonal of the correlation matrix. The numbers below come from `established/the_ridge_of_the_gaussian_estimator.py`. They are in bits, and each one is the mean of three seeds. The first six lines are transfer entropies with 20,000 samples. The first four are calls on two oscillations with 1000 samples per second and a history of 3 samples. Their exact values are 0.0020, 0.0253, 0.2286 and 0 bits. The other two are calls on white noise behind a Butterworth filter of second order with a history of 10 samples. The reference of the six lines is a regression by least squares on the same rows. The reference of the two MI lines is the estimate without a ridge after the redundant channels are removed.
+
+| Call | Reference | 1e-6 (default) | 1e-8 | 1e-10 | 1e-12 |
+|---|---|---|---|---|---|
+| Transfer entropy, oscillations of 16 Hz | 0.0020 | 0.0020 | 0.0020 | 0.0020 | 0.0020 |
+| Transfer entropy, oscillations of 8 Hz | 0.0265 | 0.0452 | 0.0267 | 0.0265 | 0.0265 |
+| Transfer entropy, oscillations of 3 Hz | 0.2479 | 0.0072 | 0.2059 | 0.2583 | 0.2480 |
+| Transfer entropy, oscillations of 3 Hz without a lagged effect | 0.0001 | 0.0069 | 0.0002 | 0.0001 | 0.0001 |
+| Transfer entropy, signals filtered to 4 to 8 Hz, 1000 samples per second | 0.1791 | 0.0204 | 0.1001 | 0.1770 | 0.1791 |
+| Transfer entropy, signals filtered to 4 to 8 Hz, 250 samples per second | 0.4621 | 0.3600 | 0.4562 | 0.4620 | 0.4621 |
+| MI of 8 and 4 channels, one channel twice | 1.8251 | 1.8251 | 1.8251 | 1.8251 | 1.8251 |
+| MI of 8 and 4 channels, common average removed on each side | 1.6953 | 1.6953 | 1.6953 | 1.6953 | 1.6953 |
+
+The call gives no warning in any line. With `ridge_fraction=0` the last two calls stop, because their covariance is singular.
+
+A smaller ridge has two costs. The first one is the bias of few rows. The default hides a part of it. Two independent signals that are filtered to 4 to 8 Hz give 0.33 bits at 1e-6 and 0.94 bits at 1e-12, in 2000 windows of 50 samples. White noise gives 0.92 bits there with either ridge. The second one is the rounding of the values to 32 bits. The common average was removed from 64 channels on each side, and 10,000 was added to every value. In 2000 rows the MI is 6.06 bits at 1e-6 and 6.10 bits at 1e-12. Without the added constant it is 6.06 bits with either ridge. A ridge below 1e-12 is too small for channels that are mixtures of fewer signals. On 200 channels on each side that mix 20 signals, the MI is 10.12 bits at 1e-6 and at 1e-12, and 10.41 bits at 1e-13.
+
+`5_api_pages_release.md` says of this estimator that "The owner has seen neither the names nor the defaults". The session suggests a default of 1e-12. On a copy of the library with this default, the 2312 checks of `established/rules_as_checks.py` pass. 641 of its 1690 calls change, each by less than 0.0002 bits.
 
 ### F-127 The time stamps say when the samples of a signal with a sample rate were taken
 
@@ -4258,3 +4321,50 @@ R320. *The page says that the period of labels at their time stamps is the media
 R321. *The page says that every label slower than the window belongs to the window whose start is nearest.* Labels that are stamped a quarter of a period or more off the clock can lie nearest to a window that holds another label.
 
 R322. *The page says that `n_rows` counts the rows of every component.* Under a lag, the components of the reverse direction can have other rows.
+
+### F-136 The page says exactly which starts read the first sample of a stretch
+
+**Why.** After the step F-135 the session ran the scripts of the testers on the library again. One of them compares the sentence on the edges of a stretch with the library. The page said that a start is read "from 0.45 periods before its first sample". The library does not read a start at exactly this place.
+
+**Rule.** `reference/USING.md` ("One grid for every signal"): "The edges of a stretch follow the rule of the middle between two samples." The earlier of two samples comes first up to 0.55 periods after it. A start 0.45 periods before a sample is such a start. It belongs to the earlier sample even when the recording has no sample there.
+
+**Change.** The sentence of the page and the docstring of `grid.nearest_samples` say that the start lies less than 0.45 periods before the first sample. No line of the code changes.
+
+**Tests.** None. `tests/test_docs_drift.py` passes.
+
+**Pages.** `reference/USING.md`.
+
+**Numbers.** None changes.
+
+**Done when.** The sentence fits a run of the library at both edges.
+
+**As executed.** The session read a signal with a hole of ten periods at starts a hundredth of a period apart. It did so for the periods 1 s, 0.01 s and 1/30 s, from 0 s and in Unix seconds. The last start that reads the sample before the hole lies 0.55 periods after it. The first start that reads the sample after the hole lies 0.44 periods before it.
+
+### The finding of the step F-136
+
+R323. *The page includes a start at exactly 0.45 periods before the first sample of a stretch.* The library leaves it out.
+
+### The tests that the steps added
+
+The steps F-127 to F-134 added 47 cases to the 649 cases of the suite. The owner asked on 28 Dec 2026 for "a representative test suite for the core of the library itself, not the development". The session therefore took nine of the new tests out again after the step F-135 (16 cases). Each of them guards the wording of one message or one unusual input, such as a number that is an array without an axis. The step F-133 repaired a list of labels with a missing value. This case is the second case of the test of a missing label. The suite has 681 cases after this change. The new tests that stay check which samples a call reads, that calls on the same recording agree, what `equalize_rows` does, which sizes a custom encoder receives and what the summary of a transfer entropy prints.
+
+### The checks after the final test
+
+The checks ran on the commit `148e71c` of the step F-135. The commits after it change tests, one sentence of a page, one docstring and the plan.
+
+| Check | Result |
+|---|---|
+| The test suite on Python 3.13 | 696 passed at `148e71c`, and 681 passed after nine tests were taken out |
+| The same suite on Python 3.12 | 680 passed and one was skipped, because this installation has no torchvision |
+| The same suite on a tree without the files that `main` does not have | 681 passed |
+| `established/rules_as_checks.py` | 2312 checks, none fails. 15 of its 1690 calls differ from the commit `da6b443`. Three calls on labels at random times lose the last window because it ended after the recording (F-130). Twelve refusals name every setting that is too large (F-132) |
+| `established/wider_record_of_calls.py` | 15 of its 142 calls differ from the commit `da6b443`, by the steps F-128 and F-130 |
+| `established/wider_record_of_calls.py rows` | It compares 108 pairs of calls that cut one recording in the two ways, by sample number and on one grid in time. 36 pairs had different rows at `da6b443`, and 4 have different rows after the steps. The step of these four is 2.5 samples. The cut by sample number rounds it up, as the owner confirmed on 10 Dec 2026 (G-11) |
+| `established/rows_of_every_path.py` | 120 of its 121 lines are the same as after the step F-125. One line counts 339 windows in place of 341. The step F-130 drops windows that start in a pause. The session counted them in 40 random recordings of this kind. 82 of 13,393 windows are dropped, and all 82 start in a pause |
+| The scripts of `established/` on labels, on moved windows and on time stamps that drift | 29 of their 319 lines differ from the ones before the step F-127. The session ran the scripts on the library after each of the steps F-127 to F-130 as well. One line changes with the step F-129. It counts the rows that read one sample, and a start at 0.55 of the way between two samples reads the earlier one after the step. The other 28 change with the step F-130, because windows at the ends of a stretch or of a recording come or go |
+| The documentation site | It builds without a warning |
+| The examples of `README.md`, `reference/ANATOMY.md` and `reference/USING.md` | They print the same lines as after the step F-125 |
+| `established/networks_against_exact_values.py` | It prints the same lines as after the step F-125, apart from the seconds |
+| The tutorials 01 and 04 and the notebook of the figures | They run without an error. Each of their 46 cells prints the same lines as at `da6b443` |
+| 58 scripts of the testers that compare the library with calculations of their own | The session ran them on the library before and after the steps. The reader of the agent on labels follows the page of `da6b443`. The session gave it the rule of F-130 for the edges and for a pause. It then agrees with the library in each of 227,427 windows from 1,737 random cases. The other differences between the two runs have three causes. They are the repairs, starts at exactly 0.55 of a period where the rounding of the script decides, and calls without a seed. The comparison also found R323 (F-136) |
+| `established/traces_of_the_development.py` | It finds no trace |

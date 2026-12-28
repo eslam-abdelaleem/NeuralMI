@@ -309,9 +309,9 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretc
     one alignment, also when its stamps jitter, and the reading of a part of the times does not depend on where
     the part starts. Where one of the two samples is stamped off the clock (:func:`off_the_clock`), the time stamps
     of both take the place of their times on the clock (:func:`last_time_of`). A time after the last sample of a
-    stretch reads it up to 0.55 periods after it, and a time before the first sample reads it from 0.45 periods
-    before it. An end sample that is stamped off the clock counts at its time stamp there as well. A time farther
-    away, in a hole or outside the recording, does not lie on the recording.
+    stretch reads it up to 0.55 periods after it. A time before the first sample reads it when it lies less than
+    0.45 periods before it. An end sample that is stamped off the clock counts at its time stamp there as well. A
+    time farther away, in a hole or outside the recording, does not lie on the recording.
     """
     stamps, times = np.asarray(stamps, dtype=float), np.asarray(times, dtype=float)
     last, tolerance = len(stamps) - 1, time_tolerance(period, times)
