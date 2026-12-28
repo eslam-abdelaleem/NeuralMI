@@ -7,7 +7,7 @@
 - Each message names a signal by the argument that took it. A bin that is longer than the window gives one warning.
 - ``create_dataset`` and ``build_offset_arrays`` refuse a signal without data and an object that is no signal with the
   message of a call. ``build_offset_arrays`` refuses what ``create_dataset`` refuses and reads the forms that a call
-  reads. A list of parts with different shapes and a list of text labels are refused with their own reasons.
+  reads. A list of parts with different shapes and a list of words are refused with their own reasons.
 - A message writes a function of the caller by its name.
 - The text of a record counts the samples and the channels of its data, for a list as for an array.
 - The shift of the windows on a grid in time is a draw of torch.
@@ -649,19 +649,14 @@ class TestTheFormsOfASignal:
                                   f"different shapes, such as (400, 2) and (400, 1).")
 
     @pytest.mark.parametrize('call', [
-        lambda v: nmi.mi(nmi.Categorical(v), nmi.Continuous(Y), window_size=5, **KSG),
         lambda v: nmi.mi(nmi.Continuous(v), nmi.Continuous(Y), window_size=5, **KSG),
         lambda v: create_dataset(nmi.Continuous(v), window_size=5), lambda v: create_dataset(v),
         lambda v: build_offset_arrays({'x': v}, SPEC),
-    ], ids=['labels of mi', 'a continuous signal of mi', 'a continuous signal of create_dataset',
-            'rows of create_dataset', 'build_offset_arrays'])
+    ], ids=['a continuous signal of mi', 'a continuous signal of create_dataset', 'rows of create_dataset',
+            'build_offset_arrays'])
     def test_a_list_of_text_gets_the_answer_of_its_array(self, call):
         """The words have different lengths. A word is one value of a list, so the list is no list of spike times."""
         assert _refusal(lambda: call(WORDS.tolist())) == _refusal(lambda: call(WORDS))
-
-    def test_create_dataset_reads_a_list_of_text_labels_as_its_array(self):
-        array, words = (create_dataset(nmi.Categorical(labels), window_size=5) for labels in (WORDS, WORDS.tolist()))
-        assert len(words) == 79 and torch.equal(words.x_data, array.x_data)
 
 
 class TestTheShiftOnTheGridInTime:

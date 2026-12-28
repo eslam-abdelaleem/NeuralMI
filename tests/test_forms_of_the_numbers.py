@@ -1,13 +1,13 @@
 # tests/test_forms_of_the_numbers.py
 """A call reads the same numbers in the same way in every form, in each place where it takes numbers.
 
-The forms are the ones that numpy or torch does not read as they are, such as an array of objects, a view that starts
-at its last row, a tensor that requires grad and a tensor of whole numbers without a sign, and the objects that numpy
-reads as an array, such as a list, a tuple and a table of pandas. Complex numbers and whole numbers beyond the range of
-a float are refused in each place but as labels. Values that are no numbers are refused in each place. A direct call of
-an estimator without a network reads a finite value whose square is beyond the range of 64 bits. A signal of floats of
-16 bits gives no warning of numpy and has the value of the same numbers in 64 bits. A network trains on rows that lie
-on the GPU.
+The forms are the ones that numpy or torch does not read as they are, such as an array of objects, a view that starts at
+its last row, a tensor that requires grad and a tensor of whole numbers without a sign, and the objects that numpy reads
+as an array, such as a list, a tuple and a table of pandas. Complex numbers and whole numbers beyond the range of a
+float are refused in each place but as labels. Values that are no numbers are refused in each place but as labels.
+``tests/test_labels.py`` covers labels that are words. A direct call of an estimator without a network reads a finite
+value whose square is beyond the range of 64 bits. A signal of floats of 16 bits gives no warning of numpy and has the
+value of the same numbers in 64 bits. A network trains on rows that lie on the GPU.
 """
 import math
 import warnings
@@ -341,10 +341,12 @@ class TestValuesThatAreNoNumbers:
 
     @pytest.mark.parametrize('place', PLACES)
     def test_they_are_refused_in_each_place(self, place):
+        """A word among the labels that are numbers has no place in their order."""
         values, call = PLACES[place]
         data = values.astype(object)
         data[3] = 'word'
         assert ('must be an array of one time for each sample, as a real number' if 'time stamps' in place else
+                'cannot be sorted.' if 'labels' in place else
                 'must contain numeric data and holds type object.') in str(_outcome(lambda: call(data)))
 
     @pytest.mark.parametrize('place', [place for place in PLACES if 'labels' not in place])
@@ -405,12 +407,6 @@ class TestValuesThatAreNoNumbers:
         seconds = (t - start) / np.timedelta64(1, 's')
         for place in ('time stamps', 'time stamps of create_dataset'):
             assert _outcome(lambda: PLACES[place][1](seconds)) == PLACES[place][1](STAMPS)
-
-    @pytest.mark.parametrize('place', ['labels of create_dataset'])
-    def test_each_distinct_date_is_one_category(self, place):
-        """This test pins dates as labels."""
-        labels, call = PLACES[place]
-        assert _outcome(lambda: call(np.datetime64('2026-01-01') + labels.astype('timedelta64[D]'))) == call(labels)
 
     @pytest.mark.parametrize('name, call', [(name, call) for name, (_, call) in PLACES.items() if name in (
         'gaussian_mi', 'gaussian_cmi', 'ksg_mi', 'ksg_cmi')])

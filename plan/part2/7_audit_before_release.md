@@ -1,6 +1,6 @@
 # Part 2: the audit before the release
 
-**State on 27 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-107 of the part "The fixes" at the end of this file fix the entries that they name. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
+**State on 27 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-108 of the part "The fixes" at the end of this file fix the entries that they name. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
 
 The audit applies the written rules, as `CLAUDE.md` asks ("An audit or a review applies the written rules"). A finding quotes the rule that it rests on. The scripts and the outputs of the audit are in the scratch folder `/private/tmp/claude-505/s/376931306150/scratchpad/audit/`. That folder does not survive a restart of the machine, so this file holds every result. The scripts with the calls of the audit are copied to `established/audit_before_release_probes/`.
 
@@ -323,7 +323,7 @@ Each point below changes which samples a call reads or which number it returns, 
 
 1. R8. Two pages disagree on whether a window reads a spike after `duration`. The library reads it.
 2. R9. `coding_precision` never corrupts a value of exactly 0 of a continuous signal. The docstring gives a padding with zeros as the reason. The library pads nothing.
-3. R129. `nmi.mi` refuses text labels. `create_dataset` builds windows from the same labels. The same point for spike times below 0 (R12) is closed. The first decision of `CLAUDE.md` settles it, and the step F-102 makes the repair.
+3. R129. Closed. The owner answered on 27 Dec 2026 that words run as labels. After the step F-108 `nmi.mi` reads labels that are words or dates. The same point for spike times below 0 (R12) is closed by the step F-102.
 4. R65. Closed. The part "The check of the points against the written rules, 27 Dec 2026" names the rule. After the step F-104 `reference/USING.md` says which times each direction of a pair reads under a lag.
 5. R76. A setting of `extract_embeddings(model=...)` that differs from the saved one wins without a message.
 6. R80. A last batch of one row makes SMILE, TUBA and NWJ fail. No written sentence says what a batch of one row does. The script of the step F-83 adds one case. With `Model(norm_layer='batch')` a call with InfoNCE stops there as well, with "Expected more than 1 value per channel when training", an error of torch. Two answers keep the library consistent. The last row joins the batch before it, so every row trains in every epoch. The training leaves such a batch out, so another row stays out of each epoch.
@@ -401,7 +401,6 @@ The second table lists the points that need the owner and that the owner has not
 | Message | Points | Why they need the owner |
 |---|---|---|
 | The forms of data | 37 | The answer changes the rows of a call whose integer labels are objects. It also makes a call read `warn_encoding_width_above` under each `encoding_method`. `reference/PARAMETERS.md:98` says of this setting "Read only with `encoding_method='full_trajectory'`" |
-| The forms of data | 3 (text labels), 19, 24 and 27 | The call stops in each of the four points. Under the first decision each of them runs. `reference/USING.md:360` and its line 682 state the stop of the points 3 and 24. The text of tutorial 05 states the stop of point 19. A test and a docstring state the stop of point 27 |
 | KSG and constant channels | 22, 23 and 26 | Each answer changes numbers |
 | Eight small points | 1, 2, 5, 6, 8, 34, 38 and 40 | Two pages disagree, no sentence covers the case or the answer changes numbers |
 | An array of one axis | 41 | Two steps state the refusal, although other places read such an array as one channel |
@@ -3138,3 +3137,49 @@ R266. *torch warned about a read-only array.* The warning came once in a session
 R267. *A call reads the value under the mask of a masked array.* `np.ma.masked_greater(x, 1e9)` marks one value of 1e10 in 400 rows of two channels. `nmi.mi` returns 0.5525 bits for this array and 0.5525 bits for the array without the mask. The data before the value was set give 1.1264 bits. No sentence of the pages says how a call reads such an array.
 
 R268. *An array of one axis is one channel in some places and is refused in others.* A call with a window, a record of a signal, `ksg_mi`, `gaussian_mi` and `build_offset_arrays` read an array of 400 numbers as one channel. The five functions that cut windows refuse it without a window. The functions over time refuse it as well. Both messages name the column `data[:, None]`. `create_dataset` without a window builds rows of the shape `(400,)` from it. A window of one sample gives the value of the column, 0.5737 bits.
+
+### F-108 `nmi.mi` reads labels that are words or dates
+
+**Why.** The owner answered the half of the point 3 on text labels on 27 Dec 2026. The session asked whether `nmi.Categorical(['left', 'right', 'left'])` should run in `nmi.mi`. It said that the words would be numbered in sorted order, as `create_dataset` numbers them. The owner wrote "a. yes". The point is the entry R129. The items 2 to 4 are faults that the session found in the same code.
+
+1. *`nmi.mi` refused labels that are words or dates (R129).* The call stopped with "`x` must contain numeric data and holds type <U5." `create_dataset` built the rows of the same labels. The refusal of negative integer labels said "Labels that are no integers, such as strings or floats, are relabelled to consecutive codes automatically."
+2. *A missing date was a category (R269).* `create_dataset` counted `NaT` as a label of its own. A missing label among floats is NaN. It stops the call.
+3. *A missing word got the text of another fault (R270).* `None` among words stopped the call with "`x` must contain numeric data and holds type object."
+4. *Labels that numpy cannot sort ended in an error of numpy (R271).* `create_dataset` stopped with "'<' not supported between instances of 'str' and 'float'" on the labels 0, `'1'` and 2.0 in an array of objects.
+
+**Rule.** The answer of the owner is the rule for the item 1. The other items follow `reference/USING.md`. It says of the labels that a call maps them to codes "in sorted order". A value that is NaN stops a call in every other signal. Principle 5 of `plan/part2/README.md` says of a message "It says what the call received and what the library needs".
+
+**Change.**
+
+1. One check reads the labels, the check of the values of every signal (`refuse_not_finite` of `neural_mi/data/arrays.py`). The check of a signal (`check_signal` of `neural_mi/validation.py`) leaves them out. `nmi.mi` and `create_dataset` both call it.
+2. `not_finite()` counts a missing label among words and among dates. The call stops with the text for a value that is NaN.
+3. `refuse_labels_without_an_order()` stops a call whose labels cannot be sorted. The text says that the labels must all be numbers, all be words or all be dates. It gives the types that the call received.
+4. The line of the log about the codes of the labels advises "Pass integer codes to choose the codes yourself." It named the expression `data.astype(int)` before the step. This expression fails for words.
+
+**Tests.** The new file `tests/test_labels.py` compares words with the numbers 0, 1, 2 and 3 of the same labels in sorted order. It does so for 16 calls under each of the three encodings, and for 15 forms of the labels. It checks the line of the log and the texts for a missing label and for labels that cannot be sorted. The tests of the earlier refusal in `tests/test_wrong_values.py`, `tests/test_validation.py`, `tests/test_forms_of_the_numbers.py` and `tests/test_messages_of_the_data.py` have the new reading.
+
+**Pages.** `reference/USING.md` and `reference/PARAMETERS.md` say which labels a call reads and how it numbers them. The docstring of `nmi.Categorical` says so as well. Tutorial 04 said "Categorical data is integer labels". It says that a label can be an integer, a word or a date. `reference/TESTING.md` has a row for the new file.
+
+**Numbers.** No number changes.
+
+**Done when.** Every function that reads labels gives the result of the integer codes for words, under each encoding and on both routes of a row plan.
+
+**As executed.** The session compared words and dates with the integer codes in 159 pairs of calls. The pairs are 21 calls under each of the three encodings, a grid over the encodings, a call with two workers and a call with a decoder. The tables of the results are the same to the last digit in every pair. The kept script `established/audit_before_release_probes/labels_that_are_words.py` gives 20 kinds of labels to `nmi.mi` and to `create_dataset` before and after the step.
+
+*Points that the practice of the library settles.*
+
+1. A missing word and a missing date have the text of a missing number, "holds 2 values that are NaN or infinite, in channel 1. Remove or fill each such value before the call."
+2. Dates stay refused as samples and as time stamps, as the step F-107 decided. As labels they are names, and each distinct name is one category.
+3. Integer labels keep their own codes. The point 37 asks the owner about them.
+
+*Checks.* The 1831 cases of the thirteen test files that read labels or check a signal pass. The whole suite ran on the code of this step together with the steps F-109 and F-110. The record of the step F-110 has its numbers.
+
+### The findings of the step F-108
+
+The step repairs R129 and the three entries below. The library had these faults before the step.
+
+R269. *A missing date was a category.* `create_dataset(nmi.Categorical(days), window_size=1)` gave rows of three columns for two dates and `NaT`. `nmi.mi` refused every date.
+
+R270. *A missing word got the text of another fault.* A table of pandas gives NaN for a missing word. The call then said that the signal "must contain numeric data", although the other labels were words.
+
+R271. *Labels of mixed types ended in an error of numpy.* An array of objects with numbers and with text that spells a number passed the check of `create_dataset`, because each object converts to a float. The sorting then failed.

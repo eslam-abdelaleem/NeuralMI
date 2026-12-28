@@ -434,7 +434,8 @@ class Spikes(_Signal):
 class Categorical(_Signal):
     """A categorical signal: an array of labels, with how to read it.
 
-    An object of the class is a record, as :class:`Continuous` is. A window encodes the labels that fall into it.
+    An object of the class is a record, as :class:`Continuous` is. Each distinct label is one category. A label can be
+    an integer, a word, a date or any other value that can be sorted. A window encodes the labels that fall into it.
     """
     data: Any
     timestamps: Optional[Any] = None

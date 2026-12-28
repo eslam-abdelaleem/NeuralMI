@@ -139,7 +139,7 @@ THIRD = {
 @pytest.mark.parametrize('function', list(THIRD))
 def test_the_third_signal_of_a_call_passes_the_checks_of_the_first_two(no_training, function):
     """The signal that a quantity conditions on is refused for what the first two signals are refused for: rows of
-    one axis, values that are no numbers, labels of text and a spike time that is NaN."""
+    one axis, values that are no numbers, labels that cannot be sorted and a spike time that is NaN."""
     call, word = THIRD[function], 'w' if function == 'interaction_information' else 'given'
     text = np.array([['a', 'b']] * 240)
     _refused(lambda: call(nmi.Continuous(text), nmi.Continuous(X), window_size=4), TypeError,
@@ -151,8 +151,9 @@ def test_the_third_signal_of_a_call_passes_the_checks_of_the_first_two(no_traini
                           window_size=1.0),
              ValueError, rf"`{word}` holds 1 spike time that is NaN or infinite, in channel 0.")
     if not over_time:
-        _refused(lambda: call(nmi.Categorical(text), nmi.Categorical(LABELS), window_size=4), TypeError,
-                 rf"`{word}` must contain numeric data and holds type <U1.")
+        mixed = np.array([['a', 3]] * 240, dtype=object)
+        _refused(lambda: call(nmi.Categorical(mixed), nmi.Categorical(LABELS), window_size=4), TypeError,
+                 rf"The labels of `{word}` cannot be sorted. .* They are of the types int and str.")
         _refused(lambda: call(X[:, 0], X), nmi.exceptions.DataShapeError,
                  rf"`{word}` holds the rows of the call as given, of shape \(samples, channels\) or \(samples, "
                  rf"channels, window\). It is a 1-D array. The rows of one channel are the column data\[:, None\]")
@@ -186,17 +187,16 @@ def test_values_that_read_as_numbers_run_as_rows_and_as_a_signal_under_a_window(
                          ids=['text of digits', 'bytes of digits', 'numbers and text'])
 def test_text_among_objects_is_no_number(text):
     """An array of objects reads as numbers when each object is a number. Text is refused also where it spells a
-    number, in each form of a signal: a categorical and a continuous record under a window, a plain array under a
-    window, rows built already and the third signal of a call."""
+    number, in each form of a continuous signal: a record under a window, a plain array under a window, rows built
+    already and the third signal of a call. Text as labels is no fault (tests/test_labels.py)."""
     values = np.empty((len(LABELS), 1), dtype=object)
     for row, label in enumerate(np.ravel(LABELS)):
         values[row, 0] = text[int(label) % 3]
     floats = np.ravel(LABELS)[:, None].astype(float)
-    for call, word in [(lambda: nmi.mi(nmi.Categorical(values), nmi.Categorical(LABELS), window_size=1, **KSG), 'x'),
-                       (lambda: nmi.mi(nmi.Continuous(values), nmi.Continuous(floats), window_size=1, **KSG), 'x'),
+    for call, word in [(lambda: nmi.mi(nmi.Continuous(values), nmi.Continuous(floats), window_size=1, **KSG), 'x'),
                        (lambda: nmi.mi(values, floats, window_size=1, **KSG), 'x'),
                        (lambda: nmi.mi(values, floats, **KSG), 'x'),
-                       (lambda: nmi.conditional_mi(floats, floats, given=nmi.Categorical(values), window_size=1,
+                       (lambda: nmi.conditional_mi(floats, floats, given=nmi.Continuous(values), window_size=1,
                                                    **KSG), 'given')]:
         _refused(call, TypeError, rf"`{word}` must contain numeric data and holds type object.")
 

@@ -19,11 +19,12 @@ _LARGEST_CODE = int(np.iinfo(np.int32).max)
 def relabel_categorical_data(data, labels=None, signal: str = 'the signal') -> np.ndarray:
     """Coerce ``data`` to non-negative, consecutive integer category codes.
 
-    Labels that are integers are kept. Other values are numbered 0, 1, 2 and so
-    on in their sorted order. ``labels`` are the sorted values of a longer
-    stream, so that a part of it takes the codes of the longer stream.
-    :class:`CategoricalWindowDataset` and the route that cuts windows by sample
-    number (``data.shifters``) both read categorical data with this function.
+    Labels that are integers are kept. Other values, such as words, dates and
+    floats, are numbered 0, 1, 2 and so on in their sorted order. ``labels``
+    are the sorted values of a longer stream, so that a part of it takes the
+    codes of the longer stream. :class:`CategoricalWindowDataset` and the route
+    that cuts windows by sample number (``data.shifters``) both read
+    categorical data with this function.
 
     Parameters
     ----------
@@ -52,8 +53,7 @@ def relabel_categorical_data(data, labels=None, signal: str = 'the signal') -> n
             f"The labels of {signal} have the dtype {original_dtype}, not an "
             f"integer type. The library relabels them to the codes 0..{len(unique_labels) - 1}, "
             f"in the ascending order of the {len(unique_labels)} distinct values ({unique_labels[:10].tolist()}"
-            f"{', ...' if len(unique_labels) > 10 else ''}). Pass integer codes, as in "
-            f"`data.astype(int)`, to choose the codes yourself."
+            f"{', ...' if len(unique_labels) > 10 else ''}). Pass integer codes to choose the codes yourself."
         )
     elif arr.size > 0 and not 0 <= arr.min() <= arr.max() <= _LARGEST_CODE:
         fault = (f"must not be negative, because each label counts as the code of its category. The smallest label is "

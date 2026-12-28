@@ -85,11 +85,11 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 
 ### `Categorical`
 
-`nmi.Categorical` reads integer labels of shape `(n_samples, n_channels)`. Other values are mapped to consecutive integers. A line of the log says so. A function over time cannot read a categorical signal, because its rows spend their last axis on the categories.
+`nmi.Categorical` reads labels of shape `(n_samples, n_channels)`. Each distinct label is one category. Integer labels are used as they are. Labels of another type, such as words or dates, are mapped to consecutive integers in sorted order. A line of the log says so. A function over time cannot read a categorical signal, because its rows spend their last axis on the categories.
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `data` | required | The labels, of shape `(n_samples, n_channels)`. |
+| `data` | required | The labels, of shape `(n_samples, n_channels)`: integers, words, dates or any other values that can be sorted. A 1-D array is one channel. |
 | `timestamps` | `None` | The time of each label, as a number. The window of the call is then in the unit of the time stamps. |
 | `min_coverage_fraction` | `0.2` | The share of the slots of a window that must hold a label for the window to be kept. The count is the next whole number of slots that honours the share, so 0.07 of 100 slots is 7 slots. A window without a label is dropped at every value. A window never runs past the first or the last sample of the signal, whatever this setting allows. |
 | `sample_rate` | `None` | The labels per second. Without `timestamps` the labels then lie at $t_i = i / \mathrm{sample\_rate}$ seconds, so the window of the call is in seconds. Beside `timestamps` on a clock the rate gives the period and must agree with the period of the time stamps within 1%. A rate that disagrees stops the call. Beside labels read at their time stamps the rate gives the length of a slot. A lag (`lag=`) counts in seconds with it. Without `timestamps` and `sample_rate` the window counts labels. |

@@ -65,6 +65,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `nmi.mi` reads labels that are words or dates (F-108)
+
+- The step repairs R129 and R269 to R271. The owner decided on 27 Dec 2026 that words run as labels.
+- `nmi.Categorical(['left', 'right', 'left'])` runs in every function that reads labels. The words are numbered in sorted order, as `create_dataset` numbers them. So are dates and every other kind of labels that can be sorted. `nmi.mi` stopped on them before.
+- A label that is missing, such as `None` among words or `NaT` among dates, stops a call with the text for a value that is NaN. `create_dataset` counted `NaT` as a category before.
+- Labels that cannot be sorted, such as words beside numbers, stop a call with a text that names their types.
+- The line of the log about the codes of the labels named the expression `data.astype(int)`. This expression fails for words, so the line names none.
+
 ### Changed: a list, a tuple and a table of pandas give the result of the array of the same numbers (F-107)
 
 - The step repairs R126, R222 and R264 to R266. The owner decided on 27 Dec 2026 that a list, a tuple and a table give the result of the array.

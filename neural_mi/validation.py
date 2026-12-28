@@ -61,35 +61,23 @@ ALLOWED_VALUES = {
 
 
 def holds_numbers(array: np.ndarray) -> bool:
-    """Whether the values of an array read as numbers: numbers, bools and objects that are numbers. ``None`` among
-    such objects reads as NaN. A whole number beyond the range of a float is a number as well, and a label can be one.
-    Text is no number, also where it spells one, as in ``'10'``. The check of a signal and the check of the stream of
-    a record both read it."""
+    """Whether the values of an array are numbers: numbers, bools and objects that are numbers. ``None`` among such
+    objects reads as NaN. Text is no number, also where it spells one, as in ``'10'``. The check of a signal and the
+    check of the stream of a record both read it."""
     if np.issubdtype(array.dtype, np.number) or array.dtype == bool:
         return True
-    if array.dtype != object:
-        return False
-    kinds = {type(value) for value in array.flat}
-    if not all(issubclass(kind, (numbers.Number, np.bool_, type(None))) for kind in kinds):
-        return False
-    try:
-        return array.astype(float) is not None
-    except OverflowError:
-        return True
-    except (TypeError, ValueError):
-        return False
+    return array.dtype == object and all(
+        issubclass(kind, (numbers.Number, np.bool_, type(None))) for kind in set(map(type, array.flat)))
 
 
-def check_signal(name: str, data: Any, labels: bool = False) -> None:
+def check_signal(name: str, data: Any) -> None:
     """Refuse a signal without data and a signal of values that are no real numbers. The call has read the signal
-    (``data.plan.read_signal``). ``name`` is the name of the signal in a message (``messages.signal_name``).
-    ``labels`` says that the values are the labels of a categorical signal
-    (``data.arrays.refuse_values_that_are_no_numbers``). A record checks its own data
-    (``data.plan.check_record``)."""
+    (``data.plan.read_signal``). ``name`` is the name of the signal in a message (``messages.signal_name``). A record
+    checks its own data (``data.plan.check_record``)."""
     if isinstance(data, tuple(SIGNALS.values())):
         return
     refuse_no_data(name, data)
-    refuse_values_that_are_no_numbers(name, data, labels=labels)
+    refuse_values_that_are_no_numbers(name, data)
     if isinstance(data, np.ndarray) and not holds_numbers(data):
         raise TypeError(f"{name} must contain numeric data and holds type {data.dtype}.")
 
@@ -137,7 +125,12 @@ class DataValidator:
         """Runs a full validation suite on a single data stream."""
         if data is None: return
         name = signal_name(name)
-        check_signal(name, data, labels=proc_type == 'categorical')
+        if proc_type == 'categorical':
+            # The labels of a record can be words. The call has checked them with the values of every signal
+            # (neural_mi.data.check.refuse_values_that_are_not_finite).
+            refuse_no_data(name, data)
+        else:
+            check_signal(name, data)
         self._validate_shape(data, name, proc_type)
         self._validate_values(data, name, proc_type)
 

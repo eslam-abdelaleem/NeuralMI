@@ -3248,3 +3248,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-105 Every fit of `dimensionality(x)` reads the windows of the whole recording, its lagged split counts samples, every result reports its windows, and the pairs of channels take two signals of different forms
 - [x] F-106 One name for the reduction of embeddings, for the width of a generated signal and for the rows of a transfer entropy
 - [x] F-107 A list, a tuple and a table of pandas give the result of the array of the same numbers
+- [x] F-108 `nmi.mi` reads labels that are words or dates

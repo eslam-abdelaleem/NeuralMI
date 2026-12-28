@@ -10,6 +10,7 @@ from itertools import chain
 from typing import List, Optional, Tuple
 
 import numpy as np
+import pandas as pd
 import torch
 
 from neural_mi.config import shape_of
@@ -119,18 +120,17 @@ def _runs(read) -> bool:
     return True
 
 
-def refuse_values_that_are_no_numbers(named: str, data, spike_times: bool = False, labels: bool = False) -> None:
+def refuse_values_that_are_no_numbers(named: str, data, spike_times: bool = False) -> None:
     """Stop when ``data`` holds complex numbers, dates, durations, or objects or text that do not read as numbers.
     ``named`` is the argument as the message writes it, as in '`x`'. A complex number is refused, because one value of
     a signal is one real number. A date is refused, because the number that numpy makes of it depends on the unit in
     which numpy keeps it. An array of spike times is refused also when it holds text that spells numbers, because numpy
-    does not compare such text with a time. ``labels`` says that the values are the labels of a categorical signal.
-    Each distinct label is one category, so labels that numpy sorts pass this check, complex numbers and dates
-    included."""
+    does not compare such text with a time. The labels of a categorical signal can be any of these
+    (:func:`refuse_labels_without_an_order`)."""
     data = plain_numbers(data)
     for part in data if spike_times else [data]:
         for values in _arrays_in(part):
-            if _holds_complex(values) and not labels:
+            if _holds_complex(values):
                 advice = ("A spike time is one real number." if spike_times else
                           "One value of a signal is one real number. Pass the real part and the imaginary part as two "
                           "channels, as in np.column_stack([np.real(data), np.imag(data)]).")
@@ -139,11 +139,25 @@ def refuse_values_that_are_no_numbers(named: str, data, spike_times: bool = Fals
             if torch.is_tensor(values):
                 continue
             text = spike_times and isinstance(part, np.ndarray) and part.size and _holds(values, 'SUV', (str, bytes))
-            date = _holds(values, 'mM', (np.datetime64, np.timedelta64)) and not labels
-            reads = values.dtype.kind not in 'OSU' or _runs(lambda: values.astype(float)) or (
-                labels and _runs(lambda: np.unique(values)))
+            date = _holds(values, 'mM', (np.datetime64, np.timedelta64))
+            reads = values.dtype.kind not in 'OSU' or _runs(lambda: values.astype(float))
             if text or date or not reads:
                 raise TypeError(f"{named} must contain numeric data and holds type {values.dtype}.")
+
+
+def refuse_labels_without_an_order(named: str, labels) -> None:
+    """Stop when the labels of a categorical signal cannot be sorted. Each distinct label is one category, so a label
+    can be a number, a word or a date. The library numbers labels that are no integers in sorted order
+    (:func:`neural_mi.data.processors.categorical.relabel_categorical_data`). ``named`` is the argument as the message
+    writes it, as in '`x`'."""
+    values = as_array(labels)
+    if values.dtype != object or _runs(lambda: np.unique(values)):
+        return
+    kinds = sorted({type(label).__name__ for label in values.flat})
+    given = f"They are of the type {kinds[0]}." if len(kinds) == 1 else (
+        f"They are of the types {', '.join(kinds[:-1])} and {kinds[-1]}.")
+    raise TypeError(f"The labels of {named} cannot be sorted. The library numbers labels that are no integers in "
+                    f"sorted order, so they must all be numbers, all be words or all be dates. {given}")
 
 
 def not_finite(data, spike_times: bool = False, in_single_precision: bool = True) -> Tuple[int, List[int]]:
@@ -155,8 +169,8 @@ def not_finite(data, spike_times: bool = False, in_single_precision: bool = True
     network does in a direct call. Such a value is finite there and does not count. ``data`` is an array whose second
     axis holds the channels, of samples ``(n, channels)`` or of rows ``(n, channels, window)``, or, with
     ``spike_times``, a list with one array of spike times for each channel. A one-dimensional array is one channel.
-    Data of objects is read as numbers, so None counts as NaN. Data that are no numbers have no such values here,
-    because the check of their type refuses them.
+    Data of objects is read as numbers, so None counts as NaN. Labels can be words or dates. A missing one, such as None
+    among words or a date that is NaT, counts as well.
     """
     finite = _in_rows if in_single_precision else np.isfinite
     if spike_times:
@@ -169,15 +183,16 @@ def not_finite(data, spike_times: bool = False, in_single_precision: bool = True
             # one. Their channels are given by their place in each part.
             parts = [not_finite(part, in_single_precision=in_single_precision) for part in data]
             return sum(count for count, _ in parts), sorted({c for _, channels in parts for c in channels})
+        if values.dtype.kind in 'biu':
+            return 0, []
         if values.dtype == object:
-            # Data of objects, such as a list that holds None, is read as numbers. None is then NaN.
+            # Data of objects, such as a list that holds None, is read as numbers. None is then NaN. Labels that are
+            # words or dates stay objects.
             try:
                 values = values.astype(float)
             except (TypeError, ValueError, OverflowError):
-                return 0, []
-        if not np.issubdtype(values.dtype, np.inexact):
-            return 0, []
-        bad = ~finite(values)
+                pass
+        bad = ~finite(values) if np.issubdtype(values.dtype, np.inexact) else pd.isna(values)
         counts = [int(bad.sum())] if bad.ndim < 2 else bad.sum(axis=tuple(a for a in range(bad.ndim) if a != 1)).tolist()
     return int(sum(counts)), [channel for channel, count in enumerate(counts) if count]
 
@@ -209,14 +224,19 @@ def refuse_not_finite(named: str, data, spike_times: bool = False, in_single_pre
     """Stop when ``data`` holds what is no real number (:func:`refuse_values_that_are_no_numbers`) or a value that is
     NaN or infinite (:func:`not_finite`). The message gives the argument that took the data, the count of such values
     and their channels. ``named`` is the argument as the message writes it, as in '`x`'. ``labels`` says that the
-    values are the labels of a categorical signal. The rows are built from the codes of the labels, so a label can
-    lie beyond the range of 32 bits."""
-    refuse_values_that_are_no_numbers(named, data, spike_times, labels)
+    values are the labels of a categorical signal. A label can be a word or a date, so the check of their order
+    (:func:`refuse_labels_without_an_order`) takes the place of the first one. It follows the count, because a missing
+    label has no place in an order. The rows are built from the codes of the labels, so a label can lie beyond the
+    range of 32 bits."""
+    if not labels:
+        refuse_values_that_are_no_numbers(named, data, spike_times)
     count, channels = not_finite(data, spike_times, in_single_precision and not labels)
     if count:
         what = 'spike time' if spike_times else 'value'
         raise ValueError(f"{named} holds {not_finite_text(count, channels, spike_times)}. Remove "
                          f"{'' if spike_times else 'or fill '}each such {what} before the call.")
+    if labels:
+        refuse_labels_without_an_order(named, data)
 
 
 def uneven_shapes(data) -> Optional[Tuple[tuple, tuple]]:

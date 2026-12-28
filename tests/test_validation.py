@@ -66,10 +66,10 @@ def test_data_validator_categorical_non_integer_passes_validation():
     x = np.random.rand(2, 100)
     DataValidator(x, x, processor_x='categorical', processor_y='categorical').validate()
 
-def test_data_validator_categorical_rejects_non_numeric():
+def test_data_validator_categorical_words_pass_validation():
+    """A label can be a word. The call checks the labels with the values of every signal (tests/test_labels.py)."""
     x = np.array([['a'] * 100, ['b'] * 100])
-    with pytest.raises(TypeError, match="must contain numeric data"):
-        DataValidator(x, x, processor_x='categorical', processor_y='categorical').validate()
+    DataValidator(x, x, processor_x='categorical', processor_y='categorical').validate()
 
 def test_data_validator_numeric_list_passes_continuous_validation():
     """A plain Python list of numeric values (documented as an accepted
