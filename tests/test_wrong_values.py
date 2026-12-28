@@ -149,7 +149,7 @@ def test_the_third_signal_of_a_call_passes_the_checks_of_the_first_two(no_traini
     binned = dict(bin_size=0.5) if over_time else {}
     _refused(lambda: call(nmi.Spikes([np.r_[np.nan, SPIKES[0]], SPIKES[1]], **binned), nmi.Spikes(SPIKES, **binned),
                           window_size=1.0),
-             ValueError, rf"`{word}` holds 1 spike time that is NaN or infinite, in channel 0.")
+             ValueError, rf"`{word}` holds 1 spike time that is NaN, infinite or masked, in channel 0.")
     if not over_time:
         mixed = np.array([['a', 3]] * 240, dtype=object)
         _refused(lambda: call(nmi.Categorical(mixed), nmi.Categorical(LABELS), window_size=4), TypeError,
@@ -163,7 +163,7 @@ def test_each_signal_of_a_custom_quantity_is_checked_under_the_name_that_the_cal
     signals = {name: nmi.Spikes(train, bin_size=0.5) for name, train in trains.items()}
     spec = {'A': [('a', -1)], 'B': [('b', 0)], 'C': [('c', -1)]}
     _refused(lambda: nmi.custom_quantity(signals, spec, **KSG), ValueError,
-             rf"`{faulty}` holds 1 spike time that is NaN or infinite, in channel 0.")
+             rf"`{faulty}` holds 1 spike time that is NaN, infinite or masked, in channel 0.")
 
 
 def test_values_that_read_as_numbers_run_as_rows_and_as_a_signal_under_a_window():
@@ -213,7 +213,7 @@ def test_objects_that_are_numbers_read_as_the_floats_of_their_values():
                       **KSG).estimate == of_floats
     values[0, 0] = None
     _refused(lambda: nmi.mi(nmi.Continuous(values), nmi.Continuous(Y[:len(floats)]), window_size=1, **KSG),
-             ValueError, r"`x` holds 1 value that is NaN or infinite, in channel 0.")
+             ValueError, r"`x` holds 1 value that is NaN, infinite or masked, in channel 0.")
 
 
 def test_nan_and_infinity_are_refused(no_training):

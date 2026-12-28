@@ -11,6 +11,7 @@ value whose square is beyond the range of 64 bits. A signal of floats of 16 bits
 value of the same numbers in 64 bits. A network trains on rows that lie on the GPU.
 """
 import math
+import re
 import warnings
 from fractions import Fraction
 
@@ -184,6 +185,29 @@ class TestEveryFormOfTheSameNumbers:
             call = PLACES[place][1]
             assert _outcome(lambda: call(tuple(torch.tensor(X, dtype=form)))) == call(
                 X.astype(np.float64 if form is torch.float64 else np.float32)), place
+
+    @pytest.mark.parametrize('place', PLACES)
+    def test_a_masked_value_is_a_missing_one(self, place):
+        """``reference/USING.md`` says that a masked value counts as a value that is NaN. An array whose mask marks no
+        value gives the result of the plain array."""
+        values, call = PLACES[place]
+        masked = np.ma.array(values, mask=False)
+        assert _outcome(lambda: call(masked)) == call(values)
+        masked[(5,) + (0,) * (np.ndim(values) - 1)] = np.ma.masked
+        assert re.match("ValueError: .* (holds 1 (value|spike time) that is NaN, infinite or masked, in channel 0"
+                        "|hold a value that is not a finite number)[.]", str(_outcome(lambda: call(masked))))
+
+    def test_missing_values_in_other_places(self, saved_network):
+        """A list of masked rows, labels that are words and the rows of a saved network."""
+        hidden = np.zeros((N, 2), dtype=bool)
+        hidden[5, 0] = True
+        rows, words = np.ma.array(X, mask=hidden), np.ma.array(np.array(['a', 'b'])[LABELS % 2], mask=hidden[:, 0])
+        stopped = ("ValueError: `x` holds 1 value that is NaN, infinite or masked, in channel 0. Remove or fill each "
+                   "such value before the call.")
+        assert _outcome(lambda: PLACES['rows of an estimator'][1](list(rows))) == stopped
+        assert _outcome(lambda: PLACES['labels'][1](words)) == stopped
+        for values in (rows, np.where(hidden, np.nan, X)):
+            assert _outcome(lambda: nmi.extract_embeddings(saved_network, values, Y)) == stopped
 
     # An index is a whole number, so these are forms of whole numbers. The check of the indices takes every shape.
     INDICES = {'an array of objects': lambda v: v.astype(object), 'a big-endian array': lambda v: v.astype('>i8'),
@@ -480,7 +504,7 @@ class TestValuesThatAreNoNumbers:
         """``None`` among objects that are numbers reads as NaN. This test pins the message that counts it."""
         data = X.astype(object)
         data[3, 1] = None
-        with pytest.raises(ValueError, match='^`x` holds 1 value that is NaN or infinite, in channel 1'):
+        with pytest.raises(ValueError, match='^`x` holds 1 value that is NaN, infinite or masked, in channel 1'):
             nmi.mi(data, Y, **GAUSSIAN)
 
     @pytest.mark.parametrize('signal', ['x', 'y'])
@@ -635,6 +659,6 @@ class TestFloatsOf16Bits:
         for value, count in ((65504.0, 0), (np.inf, 1), (-np.inf, 1), (np.nan, 1)):
             values = self.HALF.copy()
             values[0, 1] = value
-            stopped = '`x` holds 1 value that is NaN or infinite, in channel 1.' in str(
+            stopped = '`x` holds 1 value that is NaN, infinite or masked, in channel 1.' in str(
                 _outcome(lambda: nmi.mi(values, Y, **GAUSSIAN)))
             assert stopped == bool(count)

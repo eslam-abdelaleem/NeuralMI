@@ -188,15 +188,16 @@ class TestLabelsThatStopACall:
         """A sample that is NaN stops a call with the same text."""
         labels = WORDS[CODES].astype(object)
         labels[3:5, 1] = missing
-        with pytest.raises(ValueError, match=f"^`{place}` holds 2 values that are NaN or infinite, in channel 1. "
-                                             f"Remove or fill each such value before the call.$"):
+        with pytest.raises(ValueError, match=f"^`{place}` holds 2 values that are NaN, infinite or masked, in "
+                                             f"channel 1. Remove or fill each such value before the call.$"):
             PLACES[place](labels)
 
     @pytest.mark.parametrize('kind', ['datetime64[D]', 'timedelta64[s]'])
     def test_a_missing_date(self, place, kind):
         labels = CODES.astype(kind)
         labels[7, 0] = 'NaT'
-        with pytest.raises(ValueError, match=f"^`{place}` holds 1 value that is NaN or infinite, in channel 0."):
+        with pytest.raises(ValueError, match=f"^`{place}` holds 1 value that is NaN, infinite or masked, in "
+                                             f"channel 0."):
             PLACES[place](labels)
 
     @pytest.mark.parametrize('labels, kinds', [

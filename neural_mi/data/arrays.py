@@ -46,18 +46,33 @@ def _holds_arrays(data) -> bool:
     return any(issubclass(kind, (torch.Tensor, np.ndarray)) for kind in kinds)
 
 
+def _missing_where_masked(data: np.ma.MaskedArray) -> np.ndarray:
+    """A masked array as a plain one. The caller marked each masked value as missing, so it is NaN here, None among
+    words and NaT among dates. The checks of a call then refuse it like every other missing value
+    (:func:`not_finite`)."""
+    values, kind = np.ma.getdata(data), data.dtype.kind
+    if not np.ma.is_masked(data):
+        return values
+    values = values.astype(float if kind in 'biu' else data.dtype if kind in 'fcmM' else object)
+    values[np.ma.getmaskarray(data)] = np.nan if kind in 'biufc' else 'NaT' if kind in 'mM' else None
+    return values
+
+
 def plain_numbers(data):
     """``data`` in a form that numpy reads. Each place where a call takes numbers passes them through this function.
 
-    numpy reads no tensor that requires grad, so such a tensor is returned without its gradient. numpy has no type for
-    the values of a tensor such as one of ``torch.bfloat16``, so such a tensor becomes one of 32 bits with the same
-    values. A tensor stays on its device (:func:`as_array`). The tensors and arrays inside a list are read in the same
-    way. A tensor of a GPU inside a list is copied to the main memory. A part of a list without an axis, such as
-    ``torch.tensor(0.5)``, has no length, so it becomes a number of its type. Every other object is returned as it is.
+    A masked value of a masked array is a missing value (:func:`_missing_where_masked`). numpy reads no tensor that
+    requires grad, so such a tensor is returned without its gradient. numpy has no type for the values of a tensor such
+    as one of ``torch.bfloat16``, so such a tensor becomes one of 32 bits with the same values. A tensor stays on its
+    device (:func:`as_array`). The tensors and arrays inside a list are read in the same way. A tensor of a GPU inside a
+    list is copied to the main memory. A part of a list without an axis, such as ``torch.tensor(0.5)``, has no length,
+    so it becomes a number of its type. Every other object is returned as it is.
     """
     if torch.is_tensor(data):
         data = data.detach() if data.requires_grad else data
         return data.float() if data.is_floating_point() and data.dtype not in _FLOATS_OF_NUMPY else data
+    if isinstance(data, np.ma.MaskedArray):
+        return _missing_where_masked(data)
     if isinstance(data, (list, tuple)) and _holds_arrays(data):
         parts = [ensure_cpu(plain_numbers(part)) for part in data]
         parts = [np.asarray(part)[()] if getattr(part, 'ndim', None) == 0 else part for part in parts]
@@ -211,13 +226,13 @@ def _in_rows(values: np.ndarray) -> np.ndarray:
         return np.isfinite(values) & (np.abs(values) <= _LARGEST)
 
 
-def not_finite_text(count: int, channels: List[int], spike_times: bool = False) -> str:
-    """The values of :func:`not_finite` as a message names them, as in '3 values that are NaN or infinite, in
-    channels [0, 2]'."""
+def not_finite_text(count: int, channels: List[int], spike_times: bool = False, given: bool = True) -> str:
+    """The values of :func:`not_finite` as a message names them, as in '3 values that are NaN, infinite or masked, in
+    channels [0, 2]'. ``given`` says that the values are those of the caller, whose array can have a mask."""
     kind = 'spike time' if spike_times else 'value'
     many = f"1 {kind} that is" if count == 1 else f"{count} {kind}s that are"
     where = f"channel {channels[0]}" if len(channels) == 1 else f"channels {channels}"
-    return f"{many} NaN or infinite, in {where}"
+    return f"{many} {'NaN, infinite or masked' if given else 'NaN or infinite'}, in {where}"
 
 
 def refuse_not_finite(named: str, data, spike_times: bool = False, in_single_precision: bool = True,

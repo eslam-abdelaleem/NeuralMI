@@ -90,7 +90,7 @@ def test_a_value_beyond_the_range_of_32_bits_stops_the_call(name):
     big = X.copy()
     big[5, 0] = 1e300
     more = FAST if ESTIMATORS[name].trains_network else dict(show_progress=False)
-    with pytest.raises(ValueError, match=r"`x` holds 1 value that is NaN or infinite, in channel 0\."):
+    with pytest.raises(ValueError, match=r"`x` holds 1 value that is NaN, infinite or masked, in channel 0\."):
         nmi.mi(big, Y, estimator=nmi.Estimator(name), **more)
 
 

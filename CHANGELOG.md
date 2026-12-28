@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: A masked value stops the call like every other missing value (F-120)
+
+- The step repairs R267 and R281. The owner answered the first point on 28 Dec 2026.
+- A call read the number under the mask of a masked numpy array. A masked value now counts as missing in every place that takes numbers. The call stops with the count of such values and their channels, as in "`x` holds 1 value that is NaN, infinite or masked, in channel 0. Remove or fill each such value before the call." An array whose mask marks no value runs as its data.
+- `extract_embeddings` refuses a value that is NaN or infinite. It gave NaN for such a row before the step.
+
 ### Fixed: The pages say how far a result can depend on the number of workers (F-119)
 
 - The step repairs R108. The owner answered the point on 28 Dec 2026. No code changes.

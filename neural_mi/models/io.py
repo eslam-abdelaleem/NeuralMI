@@ -31,8 +31,7 @@ from neural_mi.defaults import BASE_PARAMS_SCHEMA, norm_layer_of, setting
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import as_written, function_name, logger, warn_ignored_settings
 from neural_mi.places import listed_as, setting_place, wrong_value
-from neural_mi.data.arrays import (float_tensor, refuse_no_rows, refuse_values_that_are_no_numbers,
-                                   signal_array, with_window_axis)
+from neural_mi.data.arrays import float_tensor, refuse_no_rows, refuse_not_finite, signal_array, with_window_axis
 from neural_mi.devices import check_device, get_device
 from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic, check_model_settings, library_encoders
 
@@ -346,7 +345,7 @@ def extract_embeddings(
     x, y = tuple(signal_array(part) for part in x) if pair else signal_array(x), signal_array(y)
     for name, part in [('x', part) for part in (x if pair else (x,))] + [('y', y)]:
         refuse_no_rows(name, part)
-        refuse_values_that_are_no_numbers(f'`{name}`', part)
+        refuse_not_finite(f'`{name}`', part)
     sizes = {side: (bp.get(f'n_channels_{side}'), bp.get(f'input_dim_{side}')) for side in ('x', 'y')}
     x_t = tuple(map(_rows_of, x, *sizes['x'])) if pair else _rows_of(x, *sizes['x'])
     y_t = _rows_of(y, *sizes['y'])

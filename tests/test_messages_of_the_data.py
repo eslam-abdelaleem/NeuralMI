@@ -474,8 +474,8 @@ class TestTheFormsOfASignal:
 
     def test_a_value_that_is_no_number_gives_its_channel(self):
         assert _refusal(lambda: build_offset_arrays({'x': self._with(np.nan)}, SPEC)) == (
-            'ValueError', "`x` holds 1 value that is NaN or infinite, in channel 1. Remove or fill each such value "
-                          "before the call.")
+            'ValueError', "`x` holds 1 value that is NaN, infinite or masked, in channel 1. Remove or fill each such "
+                          "value before the call.")
 
     @pytest.mark.parametrize('form', [
         lambda v: v.astype(np.longdouble), lambda v: v.astype('>f8'), lambda v: v[::-1].copy()[::-1],

@@ -19,7 +19,7 @@ def test_a_stream_with_a_value_that_is_not_finite_is_refused():
     x = np.random.randn(5, 100)
     x[2, 5] = np.nan
     x[3, 7] = np.inf
-    with pytest.raises(ValueError, match=r"`x` holds 2 values that are NaN or infinite, in channels \[5, 7\]"):
+    with pytest.raises(ValueError, match=r"`x` holds 2 values that are NaN, infinite or masked, in channels \[5, 7\]"):
         refuse_values_that_are_not_finite({'x': Stream(x, processor='continuous')})
 
 def test_the_check_of_values_refuses_a_wrong_type_and_a_value_out_of_bounds():
@@ -273,7 +273,8 @@ def test_a_value_that_is_not_finite_is_refused_on_every_path(path):
     """One check before any work refuses NaN and infinity in every kind of signal and on every path, with the
     argument, the count and the channel."""
     call, name, channel, kind = _PATHS[path]
-    with pytest.raises(ValueError, match=f"{name} holds 1 {kind} that is NaN or infinite, in channel {channel}"):
+    with pytest.raises(ValueError, match=f"{name} holds 1 {kind} that is NaN, infinite or masked, in channel "
+                                         f"{channel}"):
         call()
 
 
@@ -338,8 +339,8 @@ def test_a_direct_call_of_an_estimator_refuses_a_value_that_is_not_finite(functi
                 warnings.simplefilter('always')
                 with pytest.raises(ValueError) as stopped:
                     fn(*rows, **options)
-            assert str(stopped.value) == (f"`{bad}` holds 1 value that is NaN or infinite, in channel 1. Remove or fill "
-                                          f"each such value before the call.")
+            assert str(stopped.value) == (f"`{bad}` holds 1 value that is NaN, infinite or masked, in channel 1. "
+                                          f"Remove or fill each such value before the call.")
             assert not caught
 
 
@@ -350,18 +351,19 @@ def test_the_refusal_of_a_direct_call_reads_every_form_of_rows():
     from neural_mi.estimators import gaussian_mi, ksg_cmi, ksg_mi
     x, y = _ROWS['x'], _ROWS['y'].copy()
     y[[7, 8, 300], [0, 1, 1]] = np.nan, np.inf, np.nan
-    message = "`y` holds 3 values that are NaN or infinite, in channels \\[0, 1\\]"
+    message = "`y` holds 3 values that are NaN, infinite or masked, in channels \\[0, 1\\]"
     for rows in (y, torch.tensor(y), y.tolist(), y.astype(np.float32)):
         for call in (lambda: ksg_mi(x, rows), lambda: gaussian_mi(x, rows), lambda: ksg_cmi(x, rows, _ROWS['z'])):
             with pytest.raises(ValueError, match=message):
                 call()
     windows = np.random.default_rng(14).normal(size=(400, 3, 4))
     windows[100, 2, 1] = np.nan
-    with pytest.raises(ValueError, match="`x` holds 1 value that is NaN or infinite, in channel 2"):
+    with pytest.raises(ValueError, match="`x` holds 1 value that is NaN, infinite or masked, in channel 2"):
         ksg_mi(windows, x)
-    with pytest.raises(ValueError, match="`y` holds 1 value that is NaN or infinite, in channel 2"):
+    with pytest.raises(ValueError, match="`y` holds 1 value that is NaN, infinite or masked, in channel 2"):
         gaussian_mi(x, windows)
-    with pytest.raises(ValueError, match="`x` holds 800 values that are NaN or infinite, in channels \\[0, 1\\]"):
+    with pytest.raises(ValueError, match="`x` holds 800 values that are NaN, infinite or masked, in channels "
+                                         "\\[0, 1\\]"):
         ksg_mi(np.full((400, 2), np.nan), x)
 
 
@@ -375,7 +377,7 @@ def test_a_direct_call_computes_in_64_bits_and_a_call_passes_rows_of_32_bits():
     y[7, 1] = 1e39
     assert not_finite(y) == (1, [1]) and not_finite(y, in_single_precision=False) == (0, [])
     assert np.isfinite(ksg_mi(x, y, exclusion_window=0)) and np.isfinite(gaussian_mi(x, y))
-    with pytest.raises(ValueError, match="`y` holds 1 value that is NaN or infinite, in channel 1"):
+    with pytest.raises(ValueError, match="`y` holds 1 value that is NaN, infinite or masked, in channel 1"):
         nmi.mi(x, y, estimator=Estimator('gaussian'), show_progress=False)
     whole = (100 * x).astype(int)
     assert not_finite(whole, in_single_precision=False) == (0, [])

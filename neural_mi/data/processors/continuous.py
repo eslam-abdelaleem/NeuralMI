@@ -310,8 +310,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             rows = kept[bounds[g]:bounds[g + 1]]
             members = slice(begins[s], ends[s])
             targets = times[rows].ravel()
-            values = np.asarray(self._kind(stamps[members], self.data_orig[members].astype(float), targets),
-                                dtype=float)
+            values = as_array(self._kind(stamps[members], self.data_orig[members].astype(float), targets), float)
             if values.shape != (len(targets), channels):
                 raise ValueError(
                     f"nmi.Continuous(interpolation_method={as_written(self.interpolation_method)}) of {self.signal} "
@@ -321,8 +320,8 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             if count:
                 raise ValueError(
                     f"nmi.Continuous(interpolation_method={as_written(self.interpolation_method)}) of {self.signal} "
-                    f"returned {not_finite_text(count, where)}. The call needs a finite value for each target time and "
-                    f"each channel.")
+                    f"returned {not_finite_text(count, where, given=False)}. The call needs a finite value for each "
+                    f"target time and each channel.")
             data[rows] = values.reshape(len(rows), n, channels).transpose(0, 2, 1)
         pause = stamps[right_at] - stamps[left_at]
         self.created_values = (~on_sample).reshape(n_windows, n).sum(axis=1)

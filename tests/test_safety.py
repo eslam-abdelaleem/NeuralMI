@@ -116,7 +116,8 @@ def test_rows_that_are_not_finite_stop_the_call_with_the_reason():
     rng = np.random.default_rng(0)
     x = rng.normal(size=(300, 2))
     x[::3] = np.nan
-    with pytest.raises(ValueError, match="`x` holds 200 values that are NaN or infinite, in channels \\[0, 1\\]"):
+    with pytest.raises(ValueError, match="`x` holds 200 values that are NaN, infinite or masked, in channels "
+                                         "\\[0, 1\\]"):
         nmi.mi(x, rng.normal(size=(300, 2)), training=Training(max_epochs=3), seed=0, show_progress=False)
 
 

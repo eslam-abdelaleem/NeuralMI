@@ -371,7 +371,7 @@ def test_a_message_names_each_signal_with_the_word_of_its_argument(call, name):
     a, w = rng.normal(size=(300, 2)), rng.normal(size=(300, 1))
     bad = rng.normal(size=(300, 2))
     bad[5, 1] = np.nan
-    with pytest.raises(ValueError, match=rf"^{name} holds 1 value that is NaN or infinite, in channel 1\."):
+    with pytest.raises(ValueError, match=rf"^{name} holds 1 value that is NaN, infinite or masked, in channel 1\."):
         call(a, bad, w, estimator=nmi.Estimator('ksg'), seed=0, show_progress=False)
 
 

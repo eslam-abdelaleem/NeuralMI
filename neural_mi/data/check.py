@@ -213,7 +213,8 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             # The call refused such values in the signals themselves (refuse_values_that_are_not_finite),
             # so a transform of the preprocessing made these.
             count, where = not_finite(data)
-            raise ValueError(f"After its preprocessing, {signal_name(name)} holds {not_finite_text(count, where)}. "
+            made = not_finite_text(count, where, given=False)
+            raise ValueError(f"After its preprocessing, {signal_name(name)} holds {made}. "
                              f"The signal itself holds none, so a transform of Preprocessing(...) made "
                              f"{'it' if count == 1 else 'them'}. A transform must give finite values.")
         if name not in firsts:
