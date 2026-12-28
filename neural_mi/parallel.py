@@ -30,7 +30,9 @@ def threads_per_worker(n_processes: int) -> int:
     train more slowly in parallel than they would with one thread each. A worker
     therefore gets an equal share of the cores, or the ``OMP_NUM_THREADS`` a user
     set. The count is set in each worker explicitly: how PyTorch reads
-    ``OMP_NUM_THREADS`` on its own differs between platforms.
+    ``OMP_NUM_THREADS`` on its own differs between platforms. The last digits of a
+    sum depend on the number of threads, so an estimate can change with the number
+    of workers unless ``OMP_NUM_THREADS`` is set.
     """
     if 'OMP_NUM_THREADS' in os.environ:
         return int(os.environ['OMP_NUM_THREADS'])

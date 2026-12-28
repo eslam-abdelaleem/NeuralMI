@@ -65,6 +65,11 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: The pages say how far a result can depend on the number of workers (F-119)
+
+- The step repairs R108. The owner answered the point on 28 Dec 2026. No code changes.
+- `reference/USING.md` and `reference/PARAMETERS.md` said that a seeded call gives the same numbers at any `n_workers`. The random draws are the same. The last digits of a sum depend on the number of CPU threads of each worker, and a training can carry the difference into the estimate. The pages say that `OMP_NUM_THREADS` gives every process the same number of threads.
+
 ### Fixed: The windows of spikes end inside the recording (F-118)
 
 - The step repairs R8. The owner answered the point on 28 Dec 2026.

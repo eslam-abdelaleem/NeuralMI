@@ -3259,3 +3259,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-116 `custom_quantity` leaves out a signal that no group of the spec reads and warns
 - [x] F-117 Every call reads an array of one axis as one channel
 - [x] F-118 The windows of spikes end inside the recording
+- [x] F-119 The pages say how far a result can depend on the number of workers
