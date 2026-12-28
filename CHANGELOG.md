@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `extract_embeddings` stops when a setting of `model` differs from the saved one (F-114)
+
+- The step repairs R76 and R280. The owner answered R76 on 28 Dec 2026.
+- A setting of `model=nmi.Model(...)` that differs from the setting of the saved network stops the call. The message gives both values. Before the step the setting of the call was used without a message, so the embeddings were those of another network.
+- `model` gives a class that the file could not store, as before. `max_rows_at_once` and `warn_first_layer_parameters_above` can differ from the saved values, because they do not describe the network.
+- A setting that only a training reads, such as `mi_weight` or `use_decoder`, produces the warning about settings that have no effect.
+
 ### Changed: `coding_precision` corrupts every value of a continuous signal (F-113)
 
 - The step repairs R9. The owner answered the point on 28 Dec 2026.

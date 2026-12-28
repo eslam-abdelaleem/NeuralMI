@@ -1,6 +1,7 @@
 # tests/test_embedding_extraction.py
 """Tests for embedding extraction (during training and from a saved model) and plot_embeddings."""
 import os
+import re
 import warnings
 
 import matplotlib
@@ -198,6 +199,66 @@ def test_extract_embeddings_takes_its_settings_as_a_model():
     with pytest.raises(TypeError, match=r"extract_embeddings\(\) takes `model` as nmi.Model\(...\). "
                                         r"Write model=nmi.Model\(custom_encoder="):
         nmi.extract_embeddings('net.pt', np.zeros((5, 2)), np.zeros((5, 2)), model={'custom_encoder': object})
+
+
+class TestTheSettingsOfASavedNetwork:
+    """`model` gives what the file could not store. A setting that the file has with another value would describe the
+    network a second time, so the call stops."""
+
+    @pytest.fixture(scope='class')
+    def rows(self):
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(120, 3, 4)).astype(np.float32)
+        return x, x + rng.normal(size=x.shape).astype(np.float32)
+
+    @staticmethod
+    def _saved(rows, folder, **model):
+        path = str(folder / 'net.pt')
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            nmi.mi(*rows, model=nmi.Model(**model), training=Training(max_epochs=1), seed=0, device='cpu',
+                   show_progress=False, output=Output(save_best_model_path=path))
+        return path
+
+    @pytest.mark.parametrize('setting, saved, given', [
+        ('activation', "'leaky_relu'", 'tanh'), ('hidden_dim', '64', 8), ('norm_layer', "'auto'", 'layer'),
+        ('encoder_y', "'mlp'", 'gru'), ('embedding_dim_y', '64', 5), ('custom_encoder', 'None', torch.nn.Linear)])
+    def test_another_value_stops_the_call_with_both(self, rows, tmp_path, setting, saved, given):
+        path = self._saved(rows, tmp_path)
+        written = getattr(given, '__name__', repr(given))
+        with pytest.raises(ValueError, match=re.escape(
+                f"The network of '{path}' was trained with {setting}={saved}. The call gives "
+                f"model=nmi.Model({setting}={written}). A trained network keeps its settings")):
+            nmi.extract_embeddings(path, *rows, model=nmi.Model(**{setting: given}))
+
+    @pytest.mark.parametrize('trained, given', [
+        ({}, {}), ({}, {'norm_layer': 'none', 'encoder_y': 'mlp', 'hidden_dim_y': 64}),
+        ({'hidden_dim': [16, 8]}, {'hidden_dim': [16, 8], 'hidden_dim_y': [16, 8]}),
+        ({'critic': 'hybrid', 'embedding_dim_y': 5}, {'critic': 'hybrid', 'embedding_dim_y': 5})])
+    def test_the_same_value_changes_nothing(self, rows, tmp_path, trained, given):
+        path = self._saved(rows, tmp_path, **trained)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            found = nmi.extract_embeddings(path, *rows, model=nmi.Model(**given))
+        for ours, theirs in zip(found, nmi.extract_embeddings(path, *rows)):
+            np.testing.assert_array_equal(ours, theirs)
+
+    def test_a_setting_of_the_call_is_read(self, rows, tmp_path):
+        """The rows that an encoder embeds at once bound the memory of the call and do not describe the network."""
+        path, seen = self._saved(rows, tmp_path), []
+        with pytest.MonkeyPatch.context() as patch:
+            embed = nmi.models.embeddings.MLP.forward
+            patch.setattr(nmi.models.embeddings.MLP, 'forward', lambda self, x: seen.append(len(x)) or embed(self, x))
+            few = nmi.extract_embeddings(path, *rows, model=nmi.Model(max_rows_at_once=50))
+        assert max(seen) == 50
+        np.testing.assert_allclose(few[0], nmi.extract_embeddings(path, *rows)[0], atol=1e-5)
+
+    def test_a_setting_of_the_training_is_named_as_unread(self, rows, tmp_path):
+        path = self._saved(rows, tmp_path)
+        with pytest.warns(UserWarning, match=re.escape(
+                "These settings have no effect in this call and are ignored: nmi.Model(mi_weight=...) and "
+                "nmi.Model(use_decoder=...) (extract_embeddings() trains no network and uses no decoder).")):
+            nmi.extract_embeddings(path, *rows, model=nmi.Model(mi_weight=2.0, use_decoder=True))
 
 
 def test_extract_embeddings_no_max_samples_param(simple_data, tmp_path):

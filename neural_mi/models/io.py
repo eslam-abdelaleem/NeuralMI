@@ -27,15 +27,14 @@ import torch
 from typing import Dict, Any, Optional, Tuple
 
 from neural_mi.config import Model, check_form
-from neural_mi.defaults import setting
+from neural_mi.defaults import BASE_PARAMS_SCHEMA, norm_layer_of, setting
 from neural_mi.exceptions import DataShapeError
-from neural_mi.messages import function_name
-from neural_mi.messages import logger
-from neural_mi.places import setting_place, wrong_value
+from neural_mi.messages import as_written, function_name, logger, warn_ignored_settings
+from neural_mi.places import listed_as, setting_place, wrong_value
 from neural_mi.data.arrays import (float_tensor, refuse_no_rows, refuse_values_that_are_no_numbers,
                                    signal_array, with_window_axis)
 from neural_mi.devices import check_device, get_device
-from neural_mi.models.factory import build_critic, check_model_settings, library_encoders
+from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic, check_model_settings, library_encoders
 
 
 MODEL_EXTENSION = '.pt'
@@ -166,6 +165,42 @@ def save_network(model: torch.nn.Module, params: Dict[str, Any], build_keys,
     return os.path.abspath(path)
 
 
+# Two settings of the architecture belong to the call that builds a network and not to the trained network. The first
+# bounds the memory of an evaluation. The second is the threshold of a line of the log.
+_SETTINGS_OF_THE_CALL = ('max_rows_at_once', 'warn_first_layer_parameters_above')
+
+
+def _trained_with(build_params: Dict[str, Any], name: str) -> Any:
+    """The setting ``name`` that a network of ``build_params`` was built with. A setting of Y without a value of its
+    own is the setting of X, and ``norm_layer='auto'`` is no norm layer."""
+    if name == 'norm_layer':
+        return norm_layer_of(build_params)
+    value = build_params[name] if name in build_params else BASE_PARAMS_SCHEMA[name].get('default')
+    if value is None and name.endswith('_y'):
+        return _trained_with(build_params, name[:-len('_y')])
+    return tuple(value) if isinstance(value, (list, tuple)) else value
+
+
+def _refuse_other_settings(model_path: str, saved: Dict[str, Any], given: Dict[str, Any]) -> None:
+    """Refuse a setting of ``given`` that differs from the one of ``saved``, the settings that were saved with the
+    network of ``model_path``. The file and the call would describe one network in two ways. A class that the file
+    could not store has no value to compare. A setting that only a training reads produces the warning about settings
+    that have no effect."""
+    unread = [setting_place(name) for name in given if name not in ARCHITECTURE_KEYS]
+    if unread:
+        warn_ignored_settings(f"{listed_as(unread)} (extract_embeddings() trains no network and uses no decoder)")
+    trained = {name: _trained_with(saved, name) for name in given
+               if name in ARCHITECTURE_KEYS and name not in _SETTINGS_OF_THE_CALL}
+    differ = [name for name, value in trained.items()
+              if not isinstance(value, _Unsaved) and _trained_with({**saved, name: given[name]}, name) != value]
+    if differ:
+        of_file, of_call = (', '.join(f'{name}={as_written(values[name])}' for name in differ)
+                            for values in ({**trained, **{k: v for k, v in saved.items() if v is not None}}, given))
+        raise ValueError(f"The network of '{model_path}' was trained with {of_file}. The call gives "
+                         f"model=nmi.Model({of_call}). A trained network keeps its settings, so leave out what "
+                         f"differs.")
+
+
 EMBEDDING_BATCH = 512  # internal batch size; no effect on results
 
 
@@ -246,7 +281,10 @@ def extract_embeddings(
     model : nmi.Model, optional
         The settings of the network that could not be saved with it, such as a
         ``custom_encoder`` defined inside a function. Each setting that it sets
-        takes the check of a call and overrides the saved ``build_params``.
+        takes the check of a call. A setting that differs from the saved one
+        stops the call with both values. Two settings can differ, because they
+        do not describe the network: ``max_rows_at_once`` and
+        ``warn_first_layer_parameters_above``.
     device : str, optional
         Compute device (e.g., ``'cpu'``, ``'cuda'``). The CPU when None.
 
@@ -271,7 +309,9 @@ def extract_embeddings(
 
     if isinstance(loaded, dict) and 'state_dict' in loaded and 'build_params' in loaded:
         state_dict = loaded['state_dict']
-        bp = {**loaded['build_params'], **(model.settings() if model is not None else {})}
+        given = model.settings() if model is not None else {}
+        _refuse_other_settings(model_path, loaded['build_params'], given)
+        bp = {**loaded['build_params'], **given}
         unsaved = {k: v for k, v in bp.items() if isinstance(v, _Unsaved)}
         if unsaved:
             raise ValueError(
