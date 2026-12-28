@@ -85,7 +85,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 
 ### `Categorical`
 
-`nmi.Categorical` reads labels of shape `(n_samples, n_channels)`. Each distinct label is one category. Integer labels are used as they are. Labels of another type, such as words or dates, are mapped to consecutive integers in sorted order. A line of the log says so. A function over time cannot read a categorical signal, because its rows spend their last axis on the categories.
+`nmi.Categorical` reads labels of shape `(n_samples, n_channels)`. Each distinct label is one category. The library numbers the labels in sorted order, whether they are integers, floats, words or dates ([USING.md](USING.md#signals)). A function over time cannot read a categorical signal, because its rows spend their last axis on the categories.
 
 | Parameter | Default | Meaning |
 |--|--|----|

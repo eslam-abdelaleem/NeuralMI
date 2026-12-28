@@ -1,11 +1,11 @@
 # tests/test_labels.py
-"""Each distinct label of a categorical signal is one category, also where the labels are words or dates.
+"""Each distinct label of a categorical signal is one category, whether the labels are integers, words or dates.
 
-The library numbers labels that are no integers in sorted order. A call on words therefore gives the result of a call
-on the numbers 0, 1, 2 and so on that stand for the same words in sorted order. The tests check this for each function
-that reads labels under the three encodings. They cover windows that move at each epoch and windows that stay, windows
-that are cut by sample number and windows on a grid in time, and labels that are read at their time stamps. A label that
-is missing and labels that cannot be sorted stop a call.
+The library numbers the labels in sorted order. A call on words, or on integers such as 1001, therefore gives the result
+of a call on the numbers 0, 1, 2 and so on that stand for the same labels in sorted order. The tests check this for each
+function that reads labels under the three encodings. They cover windows that move at each epoch and windows that stay,
+windows that are cut by sample number and windows on a grid in time, and labels that are read at their time stamps. A
+label that is missing and labels that cannot be sorted stop a call.
 """
 import datetime
 import fractions
@@ -23,6 +23,7 @@ pytestmark = pytest.mark.filterwarnings('ignore')
 RNG = np.random.default_rng(0)
 N = 300
 WORDS = np.array(['left', 'none', 'right', 'up'])
+INTEGERS = np.array([-7, 3, 1001, 2 ** 40])
 _STATE = np.repeat(RNG.integers(0, 4, N // 5), 5)
 # Two channels of codes from 0 to 3, a second signal that shares part of them and a continuous signal that follows them.
 CODES = np.stack([_STATE, np.where(RNG.random(N) < 0.8, _STATE, RNG.integers(0, 4, N))], axis=1)
@@ -79,6 +80,12 @@ FORMS = {
     'a table of dates': lambda c: pd.DataFrame(np.datetime64('2026-01-01') + c.astype('timedelta64[D]')),
     'dates of Python': lambda c: np.array([datetime.date(2026, 1, day) for day in (1, 2, 3, 4)], dtype=object)[c],
     'durations': lambda c: c.astype('timedelta64[s]'),
+    'integers with gaps': lambda c: INTEGERS[c],
+    'a list of integers with gaps': lambda c: INTEGERS[c].tolist(),
+    'a table of integers with gaps': lambda c: pd.DataFrame(INTEGERS[c]),
+    'integers as objects': lambda c: INTEGERS[c].astype(object),
+    'integers from 1 on': lambda c: c.astype(np.int8) + 1,
+    'integers without a sign': lambda c: c.astype(np.uint64) + np.uint64(2 ** 63),
     'floats': lambda c: c - 1.5,
     'complex numbers': lambda c: c - 1j,
     'fractions': lambda c: np.array([fractions.Fraction(k, 3) for k in range(4)], dtype=object)[c],
@@ -91,13 +98,15 @@ def _numbers(result):
             result.details[0].get('null_distribution'))
 
 
-class TestWordsGiveTheResultOfTheirNumbers:
+class TestLabelsGiveTheResultOfTheirNumbers:
     @pytest.mark.parametrize('encoding', ['majority_vote', 'probability', 'full_trajectory'])
     @pytest.mark.parametrize('call', CALLS.values(), ids=CALLS)
     def test_in_each_function_that_reads_labels(self, call, encoding):
         def record(labels, **settings):
             return nmi.Categorical(labels, encoding_method=encoding, **settings)
-        assert _numbers(call(record, WORDS[CODES], WORDS[OTHER])) == _numbers(call(record, CODES, OTHER))
+        of_the_numbers = _numbers(call(record, CODES, OTHER))
+        assert _numbers(call(record, WORDS[CODES], WORDS[OTHER])) == of_the_numbers
+        assert _numbers(call(record, INTEGERS[CODES], INTEGERS[OTHER])) == of_the_numbers
 
     @pytest.mark.parametrize('make', FORMS.values(), ids=FORMS)
     def test_in_each_form(self, make):
@@ -114,13 +123,53 @@ class TestWordsGiveTheResultOfTheirNumbers:
             assert np.array_equal(create_dataset(nmi.Categorical(labels), window_size=4).x_data,
                                   create_dataset(nmi.Categorical(channel), window_size=4).x_data)
 
-    def test_the_line_of_the_log(self, caplog):
+    def test_a_label_has_one_number_in_every_channel_of_its_signal(self):
+        """The first channel has the labels 3 and 9 and the second one the labels 5 and 9, so the rows of both have the
+        columns of 3, 5 and 9."""
+        labels = np.stack([np.where(CODES[:, 0] < 2, 3, 9), np.where(CODES[:, 0] < 2, 5, 9)], axis=1)
+        rows = create_dataset(nmi.Categorical(labels), window_size=1).x_data
+        assert rows.shape == (N, 2, 3)
+        assert np.array_equal(rows.argmax(axis=-1), np.searchsorted([3, 5, 9], labels))
+
+
+class TestTheLineAboutTheNumbers:
+    @staticmethod
+    def _lines(caplog, call):
+        caplog.clear()
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            nmi.mi(nmi.Categorical(WORDS[CODES]), nmi.Continuous(Y), window_size=4, **KSG)
-        text = ("The labels of the signal `x` have the dtype <U5, not an integer type. The library relabels them to "
-                "the codes 0..3, in the ascending order of the 4 distinct values (['left', 'none', 'right', 'up']). "
-                "Pass integer codes to choose the codes yourself.")
-        assert text in [record.getMessage() for record in caplog.records]
+            call()
+        return [record.getMessage() for record in caplog.records if 'numbers the labels' in record.getMessage()]
+
+    @pytest.mark.parametrize('labels, listed', [
+        (WORDS[CODES], "'left', 'none', 'right', 'up'"), (INTEGERS[CODES], "-7, 3, 1001, 1099511627776"),
+        (CODES + 1, "1, 2, 3, 4"), (CODES / 2, "0.0, 0.5, 1.0, 1.5"),
+        (np.datetime64('2026-01-01') + CODES, "2026-01-01, 2026-01-02, 2026-01-03, 2026-01-04"),
+        (np.arange(N) % 12 + 5, "5, 6, 7, 8, 9, 10, 11, 12, 13, 14 and 2 more")],
+        ids=['words', 'integers with gaps', 'integers from 1 on', 'floats', 'dates', 'many labels'])
+    def test_it_lists_the_labels_in_the_order_of_their_numbers(self, caplog, labels, listed):
+        text = f"The library numbers the labels of the signal `x` in sorted order: {listed}."
+        assert self._lines(caplog, lambda: create_dataset(nmi.Categorical(labels), window_size=4)) == [text]
+        assert self._lines(caplog, lambda: nmi.mi(nmi.Categorical(labels), nmi.Continuous(Y), window_size=4,
+                                                  **KSG)) == [text]
+
+    @pytest.mark.parametrize('labels', [CODES, CODES.astype(float), CODES > 1, CODES.astype(object)],
+                             ids=['integers', 'floats', 'booleans', 'objects'])
+    def test_labels_that_are_their_own_numbers_need_no_line(self, caplog, labels):
+        assert self._lines(caplog, lambda: create_dataset(nmi.Categorical(labels), window_size=4)) == []
+
+    @pytest.mark.parametrize('moves', [True, False])
+    @pytest.mark.parametrize('settings', [dict(), dict(lag=2), dict(permutation=TRIALS)],
+                             ids=['a call', 'a lag', 'a permutation test'])
+    def test_a_call_says_it_once_for_all_its_pairs(self, caplog, settings, moves):
+        training = nmi.Training(use_random_window_offset=moves)
+        [line] = self._lines(caplog, lambda: nmi.mi(nmi.Categorical(WORDS[CODES]), pairwise=True, window_size=4,
+                                                    training=training, **settings, **KSG))
+        assert line.startswith("The library numbers the labels of the signal `x` ")
+
+    def test_a_call_says_it_for_each_signal(self, caplog):
+        lines = self._lines(caplog, lambda: nmi.mi(nmi.Categorical(WORDS[CODES]), nmi.Categorical(INTEGERS[OTHER]),
+                                                   window_size=4, **KSG))
+        assert [line.split('`')[1] for line in lines] == ['x', 'y']
 
 
 PLACES = {
@@ -157,7 +206,7 @@ class TestLabelsThatStopACall:
         """Text that spells a number is a word."""
         values = np.empty(N, dtype=object)
         values[:] = [labels[code % 3] for code in CODES[:, 0]]
-        with pytest.raises(TypeError, match=f"^The labels of `{place}` cannot be sorted. The library numbers labels "
-                                            f"that are no integers in sorted order, so they must all be numbers, all "
-                                            f"be words or all be dates. They are of the {kinds}.$"):
+        with pytest.raises(TypeError, match=f"^The labels of `{place}` cannot be sorted. The library numbers the "
+                                            f"labels in sorted order, so they must all be numbers, all be words or "
+                                            f"all be dates. They are of the {kinds}.$"):
             PLACES[place](values)

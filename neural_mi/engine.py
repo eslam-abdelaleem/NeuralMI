@@ -34,10 +34,10 @@ from neural_mi.data.check import data_check_settings, refuse_values_that_are_not
 from neural_mi.data.grid import refuse_mixed_streams, sample_clock
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_rate, check_record, clock_of, drop_note,
                                  read_signal, record_without_window, refuse_step_without_window,
-                                 refuse_unread_grid_keys, report_dropped, resolve_streams, signal_entry,
-                                 say_unread_samples, warn_filled, warn_first_interval, warn_labels_off_clock,
-                                 warn_long_bins, warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
-                                 warn_unread_record_settings, window_without_signal)
+                                 refuse_unread_grid_keys, report_dropped, resolve_streams, say_label_numbers,
+                                 say_unread_samples, signal_entry, warn_filled, warn_first_interval,
+                                 warn_labels_off_clock, warn_long_bins, warn_spikes_at_window_start,
+                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
 from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import ROWS_AT_MOST_KEY, SPAN_KEY, STEP_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams
@@ -1320,6 +1320,7 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', int]:
         dropped = drop_note(rows_of_the_messages)
         warn_filled(kept)
         warn_long_bins(kept)
+        say_label_numbers(kept)
         warn_labels_off_clock(kept)
         warn_spikes_at_window_start(kept)
         warn_spikes_beyond_the_cap(kept)

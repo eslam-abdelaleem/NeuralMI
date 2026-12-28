@@ -147,17 +147,17 @@ def refuse_values_that_are_no_numbers(named: str, data, spike_times: bool = Fals
 
 def refuse_labels_without_an_order(named: str, labels) -> None:
     """Stop when the labels of a categorical signal cannot be sorted. Each distinct label is one category, so a label
-    can be a number, a word or a date. The library numbers labels that are no integers in sorted order
-    (:func:`neural_mi.data.processors.categorical.relabel_categorical_data`). ``named`` is the argument as the message
-    writes it, as in '`x`'."""
+    can be a number, a word or a date. The library numbers the labels in sorted order
+    (:func:`neural_mi.data.processors.categorical.number_labels`). ``named`` is the argument as the message writes it,
+    as in '`x`'."""
     values = as_array(labels)
     if values.dtype != object or _runs(lambda: np.unique(values)):
         return
     kinds = sorted({type(label).__name__ for label in values.flat})
     given = f"They are of the type {kinds[0]}." if len(kinds) == 1 else (
         f"They are of the types {', '.join(kinds[:-1])} and {kinds[-1]}.")
-    raise TypeError(f"The labels of {named} cannot be sorted. The library numbers labels that are no integers in "
-                    f"sorted order, so they must all be numbers, all be words or all be dates. {given}")
+    raise TypeError(f"The labels of {named} cannot be sorted. The library numbers the labels in sorted order, so they "
+                    f"must all be numbers, all be words or all be dates. {given}")
 
 
 def not_finite(data, spike_times: bool = False, in_single_precision: bool = True) -> Tuple[int, List[int]]:
@@ -226,7 +226,7 @@ def refuse_not_finite(named: str, data, spike_times: bool = False, in_single_pre
     and their channels. ``named`` is the argument as the message writes it, as in '`x`'. ``labels`` says that the
     values are the labels of a categorical signal. A label can be a word or a date, so the check of their order
     (:func:`refuse_labels_without_an_order`) takes the place of the first one. It follows the count, because a missing
-    label has no place in an order. The rows are built from the codes of the labels, so a label can lie beyond the
+    label has no place in an order. The rows are built from the numbers of the labels, so a label can lie beyond the
     range of 32 bits."""
     if not labels:
         refuse_values_that_are_no_numbers(named, data, spike_times)

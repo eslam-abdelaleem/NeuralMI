@@ -60,9 +60,7 @@ def test_data_validator_categorical_success():
     DataValidator(x, x, processor_x='categorical', processor_y='categorical').validate()
 
 def test_data_validator_categorical_non_integer_passes_validation():
-    """Non-integer numeric data for the categorical processor is not a
-    DataValidator error -- CategoricalWindowDataset relabels it to integer
-    category codes automatically and a line of the log says so (tests/test_data_processors.py)."""
+    """Labels can be floats. The library numbers the labels of every type in sorted order (tests/test_labels.py)."""
     x = np.random.rand(2, 100)
     DataValidator(x, x, processor_x='categorical', processor_y='categorical').validate()
 

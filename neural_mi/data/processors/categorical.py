@@ -1,7 +1,7 @@
 # neural_mi/data/processors/categorical.py
 """The processor of a categorical stream: windows of labels, encoded as one-hot vectors or as shares."""
 import warnings
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 import torch
@@ -12,73 +12,35 @@ from neural_mi.data.grid import (LABEL_GAP, sample_clock, samples_in, slotted_sa
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import logger, user_stacklevel
 
-# The codes of the categories are whole numbers of 32 bits.
-_LARGEST_CODE = int(np.iinfo(np.int32).max)
 
+def number_labels(data, width: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """The labels of a categorical signal as numbers, and what fixes the width of its rows.
 
-def relabel_categorical_data(data, labels=None, signal: str = 'the signal') -> np.ndarray:
-    """Coerce ``data`` to non-negative, consecutive integer category codes.
-
-    Labels that are integers are kept. Other values, such as words, dates and
-    floats, are numbered 0, 1, 2 and so on in their sorted order. ``labels``
-    are the sorted values of a longer stream, so that a part of it takes the
-    codes of the longer stream. :class:`CategoricalWindowDataset` and the route
-    that cuts windows by sample number (``data.shifters``) both read
-    categorical data with this function.
+    Each distinct label of the signal is one category. The library numbers the labels 0, 1, 2 and so on in sorted order,
+    whatever their type. The rows have one column for each label, in the order of the numbers
+    (:func:`encode_categories`). :class:`CategoricalWindowDataset` and the route that cuts windows by sample number
+    (``data.shifters``) both read the labels with this function.
 
     Parameters
     ----------
     data : array-like
-        Categorical data of shape ``(n_samples, n_channels)``.
-    signal : str, optional
-        The signal in a message, as in "the signal `x`".
+        The labels, of shape ``(n_samples, n_channels)``.
+    width : dict, optional
+        The width of a longer stream that ``data`` is a part of (:meth:`neural_mi.data.plan.RowPlan.cut`). The part
+        takes the numbers and the columns of the longer stream.
 
     Returns
     -------
-    np.ndarray
-        ``(n_samples, n_channels)`` array of dtype ``int32``.
+    (np.ndarray, dict)
+        The numbers of the labels in the shape of ``data``, and the width: the sorted ``labels`` and ``n_categories``,
+        the number of the columns.
     """
-    arr = np.array(data)
-    if not np.issubdtype(arr.dtype, np.integer) and labels is not None:
-        # A stream cut from a longer one takes the codes of the longer stream (RowPlan.cut).
-        arr = np.searchsorted(labels, arr)
-    elif not np.issubdtype(arr.dtype, np.integer):
-        # return_inverse always returns a flattened array regardless of
-        # input shape (both NumPy <2.0 and current behavior) -- reshape
-        # back or multi-channel labels get silently collapsed to 1-D.
-        original_dtype = arr.dtype
-        unique_labels, indices = np.unique(arr, return_inverse=True)
-        arr = indices.reshape(arr.shape)
-        logger.info(
-            f"The labels of {signal} have the dtype {original_dtype}, not an "
-            f"integer type. The library relabels them to the codes 0..{len(unique_labels) - 1}, "
-            f"in the ascending order of the {len(unique_labels)} distinct values ({unique_labels[:10].tolist()}"
-            f"{', ...' if len(unique_labels) > 10 else ''}). Pass integer codes to choose the codes yourself."
-        )
-    elif arr.size > 0 and not 0 <= arr.min() <= arr.max() <= _LARGEST_CODE:
-        fault = (f"must not be negative, because each label counts as the code of its category. The smallest label is "
-                 f"{arr.min()}." if arr.min() < 0 else
-                 f"must be at most {_LARGEST_CODE}, because each label counts as the code of its category and the rows "
-                 f"have one column for each code from 0 to the largest label. The largest label is {arr.max()}.")
-        raise ValueError(
-            f"The integer labels of {signal} {fault} Labels that are "
-            f"no integers, such as strings or floats, are relabelled to consecutive codes "
-            f"automatically. Remap category codes to the range from 0 to the number of categories first."
-        )
-    return np.asarray(arr, dtype=np.int32)
-
-
-def category_width(data, codes, width=None) -> Dict[str, Any]:
-    """What fixes the width of the rows of categorical ``data`` with the codes ``codes``: the distinct values
-    that the codes stand for and the number of categories. Integer labels are their own codes, so their
-    distinct values are None.
-    A stream cut from a longer one (``width`` given, :meth:`neural_mi.data.plan.RowPlan.cut`) keeps the width of
-    the longer stream, so that a row of the cut is as wide as a row of the longer stream."""
-    if width is not None:
-        return width
     values = np.asarray(data)
-    labels = None if np.issubdtype(values.dtype, np.integer) else np.unique(values)
-    return {'labels': labels, 'n_categories': int(codes.max()) + 1 if np.size(codes) else 1}
+    if width is not None:
+        return np.searchsorted(width['labels'], values).astype(np.int32), width
+    labels, numbers = np.unique(values, return_inverse=True)
+    # Some versions of numpy give the numbers of an array of two axes as one flat list.
+    return numbers.reshape(values.shape).astype(np.int32), {'labels': labels, 'n_categories': max(1, len(labels))}
 
 
 def warn_if_encoding_is_wide(n_categories: int, samples: int, warn_encoding_width_above: int,
@@ -146,18 +108,15 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         ----------
         stream : Stream
             The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
-            data has the shape ``(n_samples, n_channels)`` and holds integer labels. Other values are mapped
-            to consecutive integers. Its ``time`` has the time stamp of each sample. Without one, the stamps
-            come from ``sample_rate`` or are the sample numbers. The windower reads ``min_coverage_fraction``,
-            ``encoding_method``, ``reading_method``, ``sample_rate`` and ``warn_encoding_width_above``
-            (``reference/PARAMETERS.md``).
+            data are the labels, of the shape ``(n_samples, n_channels)`` (:func:`number_labels`). Its ``time`` has
+            the time stamp of each sample. Without one, the stamps come from ``sample_rate`` or are the sample
+            numbers. The windower reads ``min_coverage_fraction``, ``encoding_method``, ``reading_method``,
+            ``sample_rate`` and ``warn_encoding_width_above`` (``reference/PARAMETERS.md``).
         """
         super().__init__()
-        data, settings = stream.data, stream.params
-        given = getattr(stream, 'width', None)
+        settings = stream.params
         self.signal = stream.signal
-        self.data_orig = relabel_categorical_data(data, None if given is None else given['labels'], self.signal)
-        self._width = category_width(data, self.data_orig, given)
+        self.data_orig, self._width = number_labels(stream.data, getattr(stream, 'width', None))
 
         self.timestamps, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
 
@@ -179,7 +138,7 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         self.min_coverage_fraction = settings['min_coverage_fraction']
 
     def width(self) -> Dict[str, Any]:
-        """What fixes the width of the rows of this stream (:func:`category_width`)."""
+        """What fixes the width of the rows of this stream (:func:`number_labels`)."""
         return self._width
 
     def move_data_to_windows(self):

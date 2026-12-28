@@ -615,7 +615,7 @@ class TestAChunkContainsTheRowsOfItsParent:
                 np.testing.assert_array_equal(chunk[:, 0, :].reshape(40, -1, 3), moved[lo:lo + 40])
 
 
-@pytest.mark.parametrize('kind', ['integer labels', 'float labels', 'spike times'])
+@pytest.mark.parametrize('kind', ['integer labels', 'integer labels with gaps', 'float labels', 'spike times'])
 def test_a_chunk_has_the_width_of_the_whole_plan(kind):
     """A chunk reads its rows with the width of the rows of the whole plan: the categories of a categorical signal
     and the slots of a spike signal. The first chunks hold one label, or few spikes, and keep that width."""
@@ -627,8 +627,9 @@ def test_a_chunk_has_the_width_of_the_whole_plan(kind):
         y, window, every = nmi.Continuous(rng.normal(size=(n, 1)), sample_rate=100.0), 0.2, 18
     else:
         labels = rng.integers(0, 3, size=n)
-        labels[:600] = 0
-        x = nmi.Categorical(labels[:, None] * (0.5 if kind == 'float labels' else 1))
+        labels[:600] = 2
+        names = {'integer labels': [0, 1, 2], 'integer labels with gaps': [-3, 5, 9], 'float labels': [0, 0.5, 1]}
+        x = nmi.Categorical(np.array(names[kind])[labels[:, None]])
         y, window, every = nmi.Continuous(rng.normal(size=(n, 1))), 5, 74
     plan = nmi.data.create_dataset(x, y, window_size=window).plan
     TestAChunkContainsTheRowsOfItsParent._chunks_hold_the_rows_of_the_whole(plan, 'x', 50, every)

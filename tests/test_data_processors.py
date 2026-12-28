@@ -10,7 +10,7 @@ from neural_mi.data import create_dataset
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.plan import resolve_stream
 from neural_mi.data.processors import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
-from neural_mi.data.processors.categorical import relabel_categorical_data
+from neural_mi.data.processors.categorical import number_labels
 from tests.plan_factory import windowed
 
 
@@ -158,55 +158,19 @@ def test_categorical_window_dataset(categorical_data):
     assert dataset.data.shape[1] == 2
     assert dataset.data.shape[2] > 0
 
-def test_categorical_window_dataset_rejects_negative_integer_labels():
-    """An integer label is the code of its category, so a negative one is refused with this reason."""
-    data = np.array([[-1, 0], [1, 2], [0, -1]], dtype=np.int64)
-    time = np.arange(3)
-    with pytest.raises(ValueError, match="must not be negative"):
-        CategoricalWindowDataset(_stream(data, time, 'categorical'))
-
-@pytest.mark.parametrize('form', [np.asarray, lambda v: v.astype(np.uint64), list],
-                         ids=['an array', 'without a sign', 'a list'])
-def test_the_largest_integer_label_is_the_largest_code_of_32_bits(form):
-    """The codes have 32 bits. The label 2 ** 31 - 1 keeps its value. The label 2 ** 32 would read as 0, so it is
-    refused with the reason."""
-    largest = 2 ** 31 - 1
-    assert relabel_categorical_data(form(np.array([[0], [largest]]))).tolist() == [[0], [largest]]
-    for label in (largest + 1, 2 ** 32, 2 ** 40):
-        with pytest.raises(ValueError, match=f"must be at most {largest}, .* The largest label is {label}"):
-            relabel_categorical_data(form(np.array([[0], [label]])))
-
-def test_categorical_window_dataset_float_labels_still_relabeled():
-    """Labels that are no integers, such as floats, are mapped to the codes 0, 1, 2 and so on."""
-    data = np.array([1.5, 2.5, 2.5, 1.5], dtype=np.float64)
-    time = np.arange(4)
-    dataset = CategoricalWindowDataset(_stream(data, time, 'categorical'))
-    assert dataset.data_orig.min() >= 0
-
-def test_categorical_window_dataset_non_integer_relabel_says_so_and_is_consistent(caplog):
-    """Non-integer input (a float array the caller forgot to .astype(int))
-        needs no pre-cast: DataValidator lets it through (see
-        tests/test_validation.py), and CategoricalWindowDataset relabels it to
-        consecutive integer codes and logs it. The relabeling is a bijection in
-        ascending value order: 1.5 -> 0, 2.5 -> 1, 3.5 -> 2.
-    """
-    import logging
-    data = np.array([1.5, 2.5, 3.5, 2.5, 1.5], dtype=np.float64)
-    time = np.arange(5)
-    with caplog.at_level(logging.INFO, logger='neural_mi'):
-        dataset = CategoricalWindowDataset(_stream(data, time, 'categorical'))
-    assert any('The library relabels them to the codes 0..' in r.message
-              for r in caplog.records)
-    np.testing.assert_array_equal(dataset.data_orig.flatten(), [0, 1, 2, 1, 0])
-
-def test_categorical_window_dataset_integer_labels_no_relabel_warning(caplog):
-    """Already-integer-typed data must not trigger the relabeling message."""
-    import logging
-    data = np.array([0, 1, 2, 1, 0], dtype=np.int64)
-    time = np.arange(5)
-    with caplog.at_level(logging.INFO, logger='neural_mi'):
-        CategoricalWindowDataset(_stream(data, time, 'categorical'))
-    assert not any('The library relabels them' in r.message for r in caplog.records)
+@pytest.mark.parametrize('labels', [[1.5, 2.5, 3.5], [-1, 0, 2], [0, 7, 2 ** 40], ['a', 'b', 'c']],
+                         ids=['floats', 'negative integers', 'integers of 64 bits', 'words'])
+def test_the_number_of_a_label_is_its_place_in_the_sorted_labels(labels):
+    """A part of a longer stream takes the numbers and the columns of the longer stream. Two labels of the longer stream
+    do not occur in the part."""
+    data = np.array(labels)[[[1, 0], [2, 1], [1, 1], [0, 2]]]
+    numbers, width = number_labels(data)
+    assert numbers.tolist() == [[1, 0], [2, 1], [1, 1], [0, 2]] and numbers.dtype == np.int32
+    assert width['labels'].tolist() == labels and width['n_categories'] == 3
+    part, of_part = number_labels(data[2:3], width)
+    assert part.tolist() == [[1, 1]] and of_part is width
+    dataset = CategoricalWindowDataset(_stream(data, np.arange(4), 'categorical'))
+    np.testing.assert_array_equal(dataset.data_orig, numbers)
 
 def test_large_time_jumps(continuous_data):
     """Test handling of large time jumps in temporal data."""
@@ -446,18 +410,6 @@ class TestPipelineInvariants:
         y_data = np.random.randn(100, 3).astype(np.float32)
         paired = RowsDataset(x_data, y_data)
         assert len(paired) == 100
-
-    # --- CategoricalWindowDataset: the labels of several channels ---
-
-    def test_categorical_window_dataset_2d_non_integer_relabel_preserves_shape(self):
-        """Relabeling non-integer 2-D (multi-channel) labels must preserve the
-        (n_samples, n_channels) shape -- np.unique(..., return_inverse=True)
-        always returns a flattened array, so a missing reshape would
-        collapse multi-channel string/float labels to 1-D."""
-        data = np.array([['a', 'b'], ['b', 'a'], ['a', 'a'], ['b', 'b']])
-        time = np.arange(4, dtype=float)
-        ds = CategoricalWindowDataset(_stream(data, time, 'categorical'))
-        assert ds.data_orig.shape == (4, 2)
 
     # --- BinnedSpikeDataset: bin-width normalization and device-safe coverage ---
 

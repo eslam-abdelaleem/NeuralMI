@@ -20,7 +20,6 @@
 - The pairs of a conditional quantity read the third signal at the lag of the call.
 - A refusal for too little data and a refusal of a signal for its shape have the class that the page names.
 - A signal without a sample in the stretch of time that the signals share stops the call with this reason.
-- An integer label beyond the range of the codes is refused.
 """
 import io
 import logging
@@ -48,7 +47,6 @@ Y = X @ np.array([[1.0, 0.3], [0.2, 1.0]]) + _rng.normal(size=(400, 2))
 W = X[:, :1] + _rng.normal(size=(400, 1))
 ROWS = X[:, :, None]
 LABELS = _rng.integers(0, 3, (400, 1))
-FAR_LABELS = np.array([0, 1, 2 ** 32])[LABELS]          # the code 2 ** 32 would read as 0 in 32 bits
 CLOCK = np.arange(400) / 100
 JITTER = CLOCK + _rng.uniform(-1e-3, 1e-3, 400)
 FIRST = np.concatenate([[-0.05], CLOCK[1:]])
@@ -361,9 +359,9 @@ class TestTheNameOfASignal:
                            nmi.Continuous(X, timestamps=CLOCK + 0.004 * (np.arange(400) % 2),
                                           interpolation_method='sinc'), window_size=0.05, **KSG),
             "nmi.Continuous(interpolation_method='sinc') reads the signal `y` at time stamps that lie up to"),
-        'labels that are no integers': (
-            lambda: nmi.mi(nmi.Continuous(Y), nmi.Categorical(LABELS.astype(float)), window_size=2, **KSG),
-            "The labels of the signal `y` have the dtype float64, not an integer type."),
+        'labels that are numbered': (
+            lambda: nmi.mi(nmi.Continuous(Y), nmi.Categorical(LABELS + 1), window_size=2, **KSG),
+            "The library numbers the labels of the signal `y` in sorted order: 1, 2, 3."),
         'a wide encoding': (
             lambda: nmi.mi(nmi.Continuous(Y), nmi.Categorical(LABELS, encoding_method='full_trajectory',
                                                               warn_encoding_width_above=5), window_size=2, **KSG),
@@ -398,20 +396,6 @@ class TestTheNameOfASignal:
             lambda: nmi.transfer_entropy(source=(np.arange(3.0), np.arange(4.0)), target=Y, history_window=1, **KSG),
             "`source` is a tuple of 2 arrays with different lengths, so it has no rows. If each array contains the "
             "spike times of one neuron, pass nmi.Spikes(source, bin_size=...)."),
-        'negative labels': (
-            lambda: create_dataset({'position': nmi.Continuous(X), 'state': nmi.Categorical(LABELS - 1)},
-                                   window_size=2),
-            "The integer labels of the signal `state` must not be negative"),
-        'labels beyond the codes': (
-            lambda: create_dataset({'position': nmi.Continuous(X), 'state': nmi.Categorical(FAR_LABELS)},
-                                   window_size=2),
-            "The integer labels of the signal `state` must be at most 2147483647, because each label counts as the "
-            "code of its category and the rows have one column for each code from 0 to the largest label. The largest "
-            "label is 4294967296."),
-        'labels beyond the codes on a grid in time': (
-            lambda: nmi.mi(nmi.Continuous(X, timestamps=CLOCK + 0.006), nmi.Categorical(FAR_LABELS, timestamps=CLOCK),
-                           window_size=0.02, **GAUSSIAN),
-            "The integer labels of the signal `y` must be at most 2147483647"),
         'a training of named signals': (
             lambda: create_dataset({'position': X, 'speed': Y}, window_size=2).plan.build(),
             "The rows of a training read the signals `x` and `y`. This plan has the signals `position` and `speed`."),

@@ -398,7 +398,7 @@ These messages report what the library did. They are logged at the info level an
 
 **`Dimensionality: the curve of split(s) ... did not reach ... of its plateau by embedding_dim=...`** The default grid ended below the threshold. For these splits only, it is extended once with values on a log scale up to one below the reference. A curve that is still short of the threshold after the extension reports the reference as its dimension and raises the warning that the curve reached its plateau only at the reference ([Dimensionality](#dimensionality)).
 
-**`The labels of ... have the dtype ..., not an integer type`** The labels were mapped to consecutive integer codes in sorted order of the distinct values. Pass integer codes to choose the mapping yourself.
+**`The library numbers the labels of the signal ... in sorted order: ...`** Each distinct label of a categorical signal is one category. The rows have one column for each category, and the line lists the labels in the order of these columns. It lists the first ten when the signal has more than ten. Labels that are the numbers 0, 1, 2 and so on get no line, because each of them is its own number. In a pair of channels (`pairwise`) the rows of a channel have the columns of its own labels.
 
 **`nmi.Spikes(drop_bursty_neurons=True) leaves out ...`** The exclusion is active and leaves the listed neurons out of the estimate.
 

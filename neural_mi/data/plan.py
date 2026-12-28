@@ -64,8 +64,8 @@ from neural_mi.data.grid import (EARLIER_UP_TO, ONE_MISSING, PAUSE_TOLERANCE, WH
                                  refuse_mixed_streams, rows_line_up, sample_clock, samples_in, stream_period,
                                  whole_at_least, whole_number)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
-from neural_mi.data.processors.categorical import (ENCODINGS, FAR_AFTER_SLOT, FAR_BEFORE_SLOT, READINGS, category_width,
-                                                 warn_if_encoding_is_wide)
+from neural_mi.data.processors.categorical import (ENCODINGS, FAR_AFTER_SLOT, FAR_BEFORE_SLOT, READINGS,
+                                                   warn_if_encoding_is_wide)
 from neural_mi.data.processors.continuous import (AROUND, KINDS, ContinuousWindowDataset, SINC_HALF_WIDTH,
                                                   check_interpolation, interpolation_reach)
 from neural_mi.data.processors.spikes import SpikeTrains, sorted_trains, spike_population_extent
@@ -748,16 +748,16 @@ class RowPlan:
         specs, widths, offsets, notes = OrderedDict(), OrderedDict(), OrderedDict(), OrderedDict()
         for name, s in self.streams.items():
             period = self._period(name)
-            raw, encoder = prep_shift_side(s.data, s.processor, s.params, s.width,
-                                           in_single_precision=self.in_single_precision, signal=s.signal)
+            raw, encoder, width = prep_shift_side(s.data, s.processor, s.params, s.width,
+                                                  in_single_precision=self.in_single_precision)
             window, step = samples_in(self.window, period), samples_in(self.step, period)
             # A lag moves the windows of a stream to the sample that a start at that time reads.
             offsets[name] = nearest_index(s.lag / period) if s.lag else 0
             if s.processor == 'categorical':
-                widths[name] = category_width(s.data, raw.numpy(), s.width)
+                widths[name] = width
                 if s.params.get('encoding_method') == 'full_trajectory':
-                    warn_if_encoding_is_wide(widths[name]['n_categories'], window,
-                                             s.params['warn_encoding_width_above'], s.signal)
+                    warn_if_encoding_is_wide(width['n_categories'], window, s.params['warn_encoding_width_above'],
+                                             s.signal)
             specs[name] = stream_spec(raw, window, step, encoder, period)
         # One note for each signal. A signal that several streams read (messages.streams_of_each_signal) has the note
         # of the stream that the lag moves, because that note names the lag as well.
@@ -1501,6 +1501,21 @@ def warn_labels_off_clock(plan: 'RowPlan') -> None:
                 f"{_settings_text(name, 'Categorical', {'reading_method': 'timestamps'})} reads each label at its "
                 f"time stamp.",
                 UserWarning, stacklevel=user_stacklevel())
+
+
+def say_label_numbers(plan: 'RowPlan') -> None:
+    """Say once for a call in which order the labels of each categorical signal are numbered
+    (:func:`neural_mi.data.processors.categorical.number_labels`). The labels 0, 1, 2 and so on are their own numbers,
+    so a signal with these labels needs no line."""
+    widths = plan.rows().get('widths') or {}
+    for name in streams_of_each_signal(plan.streams):
+        labels = widths.get(name, {}).get('labels')
+        if labels is None or labels.tolist() == list(range(len(labels))):
+            continue
+        first = ', '.join(f"'{label}'" if isinstance(label, str) else str(label) for label in labels[:10])
+        others = f" and {len(labels) - 10} more" if len(labels) > 10 else ""
+        logger.info(f"The library numbers the labels of the signal {signal_name(name)} in sorted order: "
+                    f"{first}{others}.")
 
 
 @dataclass

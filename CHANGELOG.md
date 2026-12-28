@@ -65,6 +65,15 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: The labels of a categorical signal are numbered in sorted order, whatever their type (F-112)
+
+- The step repairs R242 and R279. The owner decided on 27 Dec 2026 how integer labels are read.
+- `nmi.Categorical` numbers integer labels in sorted order, as it numbers words, dates and floats. The rows have one column for each label that occurs in the signal. Before the step an integer label was its own column, so the labels 1001, 1002 and 1003 gave rows of 1004 columns.
+- Integer labels that are negative or above 2147483647 run. Such a label stopped the call before the step.
+- KSG and a network return another number for integer labels with gaps and for integer labels that do not start at 0. The number is that of the labels 0, 1, 2 and so on. The Gaussian estimator keeps its number. Before the step it counted the empty columns as dimensions of a row, so it stopped calls that run after the step.
+- The line of the log about the labels lists them in the order of their columns. The pairs of a call and the trials of its permutation test write the line once. Before the step each pair and each trial wrote it again.
+- `reference/USING.md` says how to build the rows of two recordings with different labels for one saved network.
+
 ### Changed: All pairs of channels share one clock, and a pair keeps the windows of its own spike trains (F-111)
 
 - The step repairs R263, R277 and R278. The owner decided on 27 Dec 2026 how the pairs of spike trains read their windows.

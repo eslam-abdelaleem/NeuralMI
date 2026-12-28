@@ -37,7 +37,7 @@ import torch
 
 from neural_mi.data.arrays import float_tensor
 from neural_mi.data.grid import samples_in
-from neural_mi.data.processors.categorical import category_width, encode_categories, relabel_categorical_data
+from neural_mi.data.processors.categorical import encode_categories, number_labels
 from neural_mi.data.rows import PHASES_KEY, Roles, kept_rows, pack
 from neural_mi.defaults import processor_setting
 from neural_mi.exceptions import InsufficientDataError
@@ -237,23 +237,20 @@ class BundleShifter:
         return max(self.offsets) * self.periods[self.reference]
 
 
-def prep_shift_side(data, proc_type, proc_params, width=None, in_single_precision: bool = True,
-                    signal: str = 'the signal'):
-    """One raw stream as ``(raw_tensor, encoder_or_None)`` for a :class:`WindowShifter`: a
-    categorical stream relabelled to consecutive codes, as ``CategoricalWindowDataset`` relabels it,
-    with the encoder of its encoding, and a continuous one as floats of 32 bits, whatever the type of the values
-    that the caller passed (:func:`neural_mi.data.arrays.float_tensor`). With ``in_single_precision=False`` the
-    floats of a continuous stream have the type that keeps every value of the caller, as the grid of a quantity
-    over time needs (:class:`neural_mi.data.plan.RowPlan`). ``width`` is the width of a longer
-    stream that a categorical stream is cut from (:func:`neural_mi.data.processors.categorical.category_width`).
-    ``signal`` is the signal in a message, as in "the signal `x`"."""
+def prep_shift_side(data, proc_type, proc_params, width=None, in_single_precision: bool = True):
+    """One raw stream as ``(raw_tensor, encoder_or_None, width_or_None)`` for a :class:`WindowShifter`. A categorical
+    stream gives the numbers of its labels, the encoder of its encoding and the width of its rows
+    (:func:`neural_mi.data.processors.categorical.number_labels`). ``width`` is the width of a longer stream that it is
+    cut from. A continuous stream gives floats of 32 bits, whatever the type of the values that the caller passed
+    (:func:`neural_mi.data.arrays.float_tensor`). With ``in_single_precision=False`` the floats have the type that
+    keeps every value of the caller, as the grid of a quantity over time needs
+    (:class:`neural_mi.data.plan.RowPlan`)."""
     if proc_type == 'categorical':
-        codes = relabel_categorical_data(data, None if width is None else width['labels'], signal)
-        raw = torch.as_tensor(codes, dtype=torch.long)
-        n_categories = category_width(data, codes, width)['n_categories']
-        return raw, partial(encode_categories, n_categories=n_categories,
-                            encoding=processor_setting('categorical', proc_params, 'encoding_method'))
-    return float_tensor(data, in_single_precision), None
+        numbers, width = number_labels(data, width)
+        encoder = partial(encode_categories, n_categories=width['n_categories'],
+                          encoding=processor_setting('categorical', proc_params, 'encoding_method'))
+        return torch.as_tensor(numbers, dtype=torch.long), encoder, width
+    return float_tensor(data, in_single_precision), None, None
 
 
 class RoleShifter:

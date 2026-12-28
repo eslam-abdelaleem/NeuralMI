@@ -16,9 +16,10 @@ import torch
 
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, read_signal, record_without_window,
                                  refuse_no_data, refuse_step_without_window, report_dropped, resolve_streams,
-                                 say_unread_samples, signal_entry, warn_filled, warn_first_interval,
-                                 warn_labels_off_clock, warn_long_bins, warn_spikes_at_window_start,
-                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
+                                 say_label_numbers, say_unread_samples, signal_entry, warn_filled,
+                                 warn_first_interval, warn_labels_off_clock, warn_long_bins,
+                                 warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
+                                 warn_unread_record_settings, window_without_signal)
 from neural_mi.data.arrays import placed
 from neural_mi.data.check import refuse_values_that_are_not_finite
 from neural_mi.defaults import default_of
@@ -239,6 +240,7 @@ def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_dev
         warn_filled(plan)
         warn_unread_record_settings([plan])
     warn_long_bins(plan, over_time)
+    say_label_numbers(plan)
     warn_labels_off_clock(plan)
     warn_spikes_at_window_start(plan)
     warn_spikes_beyond_the_cap(plan)

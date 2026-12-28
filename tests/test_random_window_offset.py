@@ -16,7 +16,7 @@ from neural_mi.data.plan import check_window
 from neural_mi.data.grid import resolve_step_size, samples_in
 from neural_mi.data.plan import RowPlan, resolve_stream
 from neural_mi.data.processors import CategoricalWindowDataset, SpikeWindowDataset
-from neural_mi.data.processors.categorical import encode_categories, relabel_categorical_data
+from neural_mi.data.processors.categorical import encode_categories, number_labels
 from neural_mi.data.shifters import BundleShifter, WindowShifter
 from tests.plan_factory import windowed
 
@@ -144,11 +144,10 @@ class TestCategoricalEncoderMatchesCategoricalWindowDataset:
         old = windowed(CategoricalWindowDataset(stream), window_size, 0, T - window_size + 1,
                        step_size=step_size).data.numpy()
 
-        arr = relabel_categorical_data(raw)
-        raw_t = torch.as_tensor(arr, dtype=torch.long)
-        n_categories = int(raw_t.max().item()) + 1
+        numbers, width = number_labels(raw)
+        raw_t = torch.as_tensor(numbers, dtype=torch.long)
         def encoder(labels):
-            return encode_categories(labels, n_categories, encoding)
+            return encode_categories(labels, width['n_categories'], encoding)
         new = WindowShifter(raw_t, window_size, step_size, encoder).windows_at(0).numpy()
 
         n = min(old.shape[0], new.shape[0])
