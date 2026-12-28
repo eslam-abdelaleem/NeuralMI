@@ -59,10 +59,9 @@ from neural_mi.places import check_value, class_place, listed_as, name_error, re
 from neural_mi.data.arrays import (as_array, float_tensor, placed, plain_numbers, refuse_uneven_parts,
                                    refuse_values_that_are_no_numbers, signal_array, uneven_shapes, with_window_axis)
 from neural_mi.data.dataset import RowsDataset
-from neural_mi.data.grid import (EARLIER_UP_TO, ONE_MISSING, PAUSE_TOLERANCE, WHOLE_TOLERANCE, WindowManager,
-                                 common_period, edge_tolerance, first_sample_from, nearest_index, offsets_inside,
-                                 one_grid, refuse_mixed_streams, rows_line_up, sample_clock, samples_in,
-                                 stream_period, whole_at_least, whole_number)
+from neural_mi.data.grid import (EARLIER_UP_TO, ONE_MISSING, WHOLE_TOLERANCE, WindowManager, common_period,
+                                 first_sample_from, nearest_index, offsets_inside, one_grid, refuse_mixed_streams,
+                                 rows_line_up, sample_clock, samples_in, stream_period, time_tolerance, whole_number)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import (ENCODINGS, FAR_AFTER_SLOT, FAR_BEFORE_SLOT, READINGS,
                                                    warn_if_encoding_is_wide)
@@ -604,7 +603,7 @@ class RowPlan:
             starts.append(_first_time(s))
             steps.append(samples_in(self.step, period) * period)
             lengths.append(len(s.data) * period)
-        if any(nearest_index((starts[0] - start) / period) for start, period in zip(starts, periods)):
+        if any(nearest_index(starts[0], start, period) for start, period in zip(starts, periods)):
             # The first sample of a stream must be the sample that a start at the first sample of the first stream
             # reads: the nearest, and the earlier one at a tie (grid.nearest_index). Otherwise the grid in time pairs
             # other samples, so such a stream is read there.
@@ -703,10 +702,10 @@ class RowPlan:
         counts = OrderedDict()
         for name, reads in streams_of_each_signal(self.streams).items():
             at, (_, own_end), word, half = times[name]
-            edge = float(edge_tolerance(self.window, end))
+            edge = float(time_tolerance(self.window, end))
             tolerance = half if half else edge
             lost = at[(at < start - tolerance) | (at >= end - tolerance)]
-            early, late, latest = _read_by_a_window(self.streams[name], self.window, 2 * half, edge)
+            early, late, latest = _read_by_a_window(self.streams[name], self.window, 2 * half, end)
             for read in reads:
                 # The last start of a window, moved by an offset, that can read each sample.
                 limit = np.minimum(lost + early, np.max(at) + latest)
@@ -760,7 +759,7 @@ class RowPlan:
                                                   in_single_precision=self.in_single_precision)
             window, step = samples_in(self.window, period), samples_in(self.step, period)
             # The first window of a stream starts with the sample that its start reads. A lag moves this start.
-            at_no_lag, offsets[name] = ((nearest_index((origin + lag - begins[name]) / period) for lag in (0.0, s.lag))
+            at_no_lag, offsets[name] = ((nearest_index(origin + lag, begins[name], period) for lag in (0.0, s.lag))
                                         if whole else (0, 0))
             lag_samples[name] = offsets[name] - at_no_lag
             if s.processor == 'categorical':
@@ -825,9 +824,8 @@ class RowPlan:
             # latest start. A categorical stream that is read at its time stamps is read on no clock.
             sampled = next((name for name, ds in datasets.items() if getattr(ds, 'clock', None) is not None), None)
             if sampled is not None:
-                stamps = np.asarray(datasets[sampled].timestamps, dtype=float)
-                at = int(np.searchsorted(stamps, latest - 1e-9 * abs(datasets[sampled].period)))
-                origin = float(stamps[min(at, len(stamps) - 1)])
+                stamps = datasets[sampled].timestamps
+                origin = float(stamps[first_sample_from(stamps, latest, datasets[sampled].period)])
             # The windows of the plan at lag 0 start at origin + i * step. A lag keeps them and leaves out the windows
             # that it pushes off the recording of a stream. In the time of the first stream, a stream with a lag
             # covers its extent less its lag.
@@ -853,7 +851,7 @@ class RowPlan:
             # rounded at the origin, so its starts drift: by 4.2e-8 s per window of 0.006 s at 1.7e9 s.
             if not np.isfinite(starts_end):
                 raise InsufficientDataError(_longer_than_a_stream(datasets, self.streams, self.window, self.step, lags))
-            first = max(0, whole_at_least((lower - origin) / self.step))
+            first = max(0, int(np.ceil((lower - float(time_tolerance(self.window, lower)) - origin) / self.step)))
 
             def windows_in(shift: bool) -> int:
                 """How many windows the grid has, with one step left at its end for a ``shift``."""
@@ -875,7 +873,7 @@ class RowPlan:
             period = getattr(ds, 'period', None)
             # A stream that is read by its samples reads a lag at the sample that a start at that time reads.
             # Spike times and a stream read with an interpolation read it as it is.
-            samples[name] = (nearest_index(lags[name] / period) if lags[name] and period and
+            samples[name] = (nearest_index(lags[name], 0.0, period) if lags[name] and period and
                              _reads_samples(self.streams[name]) else None)
             read[name] = _lag_read(lags[name], period, samples[name]) if samples[name] is not None else lags[name]
         # A message describes each signal once. A signal that several streams read
@@ -1323,14 +1321,14 @@ def _cut_in_time(stream: Stream, start: float, end: float, window: float, clock=
     """The part of a raw stream that the windows between ``start`` and ``end`` read, in its own time.
 
     A spike stream keeps its spikes in ``[start, end)`` and the spikes up to the tolerance of an edge of a window
-    before ``start`` (:func:`neural_mi.data.grid.edge_tolerance`). Its readers count a spike that close to the start
+    before ``start`` (:func:`neural_mi.data.grid.time_tolerance`). Its readers count a spike that close to the start
     of a window in that window (:func:`neural_mi.data.processors.spikes.spikes_in_windows`). The trains are searched
     in the order of time, as the readers search them (:func:`neural_mi.data.processors.spikes.sorted_trains`). A
     stream of samples keeps its samples in ``[start, end)`` and the samples around them (:func:`_samples_around` and
     :func:`_margin`). ``clock`` is the clock that the plan reads the stream on (:class:`Stream`). The part keeps the
     times of its own samples on that clock."""
     if stream.processor == 'spike':
-        first = start - float(edge_tolerance(window, start))
+        first = start - float(time_tolerance(window, start))
         neurons = sorted_trains(stream.data, stream.signal)
         return replace(stream, data=[neuron[np.searchsorted(neuron, first, side='left'):
                                             np.searchsorted(neuron, end, side='left')] for neuron in neurons])
@@ -1468,8 +1466,8 @@ def _labels_off_clock(datasets, once) -> 'OrderedDict[str, Tuple[int, int]]':
     stream). Such a label is the label of the sample beside it, as when two channels of one device share their time
     stamps. A stream is read on a clock when it is a continuous stream without an interpolation or a categorical
     stream with ``reading_method='clock'``. The place of slot k is the sample k label periods after the first
-    sample of the window, rounded to a whole sample of that stream. Two time stamps are the same within a millionth
-    of a label period. A call without another stream on a clock counts every far label. ``once`` marks the windows
+    sample of the window, rounded to a whole sample of that stream. Two time stamps are the same up to their rounding
+    (:func:`neural_mi.data.grid.time_tolerance`). A call without another stream on a clock counts every far label. ``once`` marks the windows
     of each stream that count: the windows that every stream keeps or, in a plan that keeps every window, all of
     them. Each window of a signal that several streams read (:func:`neural_mi.messages.streams_of_each_signal`)
     counts once (:func:`_each_window_once`)."""
@@ -1489,7 +1487,7 @@ def _labels_off_clock(datasets, once) -> 'OrderedDict[str, Tuple[int, int]]':
                                                       other.max_samples_per_window - 1)) for other in others]
             held = [stamps for stamps in held if stamps is not None]
             if held:
-                beside = np.logical_and.reduce([np.abs(stamps - stamp) <= PAUSE_TOLERANCE * ds.period
+                beside = np.logical_and.reduce([np.abs(stamps - stamp) <= time_tolerance(ds.period, stamp)
                                                 for stamps in held])
             n_far, n_held = n_far + int(np.sum(~beside)), n_held + int(ds.filled_slots[rows].sum())
         out[name] = (n_far, n_held)
@@ -1792,11 +1790,11 @@ def _sample_times(stream: Stream) -> Tuple[np.ndarray, Tuple[float, float], str,
     return stamps, (float(stamps[0]), float(stamps[-1]) + period), 'samples', 0.5 * period
 
 
-def _read_by_a_window(stream: Stream, window: float, period: float, edge: float) -> Tuple[float, float, float]:
+def _read_by_a_window(stream: Stream, window: float, period: float, end: float) -> Tuple[float, float, float]:
     """Which samples a window of a stream reads, as three times. A window that starts at s reads the samples from the
     first time before s up to the second time after s. The third time is the last start of a window, counted from the
-    last sample of the stream. It is infinite where the grid of the plan sets the last start. ``edge`` is the
-    tolerance of the edges of a window (:func:`neural_mi.data.grid.edge_tolerance`).
+    last sample of the stream. It is infinite where the grid of the plan sets the last start. ``end`` is the end of the
+    grid. It gives the tolerance of a comparison of two times (:func:`neural_mi.data.grid.time_tolerance`).
 
     A stream that is read by its samples gives a window a whole number of them (:func:`samples_in`). The first of
     them is the sample that the start of the window reads (:func:`neural_mi.data.grid.nearest_samples`). It lies at
@@ -1807,15 +1805,17 @@ def _read_by_a_window(stream: Stream, window: float, period: float, edge: float)
     window starts early enough for them."""
     if stream.processor == 'continuous' and stream.params.get('interpolation_method') is not None:
         before, after = AROUND.get(stream.params['interpolation_method'], (0, 0))
+        edge = float(time_tolerance(period, end))
         last_slot = (samples_in(window, period) - 1) * period
         return (before * period - edge if before else edge, last_slot + (after * period - edge if after else edge),
                 edge - last_slot - max(after - 1, 0) * period)
     if not _reads_samples(stream):
+        edge = float(time_tolerance(window, end))
         return edge, window - edge, np.inf
     covers = samples_in(window, period) * period
     if stream.processor == 'categorical' and window < (1.0 - WHOLE_TOLERANCE) * period:
         covers = period = window
-    early = (EARLIER_UP_TO + PAUSE_TOLERANCE) * period
+    early = EARLIER_UP_TO * period + float(time_tolerance(period, end))
     return early, covers - early, np.inf
 
 

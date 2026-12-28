@@ -9,8 +9,8 @@ import numpy as np
 import torch
 
 from neural_mi.data.arrays import as_array, float_type_of, not_finite, not_finite_text
-from neural_mi.data.grid import (ONE_MISSING, PAUSE_TOLERANCE, nearest_samples, owned_samples, sample_clock,
-                                 samples_in, stretches)
+from neural_mi.data.grid import (ONE_MISSING, longer_pauses, nearest_samples, owned_samples, sample_clock, samples_in,
+                                 stretches, time_tolerance)
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import as_written, user_stacklevel
 
@@ -140,7 +140,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             # The kernel reads the clock of the whole stream, also in a part of a recording.
             self._kind = functools.partial(sinc, period=self.period)
         pauses = np.diff(self.timestamps) / self.period
-        holes = pauses[pauses > self.gap_factor + PAUSE_TOLERANCE]
+        holes = pauses[longer_pauses(self.timestamps, self.gap_factor, self.period)]
         self.common_hole = self.longest_pause = None
         if len(holes):
             lengths, counts = np.unique(np.round(holes), return_counts=True)
@@ -200,7 +200,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         first_at = np.clip(first, 0, size - 1)
         last_at = np.clip(last, 0, size - 1)
         valid = inside & (self._stretch[last_at] == self._stretch[first_at])
-        reach = (0.5 + PAUSE_TOLERANCE) * self.period
+        reach = 0.5 * self.period + time_tolerance(self.period, starts)
         self.outside = ~valid & ((starts < self.timestamps[0] - reach) | (last > size - 1)
                                  | (starts > self.timestamps[-1] + reach))
         self._first_sample = np.clip(first, 0, max(size - n, 0))
@@ -222,8 +222,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         self.start_distance = float(np.max(np.abs(self.timestamps[first_at] - starts)[valid])) if valid.any() \
             else 0.0
         if self.gap_factor > ONE_MISSING:
-            skipped = np.diff(self.timestamps) > (ONE_MISSING + PAUSE_TOLERANCE) * self.period
-            count = np.concatenate([[0], np.cumsum(skipped)])
+            count = np.concatenate([[0], np.cumsum(longer_pauses(self.timestamps, ONE_MISSING, self.period))])
             self.slipped = valid & (count[last_at] > count[first_at])
         else:
             self.slipped = np.zeros(len(starts), dtype=bool)
@@ -245,7 +244,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         stamps, period, n = self.timestamps, self.period, self.max_samples_per_window
         last = len(stamps) - 1
         slots = (starts[:, None] + np.arange(n)[None, :] * period).ravel()
-        tolerance = PAUSE_TOLERANCE * period
+        tolerance = time_tolerance(period, slots)
         left = np.searchsorted(stamps, slots + tolerance, side='right') - 1
         left_at, right_at = np.clip(left, 0, last), np.clip(left + 1, 0, last)
         on_sample = (left >= 0) & (np.abs(slots - stamps[left_at]) <= tolerance)
@@ -293,7 +292,7 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         n_windows, channels = len(starts), self.data_orig.shape[1]
         reading = self._slot_reading(starts, self._stretch, self.interpolation_method)
         valid, on_sample, stretch = reading['valid'], reading['on_sample'], reading['stretch']
-        left_at, right_at = reading['left_at'], reading['right_at']
+        left_at = reading['left_at']
         self.outside = reading['outside']
         times = np.where(on_sample, stamps[left_at], reading['slots']).reshape(n_windows, n)
         data = np.full((n_windows, channels, n), np.nan, dtype=self._float_type())
@@ -323,10 +322,9 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
                     f"returned {not_finite_text(count, where, given=False)}. The call needs a finite value for each "
                     f"target time and each channel.")
             data[rows] = values.reshape(len(rows), n, channels).transpose(0, 2, 1)
-        pause = stamps[right_at] - stamps[left_at]
+        in_long_pause = np.append(longer_pauses(stamps, ONE_MISSING, period), False)[left_at]
         self.created_values = (~on_sample).reshape(n_windows, n).sum(axis=1)
-        self.filled_values = (~on_sample & (pause > (ONE_MISSING + PAUSE_TOLERANCE) * period)).reshape(
-            n_windows, n).sum(axis=1)
+        self.filled_values = (~on_sample & in_long_pause).reshape(n_windows, n).sum(axis=1)
         if getattr(self.window_manager, 'keep_every_window', False):
             self.missing, self._valid = ~valid, np.ones(n_windows, dtype=bool)
         else:

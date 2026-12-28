@@ -113,11 +113,17 @@ class TestTheFormOfTheData:
         samples = nmi.mi(X, Y, window_size=2, **KSG)
         assert rate.estimate == stamps.estimate == samples.estimate
 
-    def test_a_recording_that_starts_at_another_time(self):
+    @pytest.mark.parametrize('kept, settings, window_size', [
+        (np.arange(600), {}, 0.002), (np.arange(600), {}, 0.0025),
+        (np.arange(600), {'interpolation_method': 'previous'}, 0.002),
+        (np.flatnonzero(np.arange(600) % 20), {'gap_factor': 2.0}, 0.005)],
+        ids=['two samples', 'two samples and a half', 'the last value', 'missing samples'])
+    def test_a_recording_that_starts_at_another_time(self, kept, settings, window_size):
         """The time of the first sample plays no part, also for the time stamps of a clock that counts from 1970."""
-        t = np.arange(600) / 100.0
-        values = [nmi.mi(nmi.Continuous(X, timestamps=t + start), nmi.Continuous(Y, timestamps=t + start),
-                         window_size=0.02, **KSG).estimate for start in (0.0, -3.0, 1.7e9)]
+        t = np.arange(600) / 1000.0
+        values = [quietly(nmi.mi, nmi.Continuous(X[kept], timestamps=t[kept] + start, **settings),
+                          nmi.Continuous(Y, timestamps=t + start), window_size=window_size, **KSG).estimate
+                  for start in (0.0, -3.0, 1.7e9)]
         assert values[0] == values[1] == values[2]
 
     def test_spike_times_in_any_order(self):

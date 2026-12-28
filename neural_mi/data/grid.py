@@ -78,6 +78,40 @@ def whole_number(ratio: float) -> Optional[int]:
     return None
 
 
+# The tolerance of a comparison of two times, as a share of a period or of a window (time_tolerance).
+PAUSE_TOLERANCE = 1e-6
+
+# Two float numbers near a time t lie np.spacing(t) apart, 2.4e-7 s at 1.7e9 s (Unix time). A time stamp and a
+# time that the library computes for the same instant, such as the start of a window, can differ by a few such
+# steps. The tolerance of a comparison of two times is at least this many of them (time_tolerance).
+ROUNDING_STEPS = 4
+
+
+def time_tolerance(scale: float, times) -> np.ndarray:
+    """How far apart two times may lie and still count as one time, for a comparison at each time of ``times``: a
+    millionth of ``scale``, the period, the bin or the window of the comparison, and at least ``ROUNDING_STEPS`` steps
+    between two float numbers at that time. Every comparison of two times allows this distance: whether a pause is
+    longer than ``gap_factor`` periods, which of two samples lies nearer to the start of a window, which slot a label
+    falls in and on which side of the edge of a bin a spike lies. The rounding of a time stamp then does not decide, so
+    a recording whose signals all move by one time keeps its rows. A millionth of a period of 0.01 s is 1e-8 s. That is
+    less than the rounding of a time stamp in Unix time, so the first part alone would not be enough. The tolerance
+    depends on the time of the comparison, so a chunk of a plan reads each window with the tolerance of the whole
+    plan."""
+    return np.maximum(PAUSE_TOLERANCE * scale, ROUNDING_STEPS * np.spacing(np.abs(np.asarray(times, dtype=float))))
+
+
+# One missing sample makes a pause of two periods. A pause longer than this many periods holds a missing sample.
+# A window that gap_factor lets reach across such a pause takes a later sample in place of the missing one.
+ONE_MISSING = 1.5
+
+
+def longer_pauses(stamps: np.ndarray, periods: float, period: float) -> np.ndarray:
+    """Whether each pause between two samples that follow each other is longer than ``periods`` periods. A pause that
+    is longer only by the rounding of its two time stamps does not count (:func:`time_tolerance`)."""
+    stamps = np.asarray(stamps, dtype=float)
+    return np.diff(stamps) > periods * period + time_tolerance(period, stamps[1:])
+
+
 def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None) -> Tuple[np.ndarray, float]:
     """The time stamp of each sample of a stream and the period of its clock.
 
@@ -101,7 +135,7 @@ def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None)
     if not len(intervals):
         return stamps, 1.0
     median = float(np.median(intervals))
-    one = intervals[(intervals > 0.5 * median) & (intervals <= (ONE_MISSING + PAUSE_TOLERANCE) * median)]
+    one = intervals[(intervals > 0.5 * median) & ~longer_pauses(stamps, ONE_MISSING, median)]
     return stamps, float(one.mean()) if len(one) else median
 
 
@@ -161,39 +195,14 @@ def resolve_step_size(window_size: float, step_size: Optional[float] = None,
     return float(step_size)
 
 
-# The tolerance of every comparison of two times, as a share of a period or of a window: whether a pause is longer
-# than gap_factor periods, which sample lies nearer to the middle between two samples, which slot a label falls in
-# and on which side of the edge of a bin a spike lies. The rounding of a time stamp then does not decide.
-PAUSE_TOLERANCE = 1e-6
-
-# Two float numbers near a time t lie np.spacing(t) apart, 2.4e-7 s at 1.7e9 s (Unix time). A time stamp and a
-# time that the library computes for the same instant, such as the start of a window, can differ by a few such
-# steps. A spike on the edge of a bin is compared with at least this many of them (edge_tolerance).
-ROUNDING_STEPS = 4
-
-
-def edge_tolerance(scale: float, times) -> np.ndarray:
-    """How far before an edge a spike may lie and still lie on it, in seconds, for the edge at each time of
-    ``times``: a millionth of ``scale``, the bin or the window whose edge it is, and at least ``ROUNDING_STEPS``
-    steps between two float numbers at that time. A millionth of a bin of 0.01 s is 1e-8 s, less than the
-    rounding of a time stamp in Unix time, so without the second part the rounding would decide in which bin such
-    a spike lies. The tolerance of an edge depends on its own time, so a chunk of a plan reads each window with
-    the tolerance of the whole plan."""
-    return np.maximum(PAUSE_TOLERANCE * scale, ROUNDING_STEPS * np.spacing(np.abs(np.asarray(times, dtype=float))))
-
-
 def first_sample_from(stamps: np.ndarray, time: float, period: float) -> int:
     """The first sample of a stream at or after ``time``, or its last sample when every sample lies before ``time``.
     The grid of a plan starts at such a sample. A sample whose time stamp lies before ``time`` only by its rounding
-    counts (:func:`edge_tolerance`)."""
+    counts (:func:`time_tolerance`)."""
     stamps = np.asarray(stamps, dtype=float)
-    at = int(np.searchsorted(stamps, time - float(edge_tolerance(period, time))))
+    at = int(np.searchsorted(stamps, time - float(time_tolerance(period, time))))
     return min(at, len(stamps) - 1)
 
-
-# One missing sample makes a pause of two periods. A pause longer than this many periods holds a missing sample.
-# A window that gap_factor lets reach across such a pause takes a later sample in place of the missing one.
-ONE_MISSING = 1.5
 
 # A categorical stream has no gap_factor. A pause longer than this many periods, the default gap_factor of a
 # continuous stream, ends a stretch of its labels.
@@ -203,9 +212,7 @@ LABEL_GAP = PROCESSOR_DEFAULTS['continuous']['gap_factor']
 def stretches(stamps: np.ndarray, period: float, gap_factor: float) -> np.ndarray:
     """The stretch of each sample of a stream: a number that rises by one after every hole. A hole is a pause
     between two samples that follow each other longer than ``gap_factor`` periods."""
-    pauses = np.diff(np.asarray(stamps, dtype=float))
-    holes = pauses > (gap_factor + PAUSE_TOLERANCE) * period
-    return np.concatenate([[0], np.cumsum(holes)]).astype(np.int64)
+    return np.concatenate([[0], np.cumsum(longer_pauses(stamps, gap_factor, period))]).astype(np.int64)
 
 
 def fitted_clock(stamps: np.ndarray, stretch: np.ndarray, period: float) -> np.ndarray:
@@ -241,12 +248,14 @@ LATER_BELOW = 0.45
 OFF_THE_CLOCK_FROM = 0.25
 
 
-def nearest_index(position: float) -> int:
-    """The sample that a time ``position`` periods after sample 0 reads on a regular clock, by the rule of
-    :func:`nearest_samples`: the nearest sample, the earlier one within a twentieth of a period of the middle. A lag
-    of 2.5 samples reads sample 2, and a lag of -2.5 samples reads sample -3."""
-    below = math.floor(position + PAUSE_TOLERANCE)
-    return int(below + (1 if position - below > EARLIER_UP_TO + PAUSE_TOLERANCE else 0))
+def nearest_index(time: float, first: float, period: float) -> int:
+    """The number of the sample that ``time`` reads on a regular clock whose sample 0 lies at ``first``, by the rule of
+    :func:`nearest_samples`: the nearest sample, the earlier one within a twentieth of a period of the middle. A time
+    2.5 periods after the first sample reads sample 2, and a time 2.5 periods before it reads sample -3."""
+    position = (time - first) / period
+    tolerance = float(time_tolerance(period, max(abs(time), abs(first)))) / period
+    below = math.floor(position + tolerance)
+    return int(below + (1 if position - below > EARLIER_UP_TO + tolerance else 0))
 
 
 def off_the_clock(stamps: np.ndarray, clock: np.ndarray, period: float) -> np.ndarray:
@@ -281,7 +290,7 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretc
     time farther away, in a hole or outside the recording, does not lie on the recording.
     """
     stamps, times = np.asarray(stamps, dtype=float), np.asarray(times, dtype=float)
-    last = len(stamps) - 1
+    last, tolerance = len(stamps) - 1, time_tolerance(period, times)
     stretch = np.zeros(len(stamps), dtype=np.int64) if stretch is None else np.asarray(stretch)
     left = np.searchsorted(stamps, times, side='right') - 1
     right = left + 1
@@ -291,11 +300,10 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretc
     off = off_the_clock(stamps, clock, period)
     by_stamp = off[left_at] | off[right_at]
     earlier, later = (np.where(by_stamp, stamps[at], clock[at]) for at in (left_at, right_at))
-    span = np.where(within, later - earlier, 1.0)
-    share = np.where(within, (times - earlier) / np.where(span > 0, span, 1.0), 0.0)
-    after_left = ~within & (left >= 0) & (times - clock[left_at] <= (EARLIER_UP_TO + PAUSE_TOLERANCE) * period)
-    before_right = ~within & (right <= last) & (clock[right_at] - times < LATER_BELOW * period)
-    on_left = np.where(within, share <= EARLIER_UP_TO, after_left)
+    in_earlier_part = times - earlier <= EARLIER_UP_TO * (later - earlier) + tolerance
+    after_left = ~within & (left >= 0) & (times - clock[left_at] <= EARLIER_UP_TO * period + tolerance)
+    before_right = ~within & (right <= last) & (clock[right_at] - times < LATER_BELOW * period - tolerance)
+    on_left = np.where(within, in_earlier_part, after_left)
     return np.where(on_left, left, right), within | after_left | before_right
 
 
@@ -309,23 +317,27 @@ def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch:
     stamp where it is stamped off the clock (:func:`off_the_clock`). A sample midway
     between two times belongs to the later one, as a time midway between two samples reads the earlier one.
     The times of a grid that is faster than a stream therefore share its samples out, and every sample is
-    read once. Distances within a millionth of a period count as equal.
+    read once. Two distances that differ only by the rounding of the times count as equal (:func:`time_tolerance`).
+    ``times`` are in time order.
     """
     times = np.asarray(times, dtype=float)
-    first = np.asarray(first)
     candidates = np.flatnonzero(np.asarray(found, dtype=bool))
     owned = np.zeros(len(times), dtype=bool)
     if not len(candidates):
         return owned
     stamps = np.asarray(stamps, dtype=float)
     clock = fitted_clock(stamps, np.asarray(stretch), period) if clock is None else np.asarray(clock, dtype=float)
-    sample = first[candidates]
+    sample, asked = np.asarray(first)[candidates], times[candidates]
+    # The times that read one sample follow each other. The nearest of them is the last time up to the sample or the
+    # first time after it.
+    begins = np.flatnonzero(np.r_[True, sample[1:] != sample[:-1]])
+    ends = np.r_[begins[1:], len(sample)]
     at = _time_of_each_sample(stamps, clock, period)[sample]
-    distance = np.round(np.abs(times[candidates] - at) / (PAUSE_TOLERANCE * period))
-    order = np.lexsort((-candidates, distance, sample))
-    ranked = sample[order]
-    owners = candidates[order][np.r_[True, ranked[1:] != ranked[:-1]]]
-    owned[owners] = True
+    up_to = np.add.reduceat((asked <= at).astype(np.int64), begins)
+    before, after = begins + np.maximum(up_to - 1, 0), np.minimum(begins + up_to, ends - 1)
+    at = at[begins]
+    nearer = np.abs(asked[after] - at) <= np.abs(at - asked[before]) + time_tolerance(period, at)
+    owned[candidates[np.where(nearer, after, before)]] = True
     return owned
 
 
@@ -349,8 +361,8 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
     start of the window reads only when that sample lies at most 0.55 windows before the start or less than 0.45
     windows after it, on the clock of its stretch, or by its time stamp where it is stamped off the clock
     (:func:`off_the_clock`). These are the bounds of :func:`nearest_samples` with the window in the place of the
-    period. Both bounds lie a millionth of a window earlier, so that the rounding of a time
-    stamp does not decide which window holds a sample on a bound. With a step as long as the window, each sample of
+    period. A sample on a bound belongs to the later window, also when the rounding of its time stamp puts it beside
+    the bound (:func:`time_tolerance`). With a step as long as the window, each sample of
     a stream that is slower than the window is then held by the one window whose start is nearest to it. A window
     within a hundredth of a period of one period counts as one period, as in :func:`samples_in`. A row plan sends
     such a stream to the grid in time (``RowPlan.route``), because the route by sample number reads no bound.
@@ -368,9 +380,9 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
         """The sample that each of ``times`` reads, and whether the slot that starts there holds it."""
         at, hit = nearest_samples(stamps, times, period, stretch, clock)
         if shorter:
-            since = time_of[np.clip(at, 0, len(stamps) - 1)] - times
-            hit = hit & (since >= -(EARLIER_UP_TO + PAUSE_TOLERANCE) * window_size) \
-                & (since < (LATER_BELOW - PAUSE_TOLERANCE) * window_size)
+            since, tolerance = time_of[np.clip(at, 0, len(stamps) - 1)] - times, time_tolerance(window_size, times)
+            hit = hit & (since >= -EARLIER_UP_TO * window_size - tolerance) \
+                & (since < LATER_BELOW * window_size - tolerance)
         return at, hit
 
     stretch_end = np.searchsorted(stretch, stretch, side='right') - 1     # the last sample of the stretch of each sample
@@ -413,21 +425,22 @@ def stamped_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
     sample)``, one entry for each sample that a window holds.
 
     A window that starts at ``s`` holds every sample stamped at or after ``s`` and before ``s + window_size``. A stamp
-    less than a millionth of the window before an edge lies on the edge, so that the rounding of a time does not
-    decide. Such a sample belongs to the window that starts there. Slot k of a window starts at ``s + k * period``. A
-    sample goes into the slot that its stamp falls in, with a tolerance of a millionth of a period. A sample beyond
+    that lies before an edge by no more than the tolerance of a comparison of two times lies on the edge
+    (:func:`time_tolerance`). Such a sample belongs to the window that starts there. Slot k of a window starts at
+    ``s + k * period``. A sample goes into the slot that its stamp falls in, with the same tolerance. A sample beyond
     the last slot goes into the last slot. Several samples can fall into one slot. No clock is fitted. ``stamps``
     are in time order. The entries come window by window, and in time order within a window.
     """
     stamps, starts = np.asarray(stamps, dtype=float), np.asarray(starts, dtype=float)
     if not len(stamps) or not len(starts):
         return (np.zeros(0, dtype=np.int64),) * 3
-    tolerance = PAUSE_TOLERANCE * window_size
-    first = np.searchsorted(stamps, starts - tolerance, side='left')
-    counts = np.searchsorted(stamps, starts + window_size - tolerance, side='left') - first
+    ends = starts + window_size
+    first = np.searchsorted(stamps, starts - time_tolerance(window_size, starts), side='left')
+    counts = np.searchsorted(stamps, ends - time_tolerance(window_size, ends), side='left') - first
     window = np.repeat(np.arange(len(starts), dtype=np.int64), counts)
     sample = np.repeat(first, counts) + np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
-    slot = np.floor((stamps[sample] - starts[window]) / period + PAUSE_TOLERANCE)
+    since = stamps[sample] - starts[window]
+    slot = np.floor((since + time_tolerance(period, stamps[sample])) / period)
     return window, np.clip(slot, 0, n_slots - 1).astype(np.int64), sample.astype(np.int64)
 
 
@@ -448,10 +461,11 @@ def stream_period(proc_params, timestamps):
     stamps, period = sample_clock(0 if stamps is None else len(stamps), stamps, (proc_params or {}).get('sample_rate'))
     if len(stamps) < 2:
         return period
-    if period <= 0 or np.any(np.abs(np.diff(stamps) - period) > PAUSE_TOLERANCE * period):
+    tolerance = time_tolerance(period, stamps)
+    if period <= 0 or np.any(np.abs(np.diff(stamps) - period) > tolerance[1:]):
         return None
     by_number = stamps[0] + np.arange(len(stamps)) * period
-    return period if np.all(np.abs(stamps - by_number) <= WHOLE_TOLERANCE * period) else None
+    return period if np.all(np.abs(stamps - by_number) <= np.maximum(WHOLE_TOLERANCE * period, tolerance)) else None
 
 
 def refuse_mixed_streams(built, windowed) -> None:

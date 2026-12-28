@@ -6,7 +6,7 @@ from typing import Optional, Tuple
 import numpy as np
 import torch
 
-from neural_mi.data.grid import edge_tolerance
+from neural_mi.data.grid import time_tolerance
 from neural_mi.data.processors.base import TemporalWindowDataset
 from neural_mi.messages import logger, user_stacklevel
 
@@ -239,7 +239,7 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
         self._held_per_window = np.zeros(n_windows, dtype=np.int64)
         self._beyond_per_window = np.zeros(n_windows, dtype=np.int64)
         pad = self.start_pad_fraction * ws
-        tolerance = edge_tolerance(ws, wt)
+        tolerance = time_tolerance(ws, wt)
         edges = np.broadcast_to(np.asarray(tolerance, dtype=float), np.shape(wt))
 
         for i, spikes in enumerate(self.data_orig):

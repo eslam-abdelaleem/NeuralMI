@@ -65,6 +65,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: Time stamps as large as Unix time give the rows of the same recording from 0 s (F-129)
+
+- Two float numbers near 1.7e9 lie 2.4e-7 apart. That is more than the tolerance of a millionth of a sample period that the comparison of two times had. The rounding of a time stamp could therefore decide which sample a window reads. Every comparison of two times allows four steps between two float numbers as well. Only the comparison of a spike with the edge of a bin had done so.
+- `nmi.Continuous(x, timestamps=t, interpolation_method='previous')` beside a signal without an interpolation had read the sample before the right one in many windows. White noise with an exact MI of 17.30 bits had given 10.35 bits in Unix seconds. It gives 17.20 bits, as from 0 s.
+- `gap_factor=2` lets a window reach across a pause of two periods. At 1000 Hz in Unix seconds the rounding had made holes of many such pauses, and a call had kept 406 of 598 windows. It keeps 598.
+- Regular time stamps in Unix seconds take the same way of cutting the windows as from 0 s. A step that is no whole number of samples had moved by another distance there.
+- A start that lies at 0.55 of the way between two samples, the last place that reads the earlier sample, always reads the earlier sample. The rounding of the times had decided there at any time stamp.
+
 ### Fixed: A lag and the first window follow the time stamps when two signals start a part of a sample apart (F-128)
 
 - Two signals on regular clocks that start less than half a sample apart have their windows cut by sample number. A lag then reads the sample nearest to the start plus the lag, as it does on the grid in time. It had been rounded to samples without the distance between the two starts. With X and Y at 10 Hz, Y from 0.03 s on and `lag=0.26`, the call had read the sample at 0.33 s after the start of X in place of the one at 0.23 s. For a copy of X at 0.23 s it had given 0.0 nats. It gives 2.99 nats.

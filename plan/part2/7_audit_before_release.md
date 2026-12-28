@@ -3950,3 +3950,35 @@ The library had both faults before the step.
 R286. *A lag on two regular clocks that start a part of a sample apart reads the wrong sample.* Three testers found it, in a call on continuous signals and in a call on labels.
 
 R287. *The first window of two such signals starts before the latest start.* The windows of X and Y then cover two different stretches of time, up to half a sample period of the slower signal apart.
+
+### F-129 Time stamps as large as Unix time give the rows of the same recording from 0 s
+
+**Why.** The time stamps of a recording in Unix seconds are numbers near 1.7e9. Two float numbers lie 2.4e-7 s apart there. The library compared two times with a tolerance of a millionth of a sample period. That is 1e-8 s at 100 Hz, so the rounding of a time stamp decided in many comparisons. The step F-25 had given the edges of the bins and of the windows of spikes a second part of the tolerance, four steps between two float numbers. The other comparisons did not have it.
+
+**Rule.** `reference/USING.md` ("Units of time"): "Only the times of the signals relative to each other matter, so a recording whose signals all move by one time gives the same rows and the same estimate." The rule in detail of `README.md`, item 2, asks for "a small tolerance, so that the rounding of a time stamp does not decide".
+
+**Change.** `grid.edge_tolerance` becomes `grid.time_tolerance`. Every comparison of two times reads it: the holes of a stretch (`grid.longer_pauses`), the check of a regular clock (`grid.stream_period`), the sample that a time reads (`grid.nearest_samples` and `grid.nearest_index`), the row that a sample belongs to (`grid.owned_samples`), the labels of a window (`grid.slotted_samples` and `grid.stamped_samples`), the slots of an interpolation, the first window of the grid and the counts of the unread samples. `grid.owned_samples` had rounded two distances to a grid of its own before it compared them. It compares them directly.
+
+**Tests.** `test_a_recording_that_starts_at_another_time` in `tests/test_equal_calls.py` has four cases in place of one. Three of them fail on the code before the step.
+
+**Pages.** `reference/INTERNALS.md` describes the tolerance once for all comparisons. `reference/USING.md` gives it for labels that are read at their time stamps.
+
+**Numbers.** They change for time stamps that are large beside the sample period. Near 0 they change where a start lies at 0.55 of the way between two samples. The rounding decided there. After the step the earlier sample always comes first.
+
+**Done when.** The plans of the script of F-127 give the same rows from 0 s and in Unix seconds, apart from starts that lie closer to an edge than the rounding.
+
+**As executed.** As described.
+
+| Call | From 0 s | In Unix seconds, before | In Unix seconds, after |
+|---|---|---|---|
+| `nmi.mi` with `interpolation_method='previous'` on X alone, 100 Hz, windows of 0.1 s, white noise with an exact MI of 17.30 bits, three seeds | 17.200, 17.357 and 17.223 bits | 10.348, 10.311 and 10.226 bits | 17.200, 17.357 and 17.223 bits |
+| The windows of a signal of 1000 Hz without every twentieth sample, `gap_factor=2`, windows of 0.01 s | 598 | 406 | 598 |
+| The 39,880 plans of the script of F-127: how many give other rows than from 0 s | | 5,073 | 806 |
+
+Most of the 806 plans have time stamps with errors of about 1e-5 s. A few starts lie within a microsecond of an edge there. The rounding of Unix time is as large as that distance. A move by one day leaves 42 plans that differ. In each of them the last window ends exactly at the end of a signal, and the rounding decides whether it is built. The step F-130 repairs this case.
+
+### The finding of the step F-129
+
+The library had this fault before the step.
+
+R288. *The rounding of large time stamps decides which sample a window reads.* Three testers found cases of it: the last recorded value (`'previous'`), a pause of exactly `gap_factor` periods, and the way in which the windows of regular signals are cut.
