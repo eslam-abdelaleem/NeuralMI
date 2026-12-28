@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: The recorded lag and the messages about samples fit the rows (F-134)
+
+- `row_lags` gives the lag that the rows read. On one grid in time the library had rounded the lag alone to whole samples. A call on labels every 1 s with windows of 0.1 s and `lag=0.3` had recorded a lag of 0, although its windows read the labels 0.3 s later.
+- The warning about a lag gives the number of samples by which the lag moves every window of the signal. Where this number differs between the windows, the warning says by how much the lag moves the windows in time. `row_lags` is then the lag of the call.
+- Labels with `reading_method='timestamps'` get no warning about samples, because they lie on no clock.
+- The warning about labels that are stamped far from their slot counts each window of a recording once, also in a pairwise call with a lag.
+
 ### Fixed: Wrong and unusual inputs stop with a message of the library (F-133)
 
 - An array without an axis, such as `np.array(5)`, counts as one value. `np.load` returns a saved number in this form. `window_size`, `step_size`, `step_fraction`, `lag`, `history_window` and `future_window` refuse it with the message that every other setting gives. They had stopped with an error of NumPy. `create_dataset(window_size=[5, 6])` is refused in the same way.

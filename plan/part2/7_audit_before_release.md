@@ -4167,3 +4167,40 @@ R305. *`Model(use_shared_encoder=True)` on two signals of different width stops 
 R306. *A list of words with NaN in it runs with a category "nan".* The same labels as a pandas series or as an array of objects stop.
 
 R307. *A finite value above the range of 32 bits is called "NaN, infinite or masked".*
+
+### F-134 The recorded lag and the messages about samples fit the rows
+
+**Why.** Two testers compared what a call says about its windows with the rows that it builds. The rows were right. The call named a lag that the rows had not read. It also described the windows of event labels in samples, although such a window contains any number of labels.
+
+**Rule.**
+- `reference/USING.md` on `lag`: "`repeats` records the lag that each signal read in `row_lags`."
+- `reference/MESSAGES.md` on a lag that is no whole number of samples: "The warning gives the lag that the signal reads."
+- `reference/USING.md` on time stamps: "Labels that are read at their time stamps lie on no clock, so their rate gives the length of a slot."
+- `reference/MESSAGES.md` on labels far from their slot: "The call counts the labels of its kept windows that are stamped more than 0.8 slots before the time of their slot or more than 0.7 slots after it."
+
+**Change.**
+1. `grid.samples_moved` gives the number of samples by which a lag moves every window of a stream on the grid in time. It gives None where this number differs between the windows. Labels that are slower than the window give None as well, because a window has such a label only near its start.
+2. `row_lags` is the time of these samples. Without such a number it is the lag of the call. The cut by sample number recorded the lag in this way before the step as well.
+3. The warning names the number of samples. Without such a number it says by how much the lag moves the windows in time and how far a window starts from its first sample.
+4. Labels that are read at their time stamps get no message about samples. The step that the message suggests for the other signals does not depend on them.
+5. A chunk of a rigorous fit leaves these messages to the plan that it was cut from, because the windows of one chunk can all move by the same number of samples.
+
+**Tests.** One new test with four cases in `tests/test_rows.py`. Three of the cases fail on the code before the step. The fourth is a lag on two signals of one rate. It gives the lag that it gave before.
+
+**Pages.** `reference/MESSAGES.md`, `reference/USING.md` (`lag`) and `reference/INTERNALS.md`.
+
+**Numbers.** No row and no estimate changes. `row_lags` changes in calls with a lag on the grid in time.
+
+**Done when.** A call records the lag that its rows read, also for labels that are slower than the window.
+
+**As executed.** The main session wrote the step. A script built 39,880 plans of two signals with the code before the step and after it. The rows, their times and the numbers of windows are the same in all of them. 8,008 plans differ in a message or in the recorded lag. 3,336 of these have labels that are read at their time stamps. A second script built 19,440 plans on both routes. The two routes had recorded different lags for 2,028 of them. They record the same lag for each of them after the step. A third script counted the labels of the distinct windows of a pairwise call with a lag, for eight random recordings. The number in the warning was between 349 and 515 before the step. The recordings have 228 to 308 such labels. It is the counted number in all eight after the step. The script of a tester had also found four rows in 180 calls with a lag that its reader did not expect. It had derived the start of a row from the sample of X. Several windows shared this sample. By the starts of the plan these rows are right.
+
+### The findings of the step F-134
+
+The library had these faults before the step.
+
+R308. *`row_lags` and the warning give a lag that the rows did not read.* On the grid in time the library rounded the lag alone to whole samples. A state every 1 s followed the sign of a signal of 10 Hz 0.3 s earlier. The call with windows of 0.1 s and `lag=0.3` gave 0.96, 0.94 and 0.95 bits for three seeds and recorded a lag of 0.
+
+R309. *A call describes the windows of event labels in samples.* It said "Each window takes 16 samples" about windows with 4 to 21 labels.
+
+R310. *The warning about labels far from their slot counts windows twice in a pairwise call with a lag.* It looked for shared windows at the recorded lag instead of the lag of the rows.

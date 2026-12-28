@@ -327,6 +327,19 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretc
     return np.where(on_left, left, right), within | on_left | before_right
 
 
+def samples_moved(stamps: np.ndarray, clock: np.ndarray, stretch: np.ndarray, period: float, times: np.ndarray,
+                  lag: float) -> Optional[int]:
+    """The number of samples by which ``lag`` moves the sample that each of ``times`` reads (:func:`nearest_samples`),
+    counted in periods on the clock of the stream, so that a hole changes no number. None when the number differs
+    between the times, or when no time lies on the recording with and without the lag."""
+    times = np.asarray(times, dtype=float)
+    at, on = nearest_samples(stamps, times, period, stretch, clock)
+    later, still_on = nearest_samples(stamps, times + lag, period, stretch, clock)
+    both, time_of = on & still_on, _time_of_each_sample(stamps, clock, period)
+    moves = np.unique(np.rint((time_of[later[both]] - time_of[at[both]]) / period))
+    return int(moves[0]) if len(moves) == 1 else None
+
+
 def times_that_read(stamps: np.ndarray, clock: np.ndarray, stretch: np.ndarray, period: float,
                     sample: int) -> Tuple[float, float]:
     """The earliest and the latest time that reads one of the samples of a stream up to its sample number ``sample``

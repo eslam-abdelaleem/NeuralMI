@@ -2,11 +2,12 @@
 """What the processors share: the base class of the datasets that cut windows, and the extent of a stream
 sampled on a regular clock."""
 from abc import ABC, abstractmethod
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 
-from neural_mi.data.grid import fitted_clock, samples_in, stretches, time_tolerance, times_that_read
+from neural_mi.data.grid import (fitted_clock, samples_in, samples_moved, stretches, time_tolerance,
+                                 times_that_read)
 
 
 class TemporalWindowDataset(ABC):
@@ -99,6 +100,11 @@ class SampledStream:
         """From the first sample to the end of the last one's period, where a window that starts on the
         last sample still has it."""
         return self.timestamps[0], self.timestamps[-1] + self.period
+
+    def samples_moved(self, starts, lag: float) -> Optional[int]:
+        """The number of samples by which ``lag`` moves each window that starts at one of ``starts``
+        (:func:`neural_mi.data.grid.samples_moved`), or None when the windows move by different numbers."""
+        return samples_moved(self.timestamps, self.clock, self._stretch, self.period, starts, lag)
 
     def _starts_up_to(self, sample: int) -> Tuple[float, float]:
         """The earliest and the latest start of a window whose first sample is one of the samples of the stream up to

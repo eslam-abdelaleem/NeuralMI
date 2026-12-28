@@ -777,7 +777,8 @@ class RowPlan:
             notes[name] = _samples_note(self.streams[moved], self.window, self.step, specs[moved]['period'],
                                         step_samples=specs[moved]['step_size'],
                                         lag_samples=lag_samples[moved] if self.streams[moved].lag else None)
-        if not self.over_time:
+        # A chunk leaves these messages to the plan that it was cut from.
+        if not self.over_time and whole:
             _say_samples(notes)
         # Row i of a stream starts at its sample offset + i * step. A negative lag leaves the first rows without a
         # sample in a lagged stream, so every stream starts at the first row that all of them hold.
@@ -871,29 +872,30 @@ class RowPlan:
                     + (" plus the step that the shift of the rows leaves at its end." if self.shift else "."))
             starts = times
         attach(datasets, managers, times, lags)
-        periods = [ds.period for ds in datasets.values() if getattr(ds, 'period', None)]
+        # The streams that are read on a clock. Labels that are read at their time stamps have a period and no clock.
+        periods = {name: ds.period for name, ds in datasets.items() if getattr(ds, 'clock', None) is not None}
         read, samples = OrderedDict(), OrderedDict()
         for name, ds in datasets.items():
-            period = getattr(ds, 'period', None)
-            # A stream that is read by its samples reads a lag at the sample that a start at that time reads.
-            # Spike times and a stream read with an interpolation read it as it is.
-            samples[name] = (nearest_index(lags[name], 0.0, period) if lags[name] and period and
-                             _reads_samples(self.streams[name]) else None)
-            read[name] = _lag_read(lags[name], period, samples[name]) if samples[name] is not None else lags[name]
+            # A lag moves the windows of a stream that is read by its samples by a number of them. The lag stays a time
+            # where this number differs between the windows, for spike times and for a stream with an interpolation.
+            samples[name] = (ds.samples_moved(times, lags[name]) if lags[name] and _reads_samples(self.streams[name])
+                             else None)
+            read[name] = lags[name] if samples[name] is None else _lag_read(lags[name], ds.period, samples[name])
         # A message describes each signal once. A signal that several streams read
         # (messages.streams_of_each_signal) has the note of the stream that the lag moves, because that note names
         # the lag as well. The note gives the largest distance of a window of these streams from its first sample.
         signals, notes = streams_of_each_signal(datasets), OrderedDict()
         for name, reads in signals.items():
             moved = next((stream for stream in reads if lags[stream]), name)
-            period = getattr(datasets[moved], 'period', None)
-            if period:
+            if moved in periods:
                 distance = max(getattr(datasets[stream], 'start_distance', None) or 0.0 for stream in reads)
-                notes[name] = _samples_note(self.streams[moved], self.window, self.step, period, distance=distance,
-                                            fit=common_period(periods), lag_samples=samples[moved])
+                notes[name] = _samples_note(self.streams[moved], self.window, self.step, periods[moved],
+                                            distance=distance, fit=common_period(periods.values()),
+                                            lag_samples=samples[moved])
             elif self.streams[name].processor == 'spike' and self.streams[name].params.get('bin_size'):
                 notes[name] = _bins_note(self.window, self.streams[name].params['bin_size'])
-        if not self.over_time:
+        # A plan of rows that were chosen before leaves these messages to the plan that chose them.
+        if not self.over_time and self._times is None:
             _say_samples(notes)
         # Where each neuron fired, for the pairs of channels. A signal that keeps its silent windows drops none.
         fired = OrderedDict((name, Fired.of(ds)) for name, ds in datasets.items()
@@ -1140,13 +1142,12 @@ def _samples_note(stream: Stream, window: float, step: float, period: float, ste
     ``step_samples`` samples. On the grid route the step stays a duration. A continuous stream then reads the samples
     nearest to each start, up to ``distance`` away from it, and ``fit`` is the smallest step that is a whole number
     of samples of every stream. A distance within a hundredth of a sample counts as none (:func:`whole_number`), so
-    the text leaves it out. A stream that is read by its samples reads its lag at the sample that a start at that time
-    reads, ``lag_samples`` of its samples (:func:`nearest_index`). The text names each setting with the value that the
-    caller wrote."""
-    lag = float(stream.lag or 0.0)
+    the text leaves it out. The lag of a stream that is read by its samples moves each of its windows by
+    ``lag_samples`` samples. With None it moves them by different numbers, so it stays a duration. The text names each
+    setting with the value that the caller wrote."""
+    lag = float(stream.lag or 0.0) if _reads_samples(stream) else 0.0
     in_window, in_step, in_lag = window / period, step / period, lag / period
-    odd_window, odd_step = whole_number(in_window) is None, whole_number(in_step) is None
-    odd_lag = lag_samples is not None and whole_number(in_lag) is None
+    odd_window, odd_step, odd_lag = (whole_number(size) is None for size in (in_window, in_step, in_lag))
     if not (odd_window or odd_step or odd_lag):
         return None
     written = []
@@ -1161,18 +1162,20 @@ def _samples_note(stream: Stream, window: float, step: float, period: float, ste
     settings = listed_as([setting for setting, _ in written])
     sizes = listed_as([f'{size:g}' for _, size in written])
     tail = ""
+    away = ("" if distance is None or whole_number(distance / period) == 0 else
+            f" A window starts up to {distance:g} away from the first sample that it reads.")
     if odd_window or odd_step:
         takes = samples_in(window, period)
         tail += f" Each window takes {takes} {'sample' if takes == 1 else 'samples'}."
         if step_samples is not None:
             tail += f" The windows step by {step_samples} {'sample' if step_samples == 1 else 'samples'}."
         else:
-            tail += f" The windows start {step:g} apart in time."
-            if distance is not None and whole_number(distance / period) != 0:
-                tail += f" A window starts up to {distance:g} away from the first sample that it reads."
+            tail += f" The windows start {step:g} apart in time.{away}"
             if fit is not None:
                 tail += f" A step that is a multiple of {fit:g} is a whole number of samples of every signal."
-    if odd_lag:
+    if odd_lag and lag_samples is None:
+        tail += f" The lag moves these windows by {lag:g} in time.{'' if odd_window or odd_step else away}"
+    elif odd_lag:
         unit = 'sample' if abs(lag_samples) == 1 else 'samples'
         tail += f" The call uses a lag of {lag_samples} {unit}"
         tail += f" ({_lag_read(lag, period, lag_samples):g})." if period != 1 else "."

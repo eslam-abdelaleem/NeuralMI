@@ -151,6 +151,12 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         first, last = self._starts_up_to(len(self.timestamps) - 1)
         return first, last - (samples_in(window_size, self.period) - 1) * self.period
 
+    def samples_moved(self, starts, lag: float) -> Optional[int]:
+        """A window that is shorter than a period has a label only near its start, so a lag moves it in time."""
+        if shorter_than_a_period(self.window_manager.window_size, self.period):
+            return None
+        return super().samples_moved(starts, lag)
+
     def move_data_to_windows(self):
         """The windows of the stream, encoded by ``encoding`` (:func:`encode_categories`): one-hot vectors
         or shares of shape ``(n_windows, n_channels, n_categories)``, or the number of the labels of each

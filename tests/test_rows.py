@@ -361,6 +361,20 @@ class TestLags:
         assert r.dataframe['estimate_mean'].idxmax() == 1 and r.dataframe['estimate_mean'][1] > 3
         assert [lags['y'] for lags in r.repeats['row_lags']] == [0.1, 0.2, 0.3]
 
+    @pytest.mark.parametrize('y, window, lag, read, words', [
+        (nmi.Continuous(ramp(300), timestamps=np.arange(300) / 10), 0.2, 0.25, 0.2, 'uses a lag of 2 samples (0.2)'),
+        (nmi.Continuous(ramp(750), sample_rate=25.0), 0.1, 0.25, 0.25, 'moves these windows by 0.25 in time'),
+        (nmi.Categorical(np.arange(30) % 3, timestamps=np.arange(30.0)), 0.1, 0.3, 0.3,
+         'moves these windows by 0.3 in time'),
+        (nmi.Categorical(np.arange(300) % 3, timestamps=np.arange(300) / 10, reading_method='timestamps'), 0.25, 0.25,
+         0.25, '')], ids=['one rate', 'two rates', 'slow labels', 'labels at their time stamps'])
+    def test_the_recorded_lag_is_the_lag_that_the_rows_read(self, y, window, lag, read, words):
+        """X has a sample every 0.1 s and a pause, so the windows lie on one grid in time."""
+        t = np.r_[np.arange(100), np.arange(103, 300)] / 10
+        r, texts = with_warnings(nmi.mi, nmi.Continuous(ramp(297), timestamps=t), y, window_size=window, lag=lag, **KSG)
+        said = ' '.join(text for text in texts if text.startswith('In samples of the signal `y`'))
+        assert r.repeats['row_lags'][0]['y'] == read and words in said and bool(said) == bool(words)
+
     def test_every_lag_reads_as_many_rows_when_the_caller_asks_for_it(self):
         x, y = np.random.default_rng(0).standard_normal((2, 300, 1))
         call = dict(lag=[0, 50], window_size=2, **KSG)
