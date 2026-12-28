@@ -94,7 +94,7 @@ MODEL_LABELS = '_model_labels'
 def with_model_labels(params: Dict[str, Any], **labels) -> Dict[str, Any]:
     """A copy of `params` with `labels` added to the labels of its network. The labels tell the network apart from
     the other networks of its call. They name the file of a saved network and a network that fails to train
-    (analysis.task)."""
+    (analysis.task). The messages of a rigorous fit name them as well (analysis.ladder.fit_ladders)."""
     out = dict(params)
     out[MODEL_LABELS] = {**(params.get(MODEL_LABELS) or {}), **labels}
     return out

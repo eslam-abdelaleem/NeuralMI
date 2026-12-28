@@ -65,7 +65,7 @@ Every call returns a `Results` object with the same fields in every analysis.
 | `repeats` | one row per repeat of the analysis |
 | `details` | structured diagnostics, keyed by `config_id` |
 | `settings` | the full configuration the call ran with, defaults included, and `function`, the function that the call called |
-| `view` | how the result draws and summarises itself: the names of its figure, its summary and its overlay, its quantity and the terms that its figure shows, and its axis |
+| `view` | how the result draws and summarises itself: the names of its figure, its summary and its overlay, its quantity and the terms that it shows beside the quantity, and its axis |
 
 `settings['signals']` records each signal of the call under the argument that took it, such as `x`, `y`, `given`, `source` or `target`. Its entry `'record'` names the class of the record of the signal, as in `'Spikes'`, and is `None` for a plain array. Every other key of the entry is an argument of that class with the value that the call read, defaults included, as in `settings['signals']['x']['bin_size']`. The window of the call is recorded once, as the argument of the call: `settings['window_size']`, `settings['step_size']` or `settings['step_fraction']`.
 

@@ -161,10 +161,12 @@ def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
         if (trained and kind == 'spike' and not 1.0 / warn_scale_factor_above <= scale <= warn_scale_factor_above
                 and not (encoder_scales or {}).get(name, False)):
             side = stream.params or {}
-            if side.get('bin_size') is not None:
-                held_in = ("They hold spike counts per bin. nmi.Spikes(convert_counts_to_rates=True) divides them by "
-                           "the bin width to give rates, and nmi.Spikes(convert_counts_to_rates=False) keeps the "
-                           "counts.")
+            if side.get('bin_size') is not None and side.get('convert_counts_to_rates'):
+                held_in = ("They hold spike rates, the counts of each bin divided by the bin width. "
+                           "nmi.Spikes(convert_counts_to_rates=False) keeps the counts.")
+            elif side.get('bin_size') is not None:
+                held_in = ("They hold spike counts per bin. nmi.Spikes(convert_counts_to_rates=True) gives rates, "
+                           "the counts of each bin divided by the bin width.")
             else:
                 held_in = "They hold spike times within each window, in the time unit of the signal."
             warnings.warn(

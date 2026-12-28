@@ -62,11 +62,17 @@ def pair_plan(x: Stream, y: Stream, params: Dict[str, Any]) -> RowPlan:
     return stream_plan(OrderedDict(x=x, y=y), params)
 
 
+def _offset_parameters(parameters: Dict[str, Any]) -> Dict[str, Any]:
+    """The parameters of a quantity that set the offsets of its rows: its windows, or its spec. ``stride`` thins the
+    rows and ``both_directions`` adds the reverse direction, and neither moves an offset."""
+    return {name: value for name, value in parameters.items() if name not in ('stride', 'both_directions')}
+
+
 def offsets_of(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = False) -> Dict[str, Any]:
     """The offsets of ``kind`` at the windows of ``parameters``, as a spec for
     :func:`neural_mi.data.offsets.plan_by_offsets`. A kind whose offsets take a conditioning stream (transfer
     entropy) conditions on W when ``with_w`` says that the call gives one."""
-    windows = {name: value for name, value in parameters.items() if name not in ('stride', 'both_directions')}
+    windows = _offset_parameters(parameters)
     if 'conditioned_on_w' in inspect.signature(kind.offsets).parameters:
         windows['conditioned_on_w'] = with_w
     return kind.offsets(**windows)
@@ -91,6 +97,24 @@ def lagged_spec(spec: Dict[str, Any], lags: Optional[Dict[str, float]]) -> Dict[
             for group, entries in spec.items()}
 
 
+def _what_set_the_offsets(parameters: Dict[str, Any], lags: Optional[Dict[str, float]], unlagged: Dict[str, Any],
+                          n_steps: int) -> Tuple[str, str]:
+    """For the refusal of offsets that leave no row in series of ``n_steps`` steps: the settings of the call that set
+    the offsets, and what gives rows. ``unlagged`` is the spec of the offsets before the lag moves them. A spec is
+    named without its value, because the value can be long."""
+    named = ['spec=...' if name == 'spec' else f"{name}={value}"
+             for name, value in _offset_parameters(parameters).items() if value is not None]
+    closer = 'Offsets closer to each other' if 'spec' in parameters else 'Shorter windows'
+    if not lags:
+        return listed_as(named), f"{closer} or a longer recording give rows."
+    # Every stream but X has the lag of the call.
+    named.append(f"lag={next(iter(lags.values())):g}")
+    offsets = [offset for entries in unlagged.values() for _, offset in entries or ()]
+    if max(offsets) - min(offsets) < n_steps:
+        return listed_as(named), "A lag closer to 0 or a longer recording gives rows."
+    return listed_as(named), f"{closer} and a lag closer to 0, or a longer recording, give rows."
+
+
 def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[str, Any], params: Dict[str, Any],
                  kinds: Optional[Dict[str, str]] = None, missing=None,
                  reach: int = 0, lags: Optional[Dict[str, float]] = None) -> Tuple[RowPlan, Dict[str, Any]]:
@@ -110,10 +134,11 @@ def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[st
     stride = int(parameters.get('stride') or 1)
     params = dict(params)
     shift = bool(params.get('use_random_window_offset'))
-    spec = lagged_spec(offsets_of(kind, parameters, 'w' in series), lags)
-    windows = [f"{name}={value}" for name, value in parameters.items() if name.endswith('window') and value is not None]
+    unlagged = offsets_of(kind, parameters, 'w' in series)
+    spec = lagged_spec(unlagged, lags)
+    set_by, remedy = _what_set_the_offsets(parameters, lags, unlagged, len(next(iter(series.values()))))
     plan = plan_by_offsets(series, spec, stride, shift, kinds, missing=missing, reach=reach,
-                           set_by=listed_as(windows) if windows else None)
+                           set_by=set_by, remedy=remedy)
     record_rows(params, spec_geometry(spec, stride, reach))
     if stride > 1 and shift:
         params[PHASES_KEY] = stride
@@ -362,7 +387,7 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
     trainings = {cid: [] for cid in range(len(configs))}
     for part, read, found in zip(parts, by_part, tables):
         fits = [fit_ladders(ladders, direction_tables, settings, part.params,
-                            direction=' (the reverse direction)' if at else '', axis=part.axis)
+                            direction=' (the reverse direction)' if at else '')
                 for at, ((_, _, ladders), direction_tables) in enumerate(zip(read, found))]
         for i, fit in enumerate(fits[0]):
             cid, rid = find(fit), fit.get('repeat_id', 0)

@@ -184,12 +184,13 @@ def view_of(analysis: str, kind: Optional[QuantityKind] = None, rigorous: Option
     the result as ``Results.view``.
 
     The view names the figure of one configuration, the summary and the overlay (``Analysis``). It gives the name,
-    the symbol and the title of the quantity, the keys and labels of the terms that the figure and the summary
-    show beside it, the keys of the axis and the flags of the figure. ``kind`` is the quantity that the call
-    estimated (plain MI when it is None). An estimate of a quantity of several terms shows its terms, or its two
-    directions, in place of a training curve (``QuantityKind.figure`` and ``QuantityKind.summary``). A call with
-    ``rigorous`` extrapolates every value. The figure of a single estimate is then its ladder. A result needs
-    nothing else to draw and summarise itself, so a result loaded from a file draws without this registry.
+    the symbol and the title of the quantity, the keys and labels of the terms that the summary and the figure of the
+    components show beside it, those of the reverse direction of a quantity that has one, the keys of the axis and
+    the flags of the figure. ``kind`` is the quantity that the call estimated (plain MI when it is None). An estimate
+    of a quantity of several terms shows its terms, or its two directions, in place of a training curve
+    (``QuantityKind.figure`` and ``QuantityKind.summary``). A call with ``rigorous`` extrapolates every value. The
+    figure of a single estimate is then its ladder. A result needs nothing else to draw and summarise itself, so a
+    result loaded from a file draws without this registry.
     """
     spec = ANALYSES[analysis]
     kind = kind or QUANTITIES['mi']
@@ -206,6 +207,7 @@ def view_of(analysis: str, kind: Optional[QuantityKind] = None, rigorous: Option
         'overlay': 'extrapolations' if extrapolates and overlay == 'training' else overlay,
         'quantity': {'name': kind.name, 'symbol': kind.symbol, 'title': kind.title},
         'terms': [[key, label] for key, label in kind.components],
+        'reverse_terms': [[key, label] for key, label in (QUANTITIES[kind.reverse].components if kind.reverse else ())],
         'axis': axis,
         'extrapolates': extrapolates,
         'own_figure': spec.own_figure,

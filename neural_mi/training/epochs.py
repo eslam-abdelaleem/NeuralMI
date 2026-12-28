@@ -175,6 +175,17 @@ def _values_read(values: Optional[Tuple[float, float, float]], units: str) -> st
             f"{held:.4f} {units}. Only the held-out value is measured on rows that the network did not train on.")
 
 
+def _few_held_out_note(held_out: Optional[int], log_n_ceiling: bool) -> str:
+    """The last sentences of a message about the held-out curve when the curve scores fewer held-out rows than one
+    training batch, ``held_out`` of them (``split.too_few_held_out``). It is empty when ``held_out`` is None. For an
+    estimator with ``log_n_ceiling`` it also names the ceiling that so few rows give."""
+    if held_out is None:
+        return ""
+    ceiling = f" and its ceiling of log({held_out}) low" if log_n_ceiling else ""
+    return (f" The curve scores only {held_out} held-out rows, fewer than one training batch, so its noise is "
+            f"large{ceiling}. More data, or a lower Split(train_fraction=...), gives it more.")
+
+
 def warn_about_curve(diagnosis: str, plateau_start: int, reach: Optional[int], max_epochs: int,
                      units: str = default_of('units'), held_out: Optional[int] = None,
                      values: Optional[Tuple[float, float, float]] = None,
@@ -197,9 +208,7 @@ def warn_about_curve(diagnosis: str, plateau_start: int, reach: Optional[int], m
     training ran to ``max_epochs``. More
     epochs are suggested only then, since a run that stopped earlier had stopped improving. Each message names
     the settings that determined its diagnosis."""
-    ceiling = f" and its ceiling of log({held_out}) low" if log_n_ceiling else ""
-    note = (f" The curve scores only {held_out} held-out rows, fewer than one training batch, so its noise is "
-            f"large{ceiling}. More data, or a lower Split(train_fraction=...), gives it more." if held_out else "")
+    note = _few_held_out_note(held_out, log_n_ceiling)
     if diagnosis == 'not_resolved':
         remedy = ("More data, more epochs or another network may resolve it." if ran_to_limit else
                   f"More data or another network may resolve it. Training stopped before max_epochs={max_epochs} "
@@ -407,6 +416,8 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
     train_ceiling = (np.log(rows.train_block_size) * scale
                      if rows.train_block_size >= 2 else None)
     test_ceiling_fraction = (r.test_mi * scale / test_ceiling) if test_ceiling else None
+    # The number of held-out rows for the messages about the held-out curve, or None when the rows fill a batch.
+    few_held_out = test_eval_rows if too_few_held_out(test_eval_rows or 0, rows.batch_size) else None
 
     # Does peak-epoch selection distinguish epochs at all? When the smoothed test trace rides near its ceiling for
     # most of training, the argmax is close to a coin flip over flat noise, and the reported best_epoch is
@@ -427,7 +438,8 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
                     f"the curve near its ceiling, the epoch that Evaluation(epoch_selection_method=...) chooses is "
                     f"close to arbitrary. Raise Evaluation(max_eval_rows=...), or set Evaluation(peak_fraction=...) "
                     f"below 1 to take "
-                    f"the value at an earlier epoch, before the curve reaches its ceiling.",
+                    f"the value at an earlier epoch, before the curve reaches its ceiling."
+                    f"{_few_held_out_note(few_held_out, log_n_ceiling)}",
                     UserWarning, stacklevel=user_stacklevel()
                 )
 
@@ -464,7 +476,7 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
             f"The training MI is reported as 0 {units}. The raw training MI was "
             f"{train_mi_raw * scale:.4f} {units} and most likely reflects overfitting. "
             f"{'Raise Training(max_epochs=...), lower' if ran_to_limit else 'Lower'} Training(learning_rate=...) "
-            f"or inspect the data.",
+            f"or inspect the data.{_few_held_out_note(few_held_out, log_n_ceiling)}",
             UserWarning,
             stacklevel=user_stacklevel(),
         )
@@ -509,7 +521,7 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
     # never rose above zero has had its own message.
     if not (diagnosis == 'not_resolved' and all_negative):
         warn_about_curve(diagnosis, r.plateau_start, r.reach, r.max_epochs, units,
-                         held_out=test_eval_rows if too_few_held_out(test_eval_rows or 0, rows.batch_size) else None,
+                         held_out=few_held_out,
                          values=(final_train_mi * scale, train_mi_raw * scale, held_at_read * scale),
                          band=(r.band[0], r.band[1], band[0] * scale, band[1] * scale),
                          resolved_above_noise=resolved_above_noise, above_zero_se=above_zero_se, still_rising_noise=still_rising_noise,

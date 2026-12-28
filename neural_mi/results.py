@@ -164,6 +164,11 @@ def _summary_matrix(result: 'Results', units: str, n_cfg: int) -> List[str]:
     return lines
 
 
+def _term_lines(row: pd.Series, terms, units: str) -> List[str]:
+    """The summary lines of the terms ``(key, label)`` of a quantity that the row ``row`` of the dataframe holds."""
+    return [f"  {label:<12}: {row[f'{key}_mean']:.4f} {units}" for key, label in terms if f'{key}_mean' in row.index]
+
+
 def _summary_directions(result: 'Results', units: str, n_cfg: int) -> List[str]:
     """Transfer entropy from the target to the source and the directionality index of a result of one row that
     estimated both directions."""
@@ -172,6 +177,7 @@ def _summary_directions(result: 'Results', units: str, n_cfg: int) -> List[str]:
         return []
     row = df.iloc[0]
     lines = [f"  TE(target→source): {row['estimate_reverse_mean']:.4f} {units}"]
+    lines += _term_lines(row, result.view.get('reverse_terms') or (), units)
     if 'directionality_index_mean' in df.columns:
         lines.append(f"  Directionality index : {row['directionality_index_mean']:.4f}"
                      f"  (+1 = source→target, -1 = target→source, 0 = symmetric)")
@@ -217,8 +223,9 @@ class Results:
     view : dict
         How the result draws and summarises itself: the names of its figure,
         its summary and its overlay, its quantity's name, symbol and title, the
-        keys and labels of the terms that its figure and summary show, the keys
-        of its axis and the flags of its figure. The call writes it, so a
+        keys and labels of the terms that its summary and the figure of the
+        components show, those of the reverse direction of a transfer entropy,
+        the keys of its axis and the flags of its figure. The call writes it, so a
         result loaded from a file draws and summarises itself without the
         modules that computed it. A configuration of a list that estimated
         another quantity keeps its own view in ``details[config_id]['view']``,
@@ -537,9 +544,8 @@ class Results:
             label = (self.view.get('quantity') or {}).get('symbol') or 'MI estimate'
             print(f"  {label:<12}: {self.estimate:.4f} {units}{spread}"
                   if self.estimate is not None else f"  {label:<12}: (none)")
-            for col, label in self.view.get('terms') or ():
-                if f'{col}_mean' in df.columns:
-                    print(f"  {label:<12}: {row[f'{col}_mean']:.4f} {units}")
+            for line in _term_lines(row, self.view.get('terms') or (), units):
+                print(line)
             if 'error_amplification' in df.columns and not pd.isna(row['error_amplification']):
                 print(f"  Amplification factor : {row['error_amplification']:.1f}x")
             if self._is_rigorous() and self.repeats is not None and len(self.repeats) == 1:

@@ -3292,3 +3292,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-129 Time stamps as large as Unix time give the rows of the same recording from 0 s
 - [x] F-130 The ends of a stretch and of a recording follow the rules of the page
 - [x] F-131 `equalize_rows=True` gives every pair and both directions one number of rows without a list
+- [x] F-132 Five messages and summaries say what the pages promise

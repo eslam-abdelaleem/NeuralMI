@@ -74,6 +74,16 @@ class TestWhatAResultSays:
         values = r.dataframe['estimate_mean']
         assert f'range {values.min():.4f} to {values.max():.4f} bits' in capsys.readouterr().out
 
+    def test_the_summary_of_a_transfer_entropy_has_its_terms(self, capsys):
+        r = quietly(nmi.transfer_entropy, source=X, target=Y, history_window=1, both_directions=True, **GAUSSIAN)
+        r.summary()
+        text = capsys.readouterr().out
+        for label, column in (('I(xy_past;y_future)', 'mi_both_pasts_target_future'),
+                              ('I(y_past;y_future)', 'mi_target_past_target_future'),
+                              ('I(yx_past;x_future)', 'mi_both_pasts_source_future'),
+                              ('I(x_past;x_future)', 'mi_source_past_source_future')):
+            assert f'{label}: {r.dataframe[column + "_mean"][0]:.4f} bits' in text
+
     def test_the_settings_of_the_call_and_the_defaults(self):
         settings = nmi.mi(X, Y, estimator=nmi.Estimator('ksg', n_neighbors=7), seed=3, show_progress=False).settings
         assert settings['n_neighbors'] == 7 and settings['seed'] == 3 and settings['units'] == 'bits'

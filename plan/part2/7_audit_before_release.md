@@ -4077,3 +4077,45 @@ R293. *`row_lags` is 0 for a lag whose rows `equalize_rows=True` cut.*
 R294. *A permutation trial spreads the spikes of a cut recording over its whole `duration`.* The null then has fewer spikes in the windows than the observed estimate.
 
 R295. *`equalize_rows=True` counts a `stride` twice in a grid over `use_random_window_offset`.*
+
+### F-132 Five messages and summaries say what the pages promise
+
+**Why.** Four testers read a message or a summary that names the wrong cause or leaves out what a page says about it. The numbers of the results were right in each case.
+
+**Rule.**
+- The docstring of `plan_by_offsets`: "``set_by`` names the settings that set the offsets".
+- `reference/MESSAGES.md`: "Every message of a fit begins with the configuration and repeat that the fit is about."
+- `reference/MESSAGES.md` on the scale of spike rows: "Binned counts divided by the bin width (`convert_counts_to_rates`) are rates in the hundreds or thousands at fine bins."
+- `reference/USING.md` on `summary()`: "For a difference quantity it also prints the components".
+- `reference/USING.md` on a small held-out set: "The data check that runs before training says so, as does every message about the held-out curve."
+
+**Change.**
+1. `estimate._what_set_the_offsets` collects the settings that set the offsets of a quantity: its windows, `half_window_x`, a spec and the lag. It also chooses the advice, so that a call whose lag is the cause is told to take a lag closer to 0.
+2. `ladder.fit_ladders` reads the values of a part of the call from the labels that name a saved network (`MODEL_LABELS`). The labels have the lag, the window and the pair.
+3. The warning on the scale of binned spikes reads `convert_counts_to_rates`.
+4. Transfer entropy and its reverse direction show their terms (`QuantityKind.shows_terms`). `Results.view` has the terms of the reverse direction under `reverse_terms`. The figure of the two directions is the same as before.
+5. `epochs._few_held_out_note` writes the sentence about few held-out rows for each message about the held-out curve.
+
+**Tests.** Four new tests in `tests/test_messages.py`, `tests/test_quantities.py`, `tests/test_results.py` and `tests/test_rigorous.py`. Their six cases fail on the code before the step.
+
+**Pages.** `reference/MESSAGES.md` on the two warnings about the held-out curve and `reference/USING.md` on `view`.
+
+**Numbers.** None changes.
+
+**Done when.** The calls of the testers give the texts that the pages promise.
+
+**As executed.** A coding agent wrote the step, and the main session reviewed it. The agent recorded 17 rigorous calls and 7 calls of a transfer entropy before and after the step. Their numbers are identical.
+
+### The findings of the step F-132
+
+The library had these faults before the step.
+
+R296. *The refusal of a too large `half_window_x` names `history_window`.* `mi_rate(x, y, history_window=2, half_window_x=1000)` says "The offsets that history_window=2 set span -1000 to 1000 steps".
+
+R297. *A message of a rigorous fit does not say which lag or which window it is about.* It begins with "Fit for this call" although the call has a list.
+
+R298. *The warning about the scale of spike rates says that the rows hold counts.* It advises `convert_counts_to_rates=True`, the setting that is already on.
+
+R299. *`summary()` of a transfer entropy prints no terms.*
+
+R300. *Two warnings about the held-out curve do not say that few rows score it.*

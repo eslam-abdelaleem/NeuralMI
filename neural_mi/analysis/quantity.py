@@ -70,14 +70,14 @@ class QuantityKind:
     ``label`` names the quantity in messages, ``symbol`` in figures and summaries, and ``title`` is the title
     of its figure. ``terms`` are the terms whose signed sum is the quantity, and ``joint`` is the key of the
     term that contains every variable. ``signed`` says that the quantity can be negative. ``shows_terms`` says
-    that its figure and its summary show the terms beside the quantity (``components``). ``parameters`` gives
-    each parameter of the quantity with its type, its bounds and its default. ``offsets`` builds the offsets of
-    the rows of a quantity at chosen times from its parameters. ``reverse`` names the kind that measures the
-    other direction. ``figure`` and ``summary`` name the figure and the summary of an estimate of the quantity
-    when it trains several terms (``Results.view``). ``signals`` gives the names under which the function of the
-    quantity takes the streams X, Y and W, so that a message uses the words of the call. ``reports_n_rows`` says
-    that a result without the rigorous correction gives the rows that every term trains on
-    (``details[config_id]['n_rows']``).
+    that its summary shows the terms beside the quantity (``components``). Its figure shows them too when
+    ``figure`` is 'components'. ``parameters`` gives each parameter of the quantity with its type, its bounds and
+    its default. ``offsets`` builds the offsets of the rows of a quantity at chosen times from its parameters.
+    ``reverse`` names the kind that measures the other direction. ``figure`` and ``summary`` name the figure and
+    the summary of an estimate of the quantity when it trains several terms (``Results.view``). ``signals`` gives
+    the names under which the function of the quantity takes the streams X, Y and W, so that a message uses the
+    words of the call. ``reports_n_rows`` says that a result without the rigorous correction gives the rows that
+    every term trains on (``details[config_id]['n_rows']``).
     """
     name: str
     label: str
@@ -295,12 +295,12 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
                  parameters={'history_window': _window(1), 'future_window': _window(1, 1), **_STRIDE,
                              'both_directions': {'type': bool, 'default': False}},
                  offsets=te_spec, reverse='transfer_entropy_reverse', figure='directions', summary='directions',
-                 signals=_DIRECTED, reports_n_rows=True),
+                 signals=_DIRECTED, reports_n_rows=True, shows_terms=True),
     # The other direction of transfer entropy, from Y to X, on the offsets with the roles of X and Y swapped.
     QuantityKind('transfer_entropy_reverse', 'TE(target→source)',
                  (Term('mi_both_pasts_source_future', 1, ('x', 'w'), label='yx_past;x_future'),
                   Term('mi_source_past_source_future', -1, ('w',), label='x_past;x_future')),
-                 symbol='TE(target→source)', joint='mi_both_pasts_source_future', signals=_DIRECTED,
+                 symbol='TE(target→source)', joint='mi_both_pasts_source_future', signals=_DIRECTED, shows_terms=True,
                  offsets=lambda history_window, future_window=1, conditioned_on_w=False: te_spec(
                      history_window, future_window, source='y', target='x', conditioned_on_w=conditioned_on_w),
                  reverse='transfer_entropy'),

@@ -103,6 +103,17 @@ class TestInACall:
                     **{**FAST, 'training': nmi.Training(max_epochs=15, batch_size=64)})
         assert len(r.details[0]['trainings']) == 3
 
+    @pytest.mark.parametrize('grid, start', [
+        ({'lag': [1, 2]}, "Fit for {'lag': 1}: "),
+        ({'sweep_grid': {'window_size': [2, 3]}, 'n_repeats': 2}, "Fit for {'window_size': 2, 'repeat_id': 0}: ")],
+        ids=['lags', 'windows and repeats'])
+    def test_a_message_of_a_fit_names_the_values_of_its_grid(self, grid, start):
+        """The first fit of the call speaks. The library counts the messages of the others."""
+        _, texts = with_warnings(nmi.mi, *noisy_copy(n=600), **grid, **GAUSSIAN,
+                                 rigorous=nmi.Rigorous(n_chunks=[1, 2, 3], min_fit_points=10))
+        fits = [text for text in texts if text.startswith('Fit for') and 'times in this call' not in text]
+        assert fits and all(text.startswith(start) for text in fits)
+
     def test_more_chunks_than_rows_stop(self):
         with pytest.raises((InsufficientDataError, ValueError), match='n_chunks'):
             quietly(nmi.mi, *noisy_copy(n=8), rigorous=nmi.Rigorous(n_chunks=[1, 2, 30]), **GAUSSIAN)

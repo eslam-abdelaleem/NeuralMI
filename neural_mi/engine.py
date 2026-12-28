@@ -207,7 +207,7 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
             n_x = n_channels(call.x_stream().data)
             check_pairs(call.analysis_settings.get('pairs'), (n_x, n_x), cross=False, lagged=False)
         # The values of the part are labels of each network of the part (models.io.with_model_labels). They name a
-        # saved network and a network that fails to train.
+        # saved network, a network that fails to train and a rigorous fit.
         settings[MODEL_LABELS] = {**(settings.get(MODEL_LABELS) or {}), **fixed}
         if 'lag' in fixed:
             # The windows of every stream but X start the lag later than the windows of X, each in the unit of its own

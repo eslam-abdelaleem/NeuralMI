@@ -65,6 +65,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: Five messages and summaries say what the pages promise (F-132)
+
+- The refusal of windows or offsets that leave no row names every setting that set them. `mi_rate(x, y, history_window=2, half_window_x=1000)` on 500 rows had named `history_window=2` alone. A call whose lag is the cause advises a lag closer to 0.
+- Every message of a rigorous fit begins with the values that the fit is about, also with a list of lags or of windows and with pairs of channels. It had begun with "Fit for this call" there.
+- The warning about the scale of binned spikes says "spike rates" under `nmi.Spikes(convert_counts_to_rates=True)`. It had said that the rows hold counts and had advised the setting that was already on.
+- `summary()` of `transfer_entropy` and of `conditional_transfer_entropy` prints the two terms of the difference, as for every other difference quantity. With `both_directions=True` it prints the terms of the reverse direction as well.
+- The warnings "Every held-out MI ... is at most 0" and "The chosen epoch may be unreliable" give the number of the held-out rows when it is below one training batch, as the other messages about the held-out curve do.
+
 ### Fixed: `equalize_rows=True` gives every pair and both directions one number of rows without a list (F-131)
 
 - `equalize_rows=True` cuts the pairs of channels and the two directions of a transfer entropy in every call. It had needed a list of lags or of windows, or a grid over a setting of the rows. A call without one had cut nothing and had said that every configuration reads the same rows. In a recording of four neurons the six pairs keep between 22 and 428 windows. Each of them reads its first 22.

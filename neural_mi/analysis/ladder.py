@@ -24,7 +24,7 @@ from neural_mi.defaults import default_of, setting
 from neural_mi.estimators import has_log_n_ceiling, trains_network
 from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.models.io import with_model_labels
+from neural_mi.models.io import MODEL_LABELS, with_model_labels
 from neural_mi.analysis.task import REFUSAL_KEY, make_task
 from neural_mi.seeds import generator as seed_generator
 from neural_mi.training.split import rows_to_fill_a_batch
@@ -675,18 +675,18 @@ def refuse_valueless(tables: List[pd.DataFrame]) -> None:
 
 
 def fit_ladders(ladders: List[tuple], tables: List[pd.DataFrame], settings: Mapping[str, Any],
-                params: Mapping[str, Any], direction: str = '',
-                axis: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+                params: Mapping[str, Any], direction: str = '') -> List[Dict[str, Any]]:
     """One fit (:func:`fit_ladder`) for each ladder of :func:`ladder_tasks`, with the values of its grid,
     ``chunk_method``, ``n_tasks`` (the number of its rungs) and ``rungs`` (the table that the fit
     read). ``params`` are the settings that the tasks of the ladders were made from. Each fit reads
     ``warn_ceiling_fraction_above`` and the estimator of its configuration from them. The messages of a fit name the
-    values of its grid and of ``axis``, such as its lag. ``direction`` names the reverse direction of transfer
-    entropy."""
+    values that the labels of ``params`` hold (:func:`neural_mi.models.io.with_model_labels`), such as a lag or a
+    pair of channels, and the values of its grid. ``direction`` names the reverse direction of transfer entropy."""
+    labels = params.get(MODEL_LABELS) or {}
     fits = []
     for (values, mode, rungs, place), table in zip(ladders, tables):
         config = merge_grid_values(params, values)
-        fit = fit_ladder(table, settings, _fit_label({**(axis or {}), **values}, direction),
+        fit = fit_ladder(table, settings, _fit_label({**labels, **values}, direction),
                          setting(config, 'warn_ceiling_fraction_above'),
                          has_log_n_ceiling(setting(config, 'estimator')))
         fits.append({**values, CONFIG_KEY: place, **fit, 'chunk_method': mode, 'n_tasks': len(rungs), 'rungs': table})
