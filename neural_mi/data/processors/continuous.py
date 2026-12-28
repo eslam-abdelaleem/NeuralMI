@@ -3,7 +3,7 @@
 the values that an interpolation reads between them."""
 import functools
 import warnings
-from typing import Optional
+from typing import Optional, Tuple
 
 import numpy as np
 import torch
@@ -161,16 +161,13 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         self.created_values = self.filled_values = None
         self.start_distance = 0.0
 
-
-    def window_starts_end(self, window_size: float) -> float:
-        """A window starts no later than half a period after the sample from which the stream still holds a full
-        window of samples. On a regular clock this is one window before the end of the extent. The end is the same
-        with an interpolation, so a call that asks for one builds the windows of the default reading. A window
-        whose last slot then lies after the last sample reaches outside the recording."""
+    def window_starts(self, window_size: float, extent) -> Tuple[float, float]:
+        """A window holds n samples, so its first sample is one of those from which the stream still holds a full
+        window. The bounds are the same with an interpolation, so a call that asks for one builds the windows of the
+        default reading. A window with a slot before the first sample or after the last one then reaches outside the
+        recording."""
         n = samples_in(window_size, self.period)
-        if n > len(self.timestamps):
-            return -np.inf
-        return float(self.timestamps[len(self.timestamps) - n]) + 0.5 * self.period
+        return (-np.inf, -np.inf) if n > len(self.timestamps) else self._starts_up_to(len(self.timestamps) - n)
 
     def _float_type(self) -> type:
         """The type of the values of the windows: floats of 32 bits, or the type that keeps every value of the
@@ -200,9 +197,8 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         first_at = np.clip(first, 0, size - 1)
         last_at = np.clip(last, 0, size - 1)
         valid = inside & (self._stretch[last_at] == self._stretch[first_at])
-        reach = 0.5 * self.period + time_tolerance(self.period, starts)
-        self.outside = ~valid & ((starts < self.timestamps[0] - reach) | (last > size - 1)
-                                 | (starts > self.timestamps[-1] + reach))
+        self.outside = ~valid & ((last > size - 1)
+                                 | ~found & ((starts < self.timestamps[0]) | (starts > self.timestamps[-1])))
         self._first_sample = np.clip(first, 0, max(size - n, 0))
         rows = np.clip(self._first_sample[:, None] + np.arange(n)[None, :], 0, size - 1)
         data = np.ascontiguousarray(self.data_orig[rows].transpose(0, 2, 1)).astype(self._float_type())

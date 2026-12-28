@@ -126,6 +126,16 @@ class TestTheFormOfTheData:
                   for start in (0.0, -3.0, 1.7e9)]
         assert values[0] == values[1] == values[2]
 
+    @pytest.mark.parametrize('lag', [0.0, -0.003, 0.0055, 0.024])
+    def test_a_small_error_of_one_time_stamp(self, lag):
+        """Windows on regular clocks are cut by sample number. One uneven time stamp puts them on a grid in time."""
+        t = np.arange(600) / 100.0
+        uneven = t + 1e-4 * (np.arange(600) == 300)
+        even, other = (quietly(nmi.mi, nmi.Continuous(X, timestamps=t), nmi.Continuous(Y, timestamps=stamps), lag=lag,
+                               window_size=0.02, **KSG) for stamps in (t, uneven))
+        assert even.estimate == other.estimate
+        assert even.repeats['train_eval_rows'][0] == other.repeats['train_eval_rows'][0]
+
     def test_spike_times_in_any_order(self):
         x, y = spike_trains(seed=0), spike_trains(seed=1)
         mixed = [np.random.default_rng(0).permutation(train) for train in x]

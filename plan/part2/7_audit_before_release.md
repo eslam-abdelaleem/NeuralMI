@@ -3982,3 +3982,56 @@ Most of the 806 plans have time stamps with errors of about 1e-5 s. A few starts
 The library had this fault before the step.
 
 R288. *The rounding of large time stamps decides which sample a window reads.* Three testers found cases of it: the last recorded value (`'previous'`), a pause of exactly `gap_factor` periods, and the way in which the windows of regular signals are cut.
+
+### F-130 The ends of a stretch and of a recording follow the rules of the page
+
+**Why.** Three testers found windows at an end that the page rules out. The first case is a pause in a recording whose rate drifts. The reader compared a start beyond the last sample of a stretch with the straight line that is fitted to the time stamps of the stretch. On such a recording the line lies many periods away from the time stamps at the ends, so a window that starts in the pause read samples from after it. The second case is a start inside a pause that `gap_factor` lets a window cross. The third case is the end of a recording of labels. Windows ended after the period of the last label. The bounds of the grid in time were also not the bounds of the reader. A signal without an interpolation is read from 0.45 periods before its first sample. The grid in time started at the first sample, so it left out a window that the cut by sample number keeps.
+
+**Rule.** `reference/USING.md` ("One grid for every signal") has five sentences on it. "When the start lies within a twentieth of a period of the middle between two samples, the earlier sample comes first." "It is also dropped when its start lies in a hole or outside the recording." "The edges of a stretch follow the rule of the middle between two samples. A start is read up to 0.55 periods after the last sample of a stretch and from 0.45 periods before its first sample." "A window that would reach beyond the end of a recording is left out." "A categorical window lies within the samples of its signal, from the first sample to the end of the sample period of the last one." W-13 of `4_data_training.md`, **After the review**, has the sentence "The edges of a stretch follow the rule of its inside." The owner agreed to it on 8 Dec 2026. The step F-64 gave the inside of a stretch its rule for time stamps that lie off the clock. It left the ends as they were (item 2 of its change). The sentence of 8 Dec 2026 covers them.
+
+**Change.**
+1. `grid.last_time_of` gives the last time that reads a sample. `grid.nearest_samples` reads it for every sample, also for the last one of a stretch. A sample at an end that is stamped a quarter of a period or more off the clock counts at its time stamp.
+2. Between two samples on the clock the earlier one comes first up to a twentieth of a period after the middle, for a pause of any length. Where one of the two is stamped off the clock, it comes first up to 0.55 of the pause (item 1 of the change of F-64).
+3. `window_starts` of each dataset gives the earliest and the latest start of its windows. It takes the place of `window_starts_end`. A signal that is read by its samples takes the times at which the reader finds a full window. Labels that are slower than the window and labels that are read at their time stamps take the first label and the end of the period of the last one. Spikes keep the bounds of F-118.
+4. `grid.shorter_than_a_period` takes the place of three copies of one comparison.
+
+**Tests.** `test_a_start_between_two_samples_reads_the_nearest_sample`, `test_every_window_ends_inside_the_recording` of the labels, a third case of `test_a_window_starts_near_its_first_sample_when_the_time_stamps_drift` and `test_a_small_error_of_one_time_stamp`. The last one compares the two ways of cutting at four lags. Eight cases fail on the code before the step.
+
+**Pages.** `reference/USING.md` says how a sample at an edge counts, up to where the earlier sample comes first off the clock, and that no slot of a window lies after the last label. `reference/INTERNALS.md` names `window_starts`.
+
+**Numbers.** They change for a recording that drifts and has a pause, for a start inside a pause that a window crosses, for labels at the end of their recording and for one window at an end of the grid in time.
+
+**Done when.** The two ways of cutting give the same rows wherever a plan can take both.
+
+**As executed.** As described. The first script cuts 19,440 plans by sample number and builds each of them again on the grid in time. Before the step 854 of them had other rows there. After it none has. A plan that moves its windows at each epoch can have one row less on the grid in time (996 plans). The grid leaves one step at its end, as `reference/PARAMETERS.md` says. The cut by sample number leaves the largest offset. This offset is one sample shorter than a step.
+
+| Call | Before | After |
+|---|---|---|
+| A camera whose rate falls from 30 to 25 Hz, with a pause of 3 s, windows of 0.2 s: kept windows, and how many of them start in the pause | 635, 7 | 628, 0 |
+| The same with windows of 0.5 s | 253, 3 | 250, 0 |
+| `gap_factor=10.5`, samples at 9 s and 19 s around a pause, a start at 14.4 s: the first sample of the window | 9 s | 19 s |
+| One label in a second up to 99 s, windows of 5.3 s, step 0.1 s: windows, and how many end after 100 s | 942, 4 | 936, 0 |
+| One label in 10 s up to 990 s, windows of 1 s: windows that the call builds, and how many end after 1000 s | 1004, 4 | 1000, 0 |
+
+The second script builds the 39,880 plans of the step F-127. 4,499 of them differ from the plans before the step, each in one of six ways.
+
+| What changed | Plans |
+|---|---|
+| Only the number of the built windows. The windows were dropped before, or they are dropped after the step | 2,954 |
+| One window more at the start, under a lag | 522 |
+| Fewer windows at the end, with labels | 460 |
+| One window more at the end. Its start lies between 0.5 and 0.55 periods after the sample from which a signal has a full window | 161 |
+| Other windows at a pause of a recording that drifts, or at a pause that a window crosses | 162 |
+| Only the text of a refusal or of a warning, because it gives the number of the windows | 260 |
+
+A plan with two changes counts twice. A call with an interpolation builds the windows of the default reading at both ends. It drops a window with a slot before the first sample and counts it. The same plans at 0 s and one day later have the same rows (42 of them differed after F-129). The readers that two testers wrote from the pages alone agree with the library in about 190,000 windows of labels and in 176,460 rows with a lag.
+
+### The findings of the step F-130
+
+The library had these faults before the step.
+
+R289. *A window that starts in a pause of a recording that drifts is kept.* It holds the first samples after the pause (`grid.nearest_samples`). The ends of a stretch were read on the fitted line.
+
+R290. *A start inside a pause that a window crosses reads the farther sample.* The earlier sample came first up to 0.55 of the pause in place of a twentieth of a period after its middle.
+
+R291. *A window of labels ends after the recording of the labels.* `SampledStream.window_starts_end` had half a period of slack. The same function left out the windows from 0.5 to 0.55 periods after the last full window of a continuous signal, and the grid in time started at the first sample of a lagged signal.

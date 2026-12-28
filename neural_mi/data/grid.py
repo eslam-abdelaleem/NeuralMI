@@ -42,6 +42,12 @@ def samples_in(duration: float, period: float) -> int:
     return max(1, math.ceil(ratio))
 
 
+def shorter_than_a_period(window_size: float, period: float) -> bool:
+    """Whether a window is shorter than one ``period`` of a stream. A window within a hundredth of a period of one
+    period counts as one period, as in :func:`samples_in`."""
+    return window_size < (1.0 - WHOLE_TOLERANCE) * period
+
+
 def common_period(periods) -> Optional[float]:
     """The shortest time that is a whole number of every one of ``periods``, among the first thousand multiples of
     the longest period, or None. A whole number is judged as :func:`samples_in` judges it (:func:`whole_number`)."""
@@ -239,7 +245,8 @@ def fitted_clock(stamps: np.ndarray, stretch: np.ndarray, period: float) -> np.n
     return first[stretch] + (mean_t[stretch] + slope[stretch] * dk)
 
 
-# A time between two samples reads the earlier one up to this share of a period after it (nearest_samples).
+# A time between two samples that lie one period apart reads the earlier one up to this share of the period after it
+# (last_time_of).
 EARLIER_UP_TO = 0.55
 # The rest of that period. It is written as a number of its own, because 1 - 0.55 is 0.44999999999999996.
 LATER_BELOW = 0.45
@@ -271,6 +278,23 @@ def _time_of_each_sample(stamps: np.ndarray, clock: np.ndarray, period: float) -
     return np.where(off_the_clock(stamps, clock, period), stamps, clock)
 
 
+def last_time_of(stamps: np.ndarray, clock: np.ndarray, stretch: np.ndarray, period: float, at) -> np.ndarray:
+    """The last time that reads each of the samples ``at`` of a stream (:func:`nearest_samples`). Between two samples of
+    one stretch it lies a twentieth of a period after the middle between their times on the clock of the stretch, also
+    in a pause of several periods that ``gap_factor`` lets a window cross. Where one of the two samples is stamped off
+    the clock (:func:`off_the_clock`), it lies at 0.55 of the pause between their two time stamps. The last sample of a
+    stretch is read up to 0.55 periods after its own time."""
+    at = np.asarray(at)
+    after = np.minimum(at + 1, len(stamps) - 1)
+    follows = (after > at) & (stretch[after] == stretch[at])
+    off = off_the_clock(stamps, clock, period)
+    by_stamp = off[at] | (follows & off[after])
+    here, following = (np.where(by_stamp, stamps[sample], clock[sample]) for sample in (at, after))
+    periods = np.where(by_stamp, 1.0, np.maximum(np.rint((following - here) / period), 1.0))
+    share = 0.5 + (EARLIER_UP_TO - 0.5) / periods
+    return here + np.where(follows, share * (following - here), EARLIER_UP_TO * period)
+
+
 def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch: Optional[np.ndarray] = None,
                     clock: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray]:
     """The sample of a stream that each of ``times`` reads, and whether the time lies on the recording. A
@@ -284,10 +308,10 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretc
     when it is known already, as for a part of a longer stream. A stream half a period off the times therefore keeps
     one alignment, also when its stamps jitter, and the reading of a part of the times does not depend on where
     the part starts. Where one of the two samples is stamped off the clock (:func:`off_the_clock`), the time stamps
-    of both take the place of their times on the clock, with the same share of the pause between them. The ends of a
-    stretch are read on the clock. A time after the last sample of a stretch reads
-    it up to 0.55 periods after it, and a time before the first sample reads it from 0.45 periods before it. A
-    time farther away, in a hole or outside the recording, does not lie on the recording.
+    of both take the place of their times on the clock (:func:`last_time_of`). A time after the last sample of a
+    stretch reads it up to 0.55 periods after it, and a time before the first sample reads it from 0.45 periods
+    before it. An end sample that is stamped off the clock counts at its time stamp there as well. A time farther
+    away, in a hole or outside the recording, does not lie on the recording.
     """
     stamps, times = np.asarray(stamps, dtype=float), np.asarray(times, dtype=float)
     last, tolerance = len(stamps) - 1, time_tolerance(period, times)
@@ -297,14 +321,19 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretc
     left_at, right_at = np.clip(left, 0, last), np.clip(right, 0, last)
     within = (left >= 0) & (right <= last) & (stretch[left_at] == stretch[right_at])
     clock = fitted_clock(stamps, stretch, period) if clock is None else np.asarray(clock, dtype=float)
-    off = off_the_clock(stamps, clock, period)
-    by_stamp = off[left_at] | off[right_at]
-    earlier, later = (np.where(by_stamp, stamps[at], clock[at]) for at in (left_at, right_at))
-    in_earlier_part = times - earlier <= EARLIER_UP_TO * (later - earlier) + tolerance
-    after_left = ~within & (left >= 0) & (times - clock[left_at] <= EARLIER_UP_TO * period + tolerance)
-    before_right = ~within & (right <= last) & (clock[right_at] - times < LATER_BELOW * period - tolerance)
-    on_left = np.where(within, in_earlier_part, after_left)
-    return np.where(on_left, left, right), within | after_left | before_right
+    on_left = (left >= 0) & (times <= last_time_of(stamps, clock, stretch, period, left_at) + tolerance)
+    time_of_right = _time_of_each_sample(stamps, clock, period)[right_at]
+    before_right = (right <= last) & (time_of_right - times < LATER_BELOW * period - tolerance)
+    return np.where(on_left, left, right), within | on_left | before_right
+
+
+def times_that_read(stamps: np.ndarray, clock: np.ndarray, stretch: np.ndarray, period: float,
+                    sample: int) -> Tuple[float, float]:
+    """The earliest and the latest time that reads one of the samples of a stream up to its sample number ``sample``
+    (:func:`nearest_samples`). The earliest time lies less than 0.45 periods before the first sample."""
+    first = float(_time_of_each_sample(stamps, clock, period)[0]) - LATER_BELOW * period
+    last = float(last_time_of(stamps, clock, stretch, period, sample))
+    return first + float(time_tolerance(period, first)), last + float(time_tolerance(period, last))
 
 
 def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch: np.ndarray,
@@ -373,7 +402,7 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
         return none
     stretch = stretches(stamps, period, LABEL_GAP) if stretch is None else np.asarray(stretch)
     clock = fitted_clock(stamps, stretch, period) if clock is None else np.asarray(clock, dtype=float)
-    shorter = window_size < (1.0 - WHOLE_TOLERANCE) * period
+    shorter = shorter_than_a_period(window_size, period)
     time_of = _time_of_each_sample(stamps, clock, period)
 
     def read(times):

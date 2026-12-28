@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: The ends of a stretch and of a recording follow the rules of the page (F-130)
+
+- A window that starts in a pause of the recording is left out, also when the rate of the recording drifts. With a rate that falls from 30 to 25 Hz and a pause of 3 s, 7 of 635 windows had started inside the pause. They held the first samples after it, up to 1.37 s away. The call keeps 628 windows.
+- `gap_factor` can let a window reach across a pause. A start inside such a pause reads the earlier sample up to a twentieth of a period after the middle of the pause, as it does between two samples that follow each other. It had read the earlier sample up to 0.55 of the pause. In a pause of ten periods this is half a period after the middle.
+- A window of labels ends inside the recording of the labels. For one label in a second, windows of 5.3 s and a step of 0.1 s, 4 of 942 windows had ended after the last label period, up to 0.4 s after it. The call builds 936 windows.
+- A lag of less than 0.45 sample periods toward the start of the recording keeps the first window. Signals that are cut on a grid in time had lost it, and signals that are cut by sample number had kept it. The two ways of cutting read the same samples.
+
 ### Fixed: Time stamps as large as Unix time give the rows of the same recording from 0 s (F-129)
 
 - Two float numbers near 1.7e9 lie 2.4e-7 apart. That is more than the tolerance of a millionth of a sample period that the comparison of two times had. The rounding of a time stamp could therefore decide which sample a window reads. Every comparison of two times allows four steps between two float numbers as well. Only the comparison of a spike with the edge of a bin had done so.

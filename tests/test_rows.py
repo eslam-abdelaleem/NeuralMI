@@ -124,15 +124,27 @@ class TestContinuousSignals:
                           nmi.Continuous(ramp(4000), timestamps=t + 0.5 + errors), window_size=1)
         assert len(np.unique(y - x)) == 1
 
-    @pytest.mark.parametrize('interval, farthest', [
-        (0.01 * (1 + 2e-3 * np.linspace(0, 1, 20000)), 0.0057),
-        (0.01 * (1 + np.random.default_rng(0).normal(0, 0.01, 20000)), 0.0081)],
-        ids=['a rate that falls', 'intervals that vary'])
-    def test_a_window_starts_near_its_first_sample_when_the_time_stamps_drift(self, interval, farthest):
+    def test_a_start_between_two_samples_reads_the_nearest_sample(self):
+        """Y has one sample in a second. The sample at 10 s is missing, and a window may reach across the pause. The
+        earlier of the two samples around a start comes first up to a twentieth of a second after the middle."""
+        t = np.delete(np.arange(30.0), 10)
+        _, y, built = rows_of(nmi.Continuous(ramp(4000, 0.01), sample_rate=100.0),
+                              nmi.Continuous(t[:, None], timestamps=t, gap_factor=2.5), window_size=2.0, step_size=0.01)
+        starts = np.round(built.window_times, 2)
+        earlier = np.searchsorted(t, starts, side='right') - 1
+        after_the_middle = np.round(starts - (t[earlier] + t[earlier + 1]) / 2, 6)
+        np.testing.assert_array_equal(y[:, 0, 0], np.where(after_the_middle <= 0.05, t[earlier], t[earlier + 1]))
+        assert starts[0] == 0 and starts[-1] == 28.55
+
+    @pytest.mark.parametrize('t, farthest', [
+        (np.cumsum(0.01 * (1 + 2e-3 * np.linspace(0, 1, 20000))), 0.0057),
+        (np.cumsum(0.01 * (1 + np.random.default_rng(0).normal(0, 0.01, 20000))), 0.0081),
+        (np.r_[np.arange(1800) / 30, 63 + np.arange(900) / 30, 93 + np.arange(900) / 25], 0.022)],
+        ids=['a rate that falls', 'intervals that vary', 'a pause and a rate that falls'])
+    def test_a_window_starts_near_its_first_sample_when_the_time_stamps_drift(self, t, farthest):
         """The value of each sample is its time. The other signal has a regular clock. A window reads the earlier
         sample up to 0.55 of the way to the next one. A time stamp within a quarter of a period of the regular clock
         that fits the time stamps counts at its place on this clock."""
-        t = np.cumsum(interval)
         x, _, built = rows_of(nmi.Continuous(t[:, None], timestamps=t),
                               nmi.Continuous(ramp(20000, 0.01), sample_rate=100.0), window_size=0.05)
         assert np.abs(x[:, 0, 0] - built.window_times).max() < farthest
@@ -256,6 +268,16 @@ class TestLabels:
         present = ~np.isin(times, [8, 9, 10])
         np.testing.assert_array_equal(slots.sum(axis=2), present)
         np.testing.assert_array_equal(slots.argmax(axis=2)[present], (times % 3)[present])
+
+    @pytest.mark.parametrize('reading', ['clock', 'timestamps'])
+    @pytest.mark.parametrize('interval, window_size', [(1.0, 5.3), (10.0, 1.0)], ids=['fast labels', 'slow labels'])
+    def test_every_window_ends_inside_the_recording(self, reading, interval, window_size):
+        """The last label holds for one interval. The other signal goes on after it."""
+        labels = nmi.Categorical(np.arange(50) % 3, timestamps=interval * np.arange(50), reading_method=reading)
+        _, _, built = rows_of(nmi.Continuous(ramp(6000, 0.1), sample_rate=10.0), labels, window_size=window_size,
+                              step_size=0.1)
+        ends = built.plan.rows()['starts'] + window_size
+        assert 50 * interval - 1.1 < ends[-1] < 50 * interval + 1e-6
 
     def test_labels_of_events(self):
         """Events lie on no clock. A window reads every label that is stamped inside it."""

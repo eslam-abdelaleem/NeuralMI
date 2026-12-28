@@ -2,10 +2,11 @@
 """What the processors share: the base class of the datasets that cut windows, and the extent of a stream
 sampled on a regular clock."""
 from abc import ABC, abstractmethod
+from typing import Tuple
 
 import numpy as np
 
-from neural_mi.data.grid import fitted_clock, samples_in, stretches, time_tolerance
+from neural_mi.data.grid import fitted_clock, samples_in, stretches, time_tolerance, times_that_read
 
 
 class TemporalWindowDataset(ABC):
@@ -60,20 +61,22 @@ class TemporalWindowDataset(ABC):
         """Return (t_start, t_end) of the data."""
         pass
 
-    def window_starts_end(self, window_size: float) -> float:
-        """Before what time this stream's windows start. A window lies inside the recording, so it starts no later than
-        one window before the end of the extent. The tolerance of a comparison of two times
-        (:func:`neural_mi.data.grid.time_tolerance`) keeps that last start when the times carry rounding. A stream
-        sampled on a regular clock has half a period of slack in its place (:class:`SampledStream`)."""
-        end = self.get_temporal_extent()[1]
-        return end - window_size + float(time_tolerance(window_size, end))
+    def window_starts(self, window_size: float, extent: Tuple[float, float]) -> Tuple[float, float]:
+        """The earliest and the latest start of a window of this stream. The recording of the stream covers
+        ``extent``, and a window lies inside it. The tolerance of a comparison of two times
+        (:func:`neural_mi.data.grid.time_tolerance`) keeps the first and the last start when the times carry
+        rounding."""
+        begin, end = extent
+        return (begin - float(time_tolerance(window_size, begin)),
+                end - window_size + float(time_tolerance(window_size, end)))
 
 
 class SampledStream:
     """A stream sampled on a regular clock (continuous, categorical): its samples cover a stretch of
-    time, one period each, and a window of it lies within that stretch. The row plan's unfold route
-    (data.shifters.safe_n_windows) cuts the same windows, so every route cuts the same rows from
-    the same samples. A hole inside the stretch drops a window of a continuous stream, and
+    time, one period each. A window starts with the sample that its start reads
+    (:func:`neural_mi.data.grid.nearest_samples`) and ends inside the stretch (``window_starts`` of each dataset). The
+    row plan's unfold route (data.shifters.safe_n_windows) cuts the same windows, so every route cuts the same rows
+    from the same samples. A hole inside the stretch drops a window of a continuous stream, and
     min_coverage_fraction judges it for a categorical stream."""
 
     def _set_clock(self, stream, gap_factor: float) -> None:
@@ -97,7 +100,7 @@ class SampledStream:
         last sample still has it."""
         return self.timestamps[0], self.timestamps[-1] + self.period
 
-    def window_starts_end(self, window_size: float) -> float:
-        """A window starts no later than one window before the end of the extent. Half a period of slack
-        keeps that last start when the times carry rounding."""
-        return self.get_temporal_extent()[1] - window_size + 0.5 * self.period
+    def _starts_up_to(self, sample: int) -> Tuple[float, float]:
+        """The earliest and the latest start of a window whose first sample is one of the samples of the stream up to
+        the number ``sample`` (:func:`neural_mi.data.grid.times_that_read`)."""
+        return times_that_read(self.timestamps, self.clock, self._stretch, self.period, sample)

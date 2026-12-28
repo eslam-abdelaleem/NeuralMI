@@ -61,7 +61,8 @@ from neural_mi.data.arrays import (as_array, float_tensor, placed, plain_numbers
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (EARLIER_UP_TO, ONE_MISSING, WHOLE_TOLERANCE, WindowManager, common_period,
                                  first_sample_from, nearest_index, offsets_inside, one_grid, refuse_mixed_streams,
-                                 rows_line_up, sample_clock, samples_in, stream_period, time_tolerance, whole_number)
+                                 rows_line_up, sample_clock, samples_in, shorter_than_a_period, stream_period,
+                                 time_tolerance, whole_number)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import (ENCODINGS, FAR_AFTER_SLOT, FAR_BEFORE_SLOT, READINGS,
                                                    warn_if_encoding_is_wide)
@@ -594,7 +595,7 @@ class RowPlan:
             if period is None:
                 return 'grid'
             if s.processor == 'categorical' and self.window is not None \
-                    and self.window < (1.0 - WHOLE_TOLERANCE) * period:
+                    and shorter_than_a_period(self.window, period):
                 # A window that is shorter than one period of its labels holds a label only near its start
                 # (grid.slotted_samples, with the hundredth of a period of samples_in). Only the grid in time reads
                 # that rule, so such a stream never takes the unfold route.
@@ -844,14 +845,16 @@ class RowPlan:
                     f"{_at_lag(lags)}, from {shared:.6g} to {end:.6g}. The first {one} starts at a sample of this "
                     f"signal, so the call has no {one}."
                 )
-            # Every window lies within each stream's bound (processors.base.SampledStream),
-            # with one step left at the end for the shifts.
-            starts_end = float(min(ds.window_starts_end(self.window) - lags[name] for name, ds in datasets.items()))
+            # Every window starts within the bounds of each stream (window_starts of the processors), with one step
+            # left at the end for the shifts.
+            bounds = OrderedDict((name, ds.window_starts(self.window, extents[name])) for name, ds in datasets.items())
+            starts_from = float(max(earliest - lags[name] for name, (earliest, _) in bounds.items()))
+            starts_end = float(min(last - lags[name] for name, (_, last) in bounds.items()))
             # Each start is origin + i * step, rounded once. np.arange(origin, ..., step) adds a step that is
             # rounded at the origin, so its starts drift: by 4.2e-8 s per window of 0.006 s at 1.7e9 s.
             if not np.isfinite(starts_end):
                 raise InsufficientDataError(_longer_than_a_stream(datasets, self.streams, self.window, self.step, lags))
-            first = max(0, int(np.ceil((lower - float(time_tolerance(self.window, lower)) - origin) / self.step)))
+            first = max(0, int(np.ceil((starts_from - origin) / self.step)))
 
             def windows_in(shift: bool) -> int:
                 """How many windows the grid has, with one step left at its end for a ``shift``."""
@@ -1813,7 +1816,7 @@ def _read_by_a_window(stream: Stream, window: float, period: float, end: float) 
         edge = float(time_tolerance(window, end))
         return edge, window - edge, np.inf
     covers = samples_in(window, period) * period
-    if stream.processor == 'categorical' and window < (1.0 - WHOLE_TOLERANCE) * period:
+    if stream.processor == 'categorical' and shorter_than_a_period(window, period):
         covers = period = window
     early = EARLIER_UP_TO * period + float(time_tolerance(period, end))
     return early, covers - early, np.inf

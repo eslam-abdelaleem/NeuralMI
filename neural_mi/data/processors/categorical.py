@@ -7,8 +7,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from neural_mi.data.grid import (LABEL_GAP, sample_clock, samples_in, slotted_samples, stamped_samples,
-                                 whole_at_least)
+from neural_mi.data.grid import (LABEL_GAP, sample_clock, samples_in, shorter_than_a_period, slotted_samples,
+                                 stamped_samples, whole_at_least)
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import logger, user_stacklevel
 
@@ -140,6 +140,16 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
     def width(self) -> Dict[str, Any]:
         """What fixes the width of the rows of this stream (:func:`number_labels`)."""
         return self._width
+
+    def window_starts(self, window_size: float, extent: Tuple[float, float]) -> Tuple[float, float]:
+        """A window that is read on a clock starts wherever a continuous window of as many samples starts, so its first
+        slot reads a label of the signal and its last slot does not lie after the last label. A window that is shorter
+        than a period and a window that is read at the time stamps lie inside the recording, from the first label to
+        the end of the period of the last one."""
+        if self.clock is None or shorter_than_a_period(window_size, self.period):
+            return super().window_starts(window_size, extent)
+        first, last = self._starts_up_to(len(self.timestamps) - 1)
+        return first, last - (samples_in(window_size, self.period) - 1) * self.period
 
     def move_data_to_windows(self):
         """The windows of the stream, encoded by ``encoding`` (:func:`encode_categories`): one-hot vectors
