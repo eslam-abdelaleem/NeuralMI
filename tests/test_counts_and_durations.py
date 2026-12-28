@@ -164,7 +164,7 @@ class TestAFractionThatBecomesACount:
 class TestAWindowThatIsNoWholeNumberOfBins:
 
     def test_a_spike_window_warns_with_its_bins(self):
-        spikes = [np.sort(_rng.uniform(0, 30, 600))]
+        spikes = [np.sort(_rng.uniform(0, 60, 1200))]
         said = _said(lambda: nmi.mi(nmi.Spikes(spikes, bin_size=0.4), nmi.Spikes(spikes, bin_size=0.4),
                                     window_size=5.0, **KSG))
         assert ("In bins of the signals `x` and `y`, window_size=5 is 12.5. Each window takes 13 bins of 0.384615."

@@ -5,7 +5,8 @@ the shifts) come from one plan of every stream it reads. Each term of a
 difference selects its streams from the plan, so every term reads the same
 rows. These tests hold the claims the plan makes: one grid over every stream,
 settings resolved once, fits made per stream and the same in every term, one
-offset per epoch for every stream, and one window and one step per grid.
+offset per epoch for every stream, one window and one step per grid, and
+windows that lie inside the recording of every stream.
 """
 import warnings
 from collections import OrderedDict
@@ -679,6 +680,71 @@ def test_a_chunk_reads_a_spike_on_an_edge_as_its_whole_plan_across_a_power_of_tw
     TestAChunkContainsTheRowsOfItsParent._chunks_hold_the_rows_of_the_whole(plan, 'x', 50, 10)
 
 
+class TestEveryWindowLiesInsideTheRecording:
+    """``reference/USING.md`` says "A window is kept only where every signal has data". Samples and labels end one
+    period after their last sample. Spikes end at ``duration``, or at the last spike without it."""
+
+    T = np.arange(100) / 10
+    TRAINS = [np.r_[0.0, np.sort(np.random.default_rng(seed).uniform(0.1, 9.6, 80)), 9.7] for seed in (0, 1)]
+    RECORDINGS = {
+        'samples': (np.random.default_rng(2).normal(size=(100, 2)), T, 'continuous', {}),
+        'labels': (np.random.default_rng(3).integers(0, 3, (100, 1)), T, 'categorical', {}),
+        'spike times': (TRAINS, None, 'spike', {'duration': 10.0}),
+        'spikes in bins': (TRAINS, None, 'spike', {'duration': 10.0, 'bin_size': 0.5}),
+        'spike times without a duration': (TRAINS, None, 'spike', {}),
+        'spikes in bins without a duration': (TRAINS, None, 'spike', {'bin_size': 0.5}),
+    }
+
+    @staticmethod
+    def _starts(end, window, step, moves):
+        """The starts of the windows from 0 on that end by ``end``. Windows that move keep one step free there."""
+        last = end - window - (step if moves else 0.0)
+        return [step * i for i in range(1000) if step * i <= last + 1e-9]
+
+    def _plan(self, names, window, step, moves, lag=0.0):
+        streams = OrderedDict()
+        for name, recording in zip('xy', names):
+            data, time, kind, settings = self.RECORDINGS[recording]
+            streams[name] = resolve_stream(data, time, kind, {'window_size': window, 'step_size': step, **settings})
+        if lag:
+            streams['y'] = replace(streams['y'], lag=lag)
+        return RowPlan(streams, shift=moves)
+
+    @pytest.mark.parametrize('moves', [True, False], ids=['windows that move', 'windows that stay'])
+    @pytest.mark.parametrize('window, step', [(3.0, 1.0), (3.0, 3.0), (2.5, 2.5), (1.0, 1.0), (1.0, 0.5)])
+    @pytest.mark.parametrize('recording', RECORDINGS)
+    def test_the_windows_of_a_recording_from_0_to_10(self, recording, window, step, moves):
+        end = 9.7 if 'without' in recording else 10.0
+        times = self._plan([recording], window, step, moves).rows()['times']
+        np.testing.assert_allclose(times, self._starts(end, window, step, moves), atol=1e-9)
+
+    @pytest.mark.parametrize('lag', [0.0, 2.0, -2.0])
+    @pytest.mark.parametrize('first, second', [('spike times without a duration', 'samples'),
+                                               ('labels', 'spikes in bins'),
+                                               ('spike times', 'spike times without a duration')])
+    def test_the_windows_of_two_signals_end_by_the_end_of_each(self, first, second, lag):
+        """A lag moves the windows of the second signal. They lie inside this signal as well."""
+        window, step = 1.0, 0.5
+        times = self._plan([first, second], window, step, False, lag).rows()['times']
+        ends = [9.7 if 'without' in name else 10.0 for name in (first, second)]
+        starts = self._starts(min(ends[0], ends[1] - lag), window, step, False)
+        expected = [start for start in starts if start + lag >= 0]
+        np.testing.assert_allclose(times, expected, atol=1e-9)
+
+    def test_a_function_over_time_reads_the_bins_that_lie_inside_the_recording(self):
+        """The last spike at 9.7 lies in the bin from 9.5 to 10. The recording ends with this spike unless ``duration``
+        says that it goes on."""
+        for duration, bins in ((None, 19), (10.0, 20)):
+            signal = nmi.Spikes(self.TRAINS, bin_size=0.5, duration=duration, drop_empty_windows=False)
+            rows = nmi.data.create_dataset(signal, window_size=0.5, keep_every_window=True)
+            assert len(rows) == bins
+
+    def test_a_recording_shorter_than_its_window_stops_the_call(self):
+        with pytest.raises(nmi.InsufficientDataError, match=r"The signals hold no window of 12 .* is shorter than one "
+                                                            r"window"):
+            self._plan(['spike times'], 12.0, 12.0, False).rows()
+
+
 class TestARecordingThatMovesInTime:
     """A recording whose signals all move by one time gives the rows, the counts and the numbers of the unmoved
     recording. The first two moves put every time below 0, the third puts some of them there and the last one moves the
@@ -841,8 +907,8 @@ class TestARecordingThatMovesInTime:
 
     def test_two_neurons_without_a_spike_have_the_windows_of_the_whole_recording(self):
         """The pairs of a recording of 60 s with four neurons, two of which are silent. The windows of every pair start
-        with the first spike of the recording. The pair of the two silent neurons has them as well. The call keeps one
-        step of 1 s free at its end."""
+        with the first spike of the recording. The pair of the two silent neurons has them as well. The time from this
+        spike to 60 s has room for 59 windows of 1 s. The call keeps one step free at its end, so it has 58."""
         def windows(move):
             trains = [self.X[0], self.NO_SPIKE, self.X[1], self.NO_SPIKE]
             with warnings.catch_warnings():
@@ -853,7 +919,7 @@ class TestARecordingThatMovesInTime:
         built, unmoved = windows(0.0)
         for move in self.MOVES:
             counts, estimates = windows(move)
-            assert counts.equals(built) and set(counts) == {59}
+            assert counts.equals(built) and set(counts) == {58}
             np.testing.assert_array_equal(estimates, unmoved)
 
     def test_a_recording_before_a_stimulus_at_0(self):

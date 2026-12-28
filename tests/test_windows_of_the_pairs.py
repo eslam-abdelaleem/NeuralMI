@@ -90,15 +90,15 @@ def _counts(train, starts):
 
 def _by_hand(first, second, others, *, step, lag, moves, drop, i, j):
     """The rows of the pair (i, j) of the recordings ``first`` and ``second`` and those of the recordings ``others``,
-    with the number of the windows of the call. The windows start with the latest first spike of the recordings and end
-    with their earliest last spike. A window that moves keeps one step free at the end. Every recording but the first
-    is read ``lag`` later."""
+    with the number of the windows of the call. The windows start with the latest first spike of the recordings. The
+    last one ends no later than their earliest last spike. A window that moves keeps one step free at the end. Every
+    recording but the first is read ``lag`` later."""
     recordings = [first, second, *others]
     lags = [0.0] + [lag] * (len(recordings) - 1)
     begins = [min(train[0] for train in recording) for recording in recordings]
     ends = [max(train[-1] for train in recording) for recording in recordings]
     end = min(at - later for at, later in zip(ends, lags)) - (step if moves else 0.0)
-    starts = max(begins) + step * np.arange(int(np.ceil((end - max(begins)) / step)))
+    starts = max(begins) + step * np.arange(int(np.floor((end - WINDOW - max(begins)) / step)) + 1)
     rows = [_counts(first[i], starts)[:, None], _counts(second[j], starts + lag)[:, None]]
     rows += [np.stack([_counts(train, starts + lag) for train in recording], axis=1) for recording in others]
     kept = np.all([row.sum(axis=(1, 2)) > 0 for row in rows], axis=0) if drop else np.full(len(starts), True)
@@ -373,7 +373,7 @@ def test_a_circular_shift_needs_room_in_the_windows_of_each_pair():
     """The windows of X stay where they are, so a trial moves the windows that the pair keeps. The first neuron fires
     in three windows. The range from 0.45 to 0.55 of three windows has no whole number."""
     x = nmi.Continuous(np.random.default_rng(0).normal(size=(400, 2)), sample_rate=100.0)
-    y = nmi.Spikes([np.array([0.1, 1.7, 3.9]), np.arange(0.0, 4.0, 0.1)], **IN_BINS)
+    y = nmi.Spikes([np.array([0.1, 1.7, 3.9]), np.arange(0.0, 4.0, 0.1)], duration=4.0, **IN_BINS)
     settings = dict(moves=False, permutation=nmi.Permutation(n_permutations=2, min_shift_fraction=0.45))
     with pytest.raises(nmi.InsufficientDataError, match=re.escape('of the 3 windows of `x` in the pair (0, 0). ')):
         _call_and_warn(nmi.mi, x, y, pairwise=True, **settings)

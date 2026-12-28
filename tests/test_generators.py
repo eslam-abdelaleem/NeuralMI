@@ -108,7 +108,7 @@ class TestSpikePair:
         x, y, _ = generate_spike_pair(n_windows=n_windows, window_size=w,
                                       n_channels=2, coding='timing', seed=0)
         assert min(s.min() for s in x) == 0.0
-        d = create_dataset(nmi.Spikes(x), nmi.Spikes(y), window_size=w)
+        d = create_dataset(nmi.Spikes(x, duration=n_windows * w), nmi.Spikes(y, duration=n_windows * w), window_size=w)
         starts = np.asarray(d.window_times)
         assert np.allclose(starts % w, 0.0, atol=1e-9), "grid must align to the window size"
         # create_dataset builds the rows of a default call. Such a call keeps the last step for the offset of the

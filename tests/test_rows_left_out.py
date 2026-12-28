@@ -177,10 +177,12 @@ class TestSpikes:
                     f"2700 spikes, because these come at or after that time.") in lines
 
     def test_the_cap_of_the_slots_gives_the_dropped_spikes(self):
-        # Windows of 1 s from 0: 5, 1 and 3 spikes. The fourth window is the step that the grid keeps at its end for
-        # the offset of the windows. A cap of 2 drops 3 + 0 + 1 of the 9 spikes of the three windows.
+        # A recording of 4 s. Windows of 1 s from 0: 5, 1 and 3 spikes. The fourth window is the step that the grid
+        # keeps at its end for the offset of the windows. A cap of 2 drops 3 + 0 + 1 of the 9 spikes of the three
+        # windows.
         trains = [np.array([0.0, 0.1, 0.2, 0.3, 0.4, 1.5, 2.1, 2.2, 2.3, 3.5, 3.9])]
-        _, _, said = _said(lambda: create_dataset(nmi.Spikes(trains, max_spikes_per_window=2), window_size=1.0))
+        _, _, said = _said(lambda: create_dataset(nmi.Spikes(trains, duration=4.0, max_spikes_per_window=2),
+                                                  window_size=1.0))
         assert ("The fullest window of the signal `x` needs 5 slots, more than the 2 that "
                 "nmi.Spikes(max_spikes_per_window=2) keeps. The cap drops 4 of the 9 spikes in the windows of the "
                 "signal (44.4%).") in said

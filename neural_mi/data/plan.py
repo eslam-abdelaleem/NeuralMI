@@ -671,11 +671,11 @@ class RowPlan:
         """The samples of each stream that no window reads because the streams cover different stretches of time,
         because the spikes of a stream go on after its ``duration`` or because a spike lies at the end of its stream.
         The windows read the stretch that every stream covers, from the latest start to the earliest end
-        (:func:`_sample_times`). A window of spike times or of a plan with a lag can read beyond the stretch, so a
-        sample that a window reaches is not counted. A window of a plan that shifts moves at each epoch. A call that
-        trains no network has no epoch and passes ``moves=False``. The count takes every window at every offset, also a
-        window that stays where it is at an offset because a stream has no sample there. A window reads the spikes
-        before its end. No window reads a spike at the end of its stream when no window reaches beyond that end.
+        (:func:`_sample_times`). A window of a plan with a lag can read beyond the stretch, so a sample that a window
+        reaches is not counted. A window of a plan that shifts moves at each epoch. A call that trains no network has no
+        epoch and passes ``moves=False``. The count takes every window at every offset, also a window that stays where
+        it is at an offset because a stream has no sample there. A window reads the spikes before its end and does not
+        reach beyond the end of its stream, so no window reads a spike at that end.
 
         Returns the stretch and, for each signal, ``(outside the stretch, at the end of the signal, after its
         duration, all samples, the word for its samples)`` under the name of its first stream. A sample of a signal

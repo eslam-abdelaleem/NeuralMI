@@ -104,8 +104,8 @@ def test_the_storage_of_a_30_hz_stream_on_a_100_hz_grid_stops_the_call():
         warnings.simplefilter('ignore')
         with pytest.raises(ValueError, match=r"No row of the quantity is left.*The signal `y` has one sample every "
                                              r"0\.0333333.*interpolation_method='linear'"):
-            nmi.custom_quantity(signals, {'A': [('y', -1)], 'B': [('y', 0)]}, estimator=nmi.Estimator('ksg'),
-                                show_progress=False, verbose=False)
+            nmi.custom_quantity(signals, {'A': [('x', -1), ('y', -1)], 'B': [('y', 0)]},
+                                estimator=nmi.Estimator('ksg'), show_progress=False, verbose=False)
 
 
 def test_a_source_half_as_fast_keeps_the_rows_whose_history_has_a_sample(caplog):

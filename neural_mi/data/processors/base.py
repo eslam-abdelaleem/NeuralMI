@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 
 import numpy as np
 
-from neural_mi.data.grid import fitted_clock, samples_in, stretches
+from neural_mi.data.grid import edge_tolerance, fitted_clock, samples_in, stretches
 
 
 class TemporalWindowDataset(ABC):
@@ -61,10 +61,12 @@ class TemporalWindowDataset(ABC):
         pass
 
     def window_starts_end(self, window_size: float) -> float:
-        """Before what time this stream's windows start: before the end of its extent. A stream sampled
-        on a regular clock narrows it so that its windows also end within its samples
-        (:class:`SampledStream`)."""
-        return self.get_temporal_extent()[1]
+        """Before what time this stream's windows start. A window lies inside the recording, so it starts no later than
+        one window before the end of the extent. The tolerance of an edge (:func:`neural_mi.data.grid.edge_tolerance`)
+        keeps that last start when the times carry rounding. A stream sampled on a regular clock has half a period of
+        slack in its place (:class:`SampledStream`)."""
+        end = self.get_temporal_extent()[1]
+        return end - window_size + float(edge_tolerance(window_size, end))
 
 
 class SampledStream:

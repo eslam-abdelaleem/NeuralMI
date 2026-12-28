@@ -286,13 +286,14 @@ def _trains():
     return [(np.arange(100.0)[:, None] + np.array([0.0, 0.25, 0.5, 0.75])).ravel() for _ in range(2)]
 
 
-@pytest.mark.parametrize('lag, windows', [(0, 99), (1.0, 99), (2.0, 99), (0.5, 198)])
+@pytest.mark.parametrize('lag, windows', [(0, 99), (1.0, 99), (2.0, 99), (0.5, 196)])
 def test_the_spikes_of_the_recording_count_once_for_each_window(lag, windows):
     """A window of one second has four spikes of each train, one of them at its start. A cap of 2 keeps two of the
-    four. The call without a lag reads 99 windows. A lag of whole steps reads the same 99 windows through its two
-    streams. A lag of half a step reads 99 windows more. Each warning is raised once."""
-    warned, _ = _said(nmi.mi, x=nmi.Spikes(_trains(), max_spikes_per_window=2), pairwise=True, window_size=1.0,
-                      lag=lag)
+    four. The recording lasts 100 seconds. The call without a lag reads 99 windows. A lag of whole steps reads the same
+    99 windows through its two streams. A lag of half a step reads 98 windows through each of them. Each warning is
+    raised once."""
+    warned, _ = _said(nmi.mi, x=nmi.Spikes(_trains(), duration=100.0, max_spikes_per_window=2), pairwise=True,
+                      window_size=1.0, lag=lag)
     cap, start = 'The fullest window of the signal `x`', 'are exactly at the start of their window'
     assert f"The cap drops {4 * windows} of the {8 * windows} spikes in the windows of the signal" in _one(warned, cap)
     assert _one(warned, start).startswith(f"{2 * windows} of the {4 * windows} spikes of the signal `x` (50.0%)")
@@ -301,8 +302,8 @@ def test_the_spikes_of_the_recording_count_once_for_each_window(lag, windows):
 
 def test_two_signals_of_spike_times_keep_a_count_each():
     trains = _trains()
-    warned, _ = _said(nmi.mi, x=nmi.Spikes([trains[0]], max_spikes_per_window=2),
-                      y=nmi.Spikes([trains[1]], max_spikes_per_window=2), window_size=1.0, lag=1.0)
+    warned, _ = _said(nmi.mi, x=nmi.Spikes([trains[0]], duration=100.0, max_spikes_per_window=2),
+                      y=nmi.Spikes([trains[1]], duration=100.0, max_spikes_per_window=2), window_size=1.0, lag=1.0)
     for name in ('x', 'y'):
         assert 'The cap drops 196 of the 392 spikes' in _one(warned, f"The fullest window of the signal `{name}`")
         start = _one(warned, f"spikes of the signal `{name}` (50.0%) are exactly at the start")
@@ -310,12 +311,12 @@ def test_two_signals_of_spike_times_keep_a_count_each():
 
 
 def test_the_spikes_that_no_window_reads_are_those_that_neither_stream_reaches():
-    """The last spikes of the trains come three quarters of a second after 99. Without a lag the last window can move
-    up to 100 and reaches them. The first stream of a lag of one second ends one window earlier, but the second
-    stream reaches them, so the call names no spike that no window reads."""
+    """The recording ends at 100. Its last spikes come three quarters of a second after 99. Without a lag the last
+    window can move up to 100 and reaches them. The first stream of a lag of one second ends one window earlier, but the
+    second stream reaches them, so the call names no spike that no window reads."""
     for lag in (0, 1.0):
-        _, lines = _said(nmi.mi, x=nmi.Spikes(_trains()), pairwise=True, window_size=1.0, lag=lag)
-        assert not [line for line in lines if 'leave out' in line]
+        _, lines = _said(nmi.mi, x=nmi.Spikes(_trains(), duration=100.0), pairwise=True, window_size=1.0, lag=lag)
+        assert not [line for line in lines if 'leave out' in line or 'the end of the signal' in line]
 
 
 def test_the_spikes_after_the_duration_of_the_recording_are_given_once():

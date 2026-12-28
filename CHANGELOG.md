@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: The windows of spikes end inside the recording (F-118)
+
+- The step repairs R8. The owner answered the point on 28 Dec 2026.
+- A window of spike times or of spikes in bins that would reach beyond the end of its recording is left out, as for samples and labels. A recording of spikes ends at its `duration`, or at its last spike without one. Most calls on spikes therefore have one window less, because their last window reached beyond this end.
+- Windows that overlap could reach beyond the end by more than one step. In a recording from 0 to 10 s, windows of 3 s with a step of 1 s gave 9 windows for spikes and 7 for samples. Both give 7 after the step.
+
 ### Changed: Every call reads an array of one axis as one channel (F-117)
 
 - The step repairs R268. The owner answered the point on 28 Dec 2026.

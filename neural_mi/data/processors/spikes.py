@@ -108,7 +108,8 @@ class SpikeTrains:
 
     def get_temporal_extent(self):
         """``(t_start, t_end)`` of the spikes (:func:`spike_population_extent`). With ``duration`` the extent ends
-        there, so that the windows cover the whole recording when it extends beyond the last spike."""
+        there, so that the windows cover the whole recording when it extends beyond the last spike. No window reaches
+        beyond the end (``window_starts_end``)."""
         return spike_population_extent(self.data_orig, self.duration)
 
     def validate_window_coverage(self):

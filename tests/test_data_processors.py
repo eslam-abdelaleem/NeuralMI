@@ -542,12 +542,13 @@ def _shuffled_and_sorted(seed=0, n_neurons=3, duration=20.0, n=400):
 
 
 def test_binned_spikes_unsorted_equal_sorted_through_create_dataset():
-    """With bin_size, shuffled spike times give the tensors that sorted ones give. create_dataset builds the rows of a
-    default call. Such a call keeps one step at the end of the grid for the offset of the windows."""
+    """With bin_size, shuffled spike times give the tensors that sorted ones give. The recording lies between its first
+    spike and its last one. It has room for 19 windows of 1 s. create_dataset builds the rows of a default call. Such a
+    call keeps one step at the end of the grid for the offset of the windows, so 18 windows are rows."""
     shuffled, sorted_ = _shuffled_and_sorted()
     built = [create_dataset(nmi.Spikes(x, bin_size=0.1), nmi.Spikes(y, bin_size=0.1), window_size=1.0, step_size=1.0)
              for x, y in ((shuffled, shuffled[::-1]), (sorted_, sorted_[::-1]))]
-    assert built[0].x_data.shape[0] == 19
+    assert built[0].x_data.shape[0] == 18
     assert torch.equal(built[0].x_data, built[1].x_data)
     assert torch.equal(built[0].y_data, built[1].y_data)
 
@@ -578,15 +579,16 @@ def _spikes_ending_early(seed=0, n_neurons=3, duration=20.0):
 
 def test_binned_spikes_read_n_seconds_like_the_padded_form():
     """With drop_empty_windows=False and duration past the last spike, both forms build the same windows,
-    and the windows after the last spike hold zero counts. create_dataset builds the rows of a default call, which
-    keeps the last step for the offset of the windows, so 19 of the 20 windows are rows."""
+    and the windows after the last spike hold zero counts. The recording lies between its first spike and 20 s. It has
+    room for 19 windows of 1 s. create_dataset builds the rows of a default call, which keeps the last step for the
+    offset of the windows, so 18 windows are rows."""
     x, y = _spikes_ending_early(0), _spikes_ending_early(1)
     built = {}
     for form, extra in (('padded', {}), ('binned', {'bin_size': 0.1})):
         p = {'drop_empty_windows': False, **extra, 'duration': 20.0}
         built[form] = create_dataset(nmi.Spikes(x, **p), nmi.Spikes(y, **p), window_size=1.0, step_size=1.0)
-    assert built['padded'].x_data.shape[0] == 19
-    assert built['binned'].x_data.shape[0] == 19
+    assert built['padded'].x_data.shape[0] == 18
+    assert built['binned'].x_data.shape[0] == 18
     assert float(built['binned'].x_data[-2:].sum()) == 0.0
 
 
@@ -598,7 +600,7 @@ def test_binned_spikes_without_n_seconds_end_at_the_last_spike():
         p = {'drop_empty_windows': False, **extra}
         n[form] = create_dataset(nmi.Spikes(x, **p), nmi.Spikes(y, **p), window_size=1.0,
                                  step_size=1.0).x_data.shape[0]
-    assert n['binned'] == n['padded'] < 20
+    assert n['binned'] == n['padded'] < 18
 
 
 # A spike setting that the chosen form does not read
