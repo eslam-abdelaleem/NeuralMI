@@ -47,7 +47,7 @@ def moving_plan(signals, **window):
     """The row plan of a call that moves its windows, built as `nmi.data.create_dataset` builds its plan."""
     entries = OrderedDict((name, signal_entry(signal, window, where=name)) for name, signal in signals.items())
     check_clocks(entries, repr)
-    return RowPlan(resolve_streams(entries, where=lambda name: name), shift=True)
+    return RowPlan(resolve_streams(entries), shift=True)
 
 
 def trial_stamps(onsets, length):

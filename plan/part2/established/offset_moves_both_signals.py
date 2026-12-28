@@ -90,7 +90,7 @@ def moving_plan(signals, shift=True, **window):
     """The row plan of a call that moves its windows, built as `nmi.data.create_dataset` builds its plan."""
     entries = OrderedDict((name, signal_entry(signal, window, where=name)) for name, signal in signals.items())
     check_clocks(entries, repr)
-    return RowPlan(resolve_streams(entries, where=lambda name: name), shift=shift)
+    return RowPlan(resolve_streams(entries), shift=shift)
 
 
 def part_1():

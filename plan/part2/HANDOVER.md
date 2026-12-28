@@ -733,3 +733,11 @@ For the owner, from this batch:
 - F-25: the data check gives the gap of the split, part of item 1 of F-26.
 - F-35: the clause of G-32 on the case without a move waits for the owner. Six of the 37 cases of `moved_rows_of_every_path.py` keep the old offsets of their route and move one signal against the other, as 100 Hz beside 20 Hz with a window of 0.05 s.
 - F-35: rows one sample apart that are cut by sample number never moved. Their plan is built once now, and a default call says in the log that its rows do not move.
+
+### 28 Dec 2026: the audit before the release, its fixes and the small test suite
+
+`7_audit_before_release.md` is the record of this work. It has the findings of the audit of 25 Dec 2026, the steps F-66 to F-125 and the cleaning step. The commits from F-100 on are local.
+
+The cleaning step replaced the test suite of the development with a small suite for the core of the library. It has 21 files and runs in about half a minute with `python -m pytest`. This file and the steps of the plan name test files, stored numbers and the mark `slow` of the suite before it. That suite is in the repository at `dfca7a0`.
+
+F-64 of `6_audit_fixes.md` is open. It concerns time stamps that drift away from a straight line. The paragraph "Measured again on 28 Dec 2026" of the step has a tested form of the change and the two points that the owner has to answer. The final cleaning, the versions and the release come after it.

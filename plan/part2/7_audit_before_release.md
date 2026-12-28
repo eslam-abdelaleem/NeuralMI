@@ -1,6 +1,6 @@
 # Part 2: the audit before the release
 
-**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-125 of the part "The fixes" fix the entries that they name. The last part of this file, "The cleaning step of 28 Dec 2026", describes the step that followed the fixes. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
+**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-125 of the part "The fixes" fix the entries that they name. The last part of this file, "The cleaning step of 28 Dec 2026", describes the step that followed the fixes. One step of an earlier round is open. It is F-64 of `6_audit_fixes.md`, on time stamps that drift. It waits for the answer of the owner to two points. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
 
 The audit applies the written rules, as `CLAUDE.md` asks ("An audit or a review applies the written rules"). A finding quotes the rule that it rests on. The scripts and the outputs of the audit are in the scratch folder `/private/tmp/claude-505/s/376931306150/scratchpad/audit/`. That folder does not survive a restart of the machine, so this file holds every result. The scripts with the calls of the audit are copied to `established/audit_before_release_probes/`.
 
@@ -3777,6 +3777,8 @@ R282. *A NumPy number as `hidden_dim` or `hidden_dim_y` stopped a call with an e
 
 **As executed.** As described. The fault came up in the warnings that the small test suite printed.
 
+*Bins that change.* A function over time counts spikes in bins of the time step when the bins of the caller are longer. The warning "bin_size=0.15 in nmi.Spikes() of `target` is longer than 0.1, the shortest time step of the signals." says so. It comes before and after the step. Eleven more calls over time ran on both versions, ten of them with a signal of spikes. Four of them lose the warning about a window. Every other message and every value is the same.
+
 ### The findings of the step F-125
 
 The commit `a483f36` of the step F-71 has both faults, so no later step of the audit made them.
@@ -3806,7 +3808,7 @@ A search of the comments and the docstrings of the package for the names of the 
 
 ### The test suite
 
-The commit `dfca7a0` is the last one with the test suite of the development. The table compares it with the suite that replaces it. Both ran with eight processes on the same machine.
+The commit `dfca7a0` is the last one with the test suite of the development. The steps of the part "The fixes" name test files and tests of that suite. The table compares it with the suite that replaces it. Both ran with eight processes on the same machine.
 
 | | the suite of the development | the suite after this step |
 |---|---|---|
@@ -3840,6 +3842,25 @@ The list has the checks on the development itself. The tests of a single repaire
 ### Other versions of Python
 
 The new suite ran once on Python 3.12 (torch 2.13.0) and once on Python 3.11 (torch 2.12.0, numpy 2.3.5) of the same machine. On 3.12 one test failed, because it compared two optimisers with almost equal settings. After the change of the session the test uses a setting with a larger effect. On 3.11 the test of the figure with t-SNE ended the process. The function `TSNE` of scikit-learn ends the process of that installation without this library as well, once torch has multiplied two matrices. The tests before this one passed, and the other tests of its file passed in a run of their own.
+
+### The checks after the cleaning
+
+The checks of the pages and of the notebooks ran on the commit `1ba9e35` of the step F-125. The commits after it change tests only.
+
+| Check | Result |
+|---|---|
+| The documentation site | It builds without a warning |
+| The examples of `README.md`, `reference/ANATOMY.md` and `reference/USING.md` | They run, with the one exception that the step F-106 explains |
+| `established/rows_of_every_path.py` | It prints the 121 lines of its docstring |
+| `established/networks_against_exact_values.py` | Its 26 estimates are the ones from after the step F-112 |
+| The five tutorials and the notebook of the figures | Each of the six ends without an error. Every cell prints the same lines as after the step F-112 |
+| The test suite at `ffe2ac9` on Python 3.13 | 644 passed |
+| The same suite on Python 3.12 | 643 passed and one was skipped, because this installation has no torchvision |
+| The same suite at `ffe2ac9` on a tree without the files that `main` does not have | 644 passed |
+
+Four scripts of `established/` stopped, because they gave `resolve_streams` an argument that it does not take. The session took the argument out of each. One of them, `label_readers_after_the_third_round.py`, needed a second line for a plan whose rows cannot move. The four scripts run.
+
+A look through the lists of all steps found one open step of the library, F-64. The session measured it again. `6_audit_fixes.md` has the numbers under the step.
 
 ### What waits for the final cleaning
 

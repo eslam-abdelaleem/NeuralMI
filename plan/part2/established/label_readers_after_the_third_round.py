@@ -239,7 +239,8 @@ def part_4():
             warnings.simplefilter('ignore')
             entries = {key: signal_entry(signal, {'window_size': 0.5, 'step_size': 2.0}, where=key) for key, signal in signals.items()}
             check_clocks(entries, repr)
-            plan = RowPlan(resolve_streams(entries, where=lambda key: key), shift=True)
+            plan = RowPlan(resolve_streams(entries), shift=True)
+            plan.shift = True                                    # the plan keeps a shifter also when no offset fits
             shifter = plan.rows()['shifter']
         by_samples = plan.route == 'unfold'                      # this route counts an offset in samples of X
         base = shifter.windows_at(0 if by_samples else 0.0)

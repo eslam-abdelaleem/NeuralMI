@@ -94,7 +94,7 @@ def moving_plan(signals, **window):
     plan keeps a shifter in every case, so that the script can read the rows at any offset."""
     entries = OrderedDict((name, signal_entry(signal, window, where=name)) for name, signal in signals.items())
     check_clocks(entries, repr)
-    plan = RowPlan(resolve_streams(entries, where=lambda name: name), shift=True)
+    plan = RowPlan(resolve_streams(entries), shift=True)
     drawn = plan.offsets() if plan.shift else [0.0]
     plan.shift = True
     return plan, drawn
