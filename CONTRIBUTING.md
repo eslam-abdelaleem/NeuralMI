@@ -20,12 +20,12 @@ The dev extra installs the optional parts: the test tools, the plotting, vision 
 
 ## Before a pull request
 
-Run the whole suite with `pytest`. [`TESTING.md`](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/reference/TESTING.md) lists the faster and serial variants, maps every test file to what it covers, and shows where to look when something breaks.
+Run the tests with `pytest`. [`TESTING.md`](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/reference/TESTING.md) says how to run a part of them, lists what each file covers and says where to look when something breaks.
 
 
 ## Code style
 
-Follow PEP 8, use descriptive names, comment the parts that are genuinely subtle, and keep functions small enough to test one at a time. Public functions have type hints and NumPy-format docstrings. A warning passes `stacklevel=user_stacklevel()` from `neural_mi.messages` so that it names the line in the caller's code that led to it. `tests/test_end_to_end.py` fails on a hardcoded level.
+Follow PEP 8, use descriptive names, comment the parts that are genuinely subtle, and keep functions small enough to test one at a time. Public functions have type hints and NumPy-format docstrings. A warning passes `stacklevel=user_stacklevel()` from `neural_mi.messages` so that it names the line in the caller's code that led to it. `tests/test_messages.py` fails on a hardcoded level.
 
 ## Pull request process
 

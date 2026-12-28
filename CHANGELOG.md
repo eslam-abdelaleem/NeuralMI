@@ -65,6 +65,15 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: A small test suite for the core of the library replaces the suite of the development
+
+- The owner asked for this step on 28 Dec 2026, after the fixes of the library. No behaviour of the library changes.
+- The suite has 21 test files with 340 test functions in place of 119 files with 2832. It runs in 33 s in place of about 6 minutes on a machine with twelve cores. The tests run 89 % of the lines of the library in place of 98 %. `reference/TESTING.md` lists what each file covers. The commit `dfca7a0` is the last one with the suite of the development.
+- The tests compare each public function with exact values, the rows of each kind of signal with rows known from the data and pairs of calls that must agree. The suite fails on the library without a repair of the audit in eleven of twelve cases, and on 62 of 98 copies of the library with one random fault each.
+- `reference/INTERNALS.md` states the grammar of the names of the settings. Before the step only the docstring of a test had it.
+- The checks that no file of a user names a note of the development or an earlier name of a setting are in `plan/part2/established/traces_of_the_development.py`.
+- The commit `ef47475` took one sentence out of the docstring of `neural_mi/messages.py`, because it spoke of an earlier form of the library.
+
 ### Fixed: A call takes a NumPy number as the width of the hidden layers (F-124)
 
 - The step repairs R282.

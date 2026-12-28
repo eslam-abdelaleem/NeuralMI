@@ -1,444 +1,296 @@
 # tests/test_docs_drift.py
-"""The reference documents describe the code as it is.
+"""The reference pages describe the code.
 
-reference/PARAMETERS.md lists every setting with its default, and
-reference/MESSAGES.md is keyed by the text the library prints. Both are checked
-against the code here, so a renamed field, a changed default or a reworded
-message fails the suite until the document follows.
+``reference/PARAMETERS.md`` lists every setting with its default. ``reference/MESSAGES.md`` lists every warning under
+the text that it prints. ``reference/USING.md`` has a table of the functions. A renamed setting, a changed default or a
+new message fails here until the page follows. ``python -m tests.test_docs_drift`` writes the table of the functions.
 """
 import ast
+import builtins
 import dataclasses
 import inspect
 import pathlib
 import re
-import subprocess
 
 import pytest
 
 import neural_mi as nmi
-from neural_mi import config as cfg, places
+from neural_mi import config, places
 from neural_mi.analysis.analyses import ANALYSES
-from neural_mi.defaults import BASE_PARAMS_SCHEMA, PROCESSOR_PARAMS_SCHEMA
+from neural_mi.defaults import BASE_PARAMS_SCHEMA, PROCESSOR_DEFAULTS
+from neural_mi.quantities import SHARED, SIGNAL_ARGUMENTS
 
-REFERENCE = pathlib.Path(__file__).resolve().parents[1] / 'reference'
-_MISSING = object()
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+REFERENCE, PACKAGE = ROOT / 'reference', ROOT / 'neural_mi'
+UNSTATED = object()
+GROUPS = [config.Model, config.Training, config.Evaluation, config.Split, config.Estimator, config.Output,
+          config.Preprocessing, config.Rigorous, config.Permutation, *config.SIGNALS.values()]
 
 
-# ---------------------------------------------------------------------------
-# PARAMETERS.md
-# ---------------------------------------------------------------------------
+# --- PARAMETERS.md ---
 
-def _parameter_tables():
-    """``{section: {name: default_cell}}`` for every table in PARAMETERS.md.
-
-    A section is the backticked name of the nearest heading above a table.
-    """
+def tables_of_the_settings():
+    """``{section: {name: cell of the default}}``. A section is the name in the heading above a table."""
     tables, section = {}, None
     for line in (REFERENCE / 'PARAMETERS.md').read_text().split('\n'):
         heading = re.match(r'^#{2,3} `([A-Za-z_]+)(?:\(\))?`', line)
         if heading:
             section = heading.group(1)
-        elif line.startswith('| `') and section is not None:
-            cells = [c.strip() for c in line.strip('|').split('|')]
+        elif line.startswith('| `') and section:
+            cells = [cell.strip() for cell in line.strip('|').split('|')]
             for name in re.findall(r'`(\w+)`', cells[0]):
-                assert name not in tables.setdefault(section, {}), (section, name)
+                assert name not in tables.setdefault(section, {}), f'{section}.{name} is listed twice'
                 tables[section][name] = cells[1]
     return tables
 
 
-def _literal(cell):
-    """The default a cell states, or _MISSING when it names no literal value."""
-    m = re.fullmatch(r'`(.+)`', cell)
-    if not m:
-        return _MISSING
+TABLES = tables_of_the_settings()
+
+
+def stated(cell):
+    """The default that a cell states, or UNSTATED for a cell in words."""
+    literal = re.fullmatch(r'`(.+)`', cell)
     try:
-        return eval(m.group(1), {'__builtins__': {}}, {'range': range})
+        return eval(literal.group(1), {'__builtins__': {}}, {'range': range}) if literal else UNSTATED
     except Exception:
-        return _MISSING
+        return UNSTATED
 
 
-TABLES = _parameter_tables()
-CONFIGS = [cfg.Model, cfg.Training, cfg.Evaluation, cfg.Split, cfg.Estimator, cfg.Output, cfg.Preprocessing,
-           cfg.Rigorous,
-           cfg.Permutation, *cfg.SIGNALS.values()]
-# Config fields stored under another name in the parameter schema.
-SCHEMA_NAME = {'Estimator': {'name': 'estimator'}}
-# The functions of the two measurements, whose own arguments PARAMETERS.md documents in a table of each.
-MEASUREMENTS = [getattr(nmi, analysis.function) for analysis in ANALYSES.values() if analysis.function is not None]
-
-
-def _settings(cls):
-    """The settings of a class: the fields of a dataclass, and the name and the options of every estimator for
-    `Estimator`."""
-    if cls is cfg.Estimator:
-        return {'name'} | {option for options in places.ESTIMATOR_OPTIONS.values() for option in options}
-    return {f.name for f in dataclasses.fields(cls)}
-
-
-@pytest.mark.parametrize('cls', CONFIGS, ids=lambda c: c.__name__)
-def test_every_config_field_is_documented_once(cls):
-    fields = _settings(cls)
-    documented = set(TABLES.get(cls.__name__, {}))
-    assert documented == fields, (
-        f"PARAMETERS.md `{cls.__name__}`: missing {sorted(fields - documented)}, "
-        f"not a field {sorted(documented - fields)}")
-
-
-@pytest.mark.parametrize('cls', CONFIGS, ids=lambda c: c.__name__)
-def test_every_documented_default_matches_the_code(cls):
-    """A setting of a group or a step has its default in the schema of the base settings, and a setting of a
-    record of a signal in the defaults of its kind (defaults.PROCESSOR_DEFAULTS)."""
-    from neural_mi.defaults import PROCESSOR_DEFAULTS
-    rename = SCHEMA_NAME.get(cls.__name__, {})
-    for name, cell in TABLES[cls.__name__].items():
-        stated = _literal(cell)
-        if stated is _MISSING:
-            continue
-        if cls in cfg.SIGNALS.values():
-            actual = PROCESSOR_DEFAULTS[cls.kind].get(name, _MISSING)
+@pytest.mark.parametrize('group', GROUPS, ids=lambda g: g.__name__)
+def test_every_setting_of_a_group_is_listed_with_its_default(group):
+    if group is config.Estimator:
+        fields = {'name', *(option for options in places.ESTIMATOR_OPTIONS.values() for option in options)}
+    else:
+        fields = {f.name for f in dataclasses.fields(group)}
+    assert set(TABLES[group.__name__]) == fields
+    for name, cell in TABLES[group.__name__].items():
+        if group in config.SIGNALS.values():
+            default = PROCESSOR_DEFAULTS[group.kind].get(name, UNSTATED)
         else:
-            actual = BASE_PARAMS_SCHEMA.get(rename.get(name, name), {}).get('default', _MISSING)
-        if actual is _MISSING:
-            continue
-        assert stated == actual, f"`{cls.__name__}.{name}`: documented {stated!r}, code {actual!r}"
+            default = BASE_PARAMS_SCHEMA.get('estimator' if name == 'name' else name, {}).get('default', UNSTATED)
+        assert UNSTATED in (stated(cell), default) or stated(cell) == default, name
 
 
-def test_the_arguments_of_mi_are_documented():
-    """The table of mi() holds every argument of mi() but its two signals and the groups of settings."""
-    params = inspect.signature(nmi.mi).parameters
-    config_args = {'preprocessing', 'model', 'training', 'evaluation', 'split', 'estimator', 'output'}
-    run_args = {n for n, p in params.items() if p.kind is not p.VAR_KEYWORD} - config_args - {'x', 'y'}
-    assert set(TABLES['mi']) == run_args
-    for name, cell in TABLES['mi'].items():
-        stated = _literal(cell)
-        if stated is not _MISSING:
-            assert stated == params[name].default, name
+@pytest.mark.parametrize('name', ['mi', *(a.function for a in ANALYSES.values() if a.function)])
+def test_every_argument_of_a_function_is_listed_with_its_default(name):
+    """The table of ``mi()`` lists the arguments that the functions share. The two measurements have a table each."""
+    parameters = inspect.signature(getattr(nmi, name)).parameters
+    elsewhere = {'x', 'y', 'preprocessing', 'model', 'training', 'evaluation', 'split', 'estimator', 'output'}
+    if name != 'mi':
+        elsewhere |= set(TABLES['mi']) | {p.name for p in SHARED}
+    assert set(TABLES[name]) == set(parameters) - elsewhere
+    for argument, cell in TABLES[name].items():
+        assert stated(cell) in (UNSTATED, parameters[argument].default), argument
 
 
-@pytest.mark.parametrize('function', MEASUREMENTS, ids=lambda f: f.__name__)
-def test_every_argument_of_a_measurement_is_documented_with_its_default(function):
-    """PARAMETERS.md documents the own arguments of dimensionality() and coding_precision(), each once, with the
-    default of the signature. The signals and the shared arguments are documented once for every function."""
-    from neural_mi.quantities import SHARED
-    parameters = inspect.signature(function).parameters
-    # The window of a call is documented once, in the table of mi().
-    own = {name: p for name, p in parameters.items()
-           if name not in {s.name for s in SHARED} | {'x', 'y'} | set(TABLES['mi'])}
-    documented = TABLES.get(function.__name__, {})
-    assert set(documented) == set(own), function.__name__
-    for name, cell in documented.items():
-        stated = _literal(cell)
-        if stated is not _MISSING:
-            assert stated == own[name].default, (function.__name__, name)
+# --- MESSAGES.md ---
+
+HOLE = '\x00'                                       # a value inside a message
 
 
-@pytest.mark.parametrize('cls', list(cfg.SIGNALS.values()), ids=lambda c: c.__name__)
-def test_a_record_has_every_setting_of_its_kind(cls):
-    """The settings of a record are the settings of its kind (defaults.PROCESSOR_PARAMS_SCHEMA) but the window of
-    the call, with the data, the clock and the channel names."""
-    settings = {f.name for f in dataclasses.fields(cls)} - {'data', 'timestamps', 'channel_names'}
-    assert settings == set(PROCESSOR_PARAMS_SCHEMA[cls.kind]) - {'window_size', 'step_size', 'step_fraction'}
-
-
-# ---------------------------------------------------------------------------
-# MESSAGES.md
-# ---------------------------------------------------------------------------
-
-PACKAGE = pathlib.Path(nmi.__file__).resolve().parent
-HOLE = '\x00'
-
-
-def _text(node, env):
-    """The literal text of a message argument, with HOLE for every value."""
+def text_of(node, names):
+    """The text of a message in the source, with HOLE for each value. None when the source does not show it."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return re.sub(r'%[-+ #0-9.]*[sdrfgxe]', HOLE, node.value)
     if isinstance(node, ast.JoinedStr):
-        return ''.join(v.value if isinstance(v, ast.Constant) else HOLE for v in node.values)
+        return ''.join(part.value if isinstance(part, ast.Constant) else HOLE for part in node.values)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left, right = _text(node.left, env), _text(node.right, env)
-        if left is None and right is None:
-            return None
-        return (HOLE if left is None else left) + (HOLE if right is None else right)
+        left, right = text_of(node.left, names), text_of(node.right, names)
+        return None if left is right is None else (left or HOLE) + (right or HOLE)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
-        return _text(node.left, env)
-    if isinstance(node, ast.Name):
-        return env.get(node.id)
-    return None
+        return text_of(node.left, names)
+    return names.get(node.id) if isinstance(node, ast.Name) else None
 
 
-def _is_warning_call(func):
-    """'warning' for warnings.warn or warn_explicit, 'other' for an info or error log line, None otherwise."""
-    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
-        if func.attr in ('warn', 'warn_explicit') and func.value.id in ('warnings', '_warnings'):
-            return 'warning'
-        if func.value.id in ('logger', '_logger') and func.attr in ('info', 'error'):
-            return 'other'
-    return None
-
-
-def _emitted_messages():
-    """``[(level, 'file:line', text)]`` for every message the package emits.
-
-    Read from the source: every ``warnings.warn``, ``warnings.warn_explicit`` and
-    info or error ``logger`` call, with the literal parts of its message kept and
-    each formatted value replaced by a placeholder. A call whose message is a loop
-    variable relays messages captured elsewhere, such as a worker's, and composes
-    none, so it is left out.
-    """
+def messages_of_the_package():
+    """``{place: (is a warning, text)}`` for each warning and each line of the log. A call that passes on a message
+    of another process has the variable of a loop as its text, so it is left out."""
     found = {}
-    for path in sorted(PACKAGE.rglob('*.py')):
-        tree = ast.parse(path.read_text())
-        for scope in ast.walk(tree):
-            if not isinstance(scope, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef)):
+    for path in PACKAGE.rglob('*.py'):
+        for scope in ast.walk(ast.parse(path.read_text())):
+            if not isinstance(scope, (ast.Module, ast.FunctionDef)):
                 continue
-            assigns = [n for n in ast.walk(scope) if isinstance(n, ast.Assign)
-                       and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)]
-            env = {}
-            for n in assigns:
-                text = _text(n.value, env)
-                if text is not None:
-                    env[n.targets[0].id] = HOLE if n.targets[0].id in env else text
-            relayed = {n.id for loop in ast.walk(scope) if isinstance(loop, ast.For)
-                       for n in ast.walk(loop.target) if isinstance(n, ast.Name)}
-            for node in ast.walk(scope):
-                if not isinstance(node, ast.Call) or not node.args:
+            names, nodes = {}, list(ast.walk(scope))
+            for node in nodes:
+                if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                    text, name = text_of(node.value, names), node.targets[0].id
+                    if text is not None:
+                        names[name] = HOLE if name in names else text
+            passed_on = {n.id for loop in nodes if isinstance(loop, ast.For) for n in ast.walk(loop.target)
+                         if isinstance(n, ast.Name)}
+            for node in nodes:
+                if not (isinstance(node, ast.Call) and node.args and isinstance(node.func, ast.Attribute)
+                        and isinstance(node.func.value, ast.Name)):
                     continue
-                level = _is_warning_call(node.func)
-                if level is None or (isinstance(node.args[0], ast.Name) and node.args[0].id in relayed):
-                    continue
-                where = f"{path.relative_to(PACKAGE.parent)}:{node.lineno}"
-                found[where] = (level, where, _text(node.args[0], env))
-    return list(found.values())
+                call = node.func.value.id.lstrip('_'), node.func.attr
+                warning = call in (('warnings', 'warn'), ('warnings', 'warn_explicit'))
+                if (warning or call in (('logger', 'info'), ('logger', 'error'))) and not (
+                        isinstance(node.args[0], ast.Name) and node.args[0].id in passed_on):
+                    found[f'{path.name}:{node.lineno}'] = warning, text_of(node.args[0], names)
+    return found
 
 
-def _documented_keys():
-    doc = (REFERENCE / 'MESSAGES.md').read_text()
-    return [a or b for a, b in re.findall(r'\*\*``(.+?)``\*\*|\*\*`([^`]+?)`\*\*', doc)]
+MESSAGES = messages_of_the_package()
+WARNS_IN_THE_LOG = [path.name for path in PACKAGE.rglob('*.py') if re.search(r'\blogger\.warning\(', path.read_text())]
+ENTRY = re.compile(r'\*\*``(.+?)``\*\*|\*\*`([^`]+?)`\*\*')
+ENTRIES = [a or b for a, b in ENTRY.findall((REFERENCE / 'MESSAGES.md').read_text())]
 
 
-def _key_matches(key, message):
-    """A key's parts between its ``...`` placeholders appear in order in the message."""
-    parts = [re.escape(part) for part in re.sub(r'\s+', ' ', key).split('...')]
-    return re.search('.*?'.join(parts), re.sub(r'\s+', ' ', message), re.S) is not None
+def describes(entry, message):
+    """Whether the parts of an entry around its ``...`` appear in the message in their order."""
+    parts = [re.escape(part) for part in ' '.join(entry.split()).split('...')]
+    return re.search('.*?'.join(parts), ' '.join(message.split()), re.S) is not None
 
 
-MESSAGES = _emitted_messages()
-KEYS = _documented_keys()
+def test_every_warning_has_an_entry():
+    missing = {place: (text or 'unreadable').replace(HOLE, '...')[:100] for place, (warning, text) in MESSAGES.items()
+               if warning and not (text and any(describes(entry, text) for entry in ENTRIES))}
+    assert not missing
 
 
-def test_no_message_is_logged_as_a_warning():
-    """A message that needs the user's attention is a warnings.warn with a category, which filters
-    and tests can act on. Logging carries only what the library did (MESSAGES.md, the opening)."""
-    logged = [f"{path.relative_to(PACKAGE.parent)}:{node.lineno}"
-              for path in sorted(PACKAGE.rglob('*.py')) for node in ast.walk(ast.parse(path.read_text()))
-              if isinstance(node, ast.Attribute) and node.attr == 'warning'
-              and isinstance(node.value, ast.Name) and node.value.id in ('logger', '_logger')]
-    assert not logged, f"logger.warning used at {logged}; raise a warning or log at the info level"
+def test_the_log_has_no_warning():
+    """A message that needs the attention of the user is a warning of Python, which a filter can act on."""
+    assert not WARNS_IN_THE_LOG
 
 
-def test_every_message_argument_is_readable():
-    unreadable = [where for _, where, text in MESSAGES if text is None]
-    assert not unreadable, f"messages whose text could not be read from the source: {unreadable}"
+def test_every_entry_has_a_message():
+    assert not [entry for entry in ENTRIES if not any(text and describes(entry, text) for _, text in MESSAGES.values())]
 
 
-@pytest.mark.parametrize('key', KEYS)
-def test_every_documented_message_is_emitted(key):
-    assert any(_key_matches(key, text) for _, _, text in MESSAGES if text), (
-        f"MESSAGES.md documents `{key}`, and no message in neural_mi/ contains it")
+# --- INTERNALS.md ---
+
+def layers_of_the_page():
+    """``{module: number of its layer}`` from the table of INTERNALS.md. A folder stands for all of its modules."""
+    layers = {}
+    for number, cell in re.findall(r'^\| (\d) [^|]*\| (.+) \|$', (REFERENCE / 'INTERNALS.md').read_text(), re.M):
+        folder = re.match(r'`(\w+)/`: ', cell)
+        for name in re.findall(r'`([\w/.]+)`', cell[folder.end():] if folder else cell):
+            name = name.removeprefix('neural_mi/').removesuffix('.py').rstrip('/')
+            layers[f'{folder[1]}/{name}' if folder else name] = int(number)
+    return layers
 
 
-def test_every_warning_is_documented():
-    missing = [f"{where}: {text.replace(HOLE, '...')[:100]}"
-               for level, where, text in MESSAGES
-               if level == 'warning' and text and not any(_key_matches(k, text) for k in KEYS)]
-    assert not missing, "warnings without an entry in MESSAGES.md:\n" + "\n".join(missing)
+def test_every_import_goes_to_the_same_layer_or_a_lower_one():
+    layers = layers_of_the_page()
+
+    def layer(module):
+        while module and module not in layers:
+            module = module.rpartition('/')[0]
+        return layers.get(module)
+    wrong = []
+    for path in PACKAGE.rglob('*.py'):
+        name = str(path.relative_to(PACKAGE).with_suffix(''))
+        if name.endswith('/__init__'):
+            continue                                # the names that a folder shows
+        assert layer(name) is not None, f'{name} has no layer in INTERNALS.md'
+        tree = ast.parse(path.read_text())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and (node.module or '').startswith('neural_mi'):
+                base = '/'.join(node.module.split('.')[1:])
+                for alias in node.names:
+                    inner = f'{base}/{alias.name}'.lstrip('/')
+                    target = inner if (PACKAGE / f'{inner}.py').exists() or (PACKAGE / inner).is_dir() else base
+                    if target and layer(target) is not None and layer(target) > layer(name):
+                        wrong.append(f'{name}:{node.lineno} imports {target}')
+                if node not in tree.body:
+                    wrong.append(f'{name}:{node.lineno} imports {node.module} inside a function')
+    assert not wrong
 
 
-# ---------------------------------------------------------------------------
-# Names and files the reference pages give
-# ---------------------------------------------------------------------------
+# --- The other pages ---
 
-ROOT = REFERENCE.parent
-PACKAGE_DIR = ROOT / 'neural_mi'
-# Named in INTERNALS.md as what the library does not call.
-_NAMED_AS_UNUSED = {'logger.warning'}
+TABLE_START, TABLE_END = '<!-- functions-table-start -->', '<!-- functions-table-end -->'
 
 
-def _package_names():
-    """Every name the package defines or assigns, every argument and every string it holds."""
-    names = {p.stem for p in PACKAGE_DIR.rglob('*.py')} | {p.name for p in PACKAGE_DIR.rglob('*') if p.is_dir()}
-    for path in PACKAGE_DIR.rglob('*.py'):
+def table_of_the_functions():
+    """The signals and the own arguments of each public function."""
+    rows, shared = ['| function | signals | its own arguments |', '|---|---|---|'], {p.name for p in SHARED}
+    for name in places.FUNCTIONS:
+        parameters = inspect.signature(getattr(nmi, name)).parameters
+        signals = ', '.join(f'`{p}`' for p in parameters if p in SIGNAL_ARGUMENTS)
+        own = ', '.join(f'`{p}`' for p in parameters if p not in SIGNAL_ARGUMENTS and p not in shared)
+        rows.append(f"| `{name}` | {signals} | {own or 'none'} |")
+    return '\n'.join(rows)
+
+
+def test_the_table_of_the_functions_follows_their_signatures():
+    table = (REFERENCE / 'USING.md').read_text().split(TABLE_START)[1].split(TABLE_END)[0].strip()
+    assert table == table_of_the_functions(), 'Write the table again: python -m tests.test_docs_drift'
+
+
+def test_the_table_of_what_each_analysis_accepts():
+    def asked_by(analysis):
+        if analysis.function:
+            return f'the function `{analysis.function}()`'
+        return f'the argument `{analysis.argument}`' if analysis.argument else 'every function of a quantity'
+    expected = {name: [asked_by(analysis), *('yes' if value is True else f'refused: {value}' for value in (
+        analysis.several_terms, analysis.repeats, analysis.rigorous, analysis.permutation, analysis.embeddings))]
+        for name, analysis in ANALYSES.items()}
+    table = (REFERENCE / 'USING.md').read_text().split('### What each analysis accepts')[1].split('\n#')[0]
+    rows = [[cell.strip() for cell in line.strip('|').split('|')] for line in table.split('\n') if line.startswith('|')]
+    assert {name: cells for name, *cells in rows[2:]} == expected
+
+
+def names_of_the_package():
+    """Every name that the package defines, and every text in it."""
+    names = {path.stem for path in PACKAGE.rglob('*')}
+    for path in PACKAGE.rglob('*.py'):
         for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
                 names.add(node.name)
-            elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-                names.add(node.id)
-            elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store):
-                names.add(node.attr)
-            elif isinstance(node, ast.arg):
-                names.add(node.arg)
+            elif isinstance(node, (ast.Name, ast.arg, ast.Attribute)):
+                names.add(getattr(node, 'id', getattr(node, 'arg', getattr(node, 'attr', None))))
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                 names.add(node.value)
     return names
 
 
-def test_every_code_name_the_reference_pages_give_exists():
-    """A private name, or a dotted path into the package, in backticks on a reference page names something
-    that the package still has. A file name names a file that the repository still has. A page that names a
-    removed table or function fails here."""
-    names = _package_names()
-    # The files of the repository, as git tracks them. A file of the environment, such as one in `.venv/`, is no
-    # file of the repository.
-    files = {pathlib.PurePosixPath(name).name for name in _tracked_files() if name.endswith('.py')}
-    modules = ({p.stem for p in PACKAGE_DIR.rglob('*.py')} | {p.name for p in PACKAGE_DIR.rglob('*') if p.is_dir()}
-               | {'nmi', 'neural_mi'})
-    stale = []
-    for page in sorted(REFERENCE.glob('*.md')):
-        for ref in re.findall(r'`([A-Za-z_][\w.]*)(?:\(\))?`', page.read_text()):
-            if ref in _NAMED_AS_UNUSED:
+def test_a_name_of_the_code_on_a_page_exists():
+    """A private name and a path into the package, such as `data.plan.RowPlan`, name something that is there. A name
+    of a file names a file of the repository. A name with three dots stands for several names."""
+    names = names_of_the_package()
+    modules = {path.stem for path in PACKAGE.rglob('*') if path.is_dir() or path.suffix == '.py'} | {'nmi', 'neural_mi'}
+    folders = (ROOT / 'neural_mi', ROOT / 'tests', ROOT / 'docs', ROOT / 'tutorials')
+    files = {path.name for folder in folders for path in folder.rglob('*.py')}
+    stale = set()
+    for page in REFERENCE.glob('*.md'):
+        for name in re.findall(r'`([A-Za-z_][\w.]*)(?:\(\))?`', page.read_text()):
+            first, last = name.split('.')[0], name.split('.')[-1]
+            if '...' in name:
                 continue
-            if ref.endswith('.py'):
-                if ref.split('/')[-1] not in files:
-                    stale.append(f"{page.name}: {ref}")
-                continue
-            parts = ref.split('.')
-            private = parts[-1].startswith('_') and not parts[-1].startswith('__')
-            dotted = len(parts) > 1 and parts[0] in modules
-            if (private or dotted) and parts[-1] not in names:
-                stale.append(f"{page.name}: {ref}")
-    assert not stale, f"names the package no longer has: {sorted(set(stale))}"
+            if name.endswith('.py'):
+                missing = name not in files
+            else:
+                missing = (last.startswith('_') or ('.' in name and first in modules)) and last not in names
+            if missing:
+                stale.add(f'{page.name}: {name}')
+    assert not stale
 
 
-def test_the_example_of_the_oracle_runs_as_the_page_writes_it():
-    """The example of `LatentGaussian` in USING.md runs as the page writes it."""
-    blocks = re.findall(r"```python\n(.*?)```", (REFERENCE / 'USING.md').read_text(), flags=re.S)
-    example = next(block for block in blocks if 'LatentGaussian.shared(' in block)
-    exec(compile(example, 'USING.md', 'exec'), {})
+def test_a_cross_reference_of_a_docstring_names_something_that_exists():
+    """A docstring points to another part of the library as in :func:`neural_mi.engine.run`."""
+    role = re.compile(r':(?:func|class|meth|mod|data|attr|exc):`(?:[^`<]*<)?~?([\w.]+)')
+    names = names_of_the_package() | set(dir(builtins))
+    stale = {f'{path.name}: {target}' for path in PACKAGE.rglob('*.py') for target in role.findall(path.read_text())
+             if target.split('.')[-1] not in names}
+    assert not stale
 
 
-def test_the_api_reference_lists_every_public_name():
-    """docs/source/api_reference.rst documents every name of neural_mi.__all__ by a directive of its own, and no
-    other name of the top level of the package."""
-    page = (REFERENCE.parent / 'docs' / 'source' / 'api_reference.rst').read_text()
-    listed = set(re.findall(r'^\.\. auto(?:class|function|module|data):: neural_mi\.(\w+)\s*$', page, re.M))
-    assert listed == set(nmi.__all__), (sorted(set(nmi.__all__) - listed), sorted(listed - set(nmi.__all__)))
-
-
-def test_the_citation_gives_the_version_of_the_package():
-    """The version is written once, as neural_mi.__version__, and pyproject.toml reads it from there. CITATION.cff
-    gives it again, because GitHub reads the file on its own."""
-    cited = re.search(r'^version: *"?([^"\s]+)"?\s*$', (ROOT / 'CITATION.cff').read_text(), re.M)
-    assert cited and cited.group(1) == nmi.__version__, (cited and cited.group(1), nmi.__version__)
-
-
-def test_testing_md_lists_every_test_file():
+def test_the_page_on_the_tests_lists_every_file():
     listed = set(re.findall(r'`(test_\w+\.py)`', (REFERENCE / 'TESTING.md').read_text()))
-    present = {p.name for p in (ROOT / 'tests').glob('test_*.py')}
-    assert present - listed == set(), f"test files TESTING.md does not list: {sorted(present - listed)}"
-    assert listed - present == set(), f"TESTING.md lists test files that do not exist: {sorted(listed - present)}"
+    assert listed == {path.name for path in (ROOT / 'tests').glob('test_*.py')}
 
 
-# ---------------------------------------------------------------------------
-# The table of what each function accepts (reference/USING.md, "What each function accepts")
-# ---------------------------------------------------------------------------
-
-TABLE_START, TABLE_END = '<!-- functions-table-start -->', '<!-- functions-table-end -->'
+def test_the_reference_of_the_api_lists_every_public_name():
+    page = (ROOT / 'docs' / 'source' / 'api_reference.rst').read_text()
+    assert set(re.findall(r'^\.\. auto\w+:: neural_mi\.(\w+)\s*$', page, re.M)) == set(nmi.__all__)
 
 
-def functions_table() -> str:
-    """The table of the signals and of the own arguments of each public function, built from the signatures. The
-    shared arguments of every function (quantities.SHARED) are listed once beside the table, so the table leaves
-    them out."""
-    from neural_mi.quantities import SHARED, SIGNAL_ARGUMENTS
-    shared = {p.name for p in SHARED}
-    rows = ['| function | signals | its own arguments |', '|---|---|---|']
-    for name in places.FUNCTIONS:
-        parameters = inspect.signature(getattr(nmi, name)).parameters
-        signals = [p for p in parameters if p in SIGNAL_ARGUMENTS]
-        own = [p for p in parameters if p not in SIGNAL_ARGUMENTS and p not in shared]
-        rows.append(f"| `{name}` | {', '.join(f'`{s}`' for s in signals)} | "
-                    f"{', '.join(f'`{o}`' for o in own) or 'none'} |")
-    return '\n'.join(rows)
-
-
-def test_the_table_of_the_functions_is_built_from_their_signatures():
-    """USING.md lists what each function accepts in a table that `functions_table` builds from the signatures, so
-    the table cannot drift from the code. `python -m tests.test_docs_drift` writes it again."""
-    text = (REFERENCE / 'USING.md').read_text()
-    assert text.count(TABLE_START) == 1 and text.count(TABLE_END) == 1
-    table = text.split(TABLE_START)[1].split(TABLE_END)[0].strip()
-    assert table == functions_table(), "the table differs from the signatures. Write it again: python -m tests.test_docs_drift"
-
-
-# ---------------------------------------------------------------------------
-# The files that a user receives
-# ---------------------------------------------------------------------------
-
-# The folder of the notes of the development, and the files that stay on the development branch with it. The
-# changelog reaches a user without its development record.
-_NOTES_FOLDER = re.compile(r'pla[n]/')
-_STAYS_ON_THE_DEVELOPMENT_BRANCH = re.compile(_NOTES_FOLDER.pattern + r'|IDEAS\.md$|CLAUDE\.md$|paper\.md$|paper\.bib$')
-_DEVELOPMENT_RECORD = '\n# Development record'
-# The words that point into the notes: a step (a capital letter and two digits), the folder of the notes, the file of
-# the rules or of the ideas, a review of a phase and a choice made during the development. Each pattern is written so
-# that it does not find itself in this file, as `pla[n]/` does.
-_DEVELOPMENT_WORDS = (r'\b[SXLREWTANPBCVFG]-[0-9]{2}\b|pla[n]/|of the pla[n],|step of the pla[n]|[Tt]he owner'
-                      r'|CLAUDE\.md|IDEAS\.md|the review of phas[e]|Part [12]\b|\bphas[e] [A-Z]\b'
-                      r'|\bphases [A-Z](?:, [A-Z])*,? (?:and|or) [A-Z]\b')
-# The probes of the third pass of the audit have names of one plain word. A stored output of a tutorial may name such
-# a file of its own, so the names of that folder are left out.
-_PROBES = re.compile(_NOTES_FOLDER.pattern + r'part2/established/probes_10dec/')
-# The lines that name the notes because they leave them out of an archive or of a copy of the files of a user.
-_NAMED_ON_PURPOSE = {'.github/workflows/tests.yml': ('left_out = (', 'git rm ', 'rm -rf '),
-                     'MANIFEST.in': ('exclude ',)}
-
-
-def _tracked_files():
-    """The files that git tracks in the repository. A tree that is no checkout of git skips the test."""
-    try:
-        listed = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, capture_output=True, text=True, check=True)
-    except (OSError, subprocess.CalledProcessError):
-        pytest.skip("The test reads the tracked files from git. This tree is no checkout of git.")
-    return [name for name in listed.stdout.split('\0') if name]
-
-
-def _named_on_purpose(name, line):
-    return line.strip().startswith(_NAMED_ON_PURPOSE.get(name, ()))
-
-
-def test_no_file_that_a_user_receives_names_the_notes_of_the_development():
-    """A user receives every tracked file except the notes of the development branch, and the changelog without
-    its development record. These files name no step, no file of the notes, no review of a phase and no choice
-    made during the development, because a user cannot open what such a name points to. The names of the files of
-    the notes are read from their folder, so a file added there is checked as well. A name that a file outside the
-    folder has too, such as README.md, is left out."""
-    tracked = _tracked_files()
-    in_notes = {pathlib.PurePosixPath(name).name for name in tracked
-                if _NOTES_FOLDER.match(name) and not _PROBES.match(name)}
-    elsewhere = {pathlib.PurePosixPath(name).name for name in tracked if not _NOTES_FOLDER.match(name)}
-    only_in_notes = sorted(in_notes - elsewhere)
-    words = _DEVELOPMENT_WORDS
-    if only_in_notes:
-        words += r'|(?<![\w.])(?:' + '|'.join(map(re.escape, only_in_notes)) + r')\b'
-    pattern = re.compile(words)
-    found = []
-    for name in tracked:
-        if _STAYS_ON_THE_DEVELOPMENT_BRANCH.match(name):
-            continue
-        try:
-            text = (ROOT / name).read_text(encoding='utf-8')
-        except (FileNotFoundError, UnicodeDecodeError):
-            continue                                # removed from this tree, or an image or an archive of data
-        if name == 'CHANGELOG.md':
-            text = text.split(_DEVELOPMENT_RECORD)[0]
-        found += [f"{name}:{number}: {line.strip()[:120]}" for number, line in enumerate(text.splitlines(), 1)
-                  if pattern.search(line) and not _named_on_purpose(name, line)]
-    assert not found, "files that a user receives name the notes of the development:\n" + "\n".join(found)
+def test_the_citation_has_the_version_of_the_package():
+    assert re.search(r'^version: *"?([^"\s]+)"?\s*$', (ROOT / 'CITATION.cff').read_text(), re.M)[1] == nmi.__version__
 
 
 if __name__ == '__main__':
-    path = REFERENCE / 'USING.md'
-    text = path.read_text()
-    head, rest = text.split(TABLE_START)
-    path.write_text(head + TABLE_START + '\n' + functions_table() + '\n' + TABLE_END + rest.split(TABLE_END)[1])
-    print(f"wrote the table of the functions into {path}")
+    page = REFERENCE / 'USING.md'
+    before, rest = page.read_text().split(TABLE_START)
+    page.write_text(f'{before}{TABLE_START}\n{table_of_the_functions()}\n{TABLE_END}{rest.split(TABLE_END)[1]}')

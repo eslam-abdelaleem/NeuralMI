@@ -1,6 +1,6 @@
 # Part 2: the audit before the release
 
-**State on 27 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-124 of the part "The fixes" at the end of this file fix the entries that they name. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
+**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-124 of the part "The fixes" fix the entries that they name. The last part of this file, "The cleaning step of 28 Dec 2026", describes the step that followed the fixes. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
 
 The audit applies the written rules, as `CLAUDE.md` asks ("An audit or a review applies the written rules"). A finding quotes the rule that it rests on. The scripts and the outputs of the audit are in the scratch folder `/private/tmp/claude-505/s/376931306150/scratchpad/audit/`. That folder does not survive a restart of the machine, so this file holds every result. The scripts with the calls of the audit are copied to `established/audit_before_release_probes/`.
 
@@ -3758,3 +3758,62 @@ With the seeds 1 to 5 the counts give 0.317 to 0.386 nats.
 The library had this fault before the step.
 
 R282. *A NumPy number as `hidden_dim` or `hidden_dim_y` stopped a call with an error of NumPy.* A loop such as `for width in np.array([16, 32])` gives such numbers. The message named neither the setting nor what the call takes.
+
+## The cleaning step of 28 Dec 2026
+
+The owner asked for this step on 28 Dec 2026. It comes after the fixes of the library and before the final cleaning. The owner wrote: "Just make sure that there are no residual comments of production left in the code itself like fix f98 or things like that. The second part is that the test suite has grown uncontrollably with a lot of very specific tests that were good for a case or something during the development but it's not really a needed test. I want to prune all the unnecessary tests in the library even if it threw away 90% of what we have a now. I want a representative test suite for the core of the library itself, not the development." The session described a small suite and the way to choose its tests. The owner answered: "That seems like a reasonable plan, the test suite was very useful for the development, but maybe we need a simpler one for the final clean product. I'm fine combing and restructuring the suite as needed so that it's clean and makes sense."
+
+### The check of the fixes before the cleaning
+
+| Check | Result |
+|---|---|
+| The whole test suite at `9d5ae6a`, after the step F-123 | 7530 passed, 4 skipped and 5 failed, in 365 s. The five failures are the stored numbers of the calls on spikes. The step F-118 takes one window from each of these calls (149 to 148 windows). The commit `ef47475` writes the five numbers again |
+| `established/rules_as_checks.py` at the same commit | 2312 checks on 1690 calls, none fails |
+| The calls of this script against their record after the step F-112 | 80 of the 1690 calls differ. 50 of them read spikes and have one window less (F-118). The other 30 stop with a message that has the added word "masked" (F-120) |
+| The calls of `established/wider_record_of_calls.py` against their record after the step F-112 | 14 of the 142 calls differ. Each of them reads spikes and has one window less (F-118) |
+| The whole test suite at `dfca7a0`, after the step F-124 | 7535 passed, 4 skipped, none failed, in 362 s |
+| The calls of the two scripts at `dfca7a0` against their record at `9d5ae6a` | None of the 1690 calls and none of the 142 calls returns something else |
+
+### The comments of the code
+
+A search of the comments and the docstrings of the package for the names of the steps, for the words of the notes and for an earlier form of the library found one sentence. The docstring of `neural_mi/messages.py` said that a message names no earlier form of the library. The commit `ef47475` takes this sentence out.
+
+### The test suite
+
+The commit `dfca7a0` is the last one with the test suite of the development. The table compares it with the suite that replaces it. Both ran with eight processes on the same machine.
+
+| | the suite of the development | the suite after this step |
+|---|---|---|
+| test files | 119 | 21 |
+| test functions | 2832 | 340 |
+| tests that run, because a function can run on several inputs | 7539 | 642 |
+| lines | 43416 | 3215 |
+| time | 362 s | 33 s |
+| lines of the library that run | 98 % | 89 % |
+
+`reference/TESTING.md` lists what each file covers. The session chose the tests in three ways.
+
+1. Each public function runs on data whose information is known exactly. The rows of each kind of signal are compared with rows that are known from the data. Two calls that ask for the same thing are compared.
+2. The session measured which lines of the library the tests run. It added a test for the parts of the core that no test ran. The lines that no test runs include the code inside a worker process, the report on the memory of a call, less common wordings of a message and rare forms of an argument.
+3. The session put faults into copies of the library and ran the tests on each copy.
+   - *A repair taken out.* Twelve steps from F-66 to F-124 can still be taken out of the library alone. The suite fails without the step in eleven cases. The twelfth is F-101. Without it a warning about the split names another number of rows. No test reads this number.
+   - *A random fault.* In 98 copies one operator, one condition or one number was changed at a random place of the code. The first version of the suite failed on 40 of them. The session read the other 58 faults and added tests. The suite with these tests failed on 22 more. The session judged the remaining 36 by reading the code. 17 of them change nothing that a usual call returns, such as a limit that moves by one value or a default that no call reads. 14 change a word or a number of a message. Five change a case that no test has, such as the default seed of a generator.
+
+### The checks that left the test suite
+
+The list has the checks on the development itself. The tests of a single repaired case are not listed.
+
+- *The files that a user receives name no note of the development and no earlier name of a setting.* `established/traces_of_the_development.py` has this check. A session runs it before a push.
+- *Each name follows the grammar of the names.* `reference/INTERNALS.md` states the grammar in the part "The name of a setting". `tests/test_settings.py` checks two of its rules. The full list of the rules with the settings that each one covers is `tests/test_setting_names.py` at `dfca7a0`.
+- *The numbers of 66 calls are stored.* The stored numbers are in `tests/characterisation/snapshot.json` at `dfca7a0`. The two scripts of the first table compare more calls between two commits.
+- *The signature of each public function is stored.* `reference/USING.md` and `reference/PARAMETERS.md` list the arguments, and `tests/test_docs_drift.py` compares them with the code.
+- `established/result_keys_census.py` reads the stored numbers, and `established/flow_map.py` reads the layer test. Both run at `dfca7a0`.
+
+### Other versions of Python
+
+The new suite ran once on Python 3.12 (torch 2.13.0) and once on Python 3.11 (torch 2.12.0, numpy 2.3.5) of the same machine. On 3.12 one test failed, because it compared two optimisers with almost equal settings. After the change of the session the test uses a setting with a larger effect. On 3.11 the test of the figure with t-SNE ended the process. The function `TSNE` of scikit-learn ends the process of that installation without this library as well, once torch has multiplied two matrices. The tests before this one passed, and the other tests of its file passed in a run of their own.
+
+### What waits for the final cleaning
+
+- `.github/workflows/tests.yml` says in a comment that the suite takes 10 to 16 minutes for each job. The step changed one line of this file. After the step the job of the tree of `main` names the two test files that read the files of the repository.
+- `CLAUDE.md` names `python -m pytest -m "not slow"`. No test has this mark after the step, so the command runs every test.

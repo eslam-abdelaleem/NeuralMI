@@ -10,5 +10,4 @@
 - [ ] Docstrings in NumPy format on anything public
 - [ ] `reference/` updated if behaviour, a parameter, or a message changed
 
-<!-- The suite runs in parallel by default. Use `pytest -n0` for a debugger and
-     `pytest -m "not slow"` for a fast subset. See reference/TESTING.md. -->
+<!-- The tests run in parallel by default. Use `pytest -n0` for a debugger. See reference/TESTING.md. -->

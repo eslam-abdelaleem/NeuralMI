@@ -1,130 +1,134 @@
 # tests/test_estimators.py
-import pytest
+"""The estimators below the public functions: the bounds on the scores of a critic, KSG and the Gaussian estimator."""
 import numpy as np
+import pytest
 import torch
+from sklearn.feature_selection import mutual_info_regression
+
 import neural_mi as nmi
-from neural_mi import Model, Training, Estimator
-from neural_mi.estimators import ESTIMATORS, infonce_lower_bound, smile_lower_bound
+from neural_mi.estimators import ESTIMATORS, bounds, ksg
+from neural_mi.estimators.gaussian import gaussian_cmi, gaussian_mi
+from neural_mi.estimators.ksg import ksg_cmi, ksg_mi
+from neural_mi.exceptions import InsufficientDataError
+from neural_mi.generators import LatentGaussian
+from tests.helpers import FAST, GAUSSIAN, KSG, noisy_copy, quietly, with_warnings
 
-class TestEstimators:
-    @pytest.fixture
-    def scores(self):
-        return torch.randn(64, 64)
-
-    def test_infonce_bound(self, scores):
-        mi = infonce_lower_bound(scores)
-        assert isinstance(mi, torch.Tensor) and mi.ndim == 0
-
-    def test_smile_bound(self, scores):
-        mi = smile_lower_bound(scores)
-        assert isinstance(mi, torch.Tensor) and mi.ndim == 0
-
-    def test_the_word_none_switches_the_clip_of_smile_off(self):
-        """With clip='none' the unpaired scores of 9 enter the normalising term as they are, so the estimate is
-        12 - 9 = 3. A call takes the word, and the check refuses any other word."""
-        scores = torch.full((8, 8), 9.0)
-        scores.fill_diagonal_(12.0)
-        assert torch.isclose(smile_lower_bound(scores, clip='none'), torch.tensor(3.0))
-        x = torch.randn(200, 2)
-        fast = dict(model=nmi.Model(embedding_dim=2, hidden_dim=8), training=nmi.Training(max_epochs=1),
-                    show_progress=False, verbose=False)
-        nmi.mi(x, x, estimator=nmi.Estimator('smile', clip='none'), **fast)
-        with pytest.raises(ValueError, match=r"must be a number of at least 0.0 or 'none'. It is 'off'."):
-            nmi.mi(x, x, estimator=nmi.Estimator('smile', clip='off'), **fast)
-
-    @pytest.mark.parametrize('clip, error', [
-        (True, TypeError), ([5.0], TypeError), (torch.tensor(5.0), TypeError), (-1.0, ValueError),
-        (float('nan'), ValueError), ('None', ValueError), ('off', ValueError)])
-    def test_a_direct_call_of_smile_refuses_a_clip_that_its_entry_does_not_take(self, scores, clip, error):
-        """The function checks clip as a call through nmi.Estimator('smile', clip=...) checks it
-        (places.check_value). A negative clip otherwise returns a number without a message."""
-        with pytest.raises(error, match=r"smile_lower_bound\(clip=...\) must be a number of at least 0.0 or 'none'. "
-                                        r"It is "):
-            smile_lower_bound(scores, clip=clip)
-
-    def test_a_direct_call_of_smile_takes_every_form_of_a_clip_that_its_entry_takes(self, scores):
-        default = smile_lower_bound(scores)
-        for clip in (5.0, 5, None, np.float32(5.0), np.int64(5)):
-            assert torch.equal(smile_lower_bound(scores, clip=clip), default)
-        assert torch.isclose(smile_lower_bound(scores, clip='none'), smile_lower_bound(scores, clip=float('inf')))
-        assert torch.isfinite(smile_lower_bound(scores, clip=0.0))
-
-    def test_smile_clips_only_the_unpaired_scores(self):
-        """Song and Ermon's form: the clip enters the normalising term only. The paired scores count in full,
-        so the estimate can exceed twice the clip, and they keep the gradient of the Jensen-Shannon bound."""
-        scores = torch.zeros(8, 8)
-        scores.fill_diagonal_(20.0)
-        assert torch.isclose(smile_lower_bound(scores, clip=5.0), torch.tensor(20.0))
-        scores = torch.full((8, 8), 9.0)
-        scores.fill_diagonal_(12.0)
-        # The unpaired scores of 9 count as 5 in the normalising term.
-        assert torch.isclose(smile_lower_bound(scores, clip=5.0), torch.tensor(7.0))
-        scores = torch.zeros(8, 8)
-        scores.fill_diagonal_(6.0)
-        scores.requires_grad_(True)
-        smile_lower_bound(scores, clip=5.0).backward()
-        assert (scores.grad.diag() > 0).all()
-
-    @pytest.mark.parametrize("estimator_name", ['infonce', 'smile'])
-    def test_estimator_accuracy_on_known_data(self, estimator_name):
-        """Each estimator recovers a known ground-truth MI through the real API.
-
-        This goes through `nmi.mi()`, the configuration the library produces.
-        Through `nmi.mi()` SMILE is stable across 8 data draws.
-
-        Tolerance measured, not guessed: with the default model and training,
-        InfoNCE lands in 2.08-2.12 and SMILE in 1.85-1.89 over three seeds
-        against a truth of 2.0, so the worst observed error is ~0.15. 0.6 is
-        ~4x that: comfortable against seed noise, and failing an estimator that
-        learned nothing.
-        """
-        ground_truth_mi = 2.0
-        x_raw, y_raw, _ = nmi.generators.generate_correlated_gaussians(
-            n_samples=2000, n_channels=5, mi=ground_truth_mi, seed=0
-        )
-        result = nmi.mi(
-            np.asarray(x_raw, dtype='float32'), np.asarray(y_raw, dtype='float32'), split=nmi.Split(split_method='random'),
-            estimator=nmi.Estimator(estimator_name), n_workers=1, show_progress=False, seed=0)
-        estimated_mi = result.estimate
-        assert abs(estimated_mi - ground_truth_mi) < 0.6, (
-            f"{estimator_name} estimated {estimated_mi:.3f} against a "
-            f"ground truth of {ground_truth_mi}")
-
-    def test_smile_estimator_with_clip_param_full_pipeline(self):
-        """
-        Tests that the 'smile' estimator's 'clip' parameter is correctly
-        used within the full nmi.mi pipeline.
-        """
-        x_data, y_data, _ = nmi.generators.generate_correlated_gaussians(n_samples=1000, n_channels=5, mi=3.0)
-
-        model = Model(embedding_dim=8, hidden_dim=32, n_layers=1)
-        training = Training(max_epochs=5, batch_size=64, learning_rate=1e-3, patience=3)
-
-        # Run without clipping
-        results_unclipped = nmi.mi(nmi.Continuous(x_data), nmi.Continuous(y_data), estimator=nmi.Estimator('smile'), window_size=1, model=model, training=training, verbose=False, seed=42, n_workers=1)
-
-        # Run with a strong clipping value
-        results_clipped = nmi.mi(nmi.Continuous(x_data), nmi.Continuous(y_data), estimator=Estimator('smile', clip=0.1), window_size=1, model=model, training=training, verbose=False, seed=42, n_workers=1)
-
-        assert isinstance(results_unclipped.estimate, float)
-        assert isinstance(results_clipped.estimate, float)
-        # Assert that the clipping had a significant effect on the final result
-        import numpy as np
-        assert not np.isclose(results_unclipped.estimate, results_clipped.estimate)
+LN2 = np.log(2)
 
 
-@pytest.mark.parametrize('name', sorted(ESTIMATORS))
-def test_every_registered_estimator_runs_through_run(name):
-    """Every name of ESTIMATORS selects its estimator through the call and gives a finite estimate."""
-    import warnings
-    rng = np.random.default_rng(0)
-    x = rng.standard_normal((300, 1)).astype('float32')
-    y = (x + 0.5 * rng.standard_normal((300, 1))).astype('float32')
-    settings = dict(seed=0, verbose=False, show_progress=False)
-    if ESTIMATORS[name].trains_network:
-        settings.update(model=Model(embedding_dim=4, hidden_dim=16), training=Training(max_epochs=2, batch_size=64),
-                        device='cpu')
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        result = nmi.mi(x, y, estimator=nmi.Estimator(name), **settings)
-    assert np.isfinite(result.estimate)
+class TestTheBounds:
+    """The scores of a critic are a matrix. The pairs that belong together are on its diagonal."""
+
+    def test_the_scores_of_the_true_density_give_the_information(self):
+        """At the scores log p(y|x) / p(y) every bound is tight for many rows."""
+        rho, n = 0.8, 3000
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal(n)
+        y = rho * x + np.sqrt(1 - rho ** 2) * rng.standard_normal(n)
+        scores = torch.as_tensor(-0.5 * np.log(1 - rho ** 2)
+                                 - (y[None] - rho * x[:, None]) ** 2 / (2 * (1 - rho ** 2)) + y[None] ** 2 / 2)
+        exact = -0.5 * np.log(1 - rho ** 2)
+        for bound, shift in ((bounds.infonce_lower_bound, 0), (bounds.smile_lower_bound, 0),
+                             (bounds.tuba_lower_bound, 0), (bounds.nwj_lower_bound, 1)):
+            assert float(bound(scores + shift)) == pytest.approx(exact, abs=0.05), bound.__name__
+
+    def test_infonce_never_exceeds_the_logarithm_of_the_number_of_rows(self):
+        assert float(bounds.infonce_lower_bound(100 * torch.eye(16))) == pytest.approx(np.log(16), abs=1e-4)
+
+    def test_equal_scores_give_no_information(self):
+        for name in ('infonce', 'smile', 'tuba'):
+            assert float(getattr(bounds, f'{name}_lower_bound')(torch.zeros(20, 20))) == pytest.approx(0, abs=1e-6)
+
+    def test_the_clip_of_smile_limits_the_scores_of_the_pairs_that_do_not_belong_together(self):
+        scores = 8 * torch.ones(10, 10)
+        assert float(bounds.smile_lower_bound(scores, clip=2.0)) != float(bounds.smile_lower_bound(scores, clip=None))
+
+
+@pytest.mark.parametrize('name', ESTIMATORS)
+def test_every_estimator_runs_by_its_name(name):
+    r = quietly(nmi.mi, *noisy_copy(n=300), **{**FAST, 'estimator': nmi.Estimator(name)})
+    assert np.isfinite(r.estimate) and r.settings['estimator'] == name
+
+
+class TestKSG:
+    def test_it_agrees_with_scikit_learn(self):
+        x, y = noisy_copy(n=1500, n_channels=1)
+        other = mutual_info_regression(x, y.ravel(), n_neighbors=4, random_state=0)[0]
+        assert ksg_mi(x, y, gaussianize=False, exclusion_window=0) == pytest.approx(other, abs=0.03)
+
+    def test_the_conditional_form_gives_the_exact_value(self):
+        model = LatentGaussian.shared(n_channels={'x': 1, 'y': 1, 'z': 1}, phi=0.0, noise=0.6, seed=0)
+        data = model.sample(5000, seed=0)
+        exact = model.exact([('x', 0)], [('y', 0)], [('z', 0)]) * LN2
+        assert ksg_cmi(data['x'], data['y'], data['z']) == pytest.approx(exact, abs=0.03)
+
+    def test_a_monotone_change_of_a_channel_changes_nothing(self):
+        """The estimate reads the ranks of each channel, so one broken value changes one rank."""
+        x, y = noisy_copy(n=1500, n_channels=1)
+        broken = y.copy()
+        broken[broken.argmax()] = 1e10
+        assert len({ksg_mi(x, a, exclusion_window=0, seed=0) for a in (y, np.exp(3 * y), y ** 21, broken)}) == 1
+
+    def test_samples_that_follow_each_other_are_no_neighbours(self):
+        """Rows of a slow signal are alike when they are close in time. ``exclusion_window`` leaves such rows out."""
+        noise = np.random.default_rng(0).standard_normal((2, 6000))
+        x, y = (np.convolve(a, np.ones(100), 'valid')[:, None] for a in noise)
+        assert ksg_mi(x, y, exclusion_window=0) > ksg_mi(x, y) + 0.15
+
+    def test_the_two_ways_to_search_the_neighbours_agree(self, monkeypatch):
+        """Trees answer the search. In a worker of a call with many channels, every row is compared with every other."""
+        x, y = noisy_copy(n=300, n_channels=3)
+        z = np.random.default_rng(1).standard_normal((300, 2))
+        values = []
+        for trees in (True, False):
+            monkeypatch.setattr(ksg, '_trees_answer', lambda n_dims: trees)
+            values.append((ksg_mi(x, y), ksg_cmi(x, y, z)))
+        assert values[0] == pytest.approx(values[1], abs=1e-9)
+
+    def test_equal_values_give_a_warning(self):
+        x, y = noisy_copy(n=500, n_channels=1)
+        _, texts = with_warnings(ksg_mi, np.round(x), y)
+        assert any('tie' in text for text in texts)
+
+    def test_the_noise_that_orders_equal_values_is_no_copy_of_the_data(self):
+        draws = np.random.default_rng(0).standard_normal((3, 1000, 1))
+        assert max(quietly(ksg_mi, x, np.ones((1000, 1)), exclusion_window=0) for x in draws) < 0.1
+
+    def test_too_few_rows_for_the_neighbours_stop(self):
+        with pytest.raises(InsufficientDataError, match='n_neighbors'):
+            quietly(nmi.mi, *noisy_copy(n=10), estimator=nmi.Estimator('ksg', n_neighbors=10), show_progress=False)
+
+    def test_a_value_below_zero_is_reported_as_zero(self):
+        for seed in range(20):
+            x, y = np.random.default_rng(seed).standard_normal((2, 200, 1))
+            r = quietly(nmi.mi, x, y, **KSG)
+            if r.repeats['estimate_raw'][0] < 0:
+                assert r.estimate == 0
+                return
+        pytest.fail('no seed gave a value below zero')
+
+
+class TestTheGaussianEstimator:
+    def test_one_channel_gives_the_formula_of_the_correlation(self):
+        x, y = noisy_copy(n=500, n_channels=1)
+        r = np.corrcoef(x[:, 0], y[:, 0])[0, 1]
+        assert gaussian_mi(x, y) == pytest.approx(-0.5 * np.log(1 - r ** 2), rel=1e-4)
+
+    def test_the_chain_rule_holds(self):
+        x, y = noisy_copy(n=2000)
+        z = x[:, :1] + np.random.default_rng(3).standard_normal((2000, 1))
+        assert gaussian_mi(np.hstack([x, z]), y) == pytest.approx(gaussian_mi(z, y) + gaussian_cmi(x, y, z), abs=1e-4)
+
+    def test_no_more_rows_than_dimensions_stop(self):
+        with pytest.raises(InsufficientDataError):
+            quietly(nmi.mi, *noisy_copy(n=15, n_channels=10), **GAUSSIAN)
+
+
+def test_an_option_that_the_estimator_does_not_have_is_refused():
+    with pytest.raises((TypeError, ValueError), match='n_neighbors'):
+        nmi.Estimator('ksg', neighbors=3)
+
+
+def test_an_unknown_estimator_is_refused_with_the_names():
+    with pytest.raises(ValueError, match='infonce'):
+        nmi.mi(*noisy_copy(), estimator=nmi.Estimator('mine'), show_progress=False)

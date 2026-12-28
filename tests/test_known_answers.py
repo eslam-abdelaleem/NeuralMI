@@ -1,160 +1,155 @@
 # tests/test_known_answers.py
-"""The library gives the exact value of a quantity on data whose value is known.
+"""Every function gives the known value of its quantity.
 
-Every case has an exact value: a Gaussian model's exact conditional information, the rate of a smooth
-process from its spectra, or a conditional MI that is zero because W is a copy of X on every row the
-quantity reads. Each runs the default model and training. Each tolerance was set from repeated runs.
+Most data come from a linear Gaussian model that gives the exact value of every quantity in bits
+(:class:`neural_mi.generators.LatentGaussian`). The other data come from generators that return the exact value.
 """
-import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from scipy.signal import lfilter
 
 import neural_mi as nmi
-from neural_mi.generators.oracle import LatentGaussian
-
-LN2 = np.log(2.0)
-
-
-def _quiet(call, *args, **kwargs):
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        return call(*args, show_progress=False, **kwargs)
+from neural_mi.generators import LatentGaussian
+from tests.helpers import GAUSSIAN, KSG, quietly
 
 
-# --------------------------------------------------------------------------
-# A smooth, self-predictable process: a shared damped oscillation under larger
-# private ones, finely sampled, as in field potentials. Each part is an AR(2)
-# oscillator, and the rate follows from the spectra.
-# --------------------------------------------------------------------------
-class _SmoothPair:
-    SHARED, PRIVATE, SIGMA = (0.98, 0.02), (0.99, 0.005), 0.05      # (damping, cycles per sample)
-
-    @staticmethod
-    def _ar2(damping, frequency):
-        return 2 * damping * np.cos(2 * np.pi * frequency), -damping ** 2
-
-    def _spectrum(self, part, w):
-        a1, a2 = self._ar2(*part)
-        return 1.0 / np.abs(1 - a1 * np.exp(-1j * w) - a2 * np.exp(-2j * w)) ** 2
-
-    def rate_bits(self):
-        """-1/2 <log(1 - |coherence|^2)> over frequency, the information rate of the two series."""
-        w = np.linspace(-np.pi, np.pi, 1 << 16, endpoint=False)
-        shared, private = self._spectrum(self.SHARED, w), self._spectrum(self.PRIVATE, w)
-        each = shared + private + self.SIGMA ** 2
-        return float(-0.5 * np.mean(np.log1p(-(shared / each) ** 2)) / LN2)
-
-    def sample(self, n, seed, burn=5000):
-        rng = np.random.default_rng(seed)
-
-        def oscillation(part):
-            a1, a2 = self._ar2(*part)
-            return lfilter([1.0], [1, -a1, -a2], rng.standard_normal(n + burn))[burn:]
-
-        shared = oscillation(self.SHARED)
-        x = shared + oscillation(self.PRIVATE) + self.SIGMA * rng.standard_normal(n)
-        y = shared + oscillation(self.PRIVATE) + self.SIGMA * rng.standard_normal(n)
-        return x[:, None].astype(np.float32), y[:, None].astype(np.float32)
+def past(name):
+    return [(name, -2), (name, -1)]
 
 
-@pytest.mark.slow
-def test_the_rate_of_a_smooth_process_after_whitening():
-    """The conditioning term of mi_rate on smooth data is several nats and the rate a small residual of it,
-    which the networks read poorly: without whitening one run read high and others 0. After `time_transform='ar'`
-    the default call reads within 30% of the exact rate."""
-    pair = _SmoothPair()
-    x, y = pair.sample(20000, seed=0)
-    exact = pair.rate_bits()
-    r = _quiet(nmi.mi_rate, x, y, history_window=5, half_window_x=20, preprocessing=nmi.Preprocessing(time_transform='ar'), seed=0)
-    assert abs(r.estimate - exact) < 0.3 * exact, f"{r.estimate:.4f} bits against an exact {exact:.4f}"
+# The call of each function and the variables of its quantity I(A; B | C), as pairs of a signal and a step in time.
+FUNCTIONS = {
+    'mi': (lambda m, **s: nmi.mi(m.x, m.y, **s), [('x', 0)], [('y', 0)], []),
+    'mi of windows': (lambda m, **s: nmi.mi(m.x, m.y, window_size=2, **s),
+                      [('x', 0), ('x', 1)], [('y', 0), ('y', 1)], []),
+    'mi at a lag': (lambda m, **s: nmi.mi(m.x, m.y, lag=2, **s), [('x', 0)], [('y', 2)], []),
+    'conditional_mi': (lambda m, **s: nmi.conditional_mi(m.x, m.y, given=m.w, **s), [('x', 0)], [('y', 0)], [('w', 0)]),
+    'active_information_storage': (lambda m, **s: nmi.active_information_storage(m.x, history_window=2, **s),
+                                   past('x'), [('x', 0)], []),
+    'predictive_information': (lambda m, **s: nmi.predictive_information(m.x, history_window=2, **s),
+                               past('x'), [('x', 0), ('x', 1)], []),
+    'cross_predictive_information': (
+        lambda m, **s: nmi.cross_predictive_information(source=m.x, target=m.y, history_window=2, **s),
+        past('x'), [('y', 0), ('y', 1)], []),
+    'transfer_entropy': (lambda m, **s: nmi.transfer_entropy(source=m.x, target=m.y, history_window=2, **s),
+                         past('x'), [('y', 0)], past('y')),
+    'transfer_entropy to two steps': (
+        lambda m, **s: nmi.transfer_entropy(source=m.x, target=m.y, history_window=2, future_window=2, **s),
+        past('x'), [('y', 0), ('y', 1)], past('y')),
+    'conditional_transfer_entropy': (
+        lambda m, **s: nmi.conditional_transfer_entropy(source=m.x, target=m.y, given=m.w, history_window=2, **s),
+        past('x'), [('y', 0)], past('y') + past('w')),
+    'instantaneous_exchange': (lambda m, **s: nmi.instantaneous_exchange(m.x, m.y, history_window=2, **s),
+                               [('x', 0)], [('y', 0)], past('x') + past('y')),
+    'directed_information_rate': (
+        lambda m, **s: nmi.directed_information_rate(source=m.x, target=m.y, history_window=2, **s),
+        past('x') + [('x', 0)], [('y', 0)], past('y')),
+    'mi_rate': (lambda m, **s: nmi.mi_rate(m.x, m.y, history_window=2, half_window_x=1, **s),
+                [('x', -1), ('x', 0), ('x', 1)], [('y', 0)], past('y')),
+    'custom_quantity': (
+        lambda m, **s: nmi.custom_quantity({'x': m.x, 'y': m.y, 'w': m.w},
+                                           {'A': [('x', -1)], 'B': [('y', 0)], 'C': [('w', -3)]}, **s),
+        [('x', -1)], [('y', 0)], [('w', -3)]),
+}
 
 
-def test_an_estimate_does_not_depend_on_the_units_with_channel_preprocessing():
-    """Without a transform the same data read 2 bits at unit scale and about 0 at a thousand times it or a
-    thousandth of it."""
-    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=2000, n_channels=3, mi=2.0, seed=0)
-    x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
-    values = [_quiet(nmi.mi, x * scale, y * scale, preprocessing=nmi.Preprocessing(channel_transform='std'),
-                     split=nmi.Split(split_method='random'), seed=0).estimate
-              for scale in (1.0, 1e3, 1e-3)]
-    # The three scales reach the network as the same values up to float rounding,
-    # which training grows into a few hundredths of a bit (seeds 0 to 5 drift
-    # 0.004 to 0.029 bits apart), against the two bits the units moved it untransformed.
-    assert max(values) - min(values) < 0.05 and abs(values[0] - 2.0) < 0.3
+@pytest.fixture(scope='module')
+def model():
+    """Three series of one latent process and the exact value of every quantity between them."""
+    data, oracle = nmi.generators.generate_shared_latent_gaussian(
+        n_samples=5000, n_channels={'x': 1, 'y': 1, 'w': 1}, seed=1)
+    return SimpleNamespace(**data, exact=oracle.exact)
 
 
-# --------------------------------------------------------------------------
-# One row plan per quantity
-# --------------------------------------------------------------------------
-class TestAWThatStartsLate:
-    """W is X's own record from 40 s on. On the rows every term reads, from 40 s, W is X, so
-    I(X; Y | W) = 0 however much X says about Y. W is silent before 40 s, and X is not. A joint term that read
-    those rows too would give 0.25 bits. One difference carries the training noise of both terms, so the call
-    averages three repeats."""
-
-    def test_spike_trains_read_no_conditional_information(self):
-        x, y, _ = nmi.generators.generate_spike_pair(n_windows=400, window_size=1.0, coding='count', seed=0)
-        w = [s[s >= 40.0] for s in x]
-        r = _quiet(nmi.conditional_mi, nmi.Spikes(x), nmi.Spikes(y), given=nmi.Spikes(w), window_size=1.0, seed=0,
-                   n_repeats=3)
-        components = r.dataframe.iloc[0]
-        assert components['mi_w_y_mean'] > 0.5                         # X, and so W, says much about Y
-        assert abs(r.estimate) < 0.15
-
-    def test_a_clock_that_starts_late_reads_none_with_ksg(self):
-        """The same grid route on continuous streams, where KSG reads exactly: X and W are the same rows, so
-        the joint term's conditional estimate given W has nothing to add. (KSG cannot read this case on
-        spike windows, whose empty slots tie, and warns there.)"""
-        g = LatentGaussian.shared(n_channels={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
-        data = g.sample(12000, seed=0)
-        t = np.arange(12000) / 100.0
-        late = t >= 40.0
-        r = _quiet(nmi.conditional_mi, nmi.Continuous(data['x'], timestamps=t, sample_rate=100.0),
-                   nmi.Continuous(data['y'], timestamps=t, sample_rate=100.0),
-                   given=nmi.Continuous(data['x'][late], timestamps=t[late], sample_rate=100.0), window_size=0.05,
-                   estimator=nmi.Estimator('ksg'), seed=0)
-        components = r.dataframe.iloc[0]
-        assert components['mi_w_y_mean'] > 0.1
-        assert abs(components['mi_xw_y_mean'] - components['mi_w_y_mean']) < 0.01
+@pytest.mark.parametrize('settings', [KSG, GAUSSIAN], ids=['ksg', 'gaussian'])
+@pytest.mark.parametrize('name', FUNCTIONS)
+def test_each_function_gives_the_exact_value(model, name, settings):
+    call, a, b, given = FUNCTIONS[name]
+    assert call(model, **settings).estimate == pytest.approx(model.exact(a, b, given), rel=0.2, abs=0.03)
 
 
-class TestAWWindowUnlikeX:
-    """I(X[-4..0]; Y[0] | W[-9..-1]) on a Gaussian with an exact answer: W's window is not X's."""
-    _model = LatentGaussian.shared(n_channels={'x': 2, 'y': 2, 'w': 1}, latent_dim=2, phi=0.7, coupling=2.0, seed=0)
-    _spec = {'A': [('x', s) for s in range(-4, 1)], 'B': [('y', 0)], 'C': [('w', s) for s in range(-9, 0)]}
-
-    @pytest.mark.slow
-    def test_custom_quantity_places_it_and_reads_the_exact_value(self):
-        exact = self._model.exact(self._spec['A'], self._spec['B'], self._spec['C'])
-        r = _quiet(nmi.custom_quantity, self._model.sample(8000, seed=0), self._spec, seed=0)
-        assert abs(r.estimate - exact) < 0.2 * exact, f"{r.estimate:.4f} bits against an exact {exact:.4f}"
-
-
-def test_a_step_longer_than_the_window_reads_the_exact_block_mi():
-    """Windows of 5 samples every 8, shifted each epoch. X and Y move by the same amount in every epoch, also where
-    the step is longer than the window, so the networks train on pairs that belong together. The process is
-    stationary, so the block MI is the same at every placement."""
-    g = LatentGaussian.shared(n_channels={'x': 2, 'y': 2}, latent_dim=1, phi=0.9, coupling=1.0, seed=0)
-    data = g.sample(3000 * 8, seed=0)
-    r = _quiet(nmi.mi, data['x'], data['y'], window_size=5, step_size=8, seed=0)
-    exact = g.block_mi(5)
-    assert abs(r.estimate - exact) < 0.25 * exact, f"{r.estimate:.4f} bits against an exact {exact:.4f}"
+@pytest.mark.parametrize('settings', [KSG, GAUSSIAN], ids=['ksg', 'gaussian'])
+def test_interaction_information_is_negative_for_three_readouts_of_one_latent(settings):
+    """Each signal is the latent with noise of its own, so W says again what X says about Y."""
+    readouts = LatentGaussian(Phi=[[0.0]], proj={name: np.ones((1, 1)) for name in 'xyw'}, noise=0.6)
+    x, y, w = [('x', 0)], [('y', 0)], [('w', 0)]
+    exact = readouts.exact(x + w, y) - readouts.exact(x, y) - readouts.exact(w, y)
+    data = readouts.sample(4000, seed=0)
+    estimate = nmi.interaction_information(data['x'], data['y'], data['w'], **settings).estimate
+    assert exact < -0.2 and estimate == pytest.approx(exact, abs=0.05)
 
 
-# --------------------------------------------------------------------------
-# A rigorous ladder on a starved sample
-# --------------------------------------------------------------------------
-@pytest.mark.slow
-def test_a_ladder_of_chunks_too_small_to_resolve_is_not_reliable():
-    """Tutorial 02's data at 400 samples, exact 4 bits. From gamma=5 on a chunk holds 8 or fewer held-out
-    rows, where no curve can resolve: its top, at most log(n) nats on n rows, stays within 3 standard errors,
-    sqrt(2 log(n) / n), of zero. Those rungs read noise. A line through every rung would extrapolate far below
-    the exact value and pass as reliable. Without them too few values of gamma are left."""
-    x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=400, latent_dim=10, n_channels=500,
-                                                         mi=4.0, seed=0)
-    r = _quiet(nmi.mi, x, y, rigorous=True, split=nmi.Split(split_method='random'), seed=0)
-    fit = r.repeats.iloc[0]
-    assert not fit['is_reliable'] and not fit['has_enough_fit_points']
-    assert fit['n_zero_chunks'] + fit['n_unresolved_chunks'] >= sum(range(5, 11))
+def test_interaction_information_is_positive_for_an_exclusive_or():
+    """Neither input alone says anything about the output of an exclusive or. The two inputs together give its bit."""
+    inputs, output, exact = nmi.generators.generate_xor_pair(n_samples=3000, noise=0.05, seed=0)
+    r = quietly(nmi.interaction_information, inputs[:, :1], output, inputs[:, 1:], **KSG)
+    assert exact == pytest.approx(1.0, abs=0.01) and r.estimate == pytest.approx(exact, abs=0.25)
+
+
+def test_the_two_directions_of_transfer_entropy(model):
+    r = nmi.transfer_entropy(source=model.x, target=model.y, history_window=2, both_directions=True, **GAUSSIAN)
+    row = r.dataframe.iloc[0]
+    assert row['estimate_reverse_mean'] == pytest.approx(model.exact(past('y'), [('x', 0)], past('x')), abs=0.03)
+
+
+def test_the_matrix_of_the_pairs_of_channels(model):
+    r = nmi.mi(np.hstack([model.x, model.y, model.w]), pairwise=True, **GAUSSIAN)
+    for (i, a), (j, b) in ((p, q) for p in enumerate('xyw') for q in enumerate('xyw') if p[0] < q[0]):
+        exact = model.exact([(a, 0)], [(b, 0)])
+        assert r.details[0]['estimate_matrix'][i, j] == pytest.approx(exact, rel=0.15, abs=0.03)
+
+
+@pytest.mark.parametrize('settings', [KSG, GAUSSIAN], ids=['ksg', 'gaussian'])
+def test_independent_signals_have_no_information(settings):
+    x, y, w = np.random.default_rng(0).standard_normal((3, 3000, 1))
+    assert nmi.mi(x, y, **settings).estimate < 0.03
+    assert nmi.conditional_mi(x, y, given=w, **settings).estimate < 0.03
+    assert nmi.transfer_entropy(source=x, target=y, history_window=2, **settings).estimate < 0.03
+
+
+def test_the_estimate_is_largest_at_the_lag_of_the_data():
+    x, y, _ = nmi.generators.generate_lagged_pair(n_samples=4000, lag=3, seed=0)
+    r = nmi.mi(x, y, lag=list(range(-5, 6)), **KSG)
+    assert r.dataframe['lag'][r.dataframe['estimate_mean'].idxmax()] == 3
+
+
+@pytest.mark.parametrize('estimator', ['infonce', 'smile', 'tuba', 'nwj'])
+def test_a_network_reads_the_information_of_gaussian_rows(estimator):
+    x, y, exact = nmi.generators.generate_correlated_gaussians(n_samples=3000, n_channels=3, mi=1.5, seed=0)
+    r = quietly(nmi.mi, x, y, estimator=nmi.Estimator(estimator), seed=0, show_progress=False)
+    assert r.estimate == pytest.approx(exact, abs=0.3)
+
+
+def test_a_network_reads_the_information_of_spike_counts():
+    x, y, exact = nmi.generators.generate_spike_pair(n_windows=2000, coding='count', seed=0)
+    r = quietly(nmi.mi, nmi.Spikes(x, bin_size=1.0), nmi.Spikes(y, bin_size=1.0), window_size=1.0, seed=0,
+                show_progress=False)
+    assert r.estimate == pytest.approx(exact, abs=0.25)
+
+
+def test_a_network_reads_the_information_of_labels():
+    x, y, exact = nmi.generators.generate_categorical_pair(n_samples=3000, seed=0)
+    r = quietly(nmi.mi, nmi.Categorical(x), nmi.Categorical(y), window_size=1, seed=0, show_progress=False)
+    assert r.estimate == pytest.approx(exact, abs=0.2)
+
+
+def test_a_network_reads_no_transfer_beyond_the_past_of_the_target():
+    """The past of X is a copy of the past of Y, so it adds nothing to it. The two terms of the difference train
+    separate networks on the same rows."""
+    model = LatentGaussian.shared(n_channels={'y': 2}, latent_dim=1, phi=0.95, coupling=3.0, seed=0)
+    y = model.sample(3000, seed=0)['y']
+    r = quietly(nmi.transfer_entropy, source=y, target=y, history_window=2, seed=0, show_progress=False)
+    assert r.dataframe['mi_target_past_target_future_mean'][0] > 0.4 and r.estimate < 0.1
+
+
+def test_the_correction_removes_the_bias_of_few_samples():
+    """The Gaussian estimator reads 0.1 bits too much from 600 rows of 8 channels. ``rigorous=True`` extrapolates the
+    estimate to infinite data. The test compares the means over ten data sets."""
+    plain, corrected = [], []
+    for seed in range(10):
+        x, y, exact = nmi.generators.generate_correlated_gaussians(n_samples=600, n_channels=8, mi=1.0, seed=seed)
+        plain.append(nmi.mi(x, y, **GAUSSIAN).estimate)
+        corrected.append(quietly(nmi.mi, x, y, rigorous=nmi.Rigorous(n_chunks=[1, 2, 3, 4]),
+                                 split=nmi.Split(split_method='random'), **GAUSSIAN).estimate)
+    assert np.mean(plain) - exact > 0.1 and abs(np.mean(corrected) - exact) < 0.06

@@ -1,393 +1,347 @@
-"""One record of how rows lie in time, written where rows are built and read wherever time order matters.
+# tests/test_rows.py
+"""The rows that a call builds from each kind of signal.
 
-Every builder of rows records their geometry (``neural_mi/data/rows.py``): the
-processors their windows, the named quantities the rows they slice by offset,
-transfer entropy its histories. The split's leak checks, the rigorous chunks
-and the block shuffle read that record and nothing else.
+Most signals here are ramps: the value of a sample is its number or its time. The values of a row then say which samples
+the row holds. ``nmi.data.create_dataset`` builds the rows that a call reads.
 """
 import re
-import warnings
 
 import numpy as np
 import pytest
 import torch
 
 import neural_mi as nmi
-from neural_mi.data.rows import RowGeometry, describe_rows, offset_rows, row_geometry, same_rows
-from neural_mi.analysis.estimate import pair_plan
-from neural_mi.data.plan import resolve_stream
-from tests.plan_factory import plan_of
-
-_MODEL = nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1)
-_TRAINING = nmi.Training(max_epochs=2, batch_size=32)
+from neural_mi.data import build_offset_arrays, create_dataset
+from neural_mi.exceptions import DataShapeError, InsufficientDataError
+from tests.helpers import FAST, GAUSSIAN, KSG, quietly, spike_trains, with_warnings
 
 
-def _series(n=600, seed=0):
-    rng = np.random.default_rng(seed)
-    x = np.cumsum(rng.standard_normal((n, 1)), axis=0) * 0.1
-    y = x + rng.standard_normal((n, 1))
-    return x.astype(np.float32), y.astype(np.float32)
+def ramp(n, step=1.0):
+    return step * np.arange(n, dtype=float)[:, None]
 
 
-def _quiet(fn, *args, **kwargs):
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        result = fn(*args, model=_MODEL, training=kwargs.pop('training', _TRAINING), show_progress=False,
-                    seed=0, **kwargs)
-    return result, [str(w.message) for w in caught]
+def rows_of(*signals, **window):
+    """The rows of each signal as arrays, and the object that ``create_dataset`` returns."""
+    built = quietly(create_dataset, *signals, **window)
+    return *(np.asarray(built.stream(name).data) for name in built.stream_names), built
 
 
-def _recorded(result):
-    """The (row_step, row_span) every network of a result recorded, as one set."""
-    tables = [result.repeats]
-    for entry in result.details.values():
-        if 'trainings' in entry:
-            tables.append(entry['trainings'])
-    pairs = set()
-    for table in tables:
-        if 'row_step' in table.columns:
-            pairs |= {(float(a), float(b)) for a, b in zip(table['row_step'], table['row_span'])}
-    return pairs
+class TestContinuousSignals:
+    def test_windows_follow_each_other(self):
+        x, built = rows_of(ramp(23), window_size=5)
+        assert x.shape[1:] == (1, 5)
+        np.testing.assert_array_equal(x[:, 0, 0], built.window_times)
+        np.testing.assert_array_equal(x[1, 0], [5, 6, 7, 8, 9])
+
+    @pytest.mark.parametrize('step', [dict(step_size=2), dict(step_fraction=0.4)])
+    def test_the_step_sets_the_distance_between_two_windows(self, step):
+        x, _ = rows_of(ramp(40), window_size=5, **step)
+        np.testing.assert_array_equal(x[:3, 0, 0], [0, 2, 4])
+
+    def test_every_window_ends_inside_the_recording(self):
+        x, _ = rows_of(ramp(40), window_size=7, step_size=3)
+        assert x.max() <= 39 and np.all(np.diff(x[:, 0], axis=1) == 1)
+
+    def test_two_rates_give_rows_of_the_same_time(self):
+        """X has 100 samples in a second and Y has 25. The value of each sample is its time."""
+        x, y, built = rows_of(nmi.Continuous(ramp(1000, 0.01), sample_rate=100.0),
+                              nmi.Continuous(ramp(250, 0.04), sample_rate=25.0), window_size=0.2)
+        assert x.shape[2] == 20 and y.shape[2] == 5
+        np.testing.assert_allclose(x[:, 0, 0], y[:, 0, 0], atol=1e-6)
+        np.testing.assert_allclose(x[:, 0, 0], built.window_times, atol=1e-6)
+
+    def test_rows_start_where_the_latest_signal_starts(self):
+        t = np.arange(100.0)
+        x, y, _ = rows_of(nmi.Continuous(ramp(100), timestamps=t), nmi.Continuous(ramp(100), timestamps=t + 30),
+                          window_size=5)
+        np.testing.assert_array_equal(x[0, 0], [30, 31, 32, 33, 34])
+        np.testing.assert_array_equal(y[0, 0], [0, 1, 2, 3, 4])
+
+    @pytest.mark.parametrize('settings', [{}, {'sample_rate': 10.0}], ids=['time stamps', 'time stamps and a rate'])
+    def test_no_window_reaches_across_a_pause(self, settings):
+        t = np.r_[np.arange(50), np.arange(80, 130)] / 10
+        x, built = rows_of(nmi.Continuous(10 * t[:, None], timestamps=t, **settings), window_size=0.8)
+        np.testing.assert_allclose(np.diff(x[:, 0], axis=1), 1, atol=1e-5)
+        assert built.n_windows_retained == len(x) < built.n_windows_built
+
+    @pytest.mark.parametrize('method, expected', [
+        ('linear', 10.6), ('previous', 10.0),
+        (lambda stamps, values, times: values[np.searchsorted(stamps, times)], 11.0)],
+        ids=['linear', 'previous', 'a function of the caller'])
+    def test_an_interpolation_reads_a_signal_between_its_samples(self, method, expected):
+        """The clock of Y starts 0.4 periods before the clock of X. The rows start at the first sample of X."""
+        t = np.arange(200.0)
+        _, y, _ = rows_of(nmi.Continuous(ramp(200), timestamps=t + 0.6),
+                          nmi.Continuous(ramp(200), timestamps=t, interpolation_method=method), window_size=5)
+        assert y[2, 0, 0] == pytest.approx(expected)
+
+    def test_an_interpolation_at_the_times_of_the_samples_gives_the_samples(self):
+        """The rows are the same at both edges of a pause. The windows of an interpolated signal move by a part of a
+        sample, so the last window has no room to move and is left out."""
+        t = np.r_[np.arange(43.0), np.arange(60.0, 101.0)]
+        plain, read = (rows_of(nmi.Continuous(np.sin(t)[:, None], timestamps=t, interpolation_method=method),
+                               window_size=5, step_size=1)[0] for method in (None, 'linear'))
+        assert len(plain) == 39 + 37
+        np.testing.assert_allclose(plain[:-1], read, atol=1e-6)
+
+    def test_an_interpolation_reads_up_to_the_edges_of_a_pause(self):
+        """The samples of X lie in the middle between two samples of Y."""
+        t = np.r_[np.arange(10.0), np.arange(20.0, 30.0)]
+        x, y, _ = rows_of(nmi.Continuous(t[:, None] + 0.5, timestamps=t + 0.5),
+                          nmi.Continuous(t[:, None], timestamps=t, interpolation_method='linear'), window_size=2,
+                          step_size=1)
+        np.testing.assert_allclose(y, x, atol=1e-5)
+        np.testing.assert_allclose(x[:, 0, 0], np.r_[np.arange(8), np.arange(20, 28)] + 0.5, atol=1e-5)
+
+    def test_sinc_reads_a_slow_oscillation_between_its_samples(self):
+        t = np.arange(400.0)
+        wave = lambda times: np.sin(2 * np.pi * 0.1 * times)
+        x, y, _ = rows_of(nmi.Continuous(ramp(400), timestamps=t + 0.6),
+                          nmi.Continuous(wave(t)[:, None], timestamps=t, interpolation_method='sinc'), window_size=5)
+        inside = slice(10, -10)                 # the sum of sinc functions needs samples on both sides
+        np.testing.assert_allclose(y[inside, 0, 0], wave(x[inside, 0, 0] + 0.6), atol=0.02)
+
+    def test_a_signal_without_an_interpolation_gives_recorded_samples(self):
+        t = np.arange(200.0)
+        _, y, _ = rows_of(nmi.Continuous(ramp(200), timestamps=t + 0.6), nmi.Continuous(ramp(200), timestamps=t),
+                          window_size=5)
+        assert np.all(y == np.round(y))
+
+    @pytest.mark.parametrize('settings, window', [
+        ({}, [25, 26, 27, 28, 29]), (dict(gap_factor=2.5), [20, 21, 22, 24, 25]),
+        (dict(gap_factor=2.5, interpolation_method='linear'), [20, 21, 22, 23, 24])], ids=['drop', 'reach', 'fill'])
+    def test_one_missing_sample(self, settings, window):
+        """The sample at the time 23 is missing. A window drops it, reaches across it or fills it."""
+        t = np.delete(np.arange(60.0), 23)
+        x, _ = rows_of(nmi.Continuous(t[:, None], timestamps=t, **settings), window_size=5)
+        np.testing.assert_allclose(x[4, 0], window)
+
+    def test_rows_built_by_the_caller_stay_as_they_are(self):
+        given = np.random.default_rng(0).standard_normal((50, 3, 7)).astype(np.float32)
+        x, _ = rows_of(given)
+        np.testing.assert_array_equal(x, given)
 
 
-class TestGeometry:
+class TestSpikes:
+    TIMES = [np.array([0.0, 0.2, 1.5, 2.25, 2.75, 5.0]), np.array([0.4, 1.0, 2.5, 4.5, 5.9])]
 
-    def test_offsets_on_a_raw_series_count_samples(self):
-        assert offset_rows(5, 2) == RowGeometry(step=2.0, span=5.0)
+    def test_a_row_holds_the_times_from_the_start_of_its_window(self):
+        """An unused slot is 0, the default of ``padding_value``."""
+        x, _ = rows_of(nmi.Spikes(self.TIMES), window_size=1.0)
+        np.testing.assert_allclose(x[2], [[0.25, 0.75], [0.5, 0.0]])
 
-    def test_rows_per_span_and_overlap(self):
-        assert RowGeometry(1, 5).rows_per_span == 5 and RowGeometry(1, 5).overlapping
-        assert RowGeometry(4, 4).rows_per_span == 1 and not RowGeometry(4, 4).overlapping
-        assert RowGeometry(2, 5).rows_per_span == 3
+    def test_a_bin_holds_the_number_of_its_spikes(self):
+        x, _ = rows_of(nmi.Spikes(self.TIMES, bin_size=0.5), window_size=1.0)
+        np.testing.assert_array_equal(x[:3, 0], [[2, 0], [0, 1], [1, 1]])
+        np.testing.assert_array_equal(x[:3, 1], [[1, 0], [1, 0], [0, 1]])
 
-    def test_no_record_means_no_known_time_order(self):
-        assert row_geometry({}) is None
-        assert row_geometry({'row_step': 1, 'row_span': 3}) == RowGeometry(1.0, 3.0)
+    def test_counts_as_rates(self):
+        x, _ = rows_of(nmi.Spikes(self.TIMES, bin_size=0.5, convert_counts_to_rates=True), window_size=1.0)
+        np.testing.assert_array_equal(x[0, 0], [4, 0])
 
+    def test_a_window_without_a_spike_is_dropped_unless_the_caller_keeps_it(self):
+        """No neuron fires from 3 s to 4 s."""
+        dropped, built = rows_of(nmi.Spikes(self.TIMES, bin_size=0.5), window_size=1.0)
+        kept, _ = rows_of(nmi.Spikes(self.TIMES, bin_size=0.5, drop_empty_windows=False), window_size=1.0)
+        assert 3.0 not in built.window_times and len(kept) == len(dropped) + 1 and not kept[3].any()
 
-class TestEveryBuilderRecordsItsRows:
+    def test_every_window_ends_inside_the_recording(self):
+        """The recording runs from the first spike at 0 s to the last one at 5.9 s. The windows of a training move by
+        up to one step, so the last one starts at 3 s."""
+        _, built = rows_of(nmi.Spikes(self.TIMES, bin_size=0.5, drop_empty_windows=False), window_size=1.0)
+        np.testing.assert_allclose(built.window_times, [0, 1, 2, 3])
 
-    @pytest.mark.parametrize('call, expected', [
-        (lambda x, y, **kw: nmi.active_information_storage(x, history_window=4, stride=2, **kw), (2.0, 5.0)),
-        (lambda x, y, **kw: nmi.predictive_information(x, history_window=3, **kw), (1.0, 6.0)),
-        (lambda x, y, **kw: nmi.cross_predictive_information(source=x, target=y, history_window=3, **kw), (1.0, 6.0)),
-        (lambda x, y, **kw: nmi.mi(x, y, window_size=1, **kw), (1.0, 1.0)),
-        (lambda x, y, **kw: nmi.mi(x, y, window_size=4, **kw), (4.0, 4.0)),
-        (lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=3, stride=2, **kw), (2.0, 4.0)),
-        (lambda x, y, **kw: nmi.conditional_transfer_entropy(source=x, target=y, given=y[::-1].copy(),
-                                                             history_window=3, **kw),
-         (1.0, 4.0)),
-        (lambda x, y, **kw: nmi.mi_rate(x, y, history_window=3, half_window_x=5, **kw), (1.0, 11.0)),
-        (lambda x, y, **kw: nmi.mi_rate(x, y, history_window=7, half_window_x=2, **kw), (1.0, 10.0)),
-        (lambda x, y, **kw: nmi.instantaneous_exchange(x, y, history_window=3, **kw), (1.0, 4.0)),
-        (lambda x, y, **kw: nmi.directed_information_rate(source=x, target=y, history_window=2, **kw), (1.0, 3.0)),
-    ], ids=['ais', 'predictive', 'cross_predictive', 'instantaneous', 'block', 'transfer',
-            'conditional_transfer', 'mi_rate', 'mi_rate_long_history', 'exchange', 'directed_rate'])
-    def test_the_rows_of_every_temporal_quantity_are_recorded(self, call, expected):
-        x, y = _series()
-        result, _ = _quiet(call, x, y)
-        assert _recorded(result) == {expected}
+    def test_a_duration_gives_the_end_of_the_recording(self):
+        spikes = nmi.Spikes(self.TIMES, bin_size=0.5, drop_empty_windows=False, duration=20.0)
+        long, _ = rows_of(spikes, window_size=1.0)
+        assert len(long) == 19 and not long[6:].any()
 
-    def test_records_put_the_rows_one_step_apart(self):
-        x, y = _series()
-        result, _ = _quiet(nmi.mi_rate, nmi.Continuous(x), nmi.Continuous(y), history_window=1, half_window_x=1)
-        assert _recorded(result) == {(1.0, 3.0)}
+    def test_a_neuron_without_a_spike_has_an_empty_row(self):
+        for record in (nmi.Spikes([*self.TIMES, np.array([])]), nmi.Spikes([*self.TIMES, []], bin_size=0.5)):
+            x, _ = rows_of(record, window_size=1.0)
+            assert x.shape[1] == 3 and x[:, :2].any() and not x[:, 2].any()
 
-    def test_rows_passed_in_built_are_not_known_to_be_in_time_order(self):
-        rng = np.random.default_rng(1)
-        x = rng.standard_normal((300, 2, 5)).astype(np.float32)
-        result, _ = _quiet(nmi.mi, x, x + rng.standard_normal(x.shape).astype(np.float32))
-        assert _recorded(result) == set()
+    def test_a_neuron_that_bursts_can_be_left_out(self):
+        steady = [np.arange(start, 60, 0.5) for start in (0.05, 0.1)]
+        trains = [*steady, np.sort(np.r_[steady[0], np.linspace(10, 10.9, 60)])]
+        all_neurons, _ = rows_of(nmi.Spikes(trains), window_size=1.0)
+        steady_ones, _ = rows_of(nmi.Spikes(trains, drop_bursty_neurons=True), window_size=1.0)
+        assert all_neurons.shape[1:] == (3, 62) and steady_ones.shape[1:] == (2, 3)
 
-
-class TestTheSplitReadsTheRecord:
-
-    def test_a_gap_shorter_than_a_row_warns_for_rows_built_by_offset(self):
-        # 370 rows of span 31, 37 held out in five blocks of 7: a gap of 4 rows
-        # puts the nearest training row 5 samples from a held-out row, far short of a row.
-        x, _ = _series(400)
-        _, messages = _quiet(nmi.active_information_storage, x, history_window=30)
-        assert any("Split(split_method='blocked') may let a training row and a held-out row share samples" in m
-                   for m in messages)
-
-    @pytest.mark.parametrize('step, window, gap, shift', [
-        (5, 5, 0, 0), (1, 5, 2, 0), (2, 10, 1, 0), (1, 5, 4, 0),
-        (5, 5, 0, 4), (5, 5, 1, 4), (5, 6, 0, 4), (5, 6, 1, 4), (5, 1, 0, 4), (2, 10, 4, 1), (2, 10, 5, 1),
-        (5, 11, 1, 4)])
-    def test_the_warning_gives_the_largest_overlap(self, step, window, gap, shift):
-        """The nearest training row of a held-out row starts one row more than the gap away. The overlap that
-        the warning gives is then the largest overlap of a held-out row with a training row that moves by up to
-        ``shift`` samples, and rows that share no sample give no warning (60 rows, one held-out block of 10)."""
-        from neural_mi.training.split import create_blocked_split
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
-            train, test = create_blocked_split(60, 5 / 6, 1, np.random.default_rng(0), split_gap_fraction=gap / 10,
-                                               span=float(window), step=float(step), shift=float(shift))
-        starts = np.arange(60) * step
-        largest = max(max(0, min(starts[i], starts[j] + moved) + window - max(starts[i], starts[j] + moved))
-                      for i in test for j in train for moved in range(shift + 1))
-        said = [float(re.search(r"can share up to (\S+?)\. Increase", str(w.message)).group(1)) for w in caught
-                if "may let a training row" in str(w.message)]
-        assert said == ([largest] if largest else [])
-
-    def test_the_gap_that_the_warning_asks_for_removes_the_overlap(self):
-        """The warning asks for a whole number of rows as a fraction of the block, rounded up. 30000 held-out
-        rows of 8 samples, one sample apart, need a gap of 7 rows, 0.000233 of the block. The fraction that the
-        warning gives leaves out at least 7 rows, so a call with it gets no warning."""
-        from neural_mi.training.split import create_blocked_split
-
-        def warned(gap_fraction):
-            with warnings.catch_warnings(record=True) as caught:
-                warnings.simplefilter('always')
-                create_blocked_split(36000, 1 / 6, 1, np.random.default_rng(0), split_gap_fraction=gap_fraction,
-                                     span=8.0, step=1.0)
-            return [str(w.message) for w in caught if "may let a training row" in str(w.message)]
-
-        asked = float(re.search(r"at least ([\d.]+)", warned(0.0)[0]).group(1))
-        assert not warned(asked)
-
-    def test_the_warning_gives_the_span_and_the_reach_of_a_row_that_moves(self):
-        """A training row that moves by up to 2 samples reaches 2 samples further than its span. The warning gives the
-        span of a row as the span, says how far a moving row reaches, and counts the overlap with the reach."""
-        from neural_mi.training.split import warn_if_blocked_split_leaks
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
-            warn_if_blocked_split_leaks(0, 10, 3.0, 5.0, 0.0, shift=2.0)
-        message = str(caught[0].message)
-        assert "start 3 apart and cover 5 each" in message
-        assert "moves by up to 2 each epoch, so it reaches 7 from" in message
-        assert "can share up to 4." in message
-
-    @pytest.mark.parametrize('block', [10, 30000, 1_000_000])
-    def test_the_warning_asks_for_the_smallest_gap(self, block):
-        """The fraction that the warning asks for gives the smallest whole number of rows that removes the overlap,
-        7 rows of 8 samples one sample apart, for small and for large blocks."""
-        from neural_mi.training.split import warn_if_blocked_split_leaks
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
-            warn_if_blocked_split_leaks(0, block, 1.0, 8.0, 0.0)
-        asked = float(re.search(r"at least ([\d.]+)", str(caught[0].message)).group(1))
-        assert round(asked * block) == 7
-
-    def test_a_random_split_of_overlapping_rows_warns(self):
-        """The warning names the encoders the copies fool: in tutorial 04's windows a recurrent encoder
-        and a CNN averaging over positions read a random split far above the exact value, and the MLP
-        did not."""
-        x, _ = _series()
-        _, messages = _quiet(nmi.active_information_storage, x, history_window=4, split=nmi.Split(split_method='random'))
-        leak = [m for m in messages if "Split(split_method='random') draws the held-out rows from rows that share" in m]
-        assert leak and 'recurrent' in leak[0] and 'default MLP, is less exposed' in leak[0]
-
-    def test_a_random_split_of_rows_that_share_nothing_is_quiet(self):
-        x, y = _series()
-        _, messages = _quiet(nmi.mi, x, y, window_size=1, split=nmi.Split(split_method='random'))
-        assert not any("Split(split_method='random') draws the held-out rows" in m for m in messages)
-
-    def test_the_split_dimensionality_shares_runs_the_same_checks(self):
-        from neural_mi.analysis.dimensionality import _get_or_create_shared_split
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
-            _get_or_create_shared_split({'row_step': 1.0, 'row_span': 50.0}, 1000)
-            _get_or_create_shared_split({'row_step': 1.0, 'row_span': 50.0, 'split_method': 'random'}, 1000)
-        messages = [str(w.message) for w in caught]
-        assert any("Split(split_method='blocked') may let a training row" in m for m in messages)
-        assert any("Split(split_method='random') draws the held-out rows from rows that share" in m for m in messages)
+    def test_spikes_beside_a_continuous_signal(self):
+        """The value of each sample of the position is its time, so it gives the start of the window."""
+        spikes, position, _ = rows_of(nmi.Spikes(spike_trains(duration=20.0), bin_size=0.1),
+                                      nmi.Continuous(ramp(1000, 0.02), sample_rate=50.0), window_size=0.5)
+        trains = spike_trains(duration=20.0)
+        for row, start in zip(spikes, position[:, 0, 0].astype(float)):
+            inside = [np.sum((train >= start - 1e-6) & (train < start + 0.5 - 1e-6)) for train in trains]
+            np.testing.assert_array_equal(row.sum(axis=1), inside)
 
 
-class TestRigorousChunks:
+class TestLabels:
+    LABELS = np.array(['a', 'a', 'b', 'c', 'c', 'c', 'b', 'b', 'a', 'b', 'a', 'a'])
 
-    @staticmethod
-    def _chunker(plan, params, **kwargs):
-        from neural_mi.analysis.ladder import _Chunker
-        return _Chunker(plan, params, **kwargs)
+    @pytest.mark.parametrize('method, first, second', [
+        ('majority_vote', [1, 0, 0], [0, 0, 1]),
+        ('probability', [2 / 3, 1 / 3, 0], [0, 0, 1]),
+        ('full_trajectory', [1, 0, 0, 1, 0, 0, 0, 1, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1])])
+    def test_the_encoding_of_the_labels_of_a_window(self, method, first, second):
+        """The columns are the labels in sorted order. The full trajectory has these columns for each sample in turn."""
+        x, _ = rows_of(nmi.Categorical(self.LABELS, encoding_method=method), window_size=3)
+        np.testing.assert_allclose(x[0].ravel(), first, atol=1e-6)
+        np.testing.assert_allclose(x[1].ravel(), second, atol=1e-6)
 
-    def test_recorded_rows_are_cut_in_time_order(self):
-        rows, params = torch.zeros(10, 1, 3), {'row_step': 1, 'row_span': 3}
-        chunker = self._chunker(plan_of(rows, rows, params), params)
-        assert chunker.mode == 'blocked'
-        assert [c.tolist() for c in chunker.chunks(2)] == [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]]
+    def test_labels_beside_a_continuous_signal_on_one_clock(self):
+        t = 0.1 * np.arange(300)
+        numbers = np.repeat(np.arange(30) % 2, 10)
+        labels, position, _ = rows_of(nmi.Categorical(numbers, timestamps=t), nmi.Continuous(ramp(300), timestamps=t),
+                                      window_size=1.0)
+        np.testing.assert_array_equal(labels.reshape(len(labels), -1).argmax(axis=1), position[:, 0, 0] // 10 % 2)
 
-    def test_other_rows_are_cut_in_a_random_order_unless_told(self):
-        np.random.seed(0)
-        rows = torch.zeros(10, 1)
-        assert self._chunker(plan_of(rows, rows), {}).mode == 'random'
-        assert self._chunker(plan_of(rows, rows), {}, chunk_method='blocked').mode == 'blocked'
+    def test_a_label_that_is_slower_than_the_window_belongs_to_one_window(self):
+        """One label each second and windows of half a second. The windows between two labels are dropped."""
+        labels = nmi.Categorical(np.arange(20) % 3, timestamps=np.arange(20.0))
+        rows, position, _ = rows_of(labels, nmi.Continuous(ramp(200, 0.1), sample_rate=10.0), window_size=0.5)
+        np.testing.assert_allclose(position[:, 0, 0], np.arange(20), atol=1e-5)
+        np.testing.assert_array_equal(rows[:, 0].argmax(axis=1), np.arange(20) % 3)
 
-    def test_a_recording_each_chunk_windows_cannot_be_permuted(self):
-        # A recording that each chunk windows is the record of a stream with its processor (data.plan.Stream).
-        params = {'use_random_window_offset': True}
-        x = resolve_stream(torch.zeros(200, 1), None, 'continuous', {'window_size': 5})
-        assert self._chunker(pair_plan(x, x, params), params).mode == 'blocked'
-        with pytest.raises(ValueError, match=r"chunk_method='random'\) cannot apply"):
-            self._chunker(pair_plan(x, x, params), params, chunk_method='random')
+    @pytest.mark.parametrize('least, starts', [(0.2, [0, 5, 10, 15, 20]), (0.7, [0, 10, 15, 20]), (0.9, [0, 15, 20])])
+    def test_a_window_with_few_labels_is_dropped(self, least, starts):
+        """The labels at 8 s, 9 s and 10 s are missing. A slot without a label stays empty."""
+        t = np.r_[np.arange(8.0), np.arange(11.0, 30.0)]
+        labels = nmi.Categorical((t % 3).astype(int), timestamps=t, min_coverage_fraction=least,
+                                 encoding_method='full_trajectory')
+        rows, _, built = rows_of(labels, nmi.Continuous(ramp(30), timestamps=np.arange(30.0)), window_size=5)
+        np.testing.assert_array_equal(built.window_times, starts)
+        slots = rows.reshape(len(rows), 5, 3)
+        times = np.asarray(starts)[:, None] + np.arange(5)
+        present = ~np.isin(times, [8, 9, 10])
+        np.testing.assert_array_equal(slots.sum(axis=2), present)
+        np.testing.assert_array_equal(slots.argmax(axis=2)[present], (times % 3)[present])
 
-    @pytest.mark.parametrize('call', [
-        lambda x, y, **kw: nmi.active_information_storage(x, history_window=3, **kw),
-        lambda x, y, **kw: nmi.mi_rate(x, y, history_window=2, half_window_x=2, **kw),
-        lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw),
-    ], ids=['ais', 'mi_rate', 'transfer'])
-    def test_every_temporal_quantity_is_cut_into_contiguous_chunks(self, call):
-        x, y = _series(800)
-        result, _ = _quiet(call, x, y, rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2))
-        assert set(result.repeats['chunk_method']) == {'blocked'}
-
-    def test_independent_rows_are_still_permuted(self):
-        rng = np.random.default_rng(2)
-        x = rng.standard_normal((800, 2)).astype(np.float32)
-        result, _ = _quiet(nmi.mi, x, x + rng.standard_normal(x.shape).astype(np.float32), rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2))
-        assert set(result.repeats['chunk_method']) == {'random'}
-
-
-class TestBlockShuffle:
-
-    @pytest.mark.parametrize('x, params, rows', [
-        (torch.zeros(40, 1, 5), {'row_step': 1.0, 'row_span': 5.0}, 5),
-        (torch.zeros(40, 1, 5), {'row_step': 2.0, 'row_span': 5.0}, 3),
-        (torch.zeros(40, 1, 5), {}, 1),
-        (torch.zeros(400, 1), {'row_step': 1.0, 'row_span': 4.0}, 4),
-        ('a plan of a raw series with a window of 10 samples', {}, 10),
-        (torch.zeros(400, 1), {'row_step': 1.0, 'row_span': 4.0}, 4),
-    ], ids=['offset_rows', 'strided_rows', 'unknown_rows', 'transfer_series', 'series_windowed_later',
-            'transfer_series_off_a_grid'])
-    def test_a_block_holds_the_rows_one_row_spans(self, x, params, rows):
-        from collections import OrderedDict
-        from neural_mi.analysis.permutation import _window_rows
-        from neural_mi.data.plan import RowPlan
-        if isinstance(x, str):
-            # A raw series that its processor windows later is a stream of a plan, with the window in its record.
-            record = resolve_stream(torch.zeros(400, 1), None, 'continuous', {'window_size': 10})
-            plan = RowPlan(OrderedDict(x=record, y=record))
-        else:
-            plan = plan_of(x, x, params)
-        assert _window_rows(plan, params) == rows
+    def test_labels_of_events(self):
+        """Events lie on no clock. A window reads every label that is stamped inside it."""
+        stamps = np.array([0.4, 1.7, 2.2, 3.9, 5.5, 6.1, 7.3])
+        events = nmi.Categorical(np.array(['a', 'b', 'b', 'a', 'c', 'c', 'a']), timestamps=stamps,
+                                 reading_method='timestamps', encoding_method='probability')
+        labels, position, _ = rows_of(events, nmi.Continuous(ramp(100, 0.1), sample_rate=10.0), window_size=2.0)
+        np.testing.assert_allclose(position[:, 0, 0], [0.4, 2.4, 4.4])
+        np.testing.assert_allclose(labels[:, 0], [[1 / 3, 2 / 3, 0], [1, 0, 0], [0, 0, 1]], atol=1e-6)
 
 
-class TestOffsetQuantity:
-    """A spec with no named function runs as the named quantities do, rows' geometry included."""
+class TestWindowsThatMove:
+    """By default the windows start at another offset in each epoch of a training."""
 
-    def test_a_conditional_spec_runs_with_its_geometry_and_records_the_spec(self):
-        x, y = _series()
-        spec = {'A': [('x', s) for s in range(-3, 0)], 'B': [('y', 0)], 'C': [('y', s) for s in range(-2, 0)]}
-        result, _ = _quiet(nmi.custom_quantity, {'x': x, 'y': y}, spec, stride=2)
-        assert result.settings['spec'] == spec and result.settings['function'] == 'custom_quantity'
-        assert _recorded(result) == {(2.0, 4.0)}
-
-    def test_records_of_any_name_go_onto_one_grid(self):
-        x, y = _series()
-        signals = {'a': nmi.Continuous(x), 'b': nmi.Continuous(y)}
-        result, _ = _quiet(nmi.custom_quantity, signals, {'A': [('a', -1)], 'B': [('b', 0)]})
-        assert _recorded(result) == {(1.0, 2.0)}
+    def test_every_signal_moves_by_the_same_time(self):
+        built = quietly(create_dataset, nmi.Continuous(ramp(1000, 0.01), sample_rate=100.0),
+                        nmi.Continuous(ramp(500, 0.02), sample_rate=50.0), window_size=0.2)
+        shifter, generator, starts = built.plan.build().shifter, torch.Generator().manual_seed(0), set()
+        for _ in range(10):
+            x, y = shifter.windows_at(shifter.random_shift(generator))
+            np.testing.assert_allclose(np.asarray(x[:, 0, 0]), np.asarray(y[:, 0, 0]), atol=1e-6)
+            starts.add(round(float(x[0, 0, 0]), 4))
+        assert len(starts) > 3 and max(starts) < 0.2
 
 
-class TestShiftingRowsAStrideThins:
-    """A shift applies wherever rows thin a series and nowhere else, and moves them by less than one
-    row step: offset rows at a stride above one change phase each epoch, and windows that start one
-    sample apart never move."""
+class TestRowsOverTime:
+    """A quantity over time, such as transfer entropy, builds each row from steps before and after its time."""
+    SPEC = {'A': [('x', -2), ('x', -1)], 'B': [('y', 0)], 'C': [('y', -1)]}
 
-    def test_the_phase_shifter_keeps_one_row_in_every_stride_at_every_phase(self):
-        from neural_mi.data.shifters import RowPhaseShifter
-        x = torch.arange(10, dtype=torch.float32).reshape(10, 1, 1)
-        shifter = RowPhaseShifter((x, x + 100), x + 1000, 3)
-        assert shifter.n_windows == 3
-        for phase in range(3):
-            (a, c), b = shifter.windows_at(phase)
-            assert a[:, 0, 0].tolist() == [phase, phase + 3, phase + 6]
-            assert c[:, 0, 0].tolist() == [v + 100 for v in a[:, 0, 0].tolist()]
-            assert b[:, 0, 0].tolist() == [v + 1000 for v in a[:, 0, 0].tolist()]
-        draws = {shifter.random_shift(torch.Generator().manual_seed(s)) for s in range(40)}
-        assert draws == {0, 1, 2}
+    def test_a_row_holds_the_steps_of_its_groups(self):
+        a, b, c = build_offset_arrays({'x': ramp(20), 'y': 100 + ramp(20)}, self.SPEC)
+        assert a[0].ravel().tolist() == [0, 1] and b[0].item() == 102 and c[0].item() == 101 and len(a) == 18
 
-    def test_a_window_shift_stays_within_one_step(self):
-        x, y = _series(200)
+    def test_the_stride_is_the_distance_between_two_rows(self):
+        _, b, _ = build_offset_arrays({'x': ramp(20), 'y': ramp(20)}, self.SPEC, stride=5)
+        assert b.ravel().tolist() == [2, 7, 12, 17]
 
-        def shifter(step):
-            windows = {'window_size': 10, 'step_size': step}
-            streams = [resolve_stream(signal, None, 'continuous', windows) for signal in (x, y)]
-            return pair_plan(*streams, {'use_random_window_offset': True}).rows()['shifter']
+    def test_no_row_reaches_across_a_pause(self):
+        """Each of the two stretches of 100 samples gives 97 rows with three steps of history."""
+        t = np.r_[np.arange(100.0), np.arange(150.0, 250.0)]
+        x = nmi.Continuous(np.random.default_rng(0).standard_normal((200, 1)), timestamps=t)
+        r = quietly(nmi.active_information_storage, x, history_window=3, **FAST)
+        assert r.repeats['n_windows_retained'][0] == 194
 
-        generator = torch.Generator().manual_seed(0)
-        four = shifter(4)
-        assert {four.random_shift(generator) for _ in range(60)} == {0, 1, 2, 3}
-        assert shifter(1) is None
+    def test_an_interpolation_gives_a_slow_signal_a_value_at_each_step(self):
+        """Y has half the rate of X and repeats the X of four steps earlier."""
+        x = np.convolve(np.random.default_rng(0).standard_normal(4020), np.hanning(21), 'valid')
+        y = np.r_[np.zeros(4), x[:-4]][::2]
+        fast, slow, filled = (nmi.Continuous(x, sample_rate=100.0), nmi.Continuous(y, sample_rate=50.0),
+                              nmi.Continuous(y, sample_rate=50.0, interpolation_method='linear'))
+        before, there, after = (nmi.custom_quantity({'x': fast, 'y': filled}, {'A': [('x', 0)], 'B': [('y', step)]},
+                                                    **GAUSSIAN).estimate for step in (2, 4, 6))
+        assert there > max(before, after) + 1
+        with pytest.raises(InsufficientDataError, match="interpolation_method='linear'"):
+            nmi.transfer_entropy(source=fast, target=slow, history_window=2, **GAUSSIAN)
 
-    @pytest.mark.parametrize('stride, shift, phases', [(3, True, 3), (3, False, 1), (1, True, 1)],
-                             ids=['strided_and_shifting', 'not_shifting', 'every_step'])
-    def test_offset_rows_shift_only_where_a_stride_thins_them(self, monkeypatch, stride, shift, phases):
-        from neural_mi.data.plan import RowPlan
-        seen = []
-        real = RowPlan.build
-
-        def spy(self, *args, **kwargs):
-            seen.append(self.phases)        # a task keeps one row in every phase of its plan
-            return real(self, *args, **kwargs)
-        monkeypatch.setattr(RowPlan, 'build', spy)
-        x, _ = _series(900)
-        training = nmi.Training(max_epochs=2, batch_size=32, use_random_window_offset=shift)
-        result, _ = _quiet(nmi.active_information_storage, x, history_window=4, stride=stride, training=training)
-        assert set(seen) == {phases}
-        assert _recorded(result) == {(float(stride), 5.0)}
-
-    def test_a_row_reaches_one_step_further_when_it_shifts(self):
-        # 200 rows of span 5 and step 3, 20 held out in five blocks of 4: a gap of
-        # 1 row puts the nearest training row 6 samples from a held-out row, enough
-        # for a row of 5 that stays put and short of the 8 a shifting row reaches.
-        x, _ = _series(604)
-        for shift, leaks in ((False, False), (True, True)):
-            training = nmi.Training(max_epochs=2, batch_size=16, use_random_window_offset=shift)
-            _, messages = _quiet(nmi.active_information_storage, x, history_window=4, stride=3, training=training,
-                                 split=nmi.Split(split_gap_fraction=0.25))
-            assert any("Split(split_method='blocked') may let a training row" in m for m in messages) == leaks
-
-    @pytest.mark.parametrize('params', [{'window_size': 5, 'step_size': 3},
-                                        {'window_size': 0.005, 'step_fraction': 0.6, 'sample_rate': 1000.0}],
-                             ids=['samples', 'seconds'])
-    def test_the_step_a_shift_adds_does_not_depend_on_the_unit(self, params):
-        """The same rows cut by the call, counted in samples and in seconds (a step_fraction of 0.6 is 3 of the
-        5 samples): 200 rows of 5 samples every 3, whose gap of 1 row clears a row that stays put and
-        is short of a shifting row's reach. The rows move by whole samples either way, so both warn."""
-        x, y = _series(605)
-        training = nmi.Training(max_epochs=2, batch_size=16)
-        window = {key: params[key] for key in ('window_size', 'step_size', 'step_fraction') if key in params}
-        clock = {key: value for key, value in params.items() if key not in window}
-        _, messages = _quiet(nmi.mi, nmi.Continuous(x, **clock), nmi.Continuous(y, **clock), **window,
-                             training=training, split=nmi.Split(split_gap_fraction=0.25))
-        assert any("Split(split_method='blocked') may let a training row" in m for m in messages)
-
-    def test_a_block_of_rows_built_at_every_step_holds_one_span(self):
-        from neural_mi.analysis.permutation import _window_rows
-        params = {'row_step': 3.0, 'row_span': 5.0, '_row_phases': 3}
-        rows = torch.zeros(40, 1, 5)
-        assert _window_rows(plan_of(rows, rows, params), params) == 5
+    def test_a_series_that_is_too_short_stops(self):
+        with pytest.raises(InsufficientDataError):
+            build_offset_arrays({'x': ramp(2), 'y': ramp(2)}, self.SPEC)
 
 
-class TestRowIdentity:
-    """Each task reports which rows it read, so that the terms of a difference, trained in separate
-    tasks, can be checked to have read the same ones (quantity.combine_terms)."""
+class TestLags:
+    @pytest.mark.parametrize('rate_y', [100.0, 50.0])
+    def test_a_lag_is_a_time_for_signals_with_a_clock(self, rate_y):
+        """Y repeats X 0.06 s later, on its own clock."""
+        x = np.random.default_rng(0).standard_normal((3000, 1))
+        x = np.repeat(x[::2], 2, axis=0)
+        late = np.roll(x, 6, axis=0)[::int(100 / rate_y)]
+        r = quietly(nmi.mi, nmi.Continuous(x, sample_rate=100.0), nmi.Continuous(late, sample_rate=rate_y),
+                    window_size=0.02, lag=[-0.06, 0.0, 0.06], **KSG)
+        assert r.dataframe['estimate_mean'].idxmax() == 2 and r.dataframe['estimate_mean'][2] > 3
 
-    def test_rows_of_a_plan_carry_the_plans_identity(self):
-        from neural_mi.data.plan import PAIR
-        x, y = _series()
-        params = {'use_random_window_offset': True}
-        settings = {'window_size': 10, 'step_fraction': 0.5}
-        plan = pair_plan(resolve_stream(x, None, 'continuous', settings), resolve_stream(y, None, 'continuous', settings),
-                         params)
-        dataset = plan.build(PAIR)
-        identity = dataset.identity
-        assert identity == plan.identity()
-        assert identity['count'] == len(dataset) and identity['origin'] == 0.0 and identity['step'] == 5.0
-        assert identity['spans'] == {'x': 10.0, 'y': 10.0}
+    def test_every_lag_reads_as_many_rows_when_the_caller_asks_for_it(self):
+        x, y = np.random.default_rng(0).standard_normal((2, 300, 1))
+        call = dict(lag=[0, 50], window_size=2, **KSG)
+        unequal, equal = (quietly(nmi.mi, x, y, equalize_rows=flag, **call).repeats['train_eval_rows']
+                          for flag in (False, True))
+        assert unequal[0] > unequal[1] and equal[0] == equal[1] == unequal[1]
 
-    def test_same_rows_compares_what_both_identities_know(self):
-        rows = {'count': 400, 'origin': 0.05, 'step': 0.5, 'spans': {'x': 0.5, 'y': 0.5}, 'kept': 'a1'}
-        assert same_rows(rows, dict(rows))
-        for change in ({'count': 320}, {'origin': 40.0}, {'step': 1.0}, {'kept': 'b2'},
-                       {'spans': {'x': 0.5, 'y': 1.0}}):
-            assert not same_rows(rows, {**rows, **change}), change
-        # X's window belongs to its term: the conditioning term's X is W.
-        assert same_rows(rows, {**rows, 'spans': {'x': 1.0, 'y': 0.5}})
-        assert same_rows(rows, {'count': 400, 'origin': None, 'step': None, 'spans': None, 'kept': None})
 
-    def test_an_identity_reads_as_words(self):
-        rows = {'count': 400, 'origin': 0.05, 'step': 0.5, 'spans': {'y': 0.5}, 'kept': None}
-        assert describe_rows(rows) == '400 rows starting at 0.05, one every 0.5, Y over 0.5'
-        assert describe_rows({'count': 7, 'origin': None, 'step': None, 'spans': None}) == '7 rows'
+class TestWhatACallLeavesOut:
+    def test_it_warns_when_most_windows_are_dropped(self):
+        sparse = [np.arange(0.5, 100, 5.0)]
+        _, texts = with_warnings(create_dataset, nmi.Spikes(sparse, bin_size=0.5), window_size=1.0)
+        assert any('drop_empty_windows' in text for text in texts)
+
+    def test_it_warns_when_an_interpolation_fills_many_values(self):
+        """Two of three samples are missing in the last 300 s of the recording."""
+        t = np.r_[np.arange(0, 200), np.arange(202, 500, 3)].astype(float)
+        record = nmi.Continuous(np.sin(t / 9)[:, None], timestamps=t, interpolation_method='linear', gap_factor=4)
+        for call in (lambda: create_dataset(record, window_size=5),
+                     lambda: nmi.active_information_storage(record, history_window=2, **GAUSSIAN)):
+            assert any('warn_bridged_fraction_above' in text for text in with_warnings(call)[1])
+
+    def test_it_warns_about_spikes_beyond_the_cap(self):
+        _, texts = with_warnings(create_dataset, nmi.Spikes(spike_trains(rate=20.0), max_spikes_per_window=5),
+                                 window_size=1.0)
+        assert any('max_spikes_per_window' in text for text in texts)
+
+    @pytest.mark.parametrize('signals, words', [
+        ([nmi.Continuous(ramp(200), sample_rate=10.0), nmi.Continuous(ramp(200))], '`x` has a clock.*`y` has none'),
+        ([nmi.Continuous(ramp(200), sample_rate=2.7)], 'window_size=1 is 2.7. Each window takes 3 samples'),
+        ([nmi.Spikes(spike_trains(), bin_size=0.3)], 'Each window takes 4 bins of 0.25')],
+        ids=['one clock', 'samples', 'bins'])
+    def test_it_warns_when_the_window_does_not_fit_the_clocks(self, signals, words):
+        _, texts = with_warnings(create_dataset, *signals, window_size=1.0)
+        assert any(re.search(words, text) for text in texts), texts
+
+    def test_two_recordings_of_different_times_stop(self):
+        t = np.arange(100.0)
+        with pytest.raises(InsufficientDataError, match='share no stretch of time'):
+            create_dataset(nmi.Continuous(ramp(100), timestamps=t), nmi.Continuous(ramp(100), timestamps=t + 500),
+                           window_size=5)
+
+    def test_a_recording_shorter_than_its_window_stops(self):
+        with pytest.raises(InsufficientDataError, match='no window of 10 samples'):
+            create_dataset(ramp(5), window_size=10)
+        with pytest.raises(InsufficientDataError, match='no window of 80 samples'):
+            create_dataset(*(nmi.Continuous(ramp(5 * rate), sample_rate=rate) for rate in (10, 25)), window_size=8.0)
+
+    def test_it_warns_about_two_recordings_of_different_length(self):
+        _, texts = with_warnings(create_dataset, ramp(100), ramp(130), window_size=5)
+        assert any('130' in text and '100' in text for text in texts), texts
+
+    def test_rows_of_two_lengths_stop(self):
+        with pytest.raises((DataShapeError, ValueError), match='30'):
+            nmi.mi(ramp(30), ramp(40), **KSG)
