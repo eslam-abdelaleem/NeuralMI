@@ -8,7 +8,7 @@ the logger, so that a filter of the ``warnings`` module can silence it or turn i
 cannot proceed raises an exception that gives the reason.
 
 A message is written for a person who uses the library for the first time. It says what the call received and
-what the library needs, in the names of the library. It names no earlier form of the library.
+what the library needs, in the names of the library.
 """
 import concurrent.futures
 import importlib.util
