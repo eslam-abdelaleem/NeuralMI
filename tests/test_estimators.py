@@ -90,9 +90,11 @@ class TestKSG:
         _, texts = with_warnings(ksg_mi, np.round(x), y)
         assert any('tie' in text for text in texts)
 
-    def test_the_noise_that_orders_equal_values_is_no_copy_of_the_data(self):
+    @pytest.mark.parametrize('seed', [None, 0])
+    def test_the_noise_that_orders_equal_values_is_no_copy_of_the_data(self, seed):
+        """The data come from a generator with the seed 0."""
         draws = np.random.default_rng(0).standard_normal((3, 1000, 1))
-        assert max(quietly(ksg_mi, x, np.ones((1000, 1)), exclusion_window=0) for x in draws) < 0.1
+        assert max(quietly(ksg_mi, x, np.ones((1000, 1)), exclusion_window=0, seed=seed) for x in draws) < 0.1
 
     def test_too_few_rows_for_the_neighbours_stop(self):
         with pytest.raises(InsufficientDataError, match='n_neighbors'):

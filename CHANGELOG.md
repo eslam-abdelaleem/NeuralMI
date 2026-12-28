@@ -65,6 +65,19 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: A direct KSG call draws its noise from a seed of its own (F-126)
+
+- `ksg_mi(x, y, seed=0)` and `ksg_cmi(x, y, z, seed=0)` mix the seed with the name of the draw, as every other seed of the library is mixed (`neural_mi/seeds.py`). Data from `np.random.default_rng(0)` and the noise of `seed=0` had been the same numbers. For such a signal and a constant, `ksg_mi` had given 5.65 nats. It gives 0.00 nats.
+- The noise on equal values changes, so every KSG estimate with a seed changes on data with equal values. The change is as large as between two seeds. Data without equal values keep their estimate.
+- The seed of a direct call takes the check of the seed of `nmi.mi`. A negative number and a fraction stop with the message of the library.
+
+### Fixed: A window on time stamps that drift starts with the right sample (F-64)
+
+- The library fits a regular clock to the time stamps of each stretch and compares the start of a window with the places of the samples on it. When one of the two samples around the start is stamped a quarter of a period or more off this clock, the time stamps themselves decide.
+- With X at 100 Hz on such time stamps and Y on a regular clock, `nmi.mi(X, Y, window_size=0.01)` gives 1.62, 2.02 and 2.04 bits for three kinds of drift. It had given 0.35, 0.52 and 0.31 bits. The exact value is 2.04 bits. Signals with evenly spaced time stamps keep their numbers.
+- A label that is slower than the window is compared with the starts of the windows in the same way. With one label every 1.5 to 2.5 s and windows of 0.5 s the call reads 1494 of 1500 labels. It had read 894.
+- A call with a lag on two signals that share such time stamps pairs up to 1 % of its rows with a neighbouring sample. For white noise with intervals that vary by 1 % the estimate goes from 2.05 to 1.84 bits.
+
 ### Fixed: A function over time gives no warning about a window, and a warning names no distance that is only rounding (F-125)
 
 - The step repairs R283 and R284.

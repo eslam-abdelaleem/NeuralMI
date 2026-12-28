@@ -107,6 +107,26 @@ class TestContinuousSignals:
                           window_size=5)
         assert np.all(y == np.round(y))
 
+    def test_small_errors_of_the_time_stamps_change_no_row(self):
+        """Y lies half a sample after X. The time stamps of Y are off by about 5 % of a sample."""
+        t, errors = np.arange(4000.0), np.random.default_rng(0).normal(0, 0.05, 4000)
+        x, y, _ = rows_of(nmi.Continuous(ramp(4000), timestamps=t),
+                          nmi.Continuous(ramp(4000), timestamps=t + 0.5 + errors), window_size=1)
+        assert len(np.unique(y - x)) == 1
+
+    @pytest.mark.parametrize('interval, farthest', [
+        (0.01 * (1 + 2e-3 * np.linspace(0, 1, 20000)), 0.0057),
+        (0.01 * (1 + np.random.default_rng(0).normal(0, 0.01, 20000)), 0.0081)],
+        ids=['a rate that falls', 'intervals that vary'])
+    def test_a_window_starts_near_its_first_sample_when_the_time_stamps_drift(self, interval, farthest):
+        """The value of each sample is its time. The other signal has a regular clock. A window reads the earlier
+        sample up to 0.55 of the way to the next one. A time stamp within a quarter of a period of the regular clock
+        that fits the time stamps counts at its place on this clock."""
+        t = np.cumsum(interval)
+        x, _, built = rows_of(nmi.Continuous(t[:, None], timestamps=t),
+                              nmi.Continuous(ramp(20000, 0.01), sample_rate=100.0), window_size=0.05)
+        assert np.abs(x[:, 0, 0] - built.window_times).max() < farthest
+
     @pytest.mark.parametrize('settings, window', [
         ({}, [25, 26, 27, 28, 29]), (dict(gap_factor=2.5), [20, 21, 22, 24, 25]),
         (dict(gap_factor=2.5, interpolation_method='linear'), [20, 21, 22, 23, 24])], ids=['drop', 'reach', 'fill'])
@@ -204,6 +224,14 @@ class TestLabels:
         rows, position, _ = rows_of(labels, nmi.Continuous(ramp(200, 0.1), sample_rate=10.0), window_size=0.5)
         np.testing.assert_allclose(position[:, 0, 0], np.arange(20), atol=1e-5)
         np.testing.assert_array_equal(rows[:, 0].argmax(axis=1), np.arange(20) % 3)
+
+    def test_slow_labels_at_uneven_times_are_read_once(self):
+        """One label every 1.5 to 2.5 s and windows of half a second. Each label is a category of its own."""
+        t = np.cumsum(np.random.default_rng(0).uniform(1.5, 2.5, 200))
+        position = nmi.Continuous(ramp(int(100 * t[-1]), 0.01), sample_rate=100.0)
+        _, rows, _ = rows_of(position, nmi.Categorical(np.arange(200), timestamps=t), window_size=0.5)
+        labels = rows[:, 0].argmax(axis=1)
+        assert len(labels) == len(np.unique(labels)) >= 195
 
     @pytest.mark.parametrize('least, starts', [(0.2, [0, 5, 10, 15, 20]), (0.7, [0, 10, 15, 20]), (0.9, [0, 15, 20])])
     def test_a_window_with_few_labels_is_dropped(self, least, starts):

@@ -2789,7 +2789,7 @@ The lines of F-57 now show what the field **Done when** asks. The eleven thresho
 
 `tests/test_values_a_call_can_use.py` is new. Its 37 tests take the twenty limits at infinity and at NaN, the clip of `'smile'` at infinity, the three arguments given as `None`, the three models of `extract_embeddings`, a value of 1e300 with each of the six estimators and four wrong values of an augmentation. All 37 fail on the code before the step. Two older tests followed the step. `tests/test_wrong_values.py` expects "a number" in the refusal of `clip=float('nan')`. Its docstring says that infinity is refused where the code cannot use it. `tests/test_safety.py` loses the test that a value of 1e300 makes a network fail with the reason that the rows are not finite. Such a value now stops the call before any work, as the new test of the six estimators shows. `reference/PARAMETERS.md` gives no range of the eleven thresholds or of `clip`, so it stays as it is. `reference/TESTING.md` names the new file. The records of `established/rules_as_checks.py` and of `established/wider_record_of_calls.py` are the same before and after the step in all 638 and all 142 calls. The checks give no failure. The six scripts of the audit, `labels_far_from_their_slot.py` and `offset_moves_both_signals.py` print what they printed before, apart from a temporary path. The snapshot does not change. `python -m pytest -m "not slow"` gives 3720 passed and 4 skipped on a copy of the commit. The two tests of the tracked files of git skip there. They pass in the repository. The documentation site builds without a warning.
 
-*The owner's answer of 15 Dec 2026.* The owner agreed to the bounds of the settings of an augmentation that item 5 lists. The owner asked for an explanation of `max_gradient_norm`. The setting stays finite until the owner decides.
+*The owner's answer of 15 Dec 2026.* The owner agreed to the bounds of the settings of an augmentation that item 5 lists. The owner asked for an explanation of `max_gradient_norm`. The session of 28 Dec 2026 gave it and suggested that the setting stays finite, because `None` already means no limit. The owner agreed on that day.
 
 ---
 
@@ -3076,6 +3076,8 @@ The copy meets the items 1 to 6 of **Done when**, and the 644 tests of the suite
 
 The session suggests the change in all three places, with the count of the warning as it is. The step waits for the owner's answer.
 
+**As executed on 28 Dec 2026.** The session asked the owner on 28 Dec 2026 for the change in all three places. The question named the example that loses its warning and the cost for a call with a lag. The owner answered "Yes to 4" to the four questions of the message and then "By 4 I mean all". The change is the one that the paragraph above measures. `grid.off_the_clock` says which samples are stamped a quarter of a period or more off the clock of their stretch. `nearest_samples`, `slotted_samples` and `owned_samples` read it. Three places compare a time with the clock and stay as they are. A start beyond the first or the last sample of a stretch is read on the clock (item 2 of the change). `'sinc'` warns when the time stamps lie more than a tenth of a period off the clock. A chunk takes the clock of the whole plan. `_labels_off_clock` compares a label with the time of its slot, so its count follows the new reading. The new tests are `test_a_window_starts_near_its_first_sample_when_the_time_stamps_drift` and `test_slow_labels_at_uneven_times_are_read_once` in `tests/test_rows.py`. They fail on the code before the step. `test_small_errors_of_the_time_stamps_change_no_row` passes on both. "One grid for every signal" of `reference/USING.md` states the rule for a window and for a slow label. `reference/INTERNALS.md` names the function.
+
 The labels of `established/labels_far_from_their_slot.py` that share drifting time stamps with X, or that drift alone, follow the reader in both forms. None of their labels lies far from its slot, so the warning no longer comes. The step names this change, because these labels lie a quarter of a period or more off their line. Four tests of `tests/test_recorded_samples.py` that keep the warning for such labels would follow. The other places that compare a time with the clock of a stretch are these. The ends of a stretch in `grid.nearest_samples` stay, as item 2 of the change says. `grid.owned_samples` gives a sample to the time nearest to it on the clock where a grid is faster than the stream. The bound of point 2 is in `grid.slotted_samples`. The warning about time stamps off the clock under `interpolation_method='sinc'` measures the stamps against the clock. `grid.nearest_index` reads regular clocks only. A chunk reads the clock of its parent through the reader, so it follows the reader. The session changed no file of the library for this step.
 
 ---
@@ -3217,7 +3219,7 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-61 Three names with the word "mode", a refusal that names another function and the argument `T`
 - [x] F-62 Words, pages and unused imports after the 53 commits
 - [x] F-63 Two deleted arguments of a figure and a function of the user in the record of a result
-- [ ] F-64 The first sample of a window on a clock that drifts (decided on 15 Dec 2026, reader b)
+- [x] F-64 The first sample of a window on a clock that drifts (decided on 15 Dec 2026, reader b, with its two points on 28 Dec 2026)
 - [x] F-65 A sample rate that conflicts with the time stamps stops the call (decided on 15 Dec 2026, with a bound of 1 %)
 
 **After the audit before the release of 25 Dec 2026**
@@ -3284,3 +3286,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-123 A direct call of KSG without a seed draws its noise from a seed that no caller chooses
 - [x] F-124 A call takes a NumPy number as the width of the hidden layers
 - [x] F-125 A function over time gives no warning about a window, and a warning names no distance that is only rounding
+- [x] F-126 A direct KSG call draws its noise from a seed of its own

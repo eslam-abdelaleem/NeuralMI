@@ -52,6 +52,7 @@ from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import user_stacklevel
 from neural_mi.parallel import in_worker, process_threads
 from neural_mi.places import check_options
+from neural_mi.seeds import generator
 from neural_mi.transforms import Copula, Standardize, constant_columns
 
 NOISE = 1e-8              # tie-breaking noise without the ranks, in standard deviations of each column
@@ -213,6 +214,13 @@ def _check_rows(n: int, k: int, exclude: int) -> None:
             f"smaller n_neighbors or exclusion_window in nmi.Estimator('ksg', ...).")
 
 
+def _noise_generator(seed: Optional[int]) -> np.random.Generator:
+    """The generator of the tie-breaking noise. The seed of a call is mixed with the name of the draw
+    (:mod:`neural_mi.seeds`), so data that the caller drew from the same seed are not the same numbers as the noise.
+    A call without a seed draws the noise from one fixed seed."""
+    return np.random.default_rng(_NOISE_SEED) if seed is None else generator(seed, role='KSG noise')
+
+
 def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool = default_of('gaussianize'),
            exclusion_window: Union[int, str] = default_of('exclusion_window'), seed: Optional[int] = None,
            warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> float:
@@ -222,13 +230,12 @@ def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool
     and ``n_y`` count the rows strictly within the distance to the k-th joint
     neighbour in each marginal space, and ``M`` is the number of rows a row can
     have as neighbours (``N - 1`` without an exclusion window). ``seed`` draws the
-    tie-breaking noise. Give another seed than the one that drew the data, because
-    the same numbers in both look like information.
+    tie-breaking noise.
     """
     check_options('ksg_mi', n_neighbors=n_neighbors, gaussianize=gaussianize, exclusion_window=exclusion_window,
-                  warn_tied_fraction_above=warn_tied_fraction_above)
+                  warn_tied_fraction_above=warn_tied_fraction_above, seed=seed)
     x, y = rows_of_a_direct_call(x=x, y=y)
-    rng = np.random.default_rng(_NOISE_SEED if seed is None else seed)
+    rng = _noise_generator(seed)
     w = _resolve_exclude(exclusion_window, (x, y))
     _check_rows(len(x), n_neighbors, w)
     x, y = prepare(x, gaussianize, rng, 'X', warn_tied_fraction_above), prepare(y, gaussianize, rng, 'Y', warn_tied_fraction_above)
@@ -247,9 +254,9 @@ def ksg_cmi(x, y, z, n_neighbors: int = default_of('n_neighbors'), gaussianize: 
     three.
     """
     check_options('ksg_cmi', n_neighbors=n_neighbors, gaussianize=gaussianize, exclusion_window=exclusion_window,
-                  warn_tied_fraction_above=warn_tied_fraction_above)
+                  warn_tied_fraction_above=warn_tied_fraction_above, seed=seed)
     x, y, z = rows_of_a_direct_call(x=x, y=y, z=z)
-    rng = np.random.default_rng(_NOISE_SEED if seed is None else seed)
+    rng = _noise_generator(seed)
     w = _resolve_exclude(exclusion_window, (x, y, z))
     _check_rows(len(x), n_neighbors, w)
     x, y, z = (prepare(a, gaussianize, rng, name, warn_tied_fraction_above) for a, name in ((x, 'X'), (y, 'Y'), (z, 'Z')))

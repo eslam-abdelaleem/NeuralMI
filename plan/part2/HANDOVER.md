@@ -736,8 +736,8 @@ For the owner, from this batch:
 
 ### 28 Dec 2026: the audit before the release, its fixes and the small test suite
 
-`7_audit_before_release.md` is the record of this work. It has the findings of the audit of 25 Dec 2026, the steps F-66 to F-125 and the cleaning step. The commits from F-100 on are local.
+`7_audit_before_release.md` is the record of this work. It has the findings of the audit of 25 Dec 2026, the steps F-66 to F-126 and the cleaning step.
 
 The cleaning step replaced the test suite of the development with a small suite for the core of the library. It has 21 files and runs in about half a minute with `python -m pytest`. This file and the steps of the plan name test files, stored numbers and the mark `slow` of the suite before it. That suite is in the repository at `dfca7a0`.
 
-F-64 of `6_audit_fixes.md` is open. It concerns time stamps that drift away from a straight line. The paragraph "Measured again on 28 Dec 2026" of the step has a tested form of the change and the two points that the owner has to answer. The final cleaning, the versions and the release come after it.
+F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of the library. The owner answered its two points on 28 Dec 2026, and the step is done. The final cleaning, the versions and the release come next.
