@@ -52,7 +52,7 @@ from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import user_stacklevel
 from neural_mi.parallel import in_worker, process_threads
 from neural_mi.places import check_options
-from neural_mi.transforms import Copula, Standardize, columns_without_variance
+from neural_mi.transforms import Copula, Standardize, constant_columns
 
 NOISE = 1e-8              # tie-breaking noise without the ranks, in standard deviations of each column
 # The seed of the tie-breaking noise of a call that gives none, so that every such call reads the same noise.
@@ -75,10 +75,11 @@ def prepare(a, gaussianize: bool, rng: np.random.Generator, name: str = 'a varia
             warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> np.ndarray:
     """Rows of ``a`` flattened to columns, each mapped through its ranks to a standard normal with ``gaussianize``
     and scaled to unit variance with tie-breaking noise without it, by the transforms ``Preprocessing`` applies to
-    streams (:mod:`neural_mi.transforms`). The noise of ``rng`` sets the order of the ranks of equal values. A column
-    whose values mostly tie warns, naming the variable as ``name``, when more than ``warn_tied_fraction_above`` of
-    its rows tie."""
+    streams (:mod:`neural_mi.transforms`). The noise of ``rng`` sets the order of the ranks of equal values. The values
+    of a constant column (:func:`neural_mi.transforms.constant_columns`) count as equal. A column whose values mostly
+    tie warns, naming the variable as ``name``, when more than ``warn_tied_fraction_above`` of its rows tie."""
     a = np.asarray(a, dtype=float).reshape(len(a), -1)
+    a = np.where(constant_columns(a), 0.0, a)
     share = tied_share(a) if len(a) > 1 else np.zeros(a.shape[1])
     if share.size and share.max() > warn_tied_fraction_above:
         column = f" in column {int(np.argmax(share))}" if a.shape[1] > 1 else ""
@@ -102,13 +103,13 @@ def autocorrelation_time(*arrays) -> int:
 
     The first lag at which the correlation of each column with itself that many
     rows later, averaged over the columns, falls below 1/e; the value returned is
-    one less, the largest separation still excluded. A column without variance
-    (:func:`neural_mi.transforms.columns_without_variance`) has no correlation with
+    one less, the largest separation still excluded. A constant column
+    (:func:`neural_mi.transforms.constant_columns`) has no correlation with
     itself, so it takes no part in the average. Rows without a column that varies,
     such as a single row, give 0.
     """
     a = np.hstack([np.asarray(x, dtype=float).reshape(len(x), -1) for x in arrays])
-    a = a[:, ~columns_without_variance(a)]
+    a = a[:, ~constant_columns(a)]
     a = a - a.mean(axis=0)
     var = (a ** 2).mean(axis=0)
     a = a[:, var > 0] / np.sqrt(var[var > 0])

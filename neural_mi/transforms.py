@@ -19,9 +19,9 @@ library cannot check that it preserves information and says so.
 
 The check of the streams, which changes nothing, is in :mod:`neural_mi.data.check`. Three names of the module
 serve other parts as well. :func:`constant_channels` says which channels are constant for the transforms, for the
-scaling of the input of an encoder and for the data check. :func:`columns_without_variance` says which columns have
-one value in every row, for an estimator that divides by the spread of a column. :data:`RATE_QUANTITIES` lists the
-quantities that a time transform leaves unchanged.
+scaling of the input of an encoder, for the data check and for the estimators without a network.
+:func:`constant_columns` says the same of an array of rows. :data:`RATE_QUANTITIES` lists the quantities that a time
+transform leaves unchanged.
 """
 import copy
 import inspect
@@ -36,7 +36,6 @@ from scipy.signal import lfilter
 from scipy.stats import norm
 
 from neural_mi.config import SIGNALS
-from neural_mi.data.arrays import as_array
 from neural_mi.data.processors import builds_its_rows
 from neural_mi.messages import signal_name, user_stacklevel
 from neural_mi.places import check_value, listed_as, read_as, register_transform, wrong_value
@@ -81,64 +80,42 @@ class Transform:
         return type(self).__name__
 
 
-# A channel counts as constant when its standard deviation is no more than this share of the largest of its
-# stream, a numerical tolerance well below any variation that a recording in any unit carries.
-CONSTANT_SHARE = 1e-8
-
-
-def _one_value(lowest, highest) -> np.ndarray:
-    """Which channels have one value: those whose largest value ``highest`` is their smallest ``lowest``. The two
-    ends are compared in place of the standard deviation. In 64 bits the mean of 2000 values of 0.1 is not 0.1, so
-    the standard deviation of such a channel comes out as 1.4e-17 and not as zero."""
-    return np.asarray(highest) == np.asarray(lowest)
+# A channel counts as constant when its standard deviation is no more than this share of the size of its own values.
+# A constant that comes out of a computation varies by the rounding of its values, which is about 1e-16 of their size.
+# The other channels of the stream play no part, so a channel in a small unit is no constant one.
+CONSTANT_SHARE = 1e-12
 
 
 def constant_channels(std: np.ndarray, lowest: Optional[np.ndarray] = None,
                       highest: Optional[np.ndarray] = None) -> np.ndarray:
-    """Which channels are constant: those whose spread is no more than :data:`CONSTANT_SHARE` of the largest,
-    and every channel when none varies.
+    """Which channels are constant: those of one value and those whose spread is no more than :data:`CONSTANT_SHARE` of
+    the size of their own values.
 
-    ``std`` is the standard deviation of each channel, ``lowest`` its smallest value and ``highest`` its largest. A
-    channel of one value (:func:`_one_value`) does not vary, so its spread counts as 0 whatever the arithmetic gives
-    as its standard deviation. The two ends are for a spread that is the standard deviation about the mean.
-    :meth:`neural_mi.models.embeddings.ChannelScaling.fit` without centring measures the root mean square about
-    zero, so it passes neither."""
+    ``std`` is the standard deviation of each channel, ``lowest`` its smallest value and ``highest`` its largest. The
+    two ends are compared because the rounding of a mean can give a channel of one value a standard deviation above
+    zero.
+    :meth:`neural_mi.models.embeddings.ChannelScaling.fit` without centring measures the root mean square about zero,
+    so it passes neither end. Only a channel of zeros is constant then."""
     std = np.asarray(std, dtype=float)
-    if lowest is not None and highest is not None:
-        std = np.where(_one_value(lowest, highest), 0.0, std)
-    floor = CONSTANT_SHARE * float(std.max()) if std.size and std.max() > 0 else 0.0
-    return std <= floor
+    if lowest is None or highest is None:
+        return std <= 0
+    size = np.maximum(np.abs(lowest), np.abs(highest))
+    return (np.asarray(highest) == np.asarray(lowest)) | (std <= CONSTANT_SHARE * size)
 
 
-def columns_without_variance(rows: np.ndarray) -> np.ndarray:
-    """Which columns of the 2-D array ``rows`` have one value in every row (:func:`_one_value`), for an estimator that
-    divides by the spread of each column. A column that varies, however little, is no such column.
-    :func:`constant_channels` is the wider judgement of the transforms. It compares the spread of a channel with the
-    largest of its stream."""
+def constant_columns(rows: np.ndarray) -> np.ndarray:
+    """Which columns of the 2-D array ``rows`` are constant (:func:`constant_channels`). Every column of an array
+    without a row is constant."""
     rows = np.asarray(rows, dtype=float)
-    return _one_value(rows.min(axis=0), rows.max(axis=0)) if len(rows) else np.ones(rows.shape[1], dtype=bool)
+    if not len(rows):
+        return np.ones(rows.shape[1], dtype=bool)
+    return constant_channels(rows.std(axis=0), rows.min(axis=0), rows.max(axis=0))
 
 
-def _ends(data) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
-    """The smallest and the largest value of each channel of ``data``. Data without a row have neither."""
-    columns = as_array(data)
-    return (columns.min(axis=0), columns.max(axis=0)) if len(columns) else (None, None)
-
-
-def _mean(data) -> np.ndarray:
-    """The mean of each channel of ``data``, the value that a transform subtracts before it scales or filters. The
-    mean of a channel of one value (:func:`_one_value`) is that value, whatever the arithmetic gives, so such a channel
-    is 0 in every row once it is centred and has no variance to scale or to filter."""
-    mean = data.mean(axis=0)
-    lowest, highest = _ends(data)
-    flat = None if lowest is None else _one_value(lowest, highest)
-    return mean if flat is None or not flat.any() else np.where(flat, lowest, mean)
-
-
-def _spread(std: np.ndarray, lowest: Optional[np.ndarray] = None, highest: Optional[np.ndarray] = None) -> np.ndarray:
-    """The standard deviations to divide by: a constant channel (:func:`constant_channels`) keeps its scale
-    instead of being divided by it."""
-    return np.where(constant_channels(std, lowest, highest), 1.0, std)
+def _centred(data: np.ndarray, mean: np.ndarray, constant: np.ndarray) -> np.ndarray:
+    """``data`` minus the ``mean`` of each channel. A constant channel is 0 in every row that has a value, whatever the
+    rounding of its values gives, so it has no variance to scale or to filter."""
+    return (data - mean) * ~constant
 
 
 class Standardize(Transform):
@@ -147,12 +124,12 @@ class Standardize(Transform):
     label = 'std'
 
     def fit(self, data):
-        self.mean_ = _mean(data)
-        self.scale_ = _spread(data.std(axis=0), *_ends(data))
+        self.mean_, self.constant_ = data.mean(axis=0), constant_columns(data)
+        self.scale_ = np.where(self.constant_, 1.0, data.std(axis=0))
         return self
 
     def transform(self, data):
-        return (data - self.mean_) / self.scale_
+        return _centred(data, self.mean_, self.constant_) / self.scale_
 
 
 class ZCA(Transform):
@@ -165,8 +142,8 @@ class ZCA(Transform):
     label = 'zca'
 
     def fit(self, data):
-        self.mean_ = _mean(data)
-        centred = data - self.mean_
+        self.mean_, self.constant_ = data.mean(axis=0), constant_columns(data)
+        centred = _centred(data, self.mean_, self.constant_)
         cov = centred.T @ centred / max(len(data) - 1, 1)
         u, s, _ = np.linalg.svd(cov)
         s = np.maximum(s, 1e-8 * float(s.max()) if s.size and s.max() > 0 else 1e-8)
@@ -174,7 +151,7 @@ class ZCA(Transform):
         return self
 
     def transform(self, data):
-        return (data - self.mean_) @ self.matrix_.T
+        return _centred(data, self.mean_, self.constant_) @ self.matrix_.T
 
 
 class PCA(Transform):
@@ -200,8 +177,8 @@ class PCA(Transform):
         return 'pca' if self.n_components is None else f'pca(n_components={self.n_components})'
 
     def fit(self, data):
-        self.mean_ = _mean(data)
-        centred = data - self.mean_
+        self.mean_, self.constant_ = data.mean(axis=0), constant_columns(data)
+        centred = _centred(data, self.mean_, self.constant_)
         cov = centred.T @ centred / max(len(data) - 1, 1)
         u, _, _ = np.linalg.svd(cov)
         k = u.shape[1] if self.n_components is None else min(self.n_components, u.shape[1])
@@ -210,7 +187,7 @@ class PCA(Transform):
         return self
 
     def transform(self, data):
-        return (data - self.mean_) @ self.components_
+        return _centred(data, self.mean_, self.constant_) @ self.components_
 
 
 class Copula(Transform):
@@ -303,12 +280,14 @@ class ARWhitening(Transform):
 
     def fit(self, data):
         present = np.isfinite(data).all(axis=1)
-        self.mean_ = _mean(data if present.all() else data[present])
+        recorded = data if present.all() else data[present]
+        self.mean_, self.constant_ = recorded.mean(axis=0), constant_columns(recorded)
+        centred = _centred(data, self.mean_, self.constant_)
         n = int(present.sum())
         cap = max_ar_order(n) if self.order is None else min(self.order, n - 1)
         self.coefficients_, self.predicted_ = [], []
         for j in range(data.shape[1]):
-            r = _autocovariance(data[:, j] - self.mean_[j], cap)
+            r = _autocovariance(centred[:, j], cap)
             fits, errors = _levinson(r)
             if r[0] <= 0:
                 chosen = 0
@@ -322,9 +301,10 @@ class ARWhitening(Transform):
         return self
 
     def transform(self, data):
+        centred = _centred(data, self.mean_, self.constant_)
         out = np.empty_like(data, dtype=float)
         for j, a in enumerate(self.coefficients_):
-            out[:, j] = lfilter(np.r_[1.0, -a], [1.0], data[:, j] - self.mean_[j])
+            out[:, j] = lfilter(np.r_[1.0, -a], [1.0], centred[:, j])
         return out
 
 

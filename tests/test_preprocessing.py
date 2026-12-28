@@ -55,20 +55,46 @@ class TestTransforms:
         assert out[:, 0].mean() == pytest.approx(0, abs=1e-12) and out[:, 0].std() == pytest.approx(1)
         assert np.all(out[:, 1] == 0)
 
-    def test_a_column_of_one_value_has_no_variance_whatever_its_value(self):
-        """The mean of many equal values is not always that value in 64 bits, so the standard deviation of such a
-        column can be above zero. It is 1.4e-17 for 2000 values of 0.1. columns_without_variance() compares the
-        largest and the smallest value of a column, so it finds each such column. A column that varies is none,
-        however little it varies beside another."""
-        from neural_mi.transforms import columns_without_variance
-        noise = np.random.default_rng(0).standard_normal(2000)
-        for value in (0.1, 0.3, 0.7, 5.0, 1e6 + 0.1):
-            column = np.full(2000, value)
-            assert columns_without_variance(np.c_[noise, column]).tolist() == [False, True]
-            assert columns_without_variance(np.c_[column, column]).tolist() == [True, True]
-            assert columns_without_variance(np.c_[column].astype(np.float32)).tolist() == [True]
-        assert columns_without_variance(np.c_[noise, 1e-12 * noise]).tolist() == [False, False]
-        assert columns_without_variance(np.empty((0, 2))).tolist() == [True, True]
+    @pytest.mark.parametrize('make', [Standardize, ZCA, PCA, ARWhitening])
+    def test_a_constant_that_varies_by_its_rounding_is_0_after_centring(self, make):
+        noise, angle = np.random.default_rng(0).standard_normal((2, 2000))
+        computed = np.sin(angle) ** 2 + np.cos(angle) ** 2
+        assert computed.std() > 0
+        out = make().fit(np.c_[noise, computed]).transform(np.c_[noise, computed])
+        alone = make().fit(np.c_[noise]).transform(np.c_[noise])
+        assert np.all(out[:, 1] == 0)
+        np.testing.assert_allclose(np.abs(out[:, 0]), np.abs(alone[:, 0]), rtol=1e-9)
+
+    def test_a_column_is_judged_by_its_own_values(self):
+        """A constant that comes out of a computation varies by the rounding of its values. The standard deviation of
+        2000 values of 0.1 is 1.4e-17 for the same reason. Such columns are constant. A column in a small unit and a
+        column far from zero vary, whatever stands beside them."""
+        from neural_mi.transforms import CONSTANT_SHARE, constant_channels, constant_columns
+        noise, angle = np.random.default_rng(0).standard_normal((2, 2000))
+        constant = [np.full(2000, value) for value in (0.0, 0.1, 1e6 + 0.1)] + [np.sin(angle) ** 2 + np.cos(angle) ** 2]
+        varies = [noise, 1e-13 * noise, 1e-30 * noise, 1e9 + noise, np.where(noise > 3, 1e10, noise)]
+        assert constant_columns(np.stack(constant + varies, axis=1)).tolist() == [True] * 4 + [False] * 5
+        assert constant_columns(np.empty((0, 2))).tolist() == [True, True]
+        assert constant_channels(np.array([1.0, 1.0]), np.array([0.0, 0.0]), np.array([0.5, 2.0]) / CONSTANT_SHARE
+                                 ).tolist() == [False, True]
+        # Without the two ends the spread is about zero, so only a channel of zeros has none.
+        assert constant_channels(np.array([0.0, 1e-30, 1.0])).tolist() == [True, False, False]
+
+    @pytest.mark.parametrize('estimator', ['gaussian', 'ksg', 'infonce'])
+    def test_the_unit_of_a_channel_changes_no_estimate(self, estimator):
+        """A magnetic field in tesla beside a voltage in volts. ``reference/PARAMETERS.md`` says that the input is
+        scaled "so that an estimate does not depend on the units of the data"."""
+        rng = np.random.default_rng(1)
+        x = rng.standard_normal((600, 2))
+        y = x + 0.5 * rng.standard_normal((600, 2))
+        settings = dict(estimator=nmi.Estimator(estimator), seed=0, show_progress=False)
+        if estimator == 'infonce':
+            settings.update(training=nmi.Training(max_epochs=5), device='cpu')
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            warnings.filterwarnings('error', message='.*constant channel')
+            alike, apart = (nmi.mi(x * np.array(units), y, **settings).estimate for units in ([1, 1], [1e-13, 2e-5]))
+        assert apart == pytest.approx(alike, rel=1e-3) and alike > 0.05
 
     @pytest.mark.parametrize('dtype', [np.float64, np.float32])
     @pytest.mark.parametrize('value', [0.1, 0.3, 0.7, 5.0, 1e6 + 0.1])
@@ -82,7 +108,7 @@ class TestTransforms:
         for data in (np.c_[column], np.c_[column, noise], np.c_[column, 1e-9 * noise], np.c_[column, column]):
             data = data.astype(dtype)
             fitted = Standardize().fit(data)
-            assert fitted.scale_[0] == 1.0 and fitted.mean_[0] == data[0, 0]
+            assert fitted.scale_[0] == 1.0
             assert np.all(fitted.transform(data)[:, 0] == 0)
         varies = np.c_[column, noise].astype(dtype)
         fitted = Standardize().fit(varies)
@@ -126,22 +152,6 @@ class TestTransforms:
         assert np.allclose(np.abs(out[:, :2]), np.abs(alone), rtol=1e-9, atol=1e-12 * scale)
         column = np.full((2000, 1), value)
         assert np.all(PCA().fit(column).transform(column) == 0)
-
-    def test_a_channel_that_varies_a_little_is_judged_by_its_share_of_the_largest_spread(self):
-        """The smallest and the largest value settle only a channel of one value. A channel with two values varies.
-        Alone it is scaled. Beside a channel whose spread is more than 1e8 times its own it counts as constant."""
-        from neural_mi.transforms import CONSTANT_SHARE, constant_channels
-        two = np.where(np.arange(2000) < 1000, 0.1, 0.1 + 1e-12)
-        noise = np.random.default_rng(0).standard_normal(2000)
-        assert Standardize().fit(np.c_[two]).scale_[0] == pytest.approx(5e-13, rel=1e-3)
-        assert Standardize().fit(np.c_[two, noise]).scale_[0] == 1.0
-        assert Standardize().fit(np.c_[two, 1e-6 * noise]).scale_[0] == pytest.approx(5e-13, rel=1e-3)
-        # The judgement itself: the ends of a channel change it only where they are equal.
-        std, low, high = np.array([1.4e-17, 1.0]), np.array([0.1, -3.0]), np.array([0.1, 3.0])
-        assert constant_channels(std[:1]).tolist() == [False] and constant_channels(std[:1], low[:1], high[:1]).tolist() == [True]
-        assert constant_channels(np.array([1e-9, 3e-15]), np.array([-3e-9, 0.1]), np.array([3e-9, 0.1])).tolist() == [False, True]
-        assert constant_channels(std, low, high).tolist() == [True, False] == constant_channels(std).tolist()
-        assert constant_channels(np.array([2 * CONSTANT_SHARE, 1.0]), np.array([0.0, 0.0]), np.array([1.0, 1.0])).tolist() == [False, False]
 
     def test_zca_spheres(self):
         rng = np.random.default_rng(1)

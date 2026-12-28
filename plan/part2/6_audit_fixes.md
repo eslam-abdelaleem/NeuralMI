@@ -3262,3 +3262,4 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-119 The pages say how far a result can depend on the number of workers
 - [x] F-120 A masked value stops the call like every other missing value
 - [x] F-121 The ranks of KSG follow the values, and noise only sets the order of equal values
+- [x] F-122 A channel is constant by its own values and not beside the largest channel

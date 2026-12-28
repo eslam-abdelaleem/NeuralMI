@@ -65,6 +65,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: A channel is constant by its own values and not beside the largest channel (F-122)
+
+- The step repairs R150. The owner answered the point on 28 Dec 2026.
+- A channel in a small unit beside a channel in a large one counted as constant. The networks left it unscaled and lost its information. For the units 1e-13 and 2e-5 a network gave 0.47 bits where the exact value is 1 bit. After the step the spread of a channel is compared with the size of its own values, and the network gives 0.94 bits.
+- `constant_columns` replaces `columns_without_variance` in `neural_mi/transforms.py`. Every estimator, the transforms and the data check read one judgement. A constant that comes out of a computation is constant for all of them.
+
 ### Fixed: The ranks of KSG follow the values, and noise only sets the order of equal values (F-121)
 
 - The step repairs R164. The owner answered the point on 28 Dec 2026.

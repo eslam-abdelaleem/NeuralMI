@@ -26,7 +26,7 @@ from neural_mi.defaults import default_of
 from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import user_stacklevel
 from neural_mi.places import check_options
-from neural_mi.transforms import columns_without_variance
+from neural_mi.transforms import constant_columns
 
 
 def _flat(rows) -> np.ndarray:
@@ -37,11 +37,11 @@ def _flat(rows) -> np.ndarray:
 
 def _correlation(parts: Sequence[np.ndarray], ridge_fraction: float) -> np.ndarray:
     """The correlation matrix of the channels of ``parts`` side by side, with ``ridge_fraction`` added to its
-    diagonal. A channel without variance (:func:`neural_mi.transforms.columns_without_variance`) has a row and a
+    diagonal. A constant channel (:func:`neural_mi.transforms.constant_columns`) has a row and a
     column of zeros, so the ridge alone is its entry on the diagonal."""
     rows = np.hstack(parts)
     covariance = np.atleast_2d(np.cov(rows, rowvar=False))
-    flat = columns_without_variance(rows)
+    flat = constant_columns(rows)
     covariance[flat, :] = 0.0
     covariance[:, flat] = 0.0
     scale = np.sqrt(np.diag(covariance))

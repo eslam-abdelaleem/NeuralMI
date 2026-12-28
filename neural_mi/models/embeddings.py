@@ -1320,9 +1320,9 @@ class ChannelScaling(nn.Module):
 
     The statistics are buffers, so they are saved with the network and applied
     wherever it is used again. They start as the identity and :meth:`fit` sets
-    them, in double precision. A channel without a spread keeps a scale of 1,
-    judged against the channel that varies most, as the data check judges it
-    (:func:`neural_mi.transforms.constant_channels`), so data in any unit is
+    them, in double precision. A constant channel keeps a scale of 1, as the
+    data check judges it (:func:`neural_mi.transforms.constant_channels`). The
+    judgement compares a channel with its own values, so data in any unit is
     scaled. ``Model(use_input_scaling=True)`` puts one in front of an encoder's input
     (:class:`InputScaling`), or of each side of the concat critic.
     """
@@ -1349,9 +1349,9 @@ class ChannelScaling(nn.Module):
         square = ((x - shift.view(view)) ** 2) * real
         if self.mode == 'channel':
             spread = (square.sum(dim=dims) / (count - 1).clamp_min(1)).sqrt()
-            # A centred spread is the standard deviation, so a channel of one value has none, whatever the arithmetic
-            # gives (constant_channels). Without centring the spread is the root mean square about zero. A channel
-            # of one value that is not 0 has such a spread.
+            # A centred spread is the standard deviation, which constant_channels compares with the ends of the channel.
+            # Without centring the spread is the root mean square about zero. A channel of one value that is not 0 has
+            # such a spread.
             ends = ((x.amin(dim=dims).cpu().numpy(), x.amax(dim=dims).cpu().numpy()) if self.centre and x.numel()
                     else ())
             constant = torch.as_tensor(constant_channels(spread.cpu().numpy(), *ends), device=spread.device)
