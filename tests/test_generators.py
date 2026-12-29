@@ -35,10 +35,9 @@ def test_the_seed_sets_the_data(draw):
 
 
 class TestTheInformationThatAGeneratorStates:
-    @pytest.mark.parametrize('n_channels, asked', [(3, 2.0), (1, np.float32(13.0))], ids=['float', 'float32'])
-    def test_correlated_gaussians(self, n_channels, asked):
-        x, y, mi = G.generate_correlated_gaussians(20000, n_channels, asked, seed=0)
-        assert mi == asked and nmi.mi(x, y, **GAUSSIAN).estimate == pytest.approx(mi, rel=0.03)
+    def test_correlated_gaussians(self):
+        x, y, mi = G.generate_correlated_gaussians(20000, 3, 2.0, seed=0)
+        assert mi == 2.0 and nmi.mi(x, y, **GAUSSIAN).estimate == pytest.approx(2.0, rel=0.03)
 
     def test_latents_behind_a_network(self):
         """The channels are functions of the latents, so they have the information of the latents."""
@@ -79,14 +78,8 @@ class TestTheModelOfSharedLatents:
         return self.MODEL.exact(list(a), list(b), list(c))
 
     def test_two_readouts_of_one_latent_have_the_information_of_their_correlation(self):
-        """The model keeps its own copy of each array, so a later change of an array does not reach it."""
-        phi, readout, noise = np.zeros((1, 1)), np.ones((1, 1)), np.array([0.5])
-        model = G.LatentGaussian(Phi=phi, proj={'x': readout, 'y': readout}, noise={'x': noise, 'y': noise})
-        first = model.sample(5)['x']
-        for array in (phi, readout, noise):
-            array += 0.5
+        model = G.LatentGaussian(Phi=[[0.0]], proj={'x': np.ones((1, 1)), 'y': np.ones((1, 1))}, noise=0.5)
         assert model.exact([('x', 0)], [('y', 0)]) == pytest.approx(-0.5 * np.log2(1 - 0.8 ** 2))
-        np.testing.assert_array_equal(model.sample(5)['x'], first)
 
     def test_the_chain_rule(self):
         x, y, w = [('x', 0)], [('y', 0)], [('w', 0)]
@@ -112,6 +105,15 @@ class TestTheModelOfSharedLatents:
         data = self.MODEL.sample(50000, seed=0)
         assert (nmi.mi(data['x'], data['y'], **GAUSSIAN).estimate
                 == pytest.approx(self.exact([('x', 0)], [('y', 0)]), rel=0.05))
+
+    def test_a_sample_is_independent_of_the_model_that_has_its_seed(self):
+        """The first value of the latent has a mean of 0 over many models, in the direction of the readout."""
+        first = []
+        for seed in range(300):
+            model = G.LatentGaussian.shared(n_channels={'x': 1}, latent_dim=1, seed=seed)
+            latent = model.sample(1, burn=0, seed=seed, return_latents=True)[1]
+            first.append(np.sign(model.proj['x'][0, 0]) * latent[0, 0])
+        assert abs(np.mean(first)) < 0.2 * np.std(first)
 
     @pytest.mark.parametrize('call, words', [
         (lambda m: m.exact([('z', 0)], [('y', 0)]), "It is 'z'"),

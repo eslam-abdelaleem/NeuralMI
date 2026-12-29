@@ -89,6 +89,11 @@ class TestTwoWaysToWriteOneCall:
                           for halves in ({'channel_split_method': 'spatial'}, {'first_side_channels': [0, 1, 2]}))
         assert list(spatial) == list(named)
 
+    def test_a_level_of_noise_alone_and_in_a_list(self):
+        alone, listed = (quietly(nmi.coding_precision, X, Y, corruption_levels=levels, corruption_method='noise',
+                                 n_noise_draws=2, **FAST).dataframe['estimate_mean'] for levels in ([1.5], [1, 1.5]))
+        assert alone.iloc[-1] == listed.iloc[-1]
+
     def test_a_setting_written_at_its_default(self, plain):
         assert estimate(nmi.mi, X, Y, split=nmi.Split(split_method='blocked', train_fraction=0.9)) == plain
 
@@ -132,7 +137,9 @@ class TestTheFormOfTheData:
                 == quietly(nmi.mi, nmi.Spikes(x, bin_size=0.5), nmi.Spikes(y, bin_size=0.5), **call).estimate)
 
     @pytest.mark.parametrize('unit', [1e-6, 1e6])
-    @pytest.mark.parametrize('settings', [KSG, FAST], ids=['ksg', 'network'])
+    @pytest.mark.parametrize('settings', [
+        KSG, FAST, {**FAST, 'model': nmi.Model(embedding_dim=4, hidden_dim=16, n_layers=1, use_decoder=True)}],
+        ids=['ksg', 'network', 'network with decoders'])
     def test_the_unit_of_a_signal(self, unit, settings):
         """A network trains on values in 32 bits, so its estimates agree up to the rounding."""
         assert (quietly(nmi.mi, unit * X, Y, **settings).estimate

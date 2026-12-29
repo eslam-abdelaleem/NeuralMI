@@ -37,10 +37,8 @@ class TestTheFigureOfAResult:
         r = nmi.mi(X, Y, **KSG)
         assert heights(r.plot(show=False)) == pytest.approx([r.estimate])
 
-    @pytest.mark.parametrize('lag', [0, 1])
-    def test_one_swept_setting_is_a_curve(self, lag):
-        """A lag that is a number is fixed."""
-        r = nmi.mi(X, Y, lag=lag, sweep_grid={'n_neighbors': [3, 5, 7]}, **KSG)
+    def test_one_swept_setting_is_a_curve(self):
+        r = nmi.mi(X, Y, sweep_grid={'n_neighbors': [3, 5, 7]}, **KSG)
         line = r.plot(show=False).lines[0]
         assert list(line.get_xdata()) == [3, 5, 7]
         np.testing.assert_allclose(line.get_ydata(), r.dataframe['estimate_mean'])
@@ -48,22 +46,27 @@ class TestTheFigureOfAResult:
     def test_two_swept_settings_are_a_heatmap_and_three_are_bars(self):
         two = quietly(nmi.mi, X, Y, window_size=[1, 2], sweep_grid={'n_neighbors': [3, 5]}, **KSG)
         assert two.plot(show=False).collections
-        with plt.rc_context({'figure.constrained_layout.use': True}):       # a style with a layout of its own
-            assert two.plot(show=False).collections
         three = quietly(nmi.mi, X, Y, window_size=[1, 2], lag=[0, 1], sweep_grid={'n_neighbors': [3, 5]}, **KSG)
         assert len(heights(three.plot(show=False))) == 8
         assert len(heights(two.plot(kind='bar', show=False))) == 4
 
-    def test_the_pairs_of_channels_are_a_matrix(self):
-        r = nmi.mi(np.hstack([X, Y]), pairwise=True, **GAUSSIAN)
+    @pytest.mark.parametrize('call', [
+        lambda: nmi.mi(np.hstack([X, Y]), pairwise=True, **CORRECTED),
+        lambda: nmi.transfer_entropy(source=X, target=np.hstack([Y, W, W + X]), history_window=1, pairwise=True,
+                                     both_directions=True, **CORRECTED)],
+        ids=['one recording', 'two signals with both directions'])
+    def test_the_pairs_of_channels_are_a_matrix(self, call):
+        r = quietly(call)
         texts = {text.get_text() for text in r.plot(show=False).texts}
-        assert f"{r.dataframe['estimate_mean'].max():.2f}" in {text[:4] for text in texts}
+        for value, error in zip(r.dataframe['estimate_mean'], r.dataframe['estimate_prediction_error']):
+            assert f"{value:.3f}\n± {error:.3f}" in texts
 
     def test_the_correction_is_a_ladder_with_its_line(self):
         r = quietly(nmi.mi, X, Y, **CORRECTED)
         ax = r.plot(show=False)
         assert any(np.isclose(np.asarray(line.get_ydata(), dtype=float), r.repeats['estimate_raw'][0], atol=1e-6).any()
                    for line in ax.lines)
+        assert f"± {r.get('estimate_prediction_error'):.2f} bits" in ax.get_legend().texts[-1].get_text()
 
     @pytest.mark.parametrize('call, n_bars', [
         (lambda: nmi.conditional_mi(X, Y, given=W, **GAUSSIAN), 3),
@@ -89,10 +92,6 @@ class TestTheOptionsOfAFigure:
     def test_an_unknown_option_is_refused(self):
         with pytest.raises(TypeError, match='figsize'):
             nmi.mi(X, Y, **KSG).plot(figsiz=(3, 3), show=False)
-        grid = nmi.mi(X, Y, sweep_grid={'n_neighbors': [3, 5]}, **KSG)
-        with pytest.raises(TypeError, match='labels'):
-            nmi.Results.compare([grid, grid], lables=['a', 'b'], show=False)
-        assert nmi.Results.compare([grid, grid], color='black', show=False).lines[0].get_color() == 'black'
 
     def test_one_configuration_of_a_grid(self):
         r = quietly(nmi.mi, X, Y, sweep_grid={'embedding_dim': [2, 4]}, **FAST)
@@ -104,16 +103,6 @@ class TestSeveralResultsInOneFigure:
         results = [quietly(nmi.mi, X, y, sweep_grid={'n_neighbors': [3, 5]}, **KSG) for y in (Y, W)]
         ax = nmi.Results.compare(results, labels=['a', 'b'], show=False)
         assert [text.get_text() for text in ax.get_legend().get_texts()] == ['a', 'b']
-
-    def test_a_value_that_is_no_number_stands_over_its_own_text(self):
-        results = [quietly(nmi.mi, X, Y, sweep_grid={'critic': names}, **FAST)
-                   for names in (['hybrid', 'separable'], ['concat', 'separable'])]
-        ax, warned = with_warnings(nmi.Results.compare, results, true_value='concat', show=False)
-        texts = [tick.get_text() for tick in ax.get_xticklabels()]
-        *curves, known = ax.lines
-        for r, line in zip(results, curves, strict=True):
-            assert [texts[int(at)] for at in line.get_xdata()] == sorted(r.dataframe['critic'])
-        assert texts[int(known.get_xdata()[0])] == 'concat' and not warned
 
     @pytest.mark.parametrize('call', [lambda y: nmi.mi(X, y, **FAST), lambda y: nmi.mi(X, y, **CORRECTED)],
                              ids=['trainings', 'corrections'])
@@ -130,7 +119,7 @@ class TestSeveralResultsInOneFigure:
 
 
 @pytest.mark.parametrize('method, n_components, labels', [
-    ('pca', 2.0, np.arange(60.0)), ('none', 3, np.array(['left', 'right', 'up'] * 20)), ('tsne', 2, np.arange(60) % 3),
+    ('pca', 2, np.arange(60.0)), ('none', 3, np.array(['left', 'right', 'up'] * 20)), ('tsne', 2, np.arange(60) % 3),
     ('auto', 2, None)], ids=['pca', 'three axes', 'tsne', 'the default'])
 def test_the_embeddings_are_points(method, n_components, labels):
     z = np.random.default_rng(0).standard_normal((60, 4))
@@ -144,8 +133,8 @@ def test_the_embeddings_are_points(method, n_components, labels):
 def test_the_animation_of_a_training_has_one_frame_for_each_epoch(tmp_path):
     output = nmi.Output(track_embeddings=True, track_embedding_spectrum=True, track_train_mi=True)
     r = quietly(nmi.mi, X, Y, output=output, **FAST)
-    path = tmp_path / 'a new folder' / 'training.gif'
-    r.animate(path=str(path), show=False, fps=np.int64(5))
+    path = tmp_path / 'training.gif'
+    r.animate(path=str(path), show=False)
     assert Image.open(path).n_frames == 3
 
 

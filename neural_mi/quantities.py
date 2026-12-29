@@ -838,7 +838,7 @@ def dimensionality(x: Signal, y: Optional[Signal] = None, *, window_size: Window
     smallest size whose curve reaches ``plateau_fraction`` of its plateau. It bounds from above the number of
     dimensions that carry that fraction of the shared information (``reference/THEORY.md``). With ``y`` the two
     views are X and Y. Without ``y`` they are two parts of X. ``result.get('dimension_at_most')`` gives the
-    reported dimension.
+    reported dimension, or None when the networks found no information.
 
     Parameters
     ----------

@@ -57,8 +57,9 @@ class Analysis:
     reads_embeddings: bool = False
     # Its critic when the caller names none.
     critic: Optional[str] = None
-    # The settings it sets itself when the caller left them unset: (params, user_set, has_y) -> settings.
-    overrides: Optional[Callable[[Dict[str, Any], set, bool], Dict[str, Any]]] = None
+    # The settings it sets itself when the caller left them unset, from the settings of the call and from its own:
+    # (params, user_set, own, has_y) -> settings.
+    overrides: Optional[Callable[[Dict[str, Any], set, Mapping[str, Any], bool], Dict[str, Any]]] = None
     # Prepares its own settings for its producer (its ctx) from the record of the call (engine.Call).
     prepare: Optional[Callable[[Any], Dict[str, Any]]] = None
     # Checks its own settings in the record of the call (validation.ParameterValidator).

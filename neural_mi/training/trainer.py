@@ -32,7 +32,7 @@ from neural_mi.training.spectrum import (compute_cross_covariance_rotation, comp
 from neural_mi.training.augmentations import apply_augmentations
 from neural_mi.training.split import (blocks_note, blocks_of, check_training_rows, evaluated_rows, split_rows,
                                       subset_rows, training_batches)
-from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
+from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling, read_by_encoders
 from neural_mi.estimators import ESTIMATORS
 
 def to_device(x, device):
@@ -377,7 +377,8 @@ class Trainer:
             optimiser step.  Helps prevent gradient explosions with high learning
             rates or difficult distributions.  ``None`` disables clipping.
         decoder_x : nn.Module, optional
-            Decoder module that reconstructs X from the X-embedding Z_X.
+            Decoder module that reconstructs X from the X-embedding Z_X. With a linear output it reconstructs
+            the values that the encoder of X reads (:func:`~neural_mi.models.critics.read_by_encoders`).
             When provided, a reconstruction term enters the objective inside the
             bottleneck bracket. Defaults to ``None`` (no decoder).
         decoder_y : nn.Module, optional
@@ -720,20 +721,27 @@ class Trainer:
         for name, network in self._networks().items():
             network.load_state_dict(state[name])
 
+    def _reconstructions(self, x, y: torch.Tensor):
+        """For each decoder, the weight of its reconstruction in the objective and its loss on the rows ``x`` and
+        ``y``. A decoder with a linear output rebuilds the values that the encoder of its side reads, so its loss does
+        not depend on the unit of the signal (``Model(use_input_scaling=True)``). A decoder with a sigmoid or a softmax
+        output gives numbers from 0 to 1, so it rebuilds the values of the signal."""
+        # In the bottleneck Lagrangian mi_weight scales everything on the relevance side, the MI term and both
+        # reconstructions alike. The reconstruction weights therefore stay relative to the MI term.
+        coefficient = self.mi_weight if self.use_variational else 1.0
+        embeddings, read = self.model.get_embeddings(x, y), read_by_encoders(self.model, x, y)
+        sides = ((self.decoder_x, self.reconstruction_weight_x, self.decoder_output_activation_x),
+                 (self.decoder_y, self.reconstruction_weight_y, self.decoder_output_activation_y))
+        for (decoder, weight, activation), z, rows, scaled in zip(sides, embeddings, (x, y), read):
+            if decoder is not None:
+                yield coefficient * weight, self._decoder_loss(decoder(z), scaled if activation == 'linear' else rows,
+                                                               activation)
+
     def _reconstruction_loss(self, x, y: torch.Tensor) -> float:
         """The reconstruction loss of the loaded decoders on the rows ``x`` and ``y``, weighted as in training."""
         with torch.no_grad():
-            x, y = to_device(x, self.device), y.to(self.device)
-            zx, zy = self.model.get_embeddings(x, y)
-            weight = self.mi_weight if self.use_variational else 1.0
-            loss = 0.0
-            if self.decoder_x is not None:
-                loss += weight * self.reconstruction_weight_x * float(
-                    self._decoder_loss(self.decoder_x(zx), x, self.decoder_output_activation_x).item())
-            if self.decoder_y is not None:
-                loss += weight * self.reconstruction_weight_y * float(
-                    self._decoder_loss(self.decoder_y(zy), y, self.decoder_output_activation_y).item())
-        return loss
+            return sum(weight * float(loss.item()) for weight, loss in
+                       self._reconstructions(to_device(x, self.device), y.to(self.device)))
 
     def _amp_scaler(self):
         """A gradient scaler when mixed precision is on, which it can be only on CUDA, else None."""
@@ -765,27 +773,14 @@ class Trainer:
         with _fwd_ctx:
             scores, kl_loss = self.model(x_batch, y_batch)
             mi_estimate = self.estimator_fn(scores, **self.estimator_options)
-            # In the bottleneck Lagrangian mi_weight scales everything on the
-            # relevance side, the MI term and both reconstructions alike.
-            # Keeping the reconstructions inside it is what lets the
-            # reconstruction weights stay relative to the MI term: without it, changing
-            # mi_weight would silently re-weight reconstruction against MI.
-            mi_coeff = self.mi_weight if self.use_variational else 1.0
             if self.use_variational:
                 loss = kl_loss - self.mi_weight * mi_estimate
             else:
                 loss = -mi_estimate
             # Optional decoder reconstruction loss
             if self.decoder_x is not None or self.decoder_y is not None:
-                z_x, z_y = self.model.get_embeddings(x_batch, y_batch)
-                if self.decoder_x is not None:
-                    recon_x = self.decoder_x(z_x)
-                    loss = loss + mi_coeff * self.reconstruction_weight_x * self._decoder_loss(
-                        recon_x, x_batch, self.decoder_output_activation_x)
-                if self.decoder_y is not None:
-                    recon_y = self.decoder_y(z_y)
-                    loss = loss + mi_coeff * self.reconstruction_weight_y * self._decoder_loss(
-                        recon_y, y_batch, self.decoder_output_activation_y)
+                for weight, reconstruction in self._reconstructions(x_batch, y_batch):
+                    loss = loss + weight * reconstruction
         if scaler is not None:
             scaler.scale(loss).backward()
         else:

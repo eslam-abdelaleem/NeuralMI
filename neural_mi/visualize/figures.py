@@ -187,10 +187,17 @@ def _draw_training(result, ax, panel):
     return ax, False
 
 
-def fit_errors(result, frame) -> bool:
-    """Whether ``frame``, the rows of one configuration, holds the half-width of the fit of each value of its
-    axis: the call asked for the rigorous correction, and each value has one repeat."""
-    return result._is_rigorous() and 'estimate_error' in frame and frame['estimate_error'].notna().any()
+# The columns of ``dataframe`` with the ± of a value that one fit of the rigorous correction gives, and with that of the
+# reverse direction of transfer entropy. The summary and the figures show the prediction interval of the fit, because
+# its confidence interval is narrower than the spread of the estimate over new recordings.
+FIT_ERROR, FIT_ERROR_REVERSE = 'estimate_prediction_error', 'estimate_reverse_prediction_error'
+
+
+def fit_errors(result, frame) -> Dict[str, str]:
+    """The keyword with which a figure over the rows ``frame`` draws the ± of the fit of each row (``FIT_ERROR``). It is
+    empty when the call did not ask for the rigorous correction and when each row has several repeats."""
+    drawn = result._is_rigorous() and FIT_ERROR in frame and frame[FIT_ERROR].notna().any()
+    return {'std_col': FIT_ERROR} if drawn else {}
 
 
 def _draw_extrapolation(result, ax, panel):
@@ -308,15 +315,20 @@ def _draw_precision(result, ax, panel):
     return ax, False
 
 
+def _pairs_of_one_signal(entry: Dict[str, Any]) -> bool:
+    """Whether a matrix has the pairs of the channels of one signal, so that the cells [i, j] and [j, i] are the two
+    orders of one pair. ``entry`` gives one number of channels for such pairs and two for the pairs of two signals."""
+    return np.ndim(entry.get('n_channels')) == 0
+
+
 def _one_value_for_both_orders(entry: Dict[str, Any], frame, first: str) -> bool:
     """Whether the value of a pair (i, j) stands in both cells [i, j] and [j, i] of the matrix of the pairs
     (analysis.pairwise.produce_pairwise). It does for the pairs of one signal when the order of a pair makes no
     difference. The order makes a difference for a quantity from a source to a target and under a lag other than 0.
-    ``entry`` gives one number of channels for the pairs of one signal and two for the pairs of two signals.
     ``frame`` contains the rows of the configuration in ``dataframe``, and ``first`` is the column of the first channel
     of a pair."""
     lagged = 'lag' in frame and (frame['lag'] != 0).any()
-    return np.ndim(entry.get('n_channels')) == 0 and first != 'channel_source' and not lagged
+    return _pairs_of_one_signal(entry) and first != 'channel_source' and not lagged
 
 
 def cells_without_estimate(matrix: np.ndarray, entry: Dict[str, Any], frame, first: str, second: str) -> np.ndarray:
@@ -334,7 +346,7 @@ def cells_without_estimate(matrix: np.ndarray, entry: Dict[str, Any], frame, fir
     result without a ``dataframe`` does not name its pairs. Its mask gives the cells that are NaN and the diagonal of
     the pairs of one signal.
     """
-    one_signal = np.ndim(entry.get('n_channels')) == 0
+    one_signal = _pairs_of_one_signal(entry)
     if frame is None:
         return np.isnan(matrix) | (np.eye(*matrix.shape, dtype=bool) & one_signal)
     both_cells = one_signal and ('estimate_reverse_mean' in frame or _one_value_for_both_orders(entry, frame, first))
@@ -369,20 +381,21 @@ def _draw_matrix(result, ax, panel):
     names_of_columns = entry.get(channel_names_key(second)) or [str(i) for i in range(n_cols)]
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid] if result.dataframe is not None else None
     mask = cells_without_estimate(matrix, entry, frame, first, second)
-    # With the rigorous correction each cell also gives the half-width of the fit of its pair. The cell of a
-    # reverse direction gives the half-width of the fit of that direction. Two estimates of 0 are the values of two
-    # directions as well, so the values of the matrix do not say which of the two cases a cell is.
+    # With the rigorous correction each cell also gives the half-width of the fit of its pair. In a matrix of the pairs
+    # of one signal, the cell of a reverse direction gives the half-width of the fit of that direction. Two estimates
+    # of 0 are the values of two directions as well, so the values of the matrix do not say which of the two cases a
+    # cell is. The matrix of two signals has no cell for the reverse direction.
     errors = None
     if frame is not None and fit_errors(result, frame):
         errors = np.full(matrix.shape, np.nan)
         both_orders = _one_value_for_both_orders(entry, frame, first)
         for _, row in frame.iterrows():
             i, j = int(row[first]), int(row[second])
-            errors[i, j] = row['estimate_error']
+            errors[i, j] = row[FIT_ERROR]
             if both_orders:
-                errors[j, i] = row['estimate_error']
-            elif finite(row.get('estimate_reverse_error')):
-                errors[j, i] = row['estimate_reverse_error']
+                errors[j, i] = row[FIT_ERROR]
+            elif _pairs_of_one_signal(entry) and finite(row.get(FIT_ERROR_REVERSE)):
+                errors[j, i] = row[FIT_ERROR_REVERSE]
     _plot._heatmap(ax, matrix, mask=mask, fmt=fmt, cmap=cmap, xticklabels=names_of_columns,
                    yticklabels=names_of_rows,
              cbar_label=f'{name} ({units})', errors=errors, **kwargs)
@@ -501,11 +514,9 @@ def _overlay_curves(results_list, labels, ax, units, kwargs) -> None:
     lines = {name: style.pop(name) for name in ('true_value', 'estimated_values') if name in style}
     for left, res, label, keys, axis, colour in zip(range(len(results_list), 0, -1), results_list, labels, keys_of,
                                                     axes, _plot._colours(len(results_list))):
-        # With the rigorous correction the band is the half-width of the fits.
-        errors = {'std_col': 'estimate_error'} if fit_errors(res, res.dataframe) else {}
         _plot.plot_sweep_curve(res.dataframe, setting_col=keys[0], units=units, ax=ax, show=False, label=label,
-                               _axis=axis, _quantity=quantity, **errors, **(lines if left == 1 else {}),
-                               **{'color': colour, **style})
+                               _axis=axis, _quantity=quantity, **fit_errors(res, res.dataframe),
+                               **(lines if left == 1 else {}), **{'color': colour, **style})
     ax.legend(fontsize=9)
 
 

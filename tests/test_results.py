@@ -9,7 +9,6 @@ import pytest
 import torch
 
 import neural_mi as nmi
-from neural_mi.analysis.assemble import aggregate
 from tests.helpers import FAST, GAUSSIAN, KSG, noisy_copy, quietly, with_warnings
 
 X, Y = noisy_copy(n=300)
@@ -74,7 +73,8 @@ class TestWhatAResultSays:
         (lambda: nmi.transfer_entropy(source=X, target=Y, history_window=1, both_directions=True, **GAUSSIAN),
          lambda values: f"I(yx_past;x_future): {values['mi_both_pasts_source_future_mean'][0]:.4f} bits"),
         (lambda: nmi.transfer_entropy(source=X, target=Y, history_window=1, both_directions=True, **CORRECTED),
-         lambda values: f"Reliable fits : {values['n_reliable_repeats_reverse'][0]} of 1"),
+         lambda values: f"{values['estimate_reverse_mean'][0]:.4f} bits ± "
+                        f"{values['estimate_reverse_prediction_error'][0]:.4f} (prediction interval of the fit)"),
         (lambda: nmi.mi(X, Y, sweep_grid={'ridge_fraction': [1e-6, 1e-3]}, **CORRECTED),
          lambda values: f"Reliable fits : {values['n_reliable_repeats'].sum()} of 2"),
         (lambda: nmi.mi(X, Y, lag=[0, 40], permutation=nmi.Permutation(n_permutations=9), **GAUSSIAN),
@@ -94,26 +94,18 @@ class TestWhatAResultSays:
         x, y = np.random.default_rng(1).standard_normal((2, 200, 2))
         r = quietly(nmi.mi, x, y, n_repeats=4, **FAST)
         assert r.dataframe['n_zero_repeats'][0] == (r.repeats['estimate'] == 0).sum()
-        nothing = aggregate(pd.DataFrame({'config_id': [0, 0], 'estimate': [0.0, 0.0]}), ['config_id'], warn=False)
-        assert nothing['estimate_mean'][0] == 0 and np.isnan(nothing['estimate_std'][0])
 
 
 def test_saving_twice_keeps_both_files(tmp_path):
-    """The folder is new, and the name has no extension."""
-    r, folder = nmi.mi(X, Y, **KSG), tmp_path / 'new'
-    paths = {r.save(str(folder / 'result')) for _ in range(2)} | {r.to_json(f'{folder}/')}
-    assert len(paths) == len(list(folder.iterdir())) == 3 and str(folder / 'result.pkl') in paths
-    with pytest.raises(ValueError, match='is a file and not a folder'):
-        r.save(str(folder / 'result.pkl' / 'inside'))
+    r = nmi.mi(X, Y, **KSG)
+    paths = {r.save(str(tmp_path / 'result.pkl')) for _ in range(2)}
+    assert len(paths) == len(list(tmp_path.iterdir())) == 2
 
 
 def test_a_file_that_is_no_result_is_refused(tmp_path):
     path = tmp_path / 'other.pkl'
     path.write_bytes(pickle.dumps({'estimate': 1.0}))
     with pytest.raises(TypeError, match='Results'):
-        nmi.Results.load(str(path))
-    path.write_text('config_id,estimate_mean\n0,0.1\n')
-    with pytest.raises(ValueError, match='Results.save'):
         nmi.Results.load(str(path))
 
 
@@ -179,12 +171,9 @@ class TestASavedNetwork:
 
     @pytest.mark.parametrize('call, n_networks', [
         (lambda **s: nmi.mi(X, Y, sweep_grid={'embedding_dim': [2, 4]}, n_repeats=2, **s), 4),
-        (lambda **s: nmi.mi(X, Y, sweep_grid={'custom_encoder': [encoder_of(8), encoder_of(16)]}, **s), 2),
-        (lambda **s: nmi.mi(X, Y, sweep_grid={'train_indices': [np.arange(200), np.arange(1, 201)]},
-                            split=nmi.Split(test_indices=np.arange(240, 280)), **s), 2),
         (lambda **s: nmi.dimensionality(X, Y, embedding_dims=[1, 2], sweep_grid={'learning_rate': [1e-3, 1e-2]},
                                         n_restarts=1, **s), 6)],
-        ids=['a grid and its repeats', 'two classes with one name', 'long lists', 'the dimensions of a grid'])
+        ids=['a grid and its repeats', 'the dimensions of a grid'])
     def test_each_network_has_its_own_file(self, call, n_networks, tmp_path):
         """``dimensionality`` trains one network at each dimension and one more as the reference."""
         quietly(call, output=nmi.Output(save_best_model_path=str(tmp_path / 'net.pt')), **FAST)

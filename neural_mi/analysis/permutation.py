@@ -293,6 +293,20 @@ def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
             for row in frame.to_dict(orient='records')}
 
 
+def _as_the_null_counts(produced: Dict[str, Any]) -> Dict[str, Any]:
+    """What a producer gives for a trial, as the null counts it. A correction without a value of gamma left has no
+    value (:func:`neural_mi.analysis.ladder.fit_ladder`), because too few chunks resolved a dependence. A trial moves
+    X so that there is none. A row whose repeats all ended in this way therefore found nothing and counts as 0, as a
+    network that found nothing does. Beside a repeat with a value, such a repeat is left out, as in the observed
+    call."""
+    def key(row):
+        return tuple(hashable(row.get(k)) for k in ('config_id', *produced['axis_keys']))
+    found = {key(row) for row in produced['rows']
+             if row.get('n_chunks_used', True) or not math.isnan(row['estimate'])}
+    return {**produced, 'rows': [row if key(row) in found else {**row, 'estimate': 0.0, 'estimate_raw': 0.0}
+                                 for row in produced['rows']]}
+
+
 def moved_by_trial(plan: RowPlan, settings: Dict[str, Any], trial: Tuple[int, str, float]) -> RowPlan:
     """The plan with X moved once as a permutation trial moves it (:func:`shift_x`). ``trial`` gives the seed of the
     draw of the trial, its shuffle and the smallest share of a circular shift. The draw starts from the seed, so two
@@ -320,6 +334,7 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             [produced] = produce(analysis, [(moved, settings, grid, ctx)], to_bits=to_bits, n_workers=1)
+        produced = _as_the_null_counts(produced)
     except Exception as exc:
         warnings.warn(f"Permutation trial failed: {exc}", UserWarning, stacklevel=user_stacklevel())
         return None
@@ -413,11 +428,10 @@ def attach_nulls(result, trials, axis_keys) -> None:
     frame['p_value'] = p_values
     if without:
         # A trial's networks train with their warnings off (_trial), so a network of a trial that failed to train,
-        # a term of a difference that failed, or a ladder without a resolved rung says nothing there. Its value is
-        # NaN, and the p_value of its row leaves it out.
-        correction = (" With rigorous, a trial also gives no value when none of its chunks resolves a dependence, "
-                      "which is usual where the moved signals have none. The permutation test of the call without "
-                      "rigorous gives such a trial a value." if result.settings.get('rigorous') else "")
+        # a term of a difference that failed, or a ladder with one value of gamma left says nothing there. Its value
+        # is NaN, and the p_value of its row leaves it out.
+        correction = (" With rigorous, a trial also gives no value when a single value of gamma is left, because a "
+                      "line needs two of them." if result.settings.get('rigorous') else "")
         warnings.warn(
             f"Permutation test: {len(without)} of the {sum(t is not None for t in trials)} trials gave no value "
             f"for at least one row of the result. The p_value of such a row uses the trials with a value and is NaN "

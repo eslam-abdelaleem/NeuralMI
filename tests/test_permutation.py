@@ -62,9 +62,13 @@ class TestTheNull:
         r = quietly(nmi.conditional_mi, x, y, given=w, permutation=nmi.Permutation(n_permutations=10), **GAUSSIAN)
         assert np.abs(r.details[0]['null_distribution_raw']).max() < 0.02
 
-    def test_a_network_is_trained_for_each_trial(self):
-        r = quietly(nmi.mi, *noisy_copy(n=300), permutation=nmi.Permutation(n_permutations=2), **FAST)
-        assert len(r.details[0]['null_distribution']) == 2
+    @pytest.mark.parametrize('correction', [{}, {'rigorous': nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2)}],
+                             ids=['one network', 'correction'])
+    def test_networks_are_trained_for_each_trial(self, correction):
+        """A trial whose networks find nothing counts as 0, also behind the correction."""
+        r = quietly(nmi.mi, *noisy_copy(n=2000, noise=0.3), permutation=nmi.Permutation(n_permutations=2), **correction,
+                    **{**FAST, 'training': nmi.Training(max_epochs=15, batch_size=64)})
+        assert max(r.details[0]['null_distribution']) < 0.2 and r.dataframe['p_value'][0] == pytest.approx(1 / 3)
 
 
 def test_too_few_trials_for_the_usual_level_give_a_warning():

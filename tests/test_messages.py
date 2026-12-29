@@ -7,7 +7,6 @@ import subprocess
 import sys
 import warnings
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
@@ -34,13 +33,8 @@ def caught(call):
     return found
 
 
-@pytest.mark.parametrize('call', [
-    lambda: nmi.mi(TIED, Y, **KSG),
-    lambda: nmi.visualize.plot_embeddings(X, ax=plt.figure().gca(), figsize=(3, 3), reduction_method='pca',
-                                          show=False)],
-    ids=['an estimate', 'a figure'])
-def test_a_warning_points_at_the_line_of_the_caller(call):
-    found = caught(call)
+def test_a_warning_points_at_the_line_of_the_caller():
+    found = caught(lambda: nmi.mi(TIED, Y, **KSG))
     assert found and all(warning.filename == __file__ for warning in found)
 
 

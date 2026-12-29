@@ -1432,10 +1432,14 @@ class InputScaling(nn.Module):
         """The readout of the encoder behind the scaling."""
         return getattr(self.encoder, 'readout', None)
 
-    def forward(self, x):
+    def scaled(self, x):
+        """The rows ``x`` as the encoder behind the scaling reads them, a pair for a paired input."""
         if isinstance(x, (tuple, list)):
-            return self.encoder(tuple(scaler(part) for scaler, part in zip(self.scalers, x)))
-        return self.encoder(self.scalers[0](x))
+            return tuple(scaler(part) for scaler, part in zip(self.scalers, x))
+        return self.scalers[0](x)
+
+    def forward(self, x):
+        return self.encoder(self.scaled(x))
 
 
 class VariationalWrapper(nn.Module):

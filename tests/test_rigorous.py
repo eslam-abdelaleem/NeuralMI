@@ -100,7 +100,8 @@ class TestInACall:
         x, y = noisy_copy(n=1200, n_channels=1)
         w = np.random.default_rng(5).standard_normal((1200, 1))
         r = quietly(call, x, y, w, rigorous=nmi.Rigorous(n_chunks=[1, 2, 3, 4, 5]), **GAUSSIAN)
-        assert r.dataframe['estimate_error'].notna().all() and (r.repeats['n_tasks'] == 15).all()
+        assert (r.dataframe['estimate_prediction_error'] > r.dataframe['estimate_error']).all()
+        assert (r.repeats['n_tasks'] == 15).all()
 
     def test_a_network_for_each_chunk(self):
         r = quietly(nmi.mi, *noisy_copy(n=600, noise=0.3), rigorous=nmi.Rigorous(n_chunks=[1, 2]),

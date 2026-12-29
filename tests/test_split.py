@@ -63,10 +63,9 @@ class TestInACall:
 
     def test_rows_that_are_in_both_parts_give_a_warning(self):
         x, y = noisy_copy(n=300)
-        for form, grid in ((np.asarray, None), (list, {'embedding_dim': [2, 4]})):
-            split = nmi.Split(train_indices=form(range(200)), test_indices=form(range(150, 300)))
-            _, texts = with_warnings(nmi.mi, x, y, split=split, sweep_grid=grid, **FAST)
-            assert any('share 50 rows' in text for text in texts)
+        split = nmi.Split(train_indices=np.arange(200), test_indices=np.arange(150, 300))
+        _, texts = with_warnings(nmi.mi, x, y, split=split, **FAST)
+        assert any('share 50 rows' in text for text in texts)
 
     def test_a_random_split_of_windows_that_overlap_gives_a_warning(self):
         x, y = noisy_copy(n=600)

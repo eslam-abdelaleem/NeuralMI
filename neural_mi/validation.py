@@ -359,6 +359,9 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
         ignored.append((['use_zero_start'],
                         "Model(use_zero_start=...) (Model(use_shared_encoder=True) has one readout, so "
                         "Model(critic='separable') keeps its start)"))
+    if 'use_zero_start' in chosen and model.use_variational and critic == 'hybrid':
+        ignored.append((['use_zero_start'],
+                        "Model(use_zero_start=...) (Model(critic='hybrid', use_variational=True) keeps its start)"))
     if (critic == 'concat' and 'max_rows_at_once' in chosen
             and not ConcatCritic.reads_max_rows_at_once(bool(model.use_variational), x_depth)):
         ignored.append((['max_rows_at_once'],

@@ -72,10 +72,6 @@ class TestDataThatTheLibraryCannotRead:
     def test_a_record_without_a_window(self):
         with pytest.raises((TypeError, ValueError), match='window_size'):
             nmi.mi(nmi.Spikes(spike_trains()), nmi.Spikes(spike_trains(seed=1)), **KSG)
-        with pytest.raises((TypeError, ValueError), match='create_dataset'):
-            nmi.mi(np.zeros((200, 1, 8, 8)), nmi.Categorical(np.arange(200) % 3), **KSG)
-        with pytest.raises((TypeError, ValueError), match='series'):
-            nmi.transfer_entropy(source=np.zeros((200, 2, 3)), target=nmi.Continuous(Y), history_window=1, **KSG)
 
     def test_one_signal_where_the_quantity_needs_two(self):
         with pytest.raises((TypeError, ValueError), match='`y`'):

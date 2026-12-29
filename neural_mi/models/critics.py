@@ -7,7 +7,7 @@ mutual information. The critics are designed to be flexible and can be
 combined with different embedding models.
 """
 import copy
-from typing import Any, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
@@ -258,7 +258,7 @@ class BaseCritic(nn.Module):
         library critic does it in the way its scores allow, and a critic without a way keeps its start. Under
         ``Model(use_variational=True)`` the training draws around the mean that a network gives
         (:class:`~neural_mi.models.embeddings.VariationalWrapper`), so the scores of the separable and the concat
-        critic are zero in evaluation only."""
+        critic are zero in evaluation only. The hybrid critic keeps its start then."""
 
     def _get_embeddings_and_kl(self, x_out: Any, y_out: Any) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Helper to unpack embeddings and KL loss from variational models."""
@@ -425,8 +425,11 @@ class HybridCritic(BaseCritic):
         self.decision_head = decision_head
 
     def start_at_zero(self) -> None:
-        """The last layer of the decision head starts at zero, so every pair scores zero, and it receives a gradient from the head's layer below."""
-        _start_head_at_zero(self.decision_head)
+        """The last layer of the decision head starts at zero, so every pair scores zero, and it receives a gradient
+        from the head's layer below. A variational critic keeps its random start, because its training with the
+        default settings does not leave a start at zero: its estimate stays at 0 whatever the data."""
+        if not self.use_variational:
+            _start_head_at_zero(self.decision_head)
 
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         # x may be a plain tensor or a tuple (BranchedEncoder's paired
@@ -523,13 +526,24 @@ def fit_input_scaling(critic: nn.Module, x, y) -> None:
         scaling[1].fit(y)
         return
 
-    def find(net):
-        return next((m for m in net.modules() if isinstance(m, InputScaling)), None) if net is not None else None
-
-    for net, rows in ((getattr(critic, 'encoder', None), x), (getattr(critic, 'encoder_y', None), y)):
-        scaler = find(net)
+    for scaler, rows in zip(_input_scaling_of_each_side(critic), (x, y)):
         if scaler is not None:
             scaler.fit(rows)
+
+
+def _input_scaling_of_each_side(critic: nn.Module) -> List[Optional[InputScaling]]:
+    """The input scaling in front of the encoder of X and of the encoder of Y, None for a side without one."""
+    return [next((m for m in net.modules() if isinstance(m, InputScaling)), None) if net is not None else None
+            for net in (getattr(critic, 'encoder', None), getattr(critic, 'encoder_y', None))]
+
+
+def read_by_encoders(critic: nn.Module, x, y) -> tuple:
+    """The rows ``x`` and ``y`` as the encoders of ``critic`` read them: behind the scaling of the input of each side
+    (``Model(use_input_scaling=True)``), and as they are where a side has none."""
+    if not has_input_scaling(critic):
+        return x, y
+    return tuple(scaler.scaled(rows) if scaler is not None else rows
+                 for scaler, rows in zip(_input_scaling_of_each_side(critic), (x, y)))
 
 
 def has_input_scaling(critic: nn.Module) -> bool:

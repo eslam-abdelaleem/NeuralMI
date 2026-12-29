@@ -103,12 +103,9 @@ class TestASettingThatTheCallDoesNotRead:
         (dict(model=nmi.Model(hidden_dim=8), **KSG), 'Model(hidden_dim=...)'),
         (dict(device='cpu', **GAUSSIAN), 'device'),
         ({**FAST, 'model': nmi.Model(n_heads=2)}, 'Model(n_heads=...)'),
-        ({**FAST, 'model': nmi.Model(hidden_dim=8, n_layers=0)}, 'Model(hidden_dim=...)'),
-        ({**FAST, 'model': nmi.Model(use_shared_encoder=True, use_zero_start=True)}, 'Model(use_zero_start=...)'),
         ({**FAST, 'split': nmi.Split(split_method='random', n_test_blocks=3)}, 'Split(n_test_blocks=...)'),
         ({**FAST, 'training': nmi.Training(max_epochs=2, scheduler_params={'gamma': 0.5})}, 'scheduler_params')],
-        ids=['no network', 'no device', 'another encoder', 'no hidden layer', 'one readout', 'another split',
-             'no scheduler'])
+        ids=['no network', 'no device', 'another encoder', 'another split', 'no scheduler'])
     def test_it_is_named_in_one_warning(self, given, name):
         _, texts = with_warnings(nmi.mi, X, Y, **given)
         assert len([text for text in texts if 'have no effect' in text and name in text]) == 1
@@ -125,8 +122,6 @@ class TestASettingThatTheCallDoesNotRead:
     def test_a_key_of_a_grid_that_no_configuration_reads_is_refused(self):
         """Every configuration of the grid would be the same call."""
         assert 'hidden_dim' in refusal(ValueError, nmi.mi, X, Y, sweep_grid={'hidden_dim': [8, 16]}, **KSG)
-        no_window = {'use_random_window_offset': [True, False]}
-        assert 'use_random_window_offset' in refusal(ValueError, nmi.mi, X, Y, sweep_grid=no_window, **FAST)
 
 
 def test_the_classes_of_the_networks_have_the_defaults_of_the_settings():

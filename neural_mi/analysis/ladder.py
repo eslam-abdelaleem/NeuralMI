@@ -140,20 +140,17 @@ def _extrapolate_mi(fit_linear, confidence_level: float) -> tuple:
     Two uncertainty intervals are computed at the extrapolation point
     (``gamma = 0``):
 
-    **Confidence interval** (``estimate_error``, default reported)
-        Uncertainty in the *fitted mean* at the extrapolation point.  This is
-        the correct interval to report when you want to quantify how well the
-        bias-corrected MI estimate is determined by the data.  It only reflects
-        uncertainty in the regression coefficients.
+    **Confidence interval** (``estimate_error``, its half-width)
+        Uncertainty in the *fitted mean* at the extrapolation point. It
+        reflects only the uncertainty in the regression coefficients. The
+        chunks share the error of the one recording that they are cut from, so
+        this interval is narrower than the spread of the estimate over new
+        recordings.
 
-    **Prediction interval** (``estimate_prediction_error``)
+    **Prediction interval** (``estimate_prediction_error``, its half-width)
         Uncertainty for a *single new observation* at the extrapolation point.
         Always wider than the confidence interval because it also accounts for
-        residual noise.  Useful if you want a conservative bound that would
-        also cover a hypothetical individual training run at infinite data.
-
-    The ``estimate_error`` (confidence interval half-width) is returned as the
-    primary uncertainty measure; ``estimate_prediction_error`` is provided for completeness.
+        residual noise. The summary and the figures of a result show this one.
     """
     intercept, slope = fit_linear.params
 

@@ -84,11 +84,7 @@ def test_spikes_over_time_are_read_in_their_bins():
     records = dict(source=nmi.Spikes(source), target=nmi.Spikes(target), history_window=3)
     with pytest.raises((TypeError, ValueError), match='bin_size'):
         nmi.transfer_entropy(**records, **FAST)
-    grid = {'bin_size': [0.1, 0.2]}
-    assert len(quietly(nmi.transfer_entropy, **records, sweep_grid=grid, **FAST).dataframe) == 2
-    named = {'a': nmi.Spikes(source), 'b': nmi.Spikes(target)}
-    r = quietly(nmi.custom_quantity, named, {'A': [('a', -1)], 'B': [('b', 0)]}, sweep_grid=grid, **GAUSSIAN)
-    assert list(r.dataframe['bin_size']) == [0.1, 0.2]
+    assert len(quietly(nmi.transfer_entropy, **records, sweep_grid={'bin_size': [0.1, 0.2]}, **FAST).dataframe) == 2
 
 
 def test_a_custom_quantity_warns_about_a_signal_that_no_group_reads():

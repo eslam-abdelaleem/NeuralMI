@@ -9,6 +9,7 @@ reading is the smallest ``k`` at which the curve reaches a set fraction of its
 plateau. Directions an overparametrized encoder builds from the true factors add
 no information and cannot raise the curve. The reading therefore bounds from
 above the dimensions needed to carry that fraction of the shared information.
+A curve has no reading when its reference networks found no information.
 
 A large reference fit runs first. The participation ratio of its cross-covariance
 spectrum chooses the grid of ``k``. Its MI is part of the plateau the grid is
@@ -177,6 +178,12 @@ def _described(data, channels: Optional[Sequence[int]] = None) -> str:
     return f"the shape {shape if channels is None else (shape[0], len(channels), *shape[2:])}"
 
 
+def _same_channels_twice(has_y: bool, own: Mapping[str, Any]) -> bool:
+    """Whether the two views of a call are the same channels of X at two times (``channel_split_method='lagged'``).
+    ``has_y`` says that the call has a signal Y, and ``own`` are the settings of the analysis."""
+    return not has_y and own['first_side_channels'] is None and own['channel_split_method'] == 'lagged'
+
+
 def lagged_streams(streams: Mapping[str, Stream], own: Mapping[str, Any]) -> Mapping[str, Stream]:
     """The streams that the rows of dimensionality() read, from the streams ``streams`` of the call and the settings
     ``own`` of the analysis (``Analysis.streams``).
@@ -186,7 +193,7 @@ def lagged_streams(streams: Mapping[str, Stream], own: Mapping[str, Any]) -> Map
     time therefore pairs the samples of X at that time with the later ones. Every other call reads its own streams.
     """
     x = streams['x']
-    if 'y' in streams or own['channel_split_method'] != 'lagged' or own['first_side_channels'] is not None:
+    if not _same_channels_twice('y' in streams, own):
         return streams
     # The call checked the type and the minimum of the lag (ANALYSES). Its length against the samples is checked here.
     lag = own['temporal_lag']
@@ -206,7 +213,7 @@ def lagged_streams(streams: Mapping[str, Stream], own: Mapping[str, Any]) -> Map
 
 
 def _views(plan: RowPlan, params: Dict[str, Any], channel_split_method: str, n_channel_splits: int,
-           first_side_channels: Optional[Sequence[int]] = None, shared_chosen: bool = False,
+           first_side_channels: Optional[Sequence[int]] = None,
            splits_chosen: bool = False) -> List[Tuple[TermRows, Dict[str, Any]]]:
     """The two views that the fits of each split compare, as rows of the plan ``plan`` of the call, and the parameters
     that fit them.
@@ -219,15 +226,15 @@ def _views(plan: RowPlan, params: Dict[str, Any], channel_split_method: str, n_c
 
     A list of ``first_side_channels`` gives one split: those channels against the other ones. Otherwise only
     ``'random'`` draws a new channel assignment per split, and no two of its splits divide the channels the same way.
-    Every other method has one fixed assignment and so gives one split. ``shared_chosen`` and ``splits_chosen`` are
-    whether the user set ``use_shared_encoder`` and ``n_channel_splits``, as opposed to the defaults of the function.
+    Every other method has one fixed assignment and so gives one split. ``splits_chosen`` is whether the user set
+    ``n_channel_splits``, as opposed to the default of the function.
     """
     if 'y' in plan.streams:
         return [(TermRows(plan, PAIR), params)]
     if first_side_channels is None and channel_split_method not in ('random', 'spatial'):
         first, second = _image_halves(plan.rows()['windows']['x'], params, channel_split_method)
         equal = _shared_or_not(params, first.shape[1:] == second.shape[1:], _described(first), _described(second),
-                               f"dimensionality(channel_split_method='{channel_split_method}')", shared_chosen)
+                               f"dimensionality(channel_split_method='{channel_split_method}')")
         return [(TermRows(pair_plan(Stream(first), Stream(second), params), PAIR), equal)]
     x_data = plan.streams['x'].data
     # The rows leave out the bursty neurons of a spike signal. `places` gives the channel of X that each channel of the
@@ -251,24 +258,20 @@ def _views(plan: RowPlan, params: Dict[str, Any], channel_split_method: str, n_c
     for first, second in divisions:
         halves = tuple(int(i) for i in first), tuple(int(i) for i in second)
         fitted = _shared_or_not(params, len(first) == len(second), _described(x_data, first),
-                                _described(x_data, second), by, shared_chosen)
+                                _described(x_data, second), by)
         views.append((TermRows(plan, Roles(x=('x',), y='x', halves=halves)), fitted))
     return views
 
 
-def _shared_or_not(params: Dict[str, Any], equal: bool, first: str, second: str, by: str,
-                   shared_chosen: bool) -> Dict[str, Any]:
-    """The parameters that fit two halves. Halves of different sizes (``equal``) cannot share one encoder. Turning
-    off a shared encoder that the user asked for warns. Turning off the default of the function only logs. ``first``
-    and ``second`` give the sizes of the halves in the message, and ``by`` the setting that made them."""
+def _shared_or_not(params: Dict[str, Any], equal: bool, first: str, second: str, by: str) -> Dict[str, Any]:
+    """The parameters that fit two halves. Halves of different sizes (``equal``) cannot share one encoder, so a shared
+    encoder is turned off for them with a warning. ``first`` and ``second`` give the sizes of the halves in the
+    message, and ``by`` the setting that made them."""
     if equal or not setting(params, 'use_shared_encoder'):
         return params
-    text = (f"{by} gives a first half with {first} and a second half with {second}. "
-            f"Model(use_shared_encoder=True) needs halves of one width and is turned off for this run.")
-    if shared_chosen:
-        warnings.warn(text, UserWarning, stacklevel=user_stacklevel())
-    else:
-        logger.info(text)
+    warnings.warn(f"{by} gives a first half with {first} and a second half with {second}. "
+                  f"Model(use_shared_encoder=True) needs halves of one width and is turned off for this run.",
+                  UserWarning, stacklevel=user_stacklevel())
     return {**params, 'use_shared_encoder': False}
 
 
@@ -427,6 +430,23 @@ def _reading(best: Dict[int, float], ratio: float) -> Tuple[Optional[int], float
     return next(k for k in sorted(curve) if curve[k] >= ratio * plateau), plateau
 
 
+def _found_nothing(reference: Sequence[Dict[str, Any]]) -> bool:
+    """Whether the reference networks of a split found no information: no held-out curve of theirs rises clearly above
+    its own noise (``curve_diagnosis`` is ``'not_resolved'``). A network that failed to train has no value and takes no
+    part."""
+    trained = [f for f in reference if _has_a_value(f)]
+    return bool(trained) and all(f.get('curve_diagnosis') == 'not_resolved' for f in trained)
+
+
+def _dimension(fits: List[Dict[str, Any]], reference_fits: List[Dict[str, Any]], channel_split_id: int,
+               ratio: float) -> Tuple[Optional[int], float]:
+    """The reported dimension of one split and the plateau of its curve (:func:`_reading`). A split whose reference
+    networks found nothing has no dimension, because its curve is the noise of the fits."""
+    reading, plateau = _reading(_best(fits, channel_split_id), ratio)
+    nothing = _found_nothing([f for f in reference_fits if f['channel_split_id'] == channel_split_id])
+    return None if nothing else reading, plateau
+
+
 def _confirmed(best: Dict[int, float], order: Sequence[int], threshold: float,
                confirm_steps: int) -> Optional[int]:
     """The first k of ``confirm_steps`` consecutive grid values at the threshold, if any."""
@@ -489,10 +509,11 @@ CRITIC = 'hybrid'
 MAX_EPOCHS, PATIENCE = 500, 50
 
 
-def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dict[str, Any]:
+def analysis_defaults(params: Dict[str, Any], user_set: set, own: Mapping[str, Any], has_y: bool) -> Dict[str, Any]:
     """The settings that dimensionality() sets itself where the caller left them unset, declared once
     (analysis/analyses.py, ANALYSES) and applied wherever a configuration's settings are resolved: by engine.run for
-    the call and here for each point of a grid, whose keys count as set."""
+    the call and here for each point of a grid, whose keys count as set. ``own`` are the settings of the analysis, and
+    ``has_y`` says that the call has a signal Y."""
     out = {}
     if 'critic' not in user_set:
         out['critic'] = CRITIC
@@ -505,9 +526,9 @@ def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dic
         out['max_epochs'] = MAX_EPOCHS
     if 'patience' not in user_set:
         out['patience'] = PATIENCE
-    if 'use_shared_encoder' not in user_set:
-        # Two halves of one recording share an encoder unless a setting asks for a second one. X and Y share none.
-        out['use_shared_encoder'] = not has_y and not second_encoder_settings(params)
+    if 'use_shared_encoder' not in user_set and _same_channels_twice(has_y, own):
+        # The two views have the same channels, so one encoder reads both unless a setting asks for a second one.
+        out['use_shared_encoder'] = not second_encoder_settings(params)
     return out
 
 
@@ -604,7 +625,8 @@ def dimensionality_steps(
             f"The function defaults to Model(critic={CRITIC!r}).",
             UserWarning, stacklevel=user_stacklevel(),
         )
-    params.update(analysis_defaults(params, user_set, has_y))
+    own_settings = {'channel_split_method': channel_split_method, 'first_side_channels': first_side_channels}
+    params.update(analysis_defaults(params, user_set, own_settings, has_y))
     if params.get('custom_critic') is None:
         for own in side_encoders(params).values():
             if own.custom is not None and not accepts_kwarg(own.custom, 'embedding_dim'):
@@ -651,7 +673,7 @@ def dimensionality_steps(
 
     # The two views of every split, and one held-out set for every fit of the call.
     pairs = _views(plan, params, channel_split_method, n_channel_splits or N_CHANNEL_SPLITS, first_side_channels,
-                   'use_shared_encoder' in user_set, splits_chosen=n_channel_splits is not None)
+                   splits_chosen=n_channel_splits is not None)
     n = len(plan)
     train_idx, test_idx = _get_or_create_shared_split(params, n, plan.rows().get('shifter') if plan.shift else None)
     lagged = (f" dimensionality(temporal_lag={temporal_lag}) leaves {n} {'row' if n == 1 else 'rows'}."
@@ -702,7 +724,7 @@ def dimensionality_steps(
     # 3. A default grid whose curve never reached the threshold is extended once, only for the splits
     # whose curve did not reach it. Every other split keeps the fits that it has.
     unsaturated = [s for s in split_ids
-                   if _reading(_best(fits, s), plateau_fraction)[0] == reference_dim]
+                   if _dimension(fits, reference_fits, s, plateau_fraction)[0] == reference_dim]
     if unsaturated and _is_auto(embedding_dims) and grid and grid[-1] + 1 < reference_dim:
         extra = [k for k in _log_grid(grid[-1] + 1, reference_dim - 1, GRID_POINTS) if k not in grid]
         logger.info(
@@ -721,7 +743,7 @@ def dimensionality_steps(
     # 4. The readings.
     readings, plateaus = {}, {}
     for s in split_ids:
-        readings[s], plateaus[s] = _reading(_best(fits, s), plateau_fraction)
+        readings[s], plateaus[s] = _dimension(fits, reference_fits, s, plateau_fraction)
     reached = [k for k in readings.values() if k is not None]
     failed = [s for s in split_ids if not _best(fits, s)]
     if failed:
@@ -734,7 +756,9 @@ def dimensionality_steps(
     if empty:
         warnings.warn(
             f"Dimensionality: the views of split(s) {empty} share no information the estimator "
-            f"can find. Their curves stay at 0, so they have no reported dimension.",
+            f"can find, so they have no reported dimension. Either their curves stay at 0 or no reference "
+            f"network of theirs has a held-out value that lies clearly above zero, given the noise of its curve and "
+            f"the number of its held-out rows.",
             UserWarning, stacklevel=user_stacklevel(),
         )
     below_reference = [s for s, k in readings.items() if k is not None and k >= reference_dim]
@@ -843,11 +867,11 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
         )
     # Reference networks whose held-out MI lies well below their training MI: too few samples for the
     # information per dimension, and the reported dimension may be too high. The two medians
-    # describe the same networks. Where no reference curve resolved, both are noise around 0 and the message of each
-    # curve says so.
+    # describe the same networks. Where the reference networks found nothing, both are noise around 0 and the split has
+    # no dimension.
     for s in plateaus:
         reference = [f for f in reference_fits if f['channel_split_id'] == s]
-        if all(f.get('curve_diagnosis') == 'not_resolved' for f in reference):
+        if _found_nothing(reference):
             continue
         held_out = _median([f.get('test_mi') for f in reference])
         trained = _median([f.get('train_mi') for f in reference])
@@ -866,9 +890,9 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
 
 
 def check_dimensionality_settings(call) -> None:
-    """An encoder of its own for the second half of one recording, reported. The type, the bounds, the words and the
-    items of each setting come from its declaration (analysis/analyses.py, ANALYSES), and the check of the values of a
-    call reads them (``validation.check_values``)."""
+    """An encoder of another form for the second half of one recording, reported. The type, the bounds, the words and
+    the items of each setting come from its declaration (analysis/analyses.py, ANALYSES), and the check of the values of
+    a call reads them (``validation.check_values``)."""
     # Without a signal Y the two sides are two halves of one recording. An encoder that differs between them is
     # allowed and reported, because it is usually unintended. With Y the two sides are two signals, and each can have
     # an encoder of its own, as in mi().

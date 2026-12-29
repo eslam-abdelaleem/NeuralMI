@@ -1222,10 +1222,12 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', List[int]]:
     processor_of = {name: (stream.processor if stream is not None else None)
                     for name, stream in (('x', x_stream), ('y', y_stream), ('w', w_stream))}
 
-    # The settings that the analysis sets itself where the caller left them unset (analysis/analyses.py, ANALYSES). A grid key
-    # counts as set: each grid point is resolved where it is merged.
+    # The settings that the analysis sets itself where the caller left them unset (analysis/analyses.py, ANALYSES). A
+    # grid key counts as set. Each grid point is resolved where it is merged, so no setting follows here from the value
+    # that the call gives beside the grid.
     if spec.overrides is not None:
-        settings.update(spec.overrides(settings, call.set_by_caller, y_data is not None))
+        settings.update(spec.overrides({k: v for k, v in settings.items() if k not in grid}, call.set_by_caller,
+                                       call.analysis_settings, call.data('y') is not None))
     # A depth beside a list of widths is not read by the network that takes the list.
     warn_depths_beside_a_list(settings, grid, call.set_by_caller)
     # The encoders of every configuration of a grid, and how each is loaded and trained.
@@ -1492,16 +1494,17 @@ def _as_list(value):
 
 def _set_by_the_analysis(call: Call) -> Dict[str, Any]:
     """The settings that the analysis of the call sets itself where the caller left them unset (``Analysis.overrides``),
-    for the record of the call. Such a setting can depend on a key of the grid, as the shared encoder of
-    ``dimensionality()`` depends on ``hidden_dim_y``. The record then contains the values of all configurations
+    for the record of the call. Such a setting can depend on a key of the grid, as the normalisation of
+    ``dimensionality()`` depends on ``critic``. The record then contains the values of all configurations
     (:func:`_each_once`)."""
-    overrides, has_y = ANALYSES[call.analysis].overrides, call.data('y') is not None
+    overrides = ANALYSES[call.analysis].overrides
     if overrides is None:
         return {}
-    each = [overrides(params, call.set_by_caller, has_y)
-            for params in grid_settings(call.settings, call.grid, tuple(call.grid))]
-    return {name: _each_once([own[name] for own in each])
-            for name in overrides(call.settings, call.set_by_caller, has_y)}
+    configurations = list(grid_settings(call.settings, call.grid, tuple(call.grid)))
+    each = [overrides(params, call.set_by_caller, call.analysis_settings, call.data('y') is not None)
+            for params in configurations]
+    return {name: _each_once([own.get(name, setting(params, name)) for own, params in zip(each, configurations)])
+            for name in dict.fromkeys(name for own in each for name in own)}
 
 
 def _params_of(call: Call) -> Dict[str, Any]:

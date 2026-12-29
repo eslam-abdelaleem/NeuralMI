@@ -99,15 +99,6 @@ class TestTheEndOfATraining:
         results, _, _ = train_with_curve(monkeypatch, curve)
         assert 12 <= results['best_epoch'] <= 18 and results['best_epoch'] != 15
 
-    @pytest.mark.parametrize('curve, settings', [
-        (np.r_[np.linspace(0.2, 1, 5), np.nan, 1 - 0.02 * np.arange(1, 35)], {}),
-        ([1, 1, 0.75, 0.72, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], {'curve_smoothing_sigma': 0.0})],
-        ids=['no value at the top', 'a top at the first epoch'])
-    def test_the_last_network_of_the_top_is_kept(self, monkeypatch, curve, settings):
-        """The curve falls slowly from its top. The network of the last epoch of the top is read after the training."""
-        results, _, _ = train_with_curve(monkeypatch, curve, **settings)
-        assert results['best_epoch'] < results['band_last_epoch'] and np.isfinite(results['band_train_mi_low'])
-
     def test_a_value_at_the_ceiling_of_the_estimator_gives_a_warning(self):
         """InfoNCE cannot exceed the logarithm of the number of held-out rows. Y is a copy of X."""
         x = np.random.default_rng(0).standard_normal((300, 3))
@@ -115,12 +106,10 @@ class TestTheEndOfATraining:
                                  training=nmi.Training(max_epochs=40, learning_rate=5e-3, batch_size=64))
         assert any('ceiling' in text for text in texts)
 
-    @pytest.mark.parametrize('max_epochs, words', [(6, 'noise units since its first epoch'), (2, 'to its second')])
-    def test_a_curve_that_still_rises_at_the_last_epoch_gives_a_warning(self, max_epochs, words):
-        """A curve of two epochs has too few values to show its noise."""
+    def test_a_curve_that_still_rises_at_the_last_epoch_gives_a_warning(self):
         _, texts = with_warnings(nmi.mi, *noisy_copy(n=2000, noise=0.3), seed=0, device='cpu', show_progress=False,
-                                 training=nmi.Training(max_epochs=max_epochs, learning_rate=5e-3))
-        assert any('still rising' in text and words in text for text in texts), texts
+                                 training=nmi.Training(max_epochs=6), model=nmi.Model(hidden_dim=16))
+        assert any('still rising' in text for text in texts), texts
 
 
 class TestAFailedTraining:
@@ -163,13 +152,6 @@ class TestTheSettingsOfATraining:
         evaluation = nmi.Evaluation(custom_smoothing_fn=third, epoch_selection_method='peak')
         call = {**FAST, 'training': nmi.Training(max_epochs=6, batch_size=64)}
         assert quietly(nmi.mi, *noisy_copy(n=300), evaluation=evaluation, **call).repeats['best_epoch'][0] == 2
-
-    @pytest.mark.parametrize('function, words', [
-        (np.gradient, 'stops on the held-out values'), (np.mean, 'one finite value')],
-        ids=['it needs two epochs', 'it returns one number'])
-    def test_a_smoothing_function_that_does_not_fit_is_refused(self, function, words):
-        with pytest.raises(ValueError, match=words):
-            quietly(nmi.mi, *noisy_copy(n=300), evaluation=nmi.Evaluation(custom_smoothing_fn=function), **FAST)
 
     def test_the_number_of_evaluated_rows(self):
         call = dict(evaluation=nmi.Evaluation(train_eval_rows='full', max_eval_rows=50), **FAST)

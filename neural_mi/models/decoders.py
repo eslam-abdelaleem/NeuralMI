@@ -9,7 +9,9 @@ width)`` for an image).
 
 Decoders are used when ``use_decoder=True`` in the settings of the call.  The
 loss ``rec`` between the input and its reconstruction is the mean squared error,
-or the cross-entropy for a softmax output.  It is added to the training
+or the cross-entropy for a softmax output.  With a linear output the input is
+the one that the encoder reads, behind the scaling of ``use_input_scaling``, so
+the loss does not depend on the unit of a signal.  The loss is added to the training
 objective, encouraging the encoder to retain information about the input while
 maximising mutual information with the other variable (Deep Symmetric IB).
 
@@ -26,7 +28,7 @@ and the effective weight on a reconstruction is β * λ when variational and λ
 on its own otherwise.
 
 Output activations (controlled by ``output_activation`` parameter):
-    - ``'linear'``  : no activation (float / continuous data).
+    - ``'linear'``  : no activation (float / continuous data, in the scale of the encoder's input).
     - ``'sigmoid'`` : sigmoid, output in [0, 1] (spike / binary data).
     - ``'softmax'`` : softmax along the channel dimension (categorical data).
 """

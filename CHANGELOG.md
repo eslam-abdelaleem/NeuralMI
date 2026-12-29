@@ -65,6 +65,57 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### The eight decisions of the owner (F-171 to F-178)
+
+- The final check ended with eight questions for the owner. The owner agreed to all eight suggestions on 29 Dec 2026. The steps F-171 to F-178 carry them out. Each step has an entry below.
+- The test suite is shorter again. The final check and these steps had added tests that check one repaired case or a rule that another test checks. They are gone.
+- The part "The eight decisions of 29 Dec 2026" of `plan/part2/7_audit_before_release.md` is the record of these steps.
+
+### Changed: A decoder rebuilds the scaled signal that its encoder reads (F-178)
+
+- A decoder with linear outputs rebuilt the signal in its own unit. The loss of a signal with large values outweighed the information, so an estimate with `nmi.Model(use_decoder=True)` depended on the unit of the signal. With an exact value of 2.000 bits it was 1.904 bits for a signal and 1.270 bits for the same signal multiplied by 1000.
+- The loss compares the linear outputs with the values behind the scaling of `use_input_scaling`. The estimate is 1.906 bits in both units.
+- A decoder with `'sigmoid'` or `'softmax'` outputs still rebuilds the signal itself, because its outputs lie between 0 and 1. These calls, calls with `use_input_scaling=False` and calls without decoders give the same numbers as before.
+
+### Changed: `dimensionality()` reports no dimension when its reference networks found nothing (F-177)
+
+- On channels that share nothing, the call warned that its networks found nothing and reported a dimension anyway. Six recordings of noise gave 1, 64, 4, 64, 2 and 64.
+- A split has no dimension when no reference network has a held-out curve that rises clearly above its own noise. Its grid is not extended. `dimension_at_most` is None when no split has a dimension.
+
+### Changed: Each half of the channels has an encoder of its own in `dimensionality(x)` (F-176)
+
+- Without `y`, one encoder read both halves of the channels unless the call named another choice. With 8 channels that read one, two or three factors, the reported dimension was the number of factors in 4 of 6 recordings and one more in the other 2.
+- The default of `use_shared_encoder` is False in this function as well. The reported dimension is the number of factors in all 6 recordings. `nmi.Model(use_shared_encoder=True)` gives both halves one encoder.
+- The lagged split keeps one encoder by default, because both of its sides have the same channels.
+- In a grid over `critic`, a critic that the call gave beside the grid still chose the normalisation of every configuration, although the call says that it ignores this critic. Each configuration has its own default after the step.
+
+### Fixed: A variational hybrid critic starts at random (F-175)
+
+- `nmi.Model(critic='hybrid', use_variational=True)` gave 0 bits for any data. The last layer of the network that scores the pairs started at zero. The KL term then moved the embeddings to noise before the information had a gradient.
+- This critic keeps its random start. The means of five seeds are 0.34, 1.43 and 3.81 bits for exact values of 0.4, 1.5 and 4.0 bits. A call that sets `use_zero_start` beside it names the setting as one without an effect.
+
+### Changed: The ± of a corrected estimate is the prediction interval of its fit (F-174)
+
+- The summary and the figures of a call with `rigorous=True` showed the half-width of the confidence interval of the line. In 720 recordings of three kinds this interval of 68 % contained the exact value in 41 %, 53 % and 41 % of the recordings. The prediction interval contained it in 68 %, 73 % and 70 %.
+- The summary, every figure and the warning about an estimate within its error of 0 use the prediction interval.
+- `dataframe` has the column `estimate_prediction_error`. A transfer entropy in both directions has `estimate_reverse_prediction_error` in `dataframe` and in `repeats`. `estimate_error` stays.
+- The matrix of a corrected transfer entropy between the channels of two signals had the ± of a reverse direction in some of its cells with `both_directions=True`. It stopped with an IndexError when the two signals had different numbers of channels. Each cell has the ± of its own pair.
+
+### Fixed: A sample of `LatentGaussian` has random numbers of its own (F-173)
+
+- `LatentGaussian.sample` drew the same random numbers as the matrices of the model. Over many seeds the first value of a slow latent had a mean of 0.41 standard deviations in place of 0.
+- The sample draws from a stream of its own. The data of each seeded call of `sample`, `generate_shared_latent_gaussian` and `generate_lagged_pair` change. The exact values stay the same.
+
+### Changed: Each level of `coding_precision()` draws its own noise (F-172)
+
+- With `corruption_method='noise'`, the value of a level depended on the other levels of `corruption_levels`. The value at the level 1.5 was between 0.995 and 1.009 bits in four lists.
+- The noise of a level comes from the seed of the call, the repeat and the level. The value is the same in every list.
+
+### Fixed: A permutation test of a corrected estimate gives a p-value (F-171)
+
+- `nmi.mi(x, y, rigorous=True, permutation=True)` gave no p-value with a network. The networks of a trial find nothing, so the correction left out all of their rungs and the trial had no value.
+- A trial without a rung counts as 0 bits, as a trial without the correction does. A trial of several repeats counts as 0 when no repeat has a rung. Otherwise its value is the mean over the repeats with a value, as for the observed estimate. Two recordings with 0.5 bits have a p-value of 0.143 with six trials, the smallest possible value.
+
 ### The final check of the whole library (F-140 to F-170)
 
 - The owner asked on 28 Dec 2026 for a last check of the library before the push. 16 agents read the package and its pages. 13 agents tested the repaired library, six of them against answers of their own. Two agents reviewed the repairs of the second round. They reported 374 findings.

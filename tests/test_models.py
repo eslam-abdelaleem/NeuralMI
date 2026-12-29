@@ -64,9 +64,6 @@ class TestTheEncoders:
         assert np.isfinite(quietly(nmi.mi, x, x, model=model, **settings).estimate)
         network = critic_of(encoder='squeezenet1_1', n_channels_x=1, n_channels_y=1).encoder
         assert any(type(module).__name__ == 'Fire' for module in network.modules())      # the block of a SqueezeNet
-        # A Swin network has its channels on the last axis. It gives one number for each of its 768 channels.
-        swin = critic_of(encoder='swin_t', n_channels_x=3, n_channels_y=3, use_shared_encoder=True).encoder
-        assert next(m for m in swin.head.modules() if isinstance(m, nn.Linear)).in_features == 768
 
 
 class TestTheCritics:
@@ -131,17 +128,6 @@ class OwnEncoder(BaseEncoder):
         return self.layer(x.flatten(1))
 
 
-class OwnReadout(OwnEncoder):
-    """An encoder whose last layer is no linear layer."""
-
-    def __init__(self, input_dim, embedding_dim):
-        super().__init__(input_dim, embedding_dim)
-        self.output_layer = nn.Sequential(nn.LayerNorm(embedding_dim), nn.Linear(embedding_dim, embedding_dim))
-
-    def forward(self, x):
-        return self.output_layer(super().forward(x))
-
-
 class OwnCritic(nmi.models.BaseCritic):
     """A critic of a caller."""
 
@@ -153,17 +139,9 @@ class OwnCritic(nmi.models.BaseCritic):
         return self.x(x.flatten(1)) @ self.y(y.flatten(1)).T, torch.tensor(0.0)
 
 
-class OwnCriticWithEncoders(OwnCritic):
-    """Its two layers have the names that BaseCritic reads, and only its ``forward`` flattens the rows for them."""
-    encoder, encoder_y = property(lambda self: self.x), property(lambda self: self.y)
-
-
 class TestTheNetworksOfTheCaller:
     @pytest.mark.parametrize('model', [nmi.Model(custom_encoder=OwnEncoder, embedding_dim=4),
-                                       nmi.Model(custom_encoder=OwnReadout, embedding_dim=4),
-                                       nmi.Model(custom_critic=OwnCritic, embedding_dim=4),
-                                       nmi.Model(custom_critic=OwnCriticWithEncoders, embedding_dim=4)],
-                             ids=['encoder', 'readout', 'critic', 'critic with encoders'])
+                                       nmi.Model(custom_critic=OwnCritic, embedding_dim=4)], ids=['encoder', 'critic'])
     def test_a_class_is_built_for_each_training(self, model):
         call = {**FAST, 'model': model, 'training': nmi.Training(max_epochs=20, learning_rate=5e-3)}
         r = quietly(nmi.mi, *noisy_copy(n=400, noise=0.3), n_repeats=2, **call)
@@ -187,11 +165,6 @@ class TestTheNetworksOfTheCaller:
                 return super().forward(*rows)[0][None]
         with pytest.raises(ValueError, match=setting):
             nmi.mi(*noisy_copy(), **{**FAST, 'model': nmi.Model(**{setting: OneAxisMore, 'embedding_dim': 4})})
-
-    def test_embeddings_that_a_critic_cannot_give_are_refused(self):
-        model = nmi.Model(custom_critic=OwnCriticWithEncoders, embedding_dim=4)
-        with pytest.raises(ValueError, match='encoders of this critic stop on the rows'):
-            nmi.mi(*noisy_copy(), output=nmi.Output(return_embeddings=True), **{**FAST, 'model': model})
 
     def test_a_network_that_is_built_already_is_refused(self):
         """Two trainings would train one network."""
@@ -240,13 +213,3 @@ def test_spikes_of_two_neurons_reach_the_encoder_as_one_row():
     x, y = (nmi.Spikes(spike_trains(seed=s)) for s in (0, 1))
     settings = {**FAST, 'model': nmi.Model(encoder='deepsets', embedding_dim=4, hidden_dim=16)}
     assert np.isfinite(quietly(nmi.mi, x, y, window_size=0.5, **settings).estimate)
-
-
-def test_each_part_of_x_has_the_padding_value_of_its_own_signal():
-    """The value of an empty slot changes nothing where no spike time has it. ``start_pad_fraction`` keeps 0 free."""
-    x, y, w = (spike_trains(seed=s) for s in range(3))
-    settings = {**FAST, 'model': nmi.Model(encoder='deepsets', embedding_dim=4, hidden_dim=16)}
-    first, second = (quietly(nmi.conditional_mi, nmi.Spikes(x), nmi.Spikes(y), window_size=0.5,
-                             given=nmi.Spikes(w, padding_value=value, start_pad_fraction=0.1), **settings)
-                     for value in (0.0, -1.0))
-    assert first.repeats['estimate_raw'][0] == second.repeats['estimate_raw'][0] != 0

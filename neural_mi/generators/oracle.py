@@ -135,13 +135,19 @@ def _warn_unread(function: Callable, readers: str, **arguments) -> None:
         warn_ignored_settings(f"{listed_as(unread)} ({readers})")
 
 
-def _stream(function: str, seed: Any) -> np.random.Generator:
+def _stream(function: str, seed: Any, child: bool = False) -> np.random.Generator:
     """The random stream of a call of ``function``. ``None`` gives a fresh one. A list of whole numbers and the random
-    objects of NumPy are seeds as well, as in ``np.random.default_rng``."""
+    objects of NumPy are seeds as well, as in ``np.random.default_rng``. ``child`` gives the first child of the stream
+    of a seed, the one that ``np.random.SeedSequence.spawn`` makes first. The two streams are independent. An object
+    with a state, such as a ``np.random.Generator``, continues from its state in both cases."""
     place, seed = f"{function}(seed=...)", _number(seed)
     if np.isscalar(seed):
         seed = _value(place, _SEED, seed)
     try:
+        if child and not isinstance(seed, (np.random.Generator, np.random.BitGenerator, np.random.RandomState)):
+            parent = seed if isinstance(seed, np.random.SeedSequence) else np.random.SeedSequence(seed)
+            seed = np.random.SeedSequence(parent.entropy, spawn_key=(*parent.spawn_key, 0),
+                                          pool_size=parent.pool_size)
         return np.random.default_rng(seed)
     except (TypeError, ValueError):
         raise ValueError(wrong_value(place, seed, describe(_SEED))) from None
@@ -641,8 +647,9 @@ class LatentGaussian:
             If True, also return the latent that drove the sample. Defaults to
             False.
         seed : int or None, optional
-            Seeds the draws of the latent and of the noise. It does not change the projections, which are fixed when
-            the model is built. Defaults to 0. None draws fresh randomness.
+            Seeds the draws of the latent and of the noise. They have a random stream of their own, so they share no
+            random number with the projections of a model that was built from the same seed. The projections are fixed
+            when the model is built. Defaults to 0. None draws fresh randomness.
 
         Returns
         -------
@@ -654,7 +661,7 @@ class LatentGaussian:
             The latent ``Z``, of shape ``(n_samples, d)``, only if ``return_latents=True``.
         """
         n_samples, burn = _checked('LatentGaussian.sample', n_samples=(n_samples, _COUNT), burn=(burn, _COUNT))
-        rng = _stream('LatentGaussian.sample', seed)
+        rng = _stream('LatentGaussian.sample', seed, child=True)
         try:
             root = np.linalg.cholesky(self.Q)
         except np.linalg.LinAlgError:

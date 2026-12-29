@@ -27,8 +27,9 @@ from neural_mi.estimators import trains_network
 from neural_mi.training.epochs import band_floor
 from neural_mi.units import UNITS, is_information, mi_report_units
 from neural_mi.visualize.animate import animate_training
-from neural_mi.visualize.figures import (FIGURES, OVERLAY_WORDS, OVERLAYS, cells_without_estimate, finite, fit_errors,
-                                         quantity_name, scalar, unreliable_reasons)
+from neural_mi.visualize.figures import (FIGURES, FIT_ERROR, FIT_ERROR_REVERSE, OVERLAY_WORDS, OVERLAYS,
+                                         cells_without_estimate, finite, fit_errors, quantity_name, scalar,
+                                         unreliable_reasons)
 from neural_mi.visualize.plot import (closed_on_error, fit_layout, n_values, plot_sweep_bar, plot_sweep_curve,
                                       plot_sweep_heatmap, read_figsize, reported_dimension, value_text)
 
@@ -47,13 +48,9 @@ def _repeats_used(row) -> int:
     return left - n_zero_repeats if n_zero_repeats < left else left
 
 
-def _fit_lines(fit: Dict[str, Any], units: str) -> List[str]:
-    """The summary lines of one extrapolation fit: its intervals and reliability."""
+def _fit_lines(fit: Dict[str, Any]) -> List[str]:
+    """The summary lines about the reliability of one extrapolation fit."""
     lines = []
-    if finite(fit.get('estimate_error')):
-        lines.append(f"  CI half-width : {fit['estimate_error']:.4f} {units}  [confidence interval on the fitted mean]")
-    if finite(fit.get('estimate_prediction_error')):
-        lines.append(f"  PI half-width : {fit['estimate_prediction_error']:.4f} {units}  [prediction interval, more conservative]")
     r_squared = fit.get('r_squared')
     if fit.get('is_reliable') is False:
         lines.append("  ⚠  is_reliable = False: the extrapolation is unreliable.")
@@ -181,6 +178,12 @@ def _spread(row: pd.Series, column: str, n_used: int) -> str:
     return f" ± {row[column]:.4f} (spread over {over})" if finite(row.get(column)) else ""
 
 
+def _interval(row: pd.Series, column: str) -> str:
+    """The ± of a value of a summary that comes from one fit of the rigorous correction, from the column ``column`` of
+    the row ``row`` of ``dataframe`` (``figures.FIT_ERROR``)."""
+    return f" ± {row[column]:.4f} (prediction interval of the fit)" if finite(row.get(column)) else ""
+
+
 def _reliable_fits(df: pd.DataFrame, column: str = 'n_reliable_repeats') -> List[str]:
     """The summary line about the fits of the rigorous correction that are reliable, over the rows of ``df``. A result
     without the correction has none."""
@@ -207,13 +210,10 @@ def _summary_directions(result: 'Results', units: str, n_cfg: int) -> List[str]:
     row = df.iloc[0]
     n_used = int(row['n_repeats']) - int(row.get('n_failed_repeats_reverse', 0))
     lines = [f"  TE(target→source): {_shown(row['estimate_reverse_mean'], unit=f' {units}')}"
-             f"{_spread(row, 'estimate_reverse_std', n_used)}"]
+             f"{_spread(row, 'estimate_reverse_std', n_used)}{_interval(row, FIT_ERROR_REVERSE)}"]
     lines += _term_lines(row, result.view.get('reverse_terms') or (), units)
     if finite(row.get('error_amplification_reverse')):
         lines.append(f"  Error amplification : {row['error_amplification_reverse']:.1f}x")
-    if finite(row.get('estimate_reverse_error')):
-        lines.append(f"  CI half-width : {row['estimate_reverse_error']:.4f} {units}  "
-                     f"[confidence interval on the fitted mean]")
     lines += _reliable_fits(df, 'n_reliable_repeats_reverse')
     if 'directionality_index_mean' in df.columns:
         lines.append(f"  Directionality index : {_shown(row['directionality_index_mean'])}"
@@ -596,7 +596,8 @@ class Results:
         n_rows = 0 if df is None else len(df)
         if n_rows == 1:
             row = df.iloc[0]
-            spread = _spread(row, 'estimate_std', _repeats_used(row))
+            # The spread needs several repeats, and the interval of the fit needs one.
+            spread = _spread(row, 'estimate_std', _repeats_used(row)) + _interval(row, FIT_ERROR)
             label = (self.view.get('quantity') or {}).get('symbol') or 'MI estimate'
             print(f"  {label:<12}: {self.estimate:.4f} {units}{spread}"
                   if self.estimate is not None else f"  {label:<12}: (none)")
@@ -606,7 +607,7 @@ class Results:
                 print(f"  Error amplification : {row['error_amplification']:.1f}x")
             if self._is_rigorous() and self.repeats is not None and len(self.repeats) == 1:
                 fit = {k: scalar(v) for k, v in self.repeats.iloc[0].items()}
-                for line in _fit_lines(fit, units):
+                for line in _fit_lines(fit):
                     print(line)
             else:
                 for line in _reliable_fits(df):
@@ -779,8 +780,7 @@ class Results:
                 kind = {1: 'line', 2: 'heatmap'}.get(len(swept), 'bar')
             check_value("plot(kind=...)", _KIND, kind)
             name = quantity_name(self.view)
-            # With the rigorous correction the error bars are the half-widths of the fits.
-            errors = {'std_col': 'estimate_error'} if fit_errors(self, self.dataframe) else {}
+            errors = fit_errors(self, self.dataframe)
             if kind == 'line':
                 if len(swept) != 1:
                     others = "kind='heatmap' or kind='bar'" if len(swept) == 2 else "kind='bar'"

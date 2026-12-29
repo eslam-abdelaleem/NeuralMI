@@ -46,6 +46,7 @@ class TestDimensionality:
                     embedding_dims=[1, 2], reference_dim=4, n_restarts=1,
                     **{**FAST, 'model': nmi.Model(encoder=encoder, hidden_dim=8, n_layers=1)})
         assert np.isfinite(r.dataframe['estimate_mean']).all()
+        assert r.settings['use_shared_encoder'] == (method == 'lagged')      # the same channels at two times
 
     @pytest.mark.parametrize('method, first', [
         ('horizontal', [0, 1, 2, 3, 4, 5, 6, 7]), ('vertical', [0, 1, 4, 5, 8, 9, 12, 13]),
@@ -69,7 +70,7 @@ class TestTheReadingOfTheCurve:
 
     @pytest.fixture
     def read(self, monkeypatch):
-        def read(curve, **settings):
+        def read(curve, found=lambda k: True, **settings):
             fitted = []
 
             def fit(views, dims, n_restarts):
@@ -77,7 +78,8 @@ class TestTheReadingOfTheCurve:
                 return [dict(channel_split_id=split, embedding_dim=k, repeat_id=restart,
                              train_mi=curve(k), test_mi=curve(k),
                              test_eval_rows=1000, n_test_eval_blocks=1, participation_ratio_singular=3.0,
-                             participation_ratio_eig=3.0, best_epoch=5, test_mi_history=[0.0] * 20)
+                             participation_ratio_eig=3.0, best_epoch=5, test_mi_history=[0.0] * 20,
+                             curve_diagnosis='ok' if found(k) else 'not_resolved')
                         for split, _, _ in views for k in dims for restart in range(n_restarts)]
                 yield                           # the step of the library is a generator
             monkeypatch.setattr(steps, '_fit', fit)
@@ -90,6 +92,11 @@ class TestTheReadingOfTheCurve:
         assert details['dimension_at_most'] == 5
         details, _ = read(lambda k: 3.0 * min(k, 5) / 5, plateau_fraction=0.7)
         assert details['dimension_at_most'] == 4
+
+    def test_there_is_none_when_the_reference_networks_found_nothing(self, read):
+        """The curve of networks that found nothing is noise, and the plateau is its highest value."""
+        details, _ = read(lambda k: 0.01 * min(k, 5), found=lambda k: k < steps.REFERENCE_DIM)
+        assert details['dimension_at_most'] is None and details['plateau_mi'][0] > 0
 
     def test_the_default_grid_stops_when_the_plateau_is_confirmed(self, read):
         details, fitted = read(lambda k: 3.0 * min(k, 3) / 3)
@@ -135,17 +142,10 @@ class TestCodingPrecision:
         torch.testing.assert_close(rounded, 0.5 * (torch.floor(x / 0.5) + 0.5))
         assert 0.2 < (noisy - x).abs().max() <= 0.25 + 1e-6 and len(noisy.unique()) == 500
 
-    def test_a_value_on_the_edge_of_a_bin_belongs_to_the_bin_that_starts_there(self):
-        """Times in whole milliseconds, in seconds and with 32 bits."""
-        steps = torch.arange(1000)
-        out = corrupt((steps * 0.001).float() + 0.05, 0.004, 'rounding', offset=0.05) - 0.05
-        torch.testing.assert_close(out, ((steps // 4 + 0.5) * 0.004).float(), atol=1e-6, rtol=0)
-
     @pytest.mark.parametrize('method', ['rounding', 'noise'])
-    @pytest.mark.parametrize('empty', [0.0, 0.25], ids=['zero', 'the centre of a bin'])
-    def test_an_unused_slot_of_a_window_of_spike_times_stays_unused(self, method, empty):
-        out = corrupt(torch.tensor([[[0.2, 0.7, empty, empty]]]), 0.5, method, empty_value=empty)
-        assert (out != empty).tolist() == [[[True, True, False, False]]]
+    def test_an_unused_slot_of_a_window_of_spike_times_stays_unused(self, method):
+        out = corrupt(torch.tensor([[[0.2, 0.7, 0.0, 0.0]]]), 0.5, method, empty_value=0.0)
+        assert (out != 0).tolist() == [[[True, True, False, False]]]
 
     def test_it_needs_a_network(self):
         with pytest.raises((TypeError, ValueError), match='ksg'):

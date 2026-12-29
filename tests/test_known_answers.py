@@ -116,10 +116,13 @@ def test_the_estimate_is_largest_at_the_lag_of_the_data():
     assert r.dataframe['lag'][r.dataframe['estimate_mean'].idxmax()] == 3
 
 
-@pytest.mark.parametrize('estimator', ['infonce', 'smile', 'tuba', 'nwj'])
-def test_a_network_reads_the_information_of_gaussian_rows(estimator):
+@pytest.mark.parametrize('settings', [
+    *({'estimator': nmi.Estimator(name)} for name in ('infonce', 'smile', 'tuba', 'nwj')),
+    {'model': nmi.Model(critic='hybrid', use_variational=True)}],
+    ids=['infonce', 'smile', 'tuba', 'nwj', 'a variational hybrid critic'])
+def test_a_network_reads_the_information_of_gaussian_rows(settings):
     x, y, exact = nmi.generators.generate_correlated_gaussians(n_samples=3000, n_channels=3, mi=1.5, seed=0)
-    r = quietly(nmi.mi, x, y, estimator=nmi.Estimator(estimator), seed=0, show_progress=False)
+    r = quietly(nmi.mi, x, y, seed=0, show_progress=False, **settings)
     assert r.estimate == pytest.approx(exact, abs=0.3)
 
 

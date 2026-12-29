@@ -177,13 +177,14 @@ def run_precision_analysis(
     # are never corrupted, so neither method invents activity.
     (empty_x, empty_y), (pad_x, pad_y) = empty_values, pads
     noise = corruption_method == 'noise'
-    # The noise comes from the call's seed (neural_mi/seeds.py), not from
-    # whatever state the baseline's training left behind.
-    noise_seed = network_seed(setting(settings, 'seed'), settings.get('repeat_id', 0), 'corruption')
-    draws = torch.Generator().manual_seed(noise_seed) if noise_seed is not None else None
 
     with torch.no_grad():
         for tau in levels:
+            # The noise of a level comes from the call's seed and the level (neural_mi/seeds.py). It depends neither on
+            # the other levels of the list nor on the state that the training of the baseline left behind.
+            noise_seed = network_seed(setting(settings, 'seed'), settings.get('repeat_id', 0),
+                                      f'corruption{float(tau)}')
+            draws = torch.Generator().manual_seed(noise_seed) if noise_seed is not None else None
             # Noise is averaged over several draws; rounding is deterministic.
             mis = [] if tau > 0 else [baseline_mi]
             for _ in range(0 if tau == 0 else n_noise_draws if noise else 1):

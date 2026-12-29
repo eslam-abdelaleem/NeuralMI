@@ -27,6 +27,7 @@ MI_KEYS: Tuple[str, ...] = (
     'estimate', 'estimate_raw', 'train_mi', 'test_mi', 'train_mi_raw', 'train_mi_at_peak', 'band_train_mi_low',
     'band_train_mi_high', 'estimate_error', 'estimate_prediction_error', 'slope', 'curvature_slope',
     'curvature_coefficient', 'curvature_se', 'estimate_reverse', 'estimate_reverse_raw', 'estimate_reverse_error',
+    'estimate_reverse_prediction_error',
 )
 MI_HISTORY_KEYS: Tuple[str, ...] = ('test_mi_history', 'train_mi_history')
 # The fields that convert_record does not find in nats. A ceiling arrives in the units of the call. The spread of the

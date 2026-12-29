@@ -295,8 +295,8 @@ def plot_sweep_curve(dataframe: pd.DataFrame, setting_col: str, mean_col: str = 
     std_col : str, optional
         The name of the column for the half-width of the band. Defaults to
         'estimate_std', the standard deviation over the repeats. The legend
-        calls the band of 'estimate_error' the confidence interval half-width
-        of the fit.
+        names the interval of the fit when the column is
+        'estimate_prediction_error' or 'estimate_error'.
     true_value : float, optional
         A known value of the swept setting, drawn as a vertical dashed line.
         Defaults to None.
@@ -340,7 +340,8 @@ def plot_sweep_curve(dataframe: pd.DataFrame, setting_col: str, mean_col: str = 
     own = 'label' not in kwargs
     label = kwargs.pop('label', f'Mean {quantity}')
     line, = ax.plot(positions, dataframe[mean_col], 'o-', label=label, **kwargs)
-    band = '± CI half-width of the fit' if std_col == 'estimate_error' else '±1 Std Dev'
+    band = {'estimate_prediction_error': '± prediction interval of the fit',
+            'estimate_error': '± confidence interval of the fit'}.get(std_col, '±1 Std Dev')
     ax.fill_between(positions, dataframe[mean_col] - dataframe[std_col],
                     dataframe[mean_col] + dataframe[std_col], alpha=0.2, color=line.get_color(),
                     label=band if own and dataframe[std_col].notna().any() else None)
@@ -648,8 +649,9 @@ def plot_rigorous_fit(trainings: pd.DataFrame, fit: Dict[str, Any],
         The mean per gamma leaves them out.
     fit : Dict[str, Any]
         The fit of one repeat, as a row of ``result.repeats`` holds it: ``slope``, ``estimate``,
-        ``estimate_error`` and ``n_chunks_used``. The line starts at ``estimate_raw`` where the row has a finite
-        one, the value of the fit before the floor at zero, and at ``estimate`` otherwise.
+        ``estimate_prediction_error`` and ``n_chunks_used``. The line starts at ``estimate_raw`` where the row has a
+        finite one, the value of the fit before the floor at zero, and at ``estimate`` otherwise. The error bar of the
+        corrected value is the prediction interval of the fit.
     ax : plt.Axes, optional
         A matplotlib Axes object to plot on. If None, a new figure and axes
         are created. Defaults to None.
@@ -712,7 +714,7 @@ def plot_rigorous_fit(trainings: pd.DataFrame, fit: Dict[str, Any],
     raw = fit.get('estimate_raw')
     slope = fit['slope']
     intercept = raw if raw is not None and np.isfinite(raw) else fit['estimate']
-    estimate_error, n_chunks_used = fit.get('estimate_error', 0), fit['n_chunks_used']
+    error, n_chunks_used = fit.get('estimate_prediction_error', 0), fit['n_chunks_used']
 
     fit_x = np.array([0] + n_chunks_used)
     fit_label = '_nolegend_' if label is not None else 'WLS Extrapolation'
@@ -720,9 +722,9 @@ def plot_rigorous_fit(trainings: pd.DataFrame, fit: Dict[str, Any],
              linewidth=2, label=fit_label)
 
     errorbar_label = ('_nolegend_' if label is not None
-                       else f'Corrected {quantity} = {intercept:.2f} ± {estimate_error:.2f} {units}'
+                       else f'Corrected {quantity} = {intercept:.2f} ± {error:.2f} {units}'
                        if np.isfinite(intercept) else f'Corrected {quantity} = (none)')
-    ax.errorbar(x=-1, y=intercept, yerr=estimate_error, marker='*', linestyle='None',
+    ax.errorbar(x=-1, y=intercept, yerr=error, marker='*', linestyle='None',
                 color=fit_color, markersize=15, capsize=5, label=errorbar_label)
 
     if label is not None:

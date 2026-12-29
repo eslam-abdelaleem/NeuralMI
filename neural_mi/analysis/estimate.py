@@ -427,17 +427,19 @@ def _fit_row(fit: Dict[str, Any], to_bits: bool, kind: QuantityKind) -> Dict[str
     row.update({k: fit[k] for k in FIT_KEYS if k in fit})
     row = convert_record(row, to_bits)
     if not kind.signed:
-        _floor_fit(row, 'estimate', 'estimate_error', kind, to_bits)
+        _floor_fit(row, 'estimate', 'estimate_prediction_error', kind, to_bits)
     return row
 
 
 def _reverse_fit_row(fit: Dict[str, Any], to_bits: bool, kind: QuantityKind) -> Dict[str, Any]:
     """The columns of the reverse direction of transfer entropy from the fit of its own ladder: its value
-    ``estimate_reverse``, the half-width ``estimate_reverse_error`` and ``is_reliable_reverse``."""
-    row = convert_record({'estimate_reverse': fit.get('estimate'), 'estimate_reverse_error': fit.get('estimate_error')}, to_bits)
+    ``estimate_reverse``, the half-widths ``estimate_reverse_error`` and ``estimate_reverse_prediction_error`` and
+    ``is_reliable_reverse``."""
+    row = convert_record({'estimate_reverse': fit.get('estimate'), 'estimate_reverse_error': fit.get('estimate_error'),
+                          'estimate_reverse_prediction_error': fit.get('estimate_prediction_error')}, to_bits)
     row['is_reliable_reverse'] = fit.get('is_reliable')
     if not kind.signed:
-        _floor_fit(row, 'estimate_reverse', 'estimate_reverse_error', kind, to_bits)
+        _floor_fit(row, 'estimate_reverse', 'estimate_reverse_prediction_error', kind, to_bits)
     return row
 
 
@@ -457,23 +459,25 @@ def _floor_fit(row: Dict[str, Any], key: str, error_key: str, kind: QuantityKind
 
 
 def _rigorous_produced(rows, details, config_keys, axis_keys=()):
-    """Per-configuration scalars of a rigorous result: the fit's half-width when there is one repeat, and how
-    many repeats' fits are reliable. A transfer entropy in both directions has the half-width of the fit of its
-    reverse direction as well. With an axis, each value of the axis of a configuration has its own."""
+    """Per-configuration scalars of a rigorous result: the half-widths of the two intervals of the fit when there is
+    one repeat, and how many repeats' fits are reliable. A transfer entropy in both directions has those of the fit of
+    its reverse direction as well. With an axis, each value of the axis of a configuration has its own."""
     by_group: Dict[Any, List[Dict[str, Any]]] = {}
     for row in rows:
         key = (*(row[k] for k in axis_keys), row['config_id']) if axis_keys else row['config_id']
         by_group.setdefault(key, []).append(row)
     scalars = {}
     for key, reps in by_group.items():
+        fit = reps[0] if len(reps) == 1 else {}
         scalars[key] = {
-            'estimate_error': reps[0].get('estimate_error') if len(reps) == 1 else math.nan,
+            **{column: fit.get(column, math.nan) for column in ('estimate_error', 'estimate_prediction_error')},
             'n_reliable_repeats': int(sum(bool(r.get('is_reliable')) for r in reps)),
         }
-        if any('estimate_reverse_error' in r for r in reps):
-            scalars[key]['estimate_reverse_error'] = (reps[0].get('estimate_reverse_error') if len(reps) == 1
-                                                      else math.nan)
-            scalars[key]['n_reliable_repeats_reverse'] = int(sum(bool(r.get('is_reliable_reverse')) for r in reps))
+        if any('is_reliable_reverse' in r for r in reps):
+            scalars[key].update({
+                **{column: fit.get(column, math.nan)
+                   for column in ('estimate_reverse_error', 'estimate_reverse_prediction_error')},
+                'n_reliable_repeats_reverse': int(sum(bool(r.get('is_reliable_reverse')) for r in reps))})
     return produced(rows, details, config_keys, mean_cols=(), row_scalars=scalars)
 
 
