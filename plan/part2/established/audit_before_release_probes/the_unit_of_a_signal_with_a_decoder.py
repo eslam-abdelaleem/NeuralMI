@@ -16,6 +16,21 @@ Output on 28 Dec 2026, after the steps of the final check:
     use_decoder=True  | X times 100    | 1.921 bits | loss of the decoders 2.57 | 0 warnings on the scale
     use_decoder=True  | X times 1000   | 1.270 bits | loss of the decoders 581 | 0 warnings on the scale
     use_decoder=True  | X times 10000  | 1.252 bits | loss of the decoders 8.82e+04 | 0 warnings on the scale
+
+Output on 29 Dec 2026, after the step F-178:
+
+    use_decoder=False | X times 0.001  | 1.935 bits | loss of the decoders none | 0 warnings on the scale
+    use_decoder=False | X times 1      | 1.935 bits | loss of the decoders none | 0 warnings on the scale
+    use_decoder=False | X times 10     | 1.935 bits | loss of the decoders none | 0 warnings on the scale
+    use_decoder=False | X times 100    | 1.935 bits | loss of the decoders none | 0 warnings on the scale
+    use_decoder=False | X times 1000   | 1.935 bits | loss of the decoders none | 0 warnings on the scale
+    use_decoder=False | X times 10000  | 1.935 bits | loss of the decoders none | 0 warnings on the scale
+    use_decoder=True  | X times 0.001  | 1.906 bits | loss of the decoders 3.9e-05 | 0 warnings on the scale
+    use_decoder=True  | X times 1      | 1.906 bits | loss of the decoders 3.9e-05 | 0 warnings on the scale
+    use_decoder=True  | X times 10     | 1.905 bits | loss of the decoders 3.9e-05 | 0 warnings on the scale
+    use_decoder=True  | X times 100    | 1.906 bits | loss of the decoders 3.9e-05 | 0 warnings on the scale
+    use_decoder=True  | X times 1000   | 1.906 bits | loss of the decoders 3.9e-05 | 0 warnings on the scale
+    use_decoder=True  | X times 10000  | 1.906 bits | loss of the decoders 3.9e-05 | 0 warnings on the scale
 """
 import warnings
 from concurrent.futures import ProcessPoolExecutor

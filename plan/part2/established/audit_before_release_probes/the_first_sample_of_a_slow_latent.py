@@ -7,6 +7,13 @@ Output on 28 Dec 2026, after the steps of the final check:
     phi=0.9, burn=500: the same seed -0.060, another seed 0.074 (standard error 0.050)
     phi=0.99, burn=500: the same seed -0.042, another seed 0.057 (standard error 0.050)
     phi=0.999, burn=500: the same seed 0.408, another seed -0.033 (standard error 0.050)
+
+Output on 29 Dec 2026, after the step F-173:
+
+    phi=0.9, burn=0: the same seed -0.012, another seed 0.007 (standard error 0.022)
+    phi=0.9, burn=500: the same seed -0.063, another seed 0.040 (standard error 0.050)
+    phi=0.99, burn=500: the same seed -0.054, another seed 0.017 (standard error 0.050)
+    phi=0.999, burn=500: the same seed 0.051, another seed 0.010 (standard error 0.050)
 """
 import numpy as np
 

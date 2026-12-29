@@ -1,6 +1,6 @@
 # Part 2: the audit before the release
 
-**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-126 of the part "The fixes" fix the entries that they name. Four parts follow the fixes. "The cleaning step of 28 Dec 2026" describes the small test suite. "The final test of 28 Dec 2026" describes the test of ten agents after it and has the steps F-127 to F-139. "The second look at the test suite of 28 Dec 2026" describes the tests that went after it. "The final check of 28 Dec 2026" describes the last check of the whole library and has the steps F-140 to F-170. Eight questions of that part wait for the owner. The step F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of an earlier round. It is done as well. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The steps F-127 to F-139 added the entries R285 to R328. The steps F-140 to F-170 added the entries R329 to R530. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
+**State on 29 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-126 of the part "The fixes" fix the entries that they name. Five parts follow the fixes. "The cleaning step of 28 Dec 2026" describes the small test suite. "The final test of 28 Dec 2026" describes the test of ten agents after it and has the steps F-127 to F-139. "The second look at the test suite of 28 Dec 2026" describes the tests that went after it. "The final check of 28 Dec 2026" describes the last check of the whole library and has the steps F-140 to F-170. The owner answered its eight questions on 29 Dec 2026. "The eight decisions of 29 Dec 2026" describes what followed from the answers and has the steps F-171 to F-178. The step F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of an earlier round. It is done as well. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The steps F-127 to F-139 added the entries R285 to R328. The steps F-140 to F-170 added the entries R329 to R530. The steps F-171 to F-178 added the entries R531 to R544. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
 
 The audit applies the written rules, as `CLAUDE.md` asks ("An audit or a review applies the written rules"). A finding quotes the rule that it rests on. The scripts and the outputs of the audit are in the scratch folder `/private/tmp/claude-505/s/376931306150/scratchpad/audit/`. That folder does not survive a restart of the machine, so this file holds every result. The scripts with the calls of the audit are copied to `established/audit_before_release_probes/`.
 
@@ -4666,7 +4666,7 @@ Each name follows the place of the last column, as the fourth rule for an audit 
 
 ### The questions for the owner
 
-Each of these points changes a number that a call returns, and no written sentence settles it. The fourth rule for an audit in `CLAUDE.md` says that such a point waits for the owner. The library is unchanged in each of them. Five of the eight points are findings without a step. The points 4 and 6 come from findings whose page has been corrected. The session found the point 8 itself during the last checks.
+Each of these points changes a number that a call returns, and no written sentence settles it. The fourth rule for an audit in `CLAUDE.md` says that such a point waits for the owner. This check left the library unchanged in each of them. The owner answered "Yes to all 8, give it a final pass, then push" on 29 Dec 2026. The steps F-171 to F-178 of the last part of this file carry out the eight suggestions. Five of the eight points are findings without a step. The points 4 and 6 come from findings whose page has been corrected. The session found the point 8 itself during the last checks.
 
 1. *A permutation test of the rigorous correction gives no p-value with a network.* `nmi.mi(x, y, rigorous=True, permutation=True)` trains the whole ladder again for each trial. The chunks of a trial find nothing, because the moved signals share nothing. The correction leaves out a rung that did not resolve, so no rung is left and the trial has no value. In 2000 rows with six trials, two seeds and an information of 0, 0.06 and 0.5 bits, all 36 trials of the six calls had no value and the calls had no p-value. At 0.5 bits the calls gave an estimate of 0.41 and 0.42 bits. At 0 and 0.06 bits they gave no estimate, because their own rungs did not resolve. The same calls without `rigorous` gave the smallest possible p-value of six trials, 0.143, for both signals with information. KSG and the Gaussian estimator give a p-value with the correction. `reference/MESSAGES.md` describes this, and the call warns. The other way is that a trial whose rungs all found nothing counts as 0, as a trial without the correction does. The session suggests the other way.
 
@@ -6050,3 +6050,284 @@ The step F-145 changes which rows an evaluation reads when it reads a part of th
 - No run used Linux or Windows. GitHub runs the suite on Linux after a push.
 - No Jupyter kernel started workers with a class of a notebook. An interactive session of Python did (F-158).
 - The session did not repeat the run with 240 faults from the second look at the test suite. The suite has every rule that it checked then.
+
+## The eight decisions of 29 Dec 2026
+
+The final check ended with eight questions ("The questions for the owner" above). The owner answered on 29 Dec 2026 "Yes to all 8, give it a final pass, then push". Each step below does what the session had suggested for its question. The rule of a step is therefore the sentence of its question. The questions name the scripts of their measurements. Each script has its output from before and after the step in its docstring.
+
+### F-171 A permutation test of a corrected estimate gives a p-value
+
+**Why.** `nmi.mi(x, y, rigorous=True, permutation=True)` gave no p-value with a network. The networks of a trial find nothing, because the moved signals share nothing. The correction leaves out every rung that found nothing, so the trial had no value.
+
+**Rule.** The first question says "a trial whose rungs all found nothing counts as 0, as a trial without the correction does".
+
+**Change.**
+
+1. A trial whose fit has no rung left counts as 0 bits, in `estimate` and in `estimate_raw` (`analysis/permutation.py`, `_as_the_null_counts`). A trial of several repeats counts as 0 when no repeat has a rung left. Otherwise its value is the mean over the repeats with a value, as for the observed estimate.
+2. A trial with rungs at a single value of gamma has no value, as before, because a line needs two values of gamma. The warning about trials without a value names this case.
+
+**Tests.** `tests/test_permutation.py` has a corrected estimate with two trials.
+
+**Pages.** `reference/THEORY.md`, `reference/USING.md` and `reference/MESSAGES.md`.
+
+**Numbers.** The two recordings with 0.5 bits have a p-value of 0.143 after the step. This is the smallest possible value with six trials. The four recordings with 0 and 0.06 bits have no corrected estimate, so they have no p-value either. KSG and the Gaussian estimator give the same values as before.
+
+**Done when.** Each corrected estimate of a network has a p-value where the estimate itself has a value.
+
+**As executed.** The first form of the step counted each repeat of a trial without a rung as 0 (R543). The rest is as described.
+
+### F-172 Each level of `coding_precision()` draws its own noise
+
+**Why.** One generator drew the noise of all levels in their order, so the value of a level depended on the other levels of the list.
+
+**Rule.** The second question says "The other way is a generator for each level. The value of a level is then the same in every list."
+
+**Change.** The generator of a level starts from the seed of the call, the repeat and the level (`analysis/precision.py`).
+
+**Tests.** `tests/test_equal_calls.py` compares a level alone with the same level in a list.
+
+**Pages.** `reference/USING.md` and `reference/INTERNALS.md`.
+
+**Numbers.** With five draws, the value at the level 1.5 is 1.0047 bits in each of four lists. Before the step the four values were 0.9951, 1.0087, 1.0087 and 0.9987. With 50 draws it is 1.0010 bits in each list. Only calls with `corruption_method='noise'` change.
+
+**Done when.** A level has one value in every list that contains it.
+
+**As executed.** As described.
+
+### F-173 A sample of `LatentGaussian` has random numbers of its own
+
+**Why.** The sample started from the seed of the matrices and drew the same numbers. The first value of X was therefore not independent of the model.
+
+**Rule.** The third question says "The other way is a generator of its own for the sample."
+
+**Change.** The sample draws from the first child of the random stream of its seed (`generators/oracle.py`, `_stream`). A generator that the caller passes continues from its state, as before.
+
+**Tests.** `tests/test_generators.py` draws the first value of 300 models.
+
+**Pages.** The docstring of `LatentGaussian.sample` and the text of the tutorials 03, 04 and 05.
+
+**Numbers.** The mean of the first value is 0.051 standard deviations for `phi=0.999`, with a standard error of 0.050. Without a burn-in and with `phi=0.9` it is -0.012, with a standard error of 0.022. Before the step the two means were 0.408 and 0.712. The data of each seeded call of `sample`, `generate_shared_latent_gaussian` and `generate_lagged_pair` change. The exact values stay the same.
+
+**Done when.** The first value of X has a mean of 0 over many seeds.
+
+**As executed.** As described. The data of the tutorials 03, 04 and 05 change with this step. "The numbers of the notebooks" below compares their results.
+
+### F-174 The ± of a corrected estimate is the prediction interval of its fit
+
+**Why.** The summary and the figures showed `estimate_error`, the half-width of the confidence interval of the line. It contained the exact value in 41 %, 53 % and 41 % of the recordings of three kinds, although the interval is one of 68 %.
+
+**Rule.** The fourth question says "One other way is to report `estimate_prediction_error` as the ± of the summary and of the figure." It ends with "The session suggests the first of the two."
+
+**Change.**
+
+1. The line of a corrected estimate in `result.summary()` has the half-width of the prediction interval, as in `I(X;Y) : 1.0337 bits ± 0.0432 (prediction interval of the fit)`. The two lines with the half-widths of both intervals are gone.
+2. Every figure with a corrected estimate draws this interval (`visualize/figures.py`, `FIT_ERROR` and `fit_errors`). These are the ladder, the bars, the curve over a setting, the matrix of the pairs and `Results.compare`.
+3. `dataframe` has the column `estimate_prediction_error`. A transfer entropy in both directions has `estimate_reverse_prediction_error` in `dataframe` and in `repeats`. `estimate_error` stays in both tables.
+4. The warning about a corrected estimate that lies within its error of 0 reads this interval as well.
+5. In the matrix of the pairs of two signals, each cell has the ± of its own pair (R541, R542). A transfer entropy in both directions wrote the ± of a reverse direction into cells of this matrix, although the matrix has no value of a reverse direction.
+
+**Tests.** `tests/test_results.py`, `tests/test_rigorous.py` and `tests/test_visualize.py`.
+
+**Pages.** `reference/THEORY.md`, `reference/USING.md`, `reference/MESSAGES.md` and the text of tutorial 02.
+
+**Numbers.** No estimate changes. In the 720 recordings of the question, the prediction interval contained the exact value in 68 %, 73 % and 70 %.
+
+**Done when.** The summary, each figure and the warning show the same half-width.
+
+**As executed.** The review of the step found item 5. The rest is as described.
+
+### F-175 A variational hybrid critic starts at random
+
+**Why.** `nmi.Model(critic='hybrid', use_variational=True)` gave 0 bits for any data. The last layer of the network that scores the pairs started at zero, so the information had no gradient at the start. The KL term moved the embeddings to noise first.
+
+**Rule.** The fifth question says "The other way is that this critic keeps its random start when it is variational, as the separable critic with a shared encoder does."
+
+**Change.**
+
+1. `HybridCritic.start_at_zero` leaves the network as it is when the encoders are variational (`models/critics.py`).
+2. A call that sets `use_zero_start` beside these two settings names it among the settings without an effect (`validation.py`).
+
+**Tests.** `tests/test_known_answers.py` has this critic beside the four estimators.
+
+**Pages.** `reference/USING.md`, `reference/PARAMETERS.md` and `reference/MESSAGES.md`.
+
+**Numbers.** The means of five seeds are 0.34, 1.43 and 3.81 bits for exact values of 0.4, 1.5 and 4.0 bits. Before the step each of the 15 calls gave 0.
+
+**Done when.** The critic gives an estimate near the exact value.
+
+**As executed.** As described.
+
+### F-176 Each half of the channels has an encoder of its own in `dimensionality(x)`
+
+**Why.** One encoder read both halves of the channels by default. The two halves read the shared factors with different weights. One encoder then has to serve both.
+
+**Rule.** The sixth question says "The other way is an encoder for each half by default."
+
+**Change.**
+
+1. `dimensionality()` sets no value of its own for `use_shared_encoder` when it compares two halves of the channels or of an image. The default of `nmi.Model` applies, so each half has an encoder.
+2. Halves of different sizes turn a shared encoder off with a warning in every case, because only the caller can have asked for it. The line of the log for the default is gone.
+3. The lagged split keeps one encoder by default. The question is about the two halves of the channels. They read the factors with different weights. The lagged split compares the same channels at two times, so both sides have the same weights (R540).
+4. The session found a fault in the same lines and repaired it. In a grid over `critic`, a critic that the call gave beside the grid still chose the normalisation of every configuration, although the call says that it ignores this critic. `Model(critic='hybrid')` beside `sweep_grid={'critic': ['hybrid', 'separable']}` gave the separable critic the layer normalisation of the hybrid one. Each configuration has its own default after the step. The record of the call lists the values of all configurations.
+
+**Tests.** `tests/test_measurements.py` reads the default in the test of each way to split a signal.
+
+**Pages.** `reference/THEORY.md`, `reference/USING.md`, `reference/PARAMETERS.md` and `reference/MESSAGES.md`.
+
+**Numbers.** `one_encoder_for_both_halves_or_one_for_each.py` has six recordings with one, two or three shared factors. With an encoder for each half the dimension is the number of factors in all six. With one encoder for both it is the number of factors in four of them and one more in the other two. The script names the setting, so its output is the same before and after the step. `one_encoder_or_two_for_the_lagged_split.py` has twelve recordings for the lagged split. With 1200 samples, one factor and an encoder for each side, the dimension is 8 in all three recordings, the size of the reference. With one encoder it is 1, 2 and 1. With two and three factors the two choices give similar dimensions. With 5000 samples and one factor, one encoder gives 1 in all three recordings and two encoders give 2, 2 and 1. `one_encoder_or_two_for_the_halves_of_an_image.py` has 12 cases of images. Neither choice is better there, so the halves of an image follow the answer of the owner as the halves of the channels do.
+
+**Done when.** `dimensionality(x)` and `dimensionality(x, model=nmi.Model(use_shared_encoder=False))` are the same call.
+
+**As executed.** The first form of the step gave the lagged split two encoders as well (R540). The rest is as described.
+
+### F-177 `dimensionality()` reports no dimension when its reference networks found nothing
+
+**Why.** The call warned that its networks found nothing and reported a dimension anyway. The curve of such networks is noise. The dimension was the place where the noise came near its highest value.
+
+**Rule.** The seventh question says "The other way is that a split gives no dimension when none of its reference networks resolved."
+
+**Change.**
+
+1. A split has no dimension when each of its reference networks has the diagnosis `'not_resolved'` (`analysis/dimensionality.py`, `_found_nothing` and `_dimension`). A reference network that failed to train takes no part.
+2. The grid of such a split is not extended.
+3. The warning about a split without a dimension names this reason beside a curve that stays at 0. It says that the held-out value of such a network does not lie clearly above zero, given the noise of its curve and the number of its held-out rows.
+4. The check of the held-out value of the reference networks leaves out the same splits.
+
+**Tests.** `tests/test_measurements.py` has a curve whose reference networks found nothing.
+
+**Pages.** `reference/THEORY.md`, `reference/USING.md`, `reference/PARAMETERS.md`, `reference/MESSAGES.md` and the docstring of `dimensionality()`.
+
+**Numbers.** On the code before these steps, 24 recordings of noise all had a dimension. With 1000 rows and four channels the dimensions were 64, 3, 4, 1, 1, 6, 64, 6, 4, 3, 5 and 64. With 2000 rows and eight channels they were 5, 4, 64, 4, 5, 2, 3, 2, 5, 5, 64 and 4. None of their 672 networks resolved. After the steps, 12 recordings of the same two kinds have no dimension. None of their 336 networks resolved. The table is from `the_dimension_of_channels_that_share_little.py`. Its four channels share one signal, so the true dimension is 1.
+
+| Information of the two halves | Dimensions before these steps | Dimensions after them |
+|---|---|---|
+| 0 bits | 1, 64, 4, 64, 2, 64 | none in 6 recordings |
+| 0.009 bits | 2, 4, 64, 2, 4, 4 | none in 6 recordings |
+| 0.029 bits | 2, 2, 64, 4, 1, 2 | none in 6 recordings |
+| 0.085 bits | 4, 4, 2, 2 | none, 2, 2, 2 |
+| 0.203 bits | 2, 4, 1, 1 | 2, 2, 1, 1 |
+
+A signal that is too weak for the networks therefore has no dimension either. The call says so in its warning. The last two rows of the table also change because each half has an encoder of its own (F-176).
+
+**Done when.** A recording of noise has no reported dimension.
+
+**As executed.** The first form of the message named one of the two reasons (R544). The rest is as described.
+
+### F-178 A decoder rebuilds the scaled signal that its encoder reads
+
+**Why.** A decoder with linear outputs rebuilt the signal in its own unit. The loss of a signal with large values outweighed the information, so the estimate depended on the unit.
+
+**Rule.** The eighth question says "The other way is that a decoder with linear outputs rebuilds the scaled values that its encoder reads. A decoder with `'sigmoid'` or `'softmax'` outputs would still rebuild the signal itself, because its outputs lie between 0 and 1."
+
+**Change.**
+
+1. The loss of a decoder with linear outputs compares them with the values behind the scaling of `use_input_scaling` (`training/trainer.py`, `_reconstructions`, and `models/critics.py`, `read_by_encoders`).
+2. One method gives the loss and its weight to the training and to the value `decoder_recon_loss`. The two had the same lines before.
+
+**Tests.** `tests/test_equal_calls.py` has a network with decoders in the test of the unit of a signal.
+
+**Pages.** `reference/THEORY.md`, `reference/USING.md` and `reference/PARAMETERS.md`.
+
+**Numbers.** With X multiplied by 0.001, 1, 10, 100, 1000 and 10,000, the estimate with decoders lies between 1.905 and 1.906 bits. Before the step it was 1.894, 1.904, 1.906, 1.921, 1.270 and 1.252 bits. `conditional_mi()` reads X and W as a pair in its first term. With 15 epochs and a separable critic it gives 0.1230 bits for the signals as they are, for X multiplied by 1000 and for W multiplied by 1000. Before the step it gave 0.1213, 0.0869 and 0.1052 bits. Calls with a sigmoid or a softmax output on both sides, calls without the scaling, calls on labels and calls without decoders give the same numbers as before in every digit.
+
+**Done when.** The estimate with decoders is the same in every unit of the signals.
+
+**As executed.** As described.
+
+### The findings of the steps F-171 to F-178
+
+R531 to R538 are the points of the eight questions. The library had R539, R541 and R542 before these steps. R540, R543 and R544 are faults of the first form of a step. The session repaired them before the commit. Two agents reviewed the steps. The first one found R541, R542 and R543. The second one found R544. The session ran each of these cases itself before it changed the code.
+
+R531. *A permutation test of the correction had no p-value with a network.*
+
+R532. *The noise at one level of a list depended on the other levels.*
+
+R533. *A sample of `LatentGaussian` repeated the random numbers of its matrices.*
+
+R534. *The ± of a corrected estimate was too small to be an error of the estimate.*
+
+R535. *A variational hybrid critic gave 0 bits for any data.*
+
+R536. *One encoder for both halves of the channels gave a dimension that was one too high in 2 of 6 recordings.*
+
+R537. *Networks that found nothing gave a dimension.*
+
+R538. *An estimate with a decoder depended on the unit of the signal.*
+
+R539. *A critic beside a grid over `critic` chose the normalisation of every configuration, although the call ignores it.*
+
+R540. *The first form of the step F-176 gave the lagged split two encoders as well.* The session measured this split before the commit. The step then left its default as it was.
+
+R541. *The matrix of a corrected transfer entropy between two signals had a wrong ± in some cells.* With `pairwise=True` and `both_directions=True`, the ± of the reverse direction of the pair (i, j) stood in the cell [j, i]. In the example of the session, three of four cells had a wrong half-width, such as 0.019 in place of 0.043. The values and the tables were right.
+
+R542. *The same figure stopped with an IndexError when the two signals had different numbers of channels.*
+
+R543. *The first form of the step F-171 averaged the repeats of a trial in another way than the repeats of the observed estimate.* It counted each repeat without a rung as 0. The observed estimate leaves such a repeat out. In a test on constructed rows, a trial with one value of 0.6 bits and three repeats without a rung counted as 0.15 in place of 0.6. A trial that counts for less lowers the p-value.
+
+R544. *The message about a split without a dimension named one of two reasons.* A network also counts as one that found nothing when its held-out value lies within three standard errors of 0. With 50 held-out rows this was so for a value of 0.45 bits. The message and the pages name the noise of the curve and the number of the held-out rows.
+
+### The tests after the steps
+
+The owner asked that the final pass also looks for tests that the final check had added without need. The session applied the rule of "The second look at the test suite of 28 Dec 2026". A test goes when it checks one repaired case or when another test checks the same rule.
+
+| | After the second look | After the step F-170 | After these steps |
+|---|---|---|---|
+| test functions | 313 | 336 | 330 |
+| tests that run, because a function can run on several inputs | 608 | 657 | 639 |
+| lines of `tests/` | 3131 | 3454 | 3331 |
+
+The steps F-171 to F-178 added three test functions and four cases of older ones. The fourth case is the matrix of two signals (R541, R542). The step F-174 changed what the older tests of the summary and of the figures compare. The pruning then took out nine test functions and about thirty cases or lines of other tests. The paragraphs "Tests" of the steps F-140 to F-170 name some of them.
+
+- *Functions that are gone.* They tested the list of the estimators with a lower bound, a value on the edge of a bin, the refusal of embeddings that a critic cannot give, the padding value of each part of a pair, a signal that never changes, a pause near the end of a recording, the network of the last epoch near the top of a held-out curve, a value that is no number in a figure and a smoothing function that returns one number.
+- *Cases that are gone.* They were single forms of an input that another case of the same test already has, such as data of 32 bits, a CSV file, a list of two lags beside a tuple, Unix time stamps, a second refusal of the same check and the training of two epochs.
+
+### The checks after the steps
+
+The checks ran on the final code of the steps. The recorded calls were compared with the code after the step F-170.
+
+| Check | Result |
+|---|---|
+| The test suite on Python 3.13 | 639 passed in 59 s beside the run of the notebooks |
+| The same suite on Python 3.12 | 638 passed and one was skipped, because this installation has no torchvision |
+| The same suite on Python 3.11 | 614 passed. The file `test_visualize.py` did not run, because scikit-learn ends the process of this installation in its t-SNE |
+| `established/rules_as_checks.py` | 2,312 comparisons of two calls that the pages say agree, without a failure |
+| Its 1,690 calls before and after the steps | Eight calls return something else. All eight train decoders with linear outputs (F-178). The values that the other steps change are not among the recorded ones |
+| The 142 calls of `established/wider_record_of_calls.py` before and after the steps | No call returns something else |
+| Calls with decoders before and after the step F-178 | Calls with sigmoid or softmax outputs on both sides, without the scaling, on labels and without decoders give the same numbers in every digit |
+| The documentation site | It builds without a warning |
+| The examples of `README.md`, `reference/ANATOMY.md` and `reference/USING.md` | Every example runs apart from the one of the correction in `reference/USING.md`. The 1,000 rows and the short trainings of this check give no fit, as in the final check. The example of `dimensionality(x)` has noise as its data in this check. It reports no dimension after the step F-177 |
+| The five tutorials and the notebook of the figures | All six run without an error. The next part compares their numbers with the run of the final check |
+| `established/networks_against_exact_values.py` | Its 26 estimates are the same as after the step F-170 |
+| `established/traces_of_the_development.py` | It finds no trace |
+| The two new scripts on one encoder or two (F-176) | They print the outputs of their docstrings |
+| The review of the steps by two agents | They found R541 to R544 |
+
+### The numbers of the notebooks
+
+The session compared the printed numbers with the run of the final check. That run used the code after the step F-170.
+
+| Notebook | What differs |
+|---|---|
+| 01 and the figures of `README.md` | Nothing |
+| 02 | Some estimates of a network, by up to 0.08 bits. For 4,000 samples the mean is 3.943 bits in place of 3.929. The older run left the number of threads free. This run had one thread for each process. The session ran two of the cells again with one thread on the code before the steps. They gave the numbers of this run. The ± of the corrected estimates is the prediction interval after the step F-174 |
+| 03 | All estimates of a network, because `LatentGaussian` gives another recording after the step F-173. For predictive information the older run gave 0.5887 bits and this run gives 0.4699. The exact value is 0.5059 |
+| 04 | The two sweeps over the overlap of the windows, because of the other recording. With windows that share nine of ten samples, the random split and the recurrent encoder give 9.752 bits. The older run gave 9.884 bits. The exact value is 4.523 |
+| 05 | The five encoders on the windows of the temporal pair, because of the other recording. The recurrent encoder gives 1.359 bits. The older run gave 1.504 bits. On the independent pair the transformer and the TCN differ in the last digits. The causes are the number of threads and the device, because a call without `device` can run on the CPU or on the GPU. The TCN gives 2.9184 bits on the CPU and 2.9187 on the GPU of the Mac. With the same threads, the code before the steps gives the same two numbers as the code after them |
+
+The new recording of tutorial 03 is closer to the exact values than the older one. The Gaussian estimator gives 0.593 bits of predictive information on the older recording and 0.525 bits on the new one. On 20 other recordings of the same model it gives 0.544 bits on average with the generator before the step F-173 and 0.546 bits with the generator after it.
+
+Six statements of the tutorials described what an older recording had shown. They are reworded, so that they are true for the new data as well.
+
+- Tutorial 03 said that the library warns at the widest window. The held-out values reach 76 to 85 % of their ceiling there. The library warns above 85 %, so the warning depends on the run. The text names the setting of this share.
+- Tutorial 03 said that most of the five quantities without a condition miss their exact value by more than their spread. Two of them do in this run. The text says "Some of these quantities".
+- Tutorial 03 said that the average of the conditional transfer entropy comes close to the exact value. The average is 0.0193 bits in this run. The exact value is 0.0256 bits. The text compares the average with a single run.
+- Tutorial 04 said that the random split gives an estimate a little above the one of the blocked split at an overlap of 50 % and 30 %. In this run it is 0.24 bits above it and 0.04 bits below it. The text says that the two estimates differ by far less there than at a larger overlap.
+- Tutorial 04 said that its runs also warn about the held-out curve. This run gave no such warning. The text says that the library can warn about the curve.
+- Tutorial 05 said that the estimates of the five encoders come close to each other and to the exact value on the windows. In five recordings of the model, the GRU and the transformer lie 9 to 18 % below the exact value. The other three encoders lie within 10 % of it. The text says that these two give lower estimates there.
+
+Two points of the figures of tutorial 03 are for the final cleaning, when the outputs are stored again. The label of the interaction information in the last figure stands between two points. In the first figure, the autocorrelation of this one recording falls below the exact curve at long lags. At a lag of 20 it is 0.036 and the exact value is 0.064, a distance of 2.1 standard deviations. The mean over 60 other recordings is 0.066, so the generator is right and the distance is chance.
+
+### What was not checked
+
+- No run used a GPU with CUDA. No run used Linux or Windows. GitHub runs the suite on Linux after a push.
+- The notebooks ran in a folder outside the repository. The outputs that the repository stores are from an older run. They change in the final cleaning.

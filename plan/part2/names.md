@@ -1532,7 +1532,7 @@ Kept: `config_id`, `test_mi_mean`, `p_value`.
 
 Kept: `config_id`, `train_mi`, `test_mi`, `best_epoch`, `peak_epoch`, `curve_diagnosis`, `band_first_epoch`, `band_last_epoch`, `n_windows_built`, `n_windows_retained`, `device`, `test_mi_history`.
 
-**Keys added by `rigorous=True`.** `estimate_error` and `n_reliable_repeats` are columns of `dataframe`. `n_chunks` and `chunk_id` are columns of `details[config_id]['trainings']`. The others are columns of `repeats`.
+**Keys added by `rigorous=True`.** `estimate_error` and `n_reliable_repeats` are columns of `dataframe`. `estimate_prediction_error` is one as well after the step F-174 of `7_audit_before_release.md`. `n_chunks` and `chunk_id` are columns of `details[config_id]['trainings']`. The others are columns of `repeats`.
 
 | Today | After | Reading |
 |--|--|--|

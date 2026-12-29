@@ -11,6 +11,17 @@ Output on 28 Dec 2026, after the steps of the final check:
     50 draws, corruption_levels=[1.0, 1.5]: 1.0006 bits at the level 1.5
     50 draws, corruption_levels=[1.5, 1.0]: 1.0006 bits at the level 1.5
     50 draws, corruption_levels=[0.5, 1.0, 1.5]: 0.9999 bits at the level 1.5
+
+Output on 29 Dec 2026, after the step F-172:
+
+    5 draws, corruption_levels=[1.5]: 1.0047 bits at the level 1.5
+    5 draws, corruption_levels=[1.0, 1.5]: 1.0047 bits at the level 1.5
+    5 draws, corruption_levels=[1.5, 1.0]: 1.0047 bits at the level 1.5
+    5 draws, corruption_levels=[0.5, 1.0, 1.5]: 1.0047 bits at the level 1.5
+    50 draws, corruption_levels=[1.5]: 1.0010 bits at the level 1.5
+    50 draws, corruption_levels=[1.0, 1.5]: 1.0010 bits at the level 1.5
+    50 draws, corruption_levels=[1.5, 1.0]: 1.0010 bits at the level 1.5
+    50 draws, corruption_levels=[0.5, 1.0, 1.5]: 1.0010 bits at the level 1.5
 """
 import warnings
 

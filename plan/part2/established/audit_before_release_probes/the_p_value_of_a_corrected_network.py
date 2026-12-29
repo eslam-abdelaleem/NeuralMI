@@ -39,6 +39,45 @@ Output on 28 Dec 2026, after the steps of the final check:
         rigorous: estimate 0.483, p-value 0.143, 6 of 6 trials have a value
     gaussian strength 1.0 seed 2 | plain: estimate 0.482, p-value 0.143, 6 of 6 trials have a value |
         rigorous: estimate 0.482, p-value 0.143, 6 of 6 trials have a value
+
+Output on 29 Dec 2026, after the step F-171:
+
+    network  strength 0.0 seed 1 | plain: estimate 0.002, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate nan, p-value nan, 6 of 6 trials have a value
+    network  strength 0.0 seed 2 | plain: estimate 0.002, p-value 0.429, 6 of 6 trials have a value | rigorous:
+        estimate nan, p-value nan, 6 of 6 trials have a value
+    network  strength 0.3 seed 1 | plain: estimate 0.048, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate nan, p-value nan, 6 of 6 trials have a value
+    network  strength 0.3 seed 2 | plain: estimate 0.053, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate nan, p-value nan, 6 of 6 trials have a value
+    network  strength 1.0 seed 1 | plain: estimate 0.390, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate 0.409, p-value 0.143, 6 of 6 trials have a value
+    network  strength 1.0 seed 2 | plain: estimate 0.381, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate 0.418, p-value 0.143, 6 of 6 trials have a value
+    ksg      strength 0.0 seed 1 | plain: estimate 0.000, p-value 1.000, 6 of 6 trials have a value | rigorous:
+        estimate 0.000, p-value 1.000, 6 of 6 trials have a value
+    ksg      strength 0.0 seed 2 | plain: estimate 0.000, p-value 1.000, 6 of 6 trials have a value | rigorous:
+        estimate 0.000, p-value 1.000, 6 of 6 trials have a value
+    ksg      strength 0.3 seed 1 | plain: estimate 0.038, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate 0.056, p-value 0.143, 6 of 6 trials have a value
+    ksg      strength 0.3 seed 2 | plain: estimate 0.048, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate 0.048, p-value 0.143, 6 of 6 trials have a value
+    ksg      strength 1.0 seed 1 | plain: estimate 0.454, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate 0.459, p-value 0.143, 6 of 6 trials have a value
+    ksg      strength 1.0 seed 2 | plain: estimate 0.488, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate 0.501, p-value 0.143, 6 of 6 trials have a value
+    gaussian strength 0.0 seed 1 | plain: estimate 0.001, p-value 0.286, 6 of 6 trials have a value | rigorous:
+        estimate 0.000, p-value 0.286, 6 of 6 trials have a value
+    gaussian strength 0.0 seed 2 | plain: estimate 0.000, p-value 0.571, 6 of 6 trials have a value | rigorous:
+        estimate 0.000, p-value 1.000, 6 of 6 trials have a value
+    gaussian strength 0.3 seed 1 | plain: estimate 0.052, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate 0.051, p-value 0.143, 6 of 6 trials have a value
+    gaussian strength 0.3 seed 2 | plain: estimate 0.055, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate 0.055, p-value 0.143, 6 of 6 trials have a value
+    gaussian strength 1.0 seed 1 | plain: estimate 0.484, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate 0.483, p-value 0.143, 6 of 6 trials have a value
+    gaussian strength 1.0 seed 2 | plain: estimate 0.482, p-value 0.143, 6 of 6 trials have a value | rigorous:
+        estimate 0.482, p-value 0.143, 6 of 6 trials have a value
 """
 import math
 import warnings

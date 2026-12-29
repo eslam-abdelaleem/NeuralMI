@@ -15,6 +15,22 @@ Output on 28 Dec 2026, after the steps of the final check:
     exact 4.0 bits | keeps its random start: mean 3.81 | 3.78, 3.84, 3.81, 3.77, 3.82
     exact 4.0 bits | zero start with a layer norm: mean 3.77 | 3.77, 3.84, 3.82, 3.75, 3.69
     exact 4.0 bits | random start with a layer norm: mean 3.78 | 3.81, 3.81, 3.68, 3.78, 3.81
+
+Output on 29 Dec 2026, after the step F-175. The zero start has no effect on this critic after the step, so its line
+with a layer norm repeats the one of the random start. The run used two threads for each network (OMP_NUM_THREADS=2):
+
+    exact 0.4 bits | as it is: mean 0.34 | 0.39, 0.37, 0.35, 0.18, 0.40
+    exact 0.4 bits | keeps its random start: mean 0.34 | 0.39, 0.37, 0.35, 0.18, 0.40
+    exact 0.4 bits | zero start with a layer norm: mean 0.37 | 0.36, 0.36, 0.36, 0.44, 0.34
+    exact 0.4 bits | random start with a layer norm: mean 0.37 | 0.36, 0.36, 0.36, 0.44, 0.34
+    exact 1.5 bits | as it is: mean 1.43 | 1.60, 1.51, 0.98, 1.47, 1.58
+    exact 1.5 bits | keeps its random start: mean 1.43 | 1.60, 1.51, 0.98, 1.47, 1.58
+    exact 1.5 bits | zero start with a layer norm: mean 1.54 | 1.58, 1.49, 1.56, 1.51, 1.57
+    exact 1.5 bits | random start with a layer norm: mean 1.54 | 1.58, 1.49, 1.56, 1.51, 1.57
+    exact 4.0 bits | as it is: mean 3.81 | 3.78, 3.84, 3.81, 3.77, 3.82
+    exact 4.0 bits | keeps its random start: mean 3.81 | 3.78, 3.84, 3.81, 3.77, 3.82
+    exact 4.0 bits | zero start with a layer norm: mean 3.74 | 3.63, 3.78, 3.70, 3.83, 3.77
+    exact 4.0 bits | random start with a layer norm: mean 3.74 | 3.63, 3.78, 3.70, 3.83, 3.77
 """
 import warnings
 from concurrent.futures import ProcessPoolExecutor

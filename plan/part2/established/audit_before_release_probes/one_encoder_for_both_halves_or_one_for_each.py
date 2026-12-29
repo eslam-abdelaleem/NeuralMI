@@ -1,5 +1,6 @@
 """``dimensionality(x)`` on 8 channels that read 1, 2 or 3 factors with random weights, with one encoder for both halves
-of the channels (the default) and with an encoder for each half. Each call has 1200 rows, 3 splits and 2 restarts.
+of the channels and with an encoder for each half. One encoder was the default before the step F-176, and an encoder
+for each half is the default after it. Each call has 1200 rows, 3 splits and 2 restarts.
 
 Output on 28 Dec 2026, after the steps of the final check:
 
@@ -15,6 +16,8 @@ Output on 28 Dec 2026, after the steps of the final check:
     3 factors, recording 1, an encoder for each half: dimension 3, for each split [3, 3, 4]
     3 factors, recording 2, one encoder: dimension 3, for each split [3, 3, 3]
     3 factors, recording 2, an encoder for each half: dimension 3, for each split [3, 3, 5]
+
+The output on 29 Dec 2026, after the step F-178, is the same, because the script names the setting.
 """
 import warnings
 from concurrent.futures import ProcessPoolExecutor
@@ -30,7 +33,7 @@ def one(job):
     rng = np.random.default_rng(700 + seed)
     factors, weights = rng.normal(size=(1200, n_factors)), rng.normal(size=(n_factors, 8))
     x = 1.5 * factors @ (weights / np.linalg.norm(weights, axis=0)) + 0.5 * rng.normal(size=(1200, 8))
-    model = nmi.Model(hidden_dim=64, **({} if shared else dict(use_shared_encoder=False)))
+    model = nmi.Model(hidden_dim=64, use_shared_encoder=shared)
     r = nmi.dimensionality(x, seed=seed, device='cpu', show_progress=False, embedding_dims=range(1, n_factors + 4),
                            reference_dim=8, n_channel_splits=3, n_restarts=2, model=model,
                            training=nmi.Training(max_epochs=150, patience=30, batch_size=128, learning_rate=0.002))

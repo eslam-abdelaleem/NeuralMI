@@ -3331,3 +3331,11 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-168 Five messages give the right reason
 - [x] F-169 The log counts the networks that are saved, and a path behind a file is refused with the reason
 - [x] F-170 An encoder of two signals scales each of them by itself
+- [x] F-171 A permutation test of a corrected estimate gives a p-value
+- [x] F-172 Each level of `coding_precision()` draws its own noise
+- [x] F-173 A sample of `LatentGaussian` has random numbers of its own
+- [x] F-174 The ± of a corrected estimate is the prediction interval of its fit
+- [x] F-175 A variational hybrid critic starts at random
+- [x] F-176 Each half of the channels has an encoder of its own in `dimensionality(x)`
+- [x] F-177 `dimensionality()` reports no dimension when its reference networks found nothing
+- [x] F-178 A decoder rebuilds the scaled signal that its encoder reads

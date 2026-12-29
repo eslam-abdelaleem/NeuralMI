@@ -20,6 +20,24 @@ Output on 28 Dec 2026, after the steps of the final check:
     strength 0.7, exact 0.2027 bits | dimensions [2, 4, 1, 1] | plateaus in bits [0.2145, 0.209, 0.2193, 0.2306] |
         networks that resolved ['8 of 8', '8 of 8', '8 of 8', '8 of 8'], reference networks [2, 2, 2, 2] of 2 |
         calls that warned about it 0
+
+Output on 29 Dec 2026, after the step F-178. Each half of the channels has an encoder of its own:
+
+    strength 0.0, exact 0.0000 bits | dimensions [None, None, None, None, None, None] | plateaus in bits [0.0008,
+        0.0013, 0.0004, 0.0057, 0.0087, 0.0161] | networks that resolved ['0 of 8', '0 of 8', '0 of 8', '0 of 8', '0
+        of 8', '0 of 8'], reference networks [0, 0, 0, 0, 0, 0] of 2 | calls that warned about it 6
+    strength 0.25, exact 0.0090 bits | dimensions [None, None, None, None, None, None] | plateaus in bits [0.0026,
+        0.0058, 0.0137, 0.0175, 0.0046, 0.0045] | networks that resolved ['0 of 8', '0 of 8', '0 of 8', '0 of 8', '0
+        of 8', '0 of 8'], reference networks [0, 0, 0, 0, 0, 0] of 2 | calls that warned about it 6
+    strength 0.35, exact 0.0285 bits | dimensions [None, None, None, None, None, None] | plateaus in bits [0.0337,
+        0.0255, 0.0305, 0.032, 0.0169, 0.0187] | networks that resolved ['0 of 8', '0 of 8', '0 of 8', '0 of 8', '0 of
+        8', '0 of 8'], reference networks [0, 0, 0, 0, 0, 0] of 2 | calls that warned about it 6
+    strength 0.5, exact 0.0850 bits | dimensions [None, 2, 2, 2] | plateaus in bits [0.1001, 0.0817, 0.0786, 0.0908] |
+        networks that resolved ['1 of 8', '6 of 8', '8 of 8', '7 of 8'], reference networks [0, 2, 2, 2] of 2 | calls
+        that warned about it 3
+    strength 0.7, exact 0.2027 bits | dimensions [2, 2, 1, 1] | plateaus in bits [0.2072, 0.1962, 0.2307, 0.2242] |
+        networks that resolved ['8 of 8', '8 of 8', '8 of 8', '8 of 8'], reference networks [2, 2, 2, 2] of 2 | calls
+        that warned about it 0
 """
 import warnings
 from concurrent.futures import ProcessPoolExecutor
