@@ -1,6 +1,6 @@
 # Part 2: the audit before the release
 
-**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-126 of the part "The fixes" fix the entries that they name. Three parts follow the fixes. "The cleaning step of 28 Dec 2026" describes the small test suite. "The final test of 28 Dec 2026" describes the test of ten agents after it and has the steps F-127 to F-139. "The second look at the test suite of 28 Dec 2026" describes the tests that went after it. The step F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of an earlier round. It is done as well. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The steps F-127 to F-139 added the entries R285 to R328. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
+**State on 28 Dec 2026. The audit is complete. The steps F-66 to F-70, F-72, F-74, F-76 to F-126 of the part "The fixes" fix the entries that they name. Four parts follow the fixes. "The cleaning step of 28 Dec 2026" describes the small test suite. "The final test of 28 Dec 2026" describes the test of ten agents after it and has the steps F-127 to F-139. "The second look at the test suite of 28 Dec 2026" describes the tests that went after it. "The final check of 28 Dec 2026" describes the last check of the whole library and has the steps F-140 to F-170. Eight questions of that part wait for the owner. The step F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of an earlier round. It is done as well. The steps F-71, F-73 and F-75 repair a test. A review of the first steps added the entries R126 to R131. The step F-72 added the entries R132 to R137. The step F-74 added the entry R138. The step F-75 added the entry R139. The step F-76 added the entries R140 to R147. The step F-77 added the entries R148 to R153. The step F-78 added the entries R154 and R155. The step F-79 added the entries R156 and R157. The step F-80 added the entries R158 to R161. The step F-81 added the entries R162 to R168. The step F-82 added the entries R169 to R171. The step F-83 added the entries R172 to R179. The step F-86 added the entries R184 and R185. The step F-87 added the entries R180 to R183. The step F-89 added the entries R186 to R190. The step F-84 added the entries R191 and R192. The step F-85 added the entries R193 to R196. The step F-88 added the entries R197 to R205. The step F-92 added the entries R206 to R208. The step F-93 added the entries R209 to R211. The step F-91 added the entries R212 to R222. The step F-95 added the entries R223 to R228. The step F-96 added the entry R229. The step F-97 added the entries R230 to R234. The step F-98 added the entries R235 to R244. The step F-99 added the entries R245 to R250. The step F-100 added the entry R251. The step F-101 added the entry R252. The step F-102 added the entries R253 and R254. The step F-104 added the entry R255. The step F-105 added the entries R256 to R263. The step F-107 added the entries R264 to R268. The step F-108 added the entries R269 to R271. The step F-109 added the entries R272 to R274. The step F-110 added the entries R275 and R276. The step F-111 added the entries R277 and R278. The step F-112 added the entry R279. The step F-114 added the entry R280. The step F-120 added the entry R281. The step F-124 added the entry R282. The step F-125 added the entries R283 and R284. The steps F-127 to F-139 added the entries R285 to R328. The steps F-140 to F-170 added the entries R329 to R530. The entries that are still open wait for a step that a rule settles, for the owner (the part "The points that wait for the owner") or for the release (R122, R123 and the stored outputs of the notebooks, N1 to N4). The entries R196 and R203 are limits that stay.** This file is the record of an audit of the whole library that the owner asked for on 25 Dec 2026. The audit asks four questions. Is each concept defined in one place? Does the library treat the data and the settings in one way everywhere, and does it name them in one way? Does the library hold a residue of its development? Is the library ready to be published? The audit reads the branch `streamlined` at commit `dbef803`. The audit itself changed no file of the library. The fixes came after it, on the answer of the owner of 25 Dec 2026.
 
 The audit applies the written rules, as `CLAUDE.md` asks ("An audit or a review applies the written rules"). A finding quotes the rule that it rests on. The scripts and the outputs of the audit are in the scratch folder `/private/tmp/claude-505/s/376931306150/scratchpad/audit/`. That folder does not survive a restart of the machine, so this file holds every result. The scripts with the calls of the audit are copied to `established/audit_before_release_probes/`.
 
@@ -4525,3 +4525,1528 @@ Only removed or changed tests had caught 23 of the 113 faults. The shortened sui
 | `established/networks_against_exact_values.py` | Its 26 estimates are the same as after the step F-125 |
 | `established/rows_of_every_path.py` | It prints the same lines as in the checks after the final test |
 | `established/traces_of_the_development.py` | It finds no trace |
+
+## The final check of 28 Dec 2026
+
+The owner asked for this check on 28 Dec 2026: "i want to do final correctness run first. i want to make sure that the core of the library is now in good shape, where everything is having one home, and we can draw a clean map of the flow of things for the library and how things look for a user, and things are consistent in the way they're named and coded and implemented. basically a final final check." During the first round the owner added: "you don't need to check the before the last 13 fixes, we're testing the library as it stands for the last time, we're not developing anymore, at least unless something shows up".
+
+The check had three rounds. In the first round, 16 agents read the package and its pages at the commit `88c4a45`. In the second round, 13 agents tested the repaired library. Six of them compared it with answers of their own. Five used it with nothing but the pages. Two reviewed the repairs of the first round. In the third round, two agents reviewed the repairs of the second round. The agents reported 374 findings. The session ran each finding again and judged it by the written rules. The steps F-140 to F-170 have 202 entries for them. 15 findings stay as they are, and 5 wait for the owner.
+
+### What the 16 agents of the first round read
+
+| Agent | What the agent read | Findings |
+|---|---|---|
+| `map-top` | The way of a call from the public function to the network, drawn from the code alone, and every place where the drawing was not clean | 17 |
+| `map-bottom` | The same way backwards, from the number in `result.dataframe` to the arguments of the call | 14 |
+| `rows` | The six modules that decide which samples are in a row, line by line | 12 |
+| `names` | The names of the public functions, arguments, settings, columns and keys, collected by a program, against each other and against the pages | 31 |
+| `messages` | The 303 errors, the 132 warnings and the 94 lines of the log, with their remedies | 19 |
+| `paths` | More than 100 pairs of calls that must agree, such as a value alone and in a grid | 20 |
+| `numbers-in-code` | Every number that the code contains, and every default against its declaration | 12 |
+| `read-entry` | `engine.py`, `quantities.py`, `places.py` and the grid | 20 |
+| `read-settings` | `config.py`, `defaults.py`, `validation.py`, the messages, the seeds and the workers | 22 |
+| `read-signals` | The signals, the data check, the transforms and the processors | 11 |
+| `read-estimate` | The modules of `analysis/` that turn trainings into results | 11 |
+| `read-measures` | The two measurements, the correction, the permutation test and the estimators without a network | 12 |
+| `read-networks` | `models/`: the encoders, the critics, the decoders and the saved networks | 20 |
+| `read-training` | `training/`: the trainer, the split, the epochs and the augmentations | 12 |
+| `read-results` | `results.py` and `visualize/`, with 43 kinds of results in both units | 22 |
+| `read-generators` | `generators/`, with every exact value derived again | 9 |
+
+### What the 13 agents of the second round tested
+
+| Agent | What the agent compared or did | Findings |
+|---|---|---|
+| `test-exact` | The twelve functions of a quantity against 5,081 values from exact covariances, from the enumeration of discrete signals and from a KSG search of the agent | 1 |
+| `test-rows` | The rows of 4,077 random calls against a reader of the agent | 5 |
+| `test-networks` | About 300 trained networks on data with an exact value: four bounds, three critics, nine encoders, the variational and the shared encoder, one and two workers, the CPU and the GPU of a Mac | 4 |
+| `test-correction` | The correction on more than 1,000 ladders, its intervals on more than 2,000 data sets, the permutation test in 24 cases on 120 to 250 data sets each, and results with repeats | 5 |
+| `test-measures` | `dimensionality()` on data with a known number of factors, `coding_precision()` on data with a known precision, 23 saved networks and the embeddings of new data | 8 |
+| `test-results` | 10,790 values of results, tables, figures and saved files | 7 |
+| `user-spikes` | A study of two brain areas with spike trains, a position with a pause and labels | 10 |
+| `user-fields` | A study of field potentials at 1000 Hz and at 250 Hz in two sessions | 7 |
+| `user-images` | Images beside features and labels, with an encoder of the user | 8 |
+| `user-beginner` | 316 calls, most of them with a mistake, and the way that each message leads to the right call | 6 |
+| `user-tutorials` | Every code block of the pages and the cells of the notebooks | 8 |
+| `review-calls` | The repairs of the first round in `analysis/`, in `data/` and in the modules of a call, with 1,684 calls on the code before and after them | 7 |
+| `review-networks` | The repairs of the first round in the other modules, with about 900 calls on the code before and after them | 10 |
+
+### What the two agents of the third round reviewed
+
+| Agent | What the agent compared | Findings |
+|---|---|---|
+| `review3-data` | The repairs of the second round in `analysis/`, in `data/` and in the modules of a call, with the same calls before and after them | 8 |
+| `review3-results` | The repairs of the second round in the networks, the results, the figures, the messages and the pages, in the same way | 16 |
+
+### What the agents and the session confirmed
+
+- Every one of the 23 calls that the session traced takes one way through the package. It goes from the public function through `engine.run`, the preparation of the rows and the producer of its analysis to one training or one direct estimate for each task, and back to one result. The calls run all fourteen functions of the package.
+- The settings, their defaults, their option words and the docstrings of the fourteen functions agree with each other and with the pages.
+- The twelve functions of a quantity give their exact values within the noise of the sample. The one exception was a transfer entropy with a `stride` above 1 and a negative lag (F-152).
+- A window has the samples that the page describes. The exceptions were calls with three signals and calls with a pause less than a window before the end of the recording (F-152).
+- The networks with the default settings agree with the exact values. The values of a saved network, of the epoch that is reported and of the held-out rows agree with a calculation of the agent.
+- The line of the correction, its weights and its flags agree with a calculation of the agent on more than 1,000 ladders.
+- A call gives the same numbers with one and with two workers. The GPU of a Mac gives the numbers of the CPU within about 0.1 %.
+
+
+### What became of the findings
+
+The table has the steps in their order. The entries are numbered from R329 to R530. An entry can have several findings, because several agents met the same fault.
+
+| Step | Entries | What the step does |
+|---|---|---|
+| F-140 | R329 to R346 | Each rule and each number of the code stands in one place |
+| F-141 | R347 to R359 | A value means the same alone, in a list and in a grid |
+| F-142 | R360 to R372 | The signals and their rows follow the rules of the page in seven more cases |
+| F-143 | R373 to R387 | A result names what it measured and keeps what the call gave |
+| F-144 | R388 to R391 | `coding_precision()` gives no precision when its network found nothing |
+| F-145 | R392 to R401 | The evaluated rows cover the whole recording and leave the training alone |
+| F-146 | R402 to R414 | Networks of torchvision, of the caller and of spike times train as the pages say |
+| F-147 | R415 to R423 | The figures, `best` and `compare()` show the values of the table |
+| F-148 | R424 to R429 | The generators return the information of the data that they draw |
+| F-149 | R430 to R433 | The device, the memory and two thresholds follow the call |
+| F-150 | R434 to R436 | Each network of a call has its own file |
+| F-151 | R437 to R441 | The page about the internals has a place for each concept and the pages say what the code does |
+| F-152 | R442 to R445 | The rows of a lag, of three signals and of a pause near the end follow the page |
+| F-153 | R446 to R453 | A result says what both directions and each repeat gave |
+| F-154 | R454 to R460 | A figure shows each row of its table and names its rows, its values and its line of code |
+| F-155 | R461 to R475 | A message names the signal, the argument and the unit that the caller knows |
+| F-156 | R476 to R483 | Images, labels beside them, classes of the caller and saved networks work as the pages say |
+| F-157 | R484 to R486 | The names and the paths of the files of a call have one home |
+| F-158 | R487 | A call with workers stops when no worker can import a class of the caller |
+| F-159 | R488 to R491 | A rounding of the computer decides no p-value and no bin |
+| F-160 | R492 to R496 | The pages say what a fit, a block shuffle and a default give |
+| F-161 | R497 to R499 | Three results of a network come with their reason |
+| F-162 | R500 to R503 | The figures over a grid and the summary follow the names and the lines of the rest of the library |
+| F-163 | R504 to R508 | An estimator of the covariance warns about labels, and three small points of the last user |
+| F-164 | R509 to R510 | The first row of `coding_precision()` is the reported estimate |
+| F-165 | R511 to R513 | A custom critic trains as its author wrote it, and a missing embedding has one explanation |
+| F-166 | R514 to R516 | A figure keeps the layout of the user and finds every known value |
+| F-167 | R517 to R522 | A message names the signal, the setting and the function that the user wrote |
+| F-168 | R523 to R527 | Five messages give the right reason |
+| F-169 | R528 to R529 | The log counts the networks that are saved, and a path behind a file is refused with the reason |
+| F-170 | R530 | An encoder of two signals scales each of them by itself |
+
+These points stay as they are:
+
+- Recorded decisions of earlier steps cover these six points. They are the tuples `DIRECTED` and `RATE_QUANTITIES`, a setting that is written in its place and in the grid, the time step of a function over time, the numbers behind `None` and `'auto'`, the constants of the choice of a device and of the grid of `dimensionality()`, and a fixed estimator beside a grid over the estimator (F-43).
+- A call whose rows move has up to one row less when its rows are cut on a grid in time than when they are cut by sample number. 19 rows against 18 on the same 99 samples is an example. `reference/INTERNALS.md` describes both.
+- The number of windows that a message promises for an interpolation can be one too low. It was in 4 of 451 random recordings.
+- Two files have the name `grid.py`, and `repeats.py` is about repeated messages. The page describes each file.
+- `Split(split_method='random')` beside split indices of the caller decides how the evaluated rows are drawn when there are more of them than `max_eval_rows`. The warning says that the setting has no effect. `dimensionality()` gives its indices itself, so the setting cannot be left out there without a change of its numbers.
+- The p-value of `interaction_information()` tests the upper side only, so a clear redundancy has a p-value near 1. `reference/USING.md` says so and names the lowest trials as the comparison for such a value.
+- `rho` and `snr` mean two things each in the generators. The docstring of each function says which one it takes.
+- The Gaussian estimator gives a large finite value for a signal against itself, 77.7 bits in the example, without a warning. The value is the ceiling that `ridge_fraction` sets (F-138), and `reference/USING.md` names it.
+- A result of `conditional_transfer_entropy()` has the symbol of `transfer_entropy()` in its summary and in the title of its figure. The step E-03 decided this. The heading of the summary names the function.
+- A message names some quantities by a symbol or in words and others by the name of their function. The paragraph "As executed" of E-03 decided this.
+
+### The names that changed for a user
+
+Each name follows the place of the last column, as the fourth rule for an audit in `CLAUDE.md` asks for a point that no written sentence covers. A script read every public function, method and argument and the columns and keys of the results on the code before and after the steps. The table has every difference that it found.
+
+| Name after this check | Name before it | It follows |
+|---|---|---|
+| `nmi.Categorical(data, timestamps, sample_rate)`, `sample_rate` in the third place | in the fourth place | `nmi.Continuous` |
+| `nmi.Continuous(warn_clock_deviation_above=0.1)` | a number in the code | every other threshold of a warning is a setting |
+| `nmi.Training(warn_sequential_networks_above=20)` | a number in the code | the same |
+| `seed` in the last place in `ksg_mi`, `ksg_cmi`, `LatentGaussian.sample` and `generate_shared_latent_gaussian` | before one or two other arguments | the other functions with a seed |
+| `n_channels` in the second place in `generate_lagged_pair`, `generate_nonlinear_from_latent` and `generate_spike_pair` | in the third place | the other generators |
+| `result.animate(path=...)` and `nmi.visualize.animate_training(path=...)` | `output_path` | `result.save(path)` and `result.to_json(path)` |
+| `nmi.visualize.plot_embeddings(embedding_labels=...)` | `color` | `result.animate(embedding_labels=...)` |
+| `setting_col`, `setting_x`, `setting_y` and `setting_cols` in the three functions `plot_sweep_...` | `param_col`, `param_x`, `param_y` and `param_cols` | the word "setting" of the pages |
+| `create_dataset(...).signal(name)` | `stream(name)` | the word "signal" of the pages |
+| `result.settings['pairwise']` and `result.settings['lag']` contain what the call gave | the key `pairs`, and no key for a lag | the other settings |
+| `n_chunks_near_ceiling` in `repeats` | `saturated_gammas` | `Rigorous(n_chunks=...)` and the word "ceiling" of the pages |
+| `per_n_chunks_train_mi_spread`, `per_n_chunks_train_mi_ceiling` and `per_n_chunks_train_ceiling_fraction` in `details`, also with `_reverse` for the other direction | `per_gamma_train_mi_spread`, `per_gamma_ceiling_mi` and `per_gamma_saturation` | the column `train_ceiling_fraction` |
+| `noise_draw_id` in `repeats` of `coding_precision()` | `noise_sample` | `repeat_id` and `channel_split_id` |
+| `embedding_history_rotation_x`, `embedding_history_rotation_y` and `embedding_history_rotation_singular_values` in the entries of `details` for tracked embeddings | `embedding_rotation_x`, `embedding_rotation_y` and `embedding_rotation_singular_values`, or `embedding_rotation_history_x` and `embedding_rotation_history_y` for one rotation at each epoch | `embedding_history_x` |
+| `n_windows_built`, `n_windows_retained` and `retained_window_fraction` in `repeats` of a quantity of several terms | absent | the quantities of one term |
+| `n_reliable_repeats_reverse`, `estimate_reverse_raw_mean` and `estimate_reverse_std` in `dataframe` of a transfer entropy in both directions | absent | the columns of the forward direction |
+| no column `test_eval_rows` in the table of the pairs | present | the tables of the other analyses |
+
+### The questions for the owner
+
+Each of these points changes a number that a call returns, and no written sentence settles it. The fourth rule for an audit in `CLAUDE.md` says that such a point waits for the owner. The library is unchanged in each of them. Five of the eight points are findings without a step. The points 4 and 6 come from findings whose page has been corrected. The session found the point 8 itself during the last checks.
+
+1. *A permutation test of the rigorous correction gives no p-value with a network.* `nmi.mi(x, y, rigorous=True, permutation=True)` trains the whole ladder again for each trial. The chunks of a trial find nothing, because the moved signals share nothing. The correction leaves out a rung that did not resolve, so no rung is left and the trial has no value. In 2000 rows with six trials, two seeds and an information of 0, 0.06 and 0.5 bits, all 36 trials of the six calls had no value and the calls had no p-value. At 0.5 bits the calls gave an estimate of 0.41 and 0.42 bits. At 0 and 0.06 bits they gave no estimate, because their own rungs did not resolve. The same calls without `rigorous` gave the smallest possible p-value of six trials, 0.143, for both signals with information. KSG and the Gaussian estimator give a p-value with the correction. `reference/MESSAGES.md` describes this, and the call warns. The other way is that a trial whose rungs all found nothing counts as 0, as a trial without the correction does. The session suggests the other way.
+
+2. *The noise at one level of `coding_precision()` depends on the other levels of the list.* One generator draws the noise of all levels in their order. The value at the level 1.5 was 0.995 bits for `corruption_levels=[1.5]`, 1.009 for `[1.0, 1.5]` and 0.999 for `[0.5, 1.0, 1.5]`, with five draws and the same network. With 50 draws the three values were 1.0009, 1.0006 and 0.9999. The other way is a generator for each level. The value of a level is then the same in every list. This would change each value of a call with `corruption_method='noise'` by about these amounts. The session suggests the other way.
+
+3. *`LatentGaussian.sample` draws the same random numbers as the matrices of the model.* Both start a generator from their `seed`, and both seeds are 0 by default. Over many seeds, the first value of X then has a mean of 0.41 standard deviations for a slow latent (`phi=0.999`). The expected mean is 0. The estimates do not change. The docstring at the commit `88c4a45` said that the seed of the sample works "independently of anything that fixed the projections". Since this check it says that the seed does not change the projections. The other way is a generator of its own for the sample. It would change the data of each seeded call of `sample`, `generate_shared_latent_gaussian` and `generate_lagged_pair`, and the stored outputs of the tutorials with them. The session suggests the other way, before the first release.
+
+4. *The half-width of a rigorous result is too small to be an error of the estimate.* In 720 recordings of three kinds, the interval `estimate` ± `estimate_error` at 68 % contained the exact value in 41 %, 53 % and 41 % of the recordings. The interval of `estimate_prediction_error` contained it in 68 %, 73 % and 70 %. The chunks of all rungs come from the same rows, so the error that these rows share does not show in the fit. The pages say this since the step F-160. One other way is to report `estimate_prediction_error` as the ± of the summary and of the figure. A second one is a formula that includes the error of the rows. The session suggests the first of the two.
+
+5. *A variational hybrid critic gives 0 bits for any data.* `nmi.Model(critic='hybrid', use_variational=True)` gave 0 in 15 of 15 calls on data with 0.4, 1.5 and 4.0 bits. `reference/USING.md` says that the hybrid and the concat critic start the last layer of the network that scores the pair at zero. The gradient of the information is then zero at the start, and the KL term of the variational encoder moves the embeddings to noise first. `reference/THEORY.md` says that the default β "lets the MI term dominate while the KL term still penalises degenerate distributions". The table has the means of five seeds in bits.
+
+| The hybrid critic with `use_variational=True` | exact 0.4 | exact 1.5 | exact 4.0 |
+|---|---|---|---|
+| as it is | 0.00 | 0.00 | 0.00 |
+| it keeps its random start (`use_zero_start=False`) | 0.34 | 1.43 | 3.81 |
+| it starts at zero with `norm_layer='layer'` | 0.39 | 1.55 | 3.77 |
+
+   The other way is that this critic keeps its random start when it is variational, as the separable critic with a shared encoder does. The session suggests this.
+
+6. *The default of `dimensionality(x)` is one encoder for both halves of the channels.* In a test with 8 channels that read one, two or three factors with random weights, the reported dimension was right in 4 of 6 recordings and one too high in the other 2. With an encoder for each half (`Model(use_shared_encoder=False)`) it was right in all 6. The two halves read the factors with different weights, and one encoder has to serve both. The pages say this since the step F-162. The other way is an encoder for each half by default. The critic then has two encoders in place of one. The session suggests the other way.
+
+7. *`dimensionality()` reports a dimension when its networks found nothing.* The table has recordings of 5000 rows with four channels that share one signal of a given strength. The true number of shared dimensions is 1, and for the strength 0 it is 0. Each call had one split, two restarts and the embedding sizes 1, 2 and 4 beside the reference network of 64. A network resolves when its held-out curve rises clearly above its own noise.
+
+| Strength | Information between the two halves in bits | Reported dimension of each recording | Networks that resolved |
+|---|---|---|---|
+| 0 | 0 | 1, 64, 4, 64, 2, 64 | 0 of 48 |
+| 0.25 | 0.009 | 2, 4, 64, 2, 4, 4 | 0 of 48 |
+| 0.35 | 0.029 | 2, 2, 64, 4, 1, 2 | 0 of 48 |
+| 0.5 | 0.085 | 4, 4, 2, 2 | 23 of 32 |
+| 0.7 | 0.203 | 2, 4, 1, 1 | 32 of 32 |
+
+   Each call of the first three lines warned that its networks did not resolve. `reference/THEORY.md` says "A split whose curve stays at zero gives no dimension and is left out of both." The curves of these splits rose to at most 0.033 bits and did not stay at zero. The other way is that a split gives no dimension when none of its reference networks resolved. The rigorous correction leaves out a rung in the same way. The session suggests the other way.
+
+8. *With a decoder, an estimate depends on the unit of the signal.* `nmi.Model(use_decoder=True)` trains a decoder that rebuilds each signal from its embedding. `reference/THEORY.md` gives the loss of a decoder with linear outputs as the mean squared error of the signal itself. The weight of this loss is 0.001 beside one nat of information, so a signal with large values has a loss that outweighs the information. `reference/USING.md` says that the encoders remove the units, "so that an estimate does not depend on the units of the data". In 3000 rows with an exact value of 2.000 bits, a network without a decoder gave 1.935 bits for X multiplied by 1, 100 and 1000. With a decoder it gave 1.904, 1.921 and 1.270 bits, and no message about the unit came. The other way is that a decoder with linear outputs rebuilds the scaled values that its encoder reads. A decoder with `'sigmoid'` or `'softmax'` outputs would still rebuild the signal itself, because its outputs lie between 0 and 1. The other way would change each call with a decoder and linear outputs. The session suggests it.
+
+The scripts of these measurements are in `established/audit_before_release_probes/`. Each one has its output in its docstring.
+
+| Question | Script |
+|---|---|
+| 1 | `the_p_value_of_a_corrected_network.py` |
+| 2 | `the_noise_of_one_level_in_four_lists.py` |
+| 3 | `the_first_sample_of_a_slow_latent.py` |
+| 4 | `how_often_an_interval_contains_the_exact_value.py` |
+| 5 | `the_start_of_a_variational_hybrid_critic.py` |
+| 6 | `one_encoder_for_both_halves_or_one_for_each.py` |
+| 7 | `the_dimension_of_channels_that_share_little.py` |
+| 8 | `the_unit_of_a_signal_with_a_decoder.py` |
+
+### F-140 Each rule and each number of the code stands in one place
+
+**Why.** The owner asked for a library in which "everything is having one home". The readers of the first round found rules, numbers and texts that stood in two or more places. Two of them had drifted apart already. The figures and the animation gave the classes of the embeddings different colours, and `dimensionality()` compared the held-out ceiling with `>=` where the trainer and the correction use `>`.
+
+**Rule.** `plan/part2/README.md`, first principle: each concept is defined in one place, and every other place reads it from there. The same file says "The library has no dead code and no residue."
+
+**Change.**
+
+1. The table of homes in `reference/INTERNALS.md` names the place that each thing has after the step.
+2. Code that nothing runs is gone. Examples are the class `DataValidator` that checked each signal a second time, a table that `run_precision_analysis` built and nobody read, the argument `set_by` of `build_offset_arrays` and branches for calls that the library refuses before.
+3. Some small parts follow a sister. `animate(path=...)` has the name that `save` and `to_json` use for a file. `report.report_checked_rows` has a name of its own beside `plan.report_rows`. The two masks of an augmentation are one function. Every comparison that allows a rounding of 1e-9 reads `ROUNDING` of `data/grid.py`. `data/offsets.OFFSET` is the one description of an offset.
+
+**Tests.** The tests of the calls that read these places. No test is about a place of its own.
+
+**Pages.** `reference/INTERNALS.md` lists the places in its table of homes (F-151).
+
+**Numbers.** No estimate changes.
+
+**Done when.** A search for a second copy finds none, and the recorded calls return the same numbers.
+
+**As executed.** As described. The numbers of 521 random ladders of the correction are the same before and after the one fit of the line. A program that looks for copies of at least 45 parts of the syntax tree with the same names finds three pairs of three to five lines. They are in the `fit` of `PCA` and of `ZCA`, in two decoders and in two generators. They stay.
+
+### The findings of the step F-140
+
+The library had these faults before the step.
+
+R329. *The share of equal letters at which a message suggests a name was written in six places.* `places.near_name` has it.
+
+R330. *Two functions fitted the weighted line of the correction. Its weights stood in four places.* `ladder._weighted_fit` has them.
+
+R331. *Numbers of the code had no name or a second home.* They are the 500 epochs, the patience of 50 and the reference size of 64 of `dimensionality()`, the slots around a label, the default probability of a flip and a block length for a case that cannot occur.
+
+R332. *The defaults of `future_window`, `stride` and `both_directions` stood in the signature of the function and in the entry of the quantity.* The signature reads them from `QUANTITIES`.
+
+R333. *The list of the messages about the rows of a plan was written for a call and again for `create_dataset`.* Both call `plan.report_rows`. The first words of the message on dropped windows, the time stamps of a signal and the stretch of a sampled signal had two places as well.
+
+R334. *`rigorous` and `permutation` were the "steps" in one file and the "checks" in another.* `config.STEPS` names them.
+
+R335. *The warning about a negative estimate, the rule on `result.estimate` and the text of $I(X_0; Y_0)$ were written twice.*
+
+R336. *Each signal was checked twice in a call.* `read_signal` and `check_record` check it once. `validation.check_pair` compares the two signals.
+
+R337. *The sentence about settings without an effect stood in three files.* `messages.warn_ignored_settings` writes it.
+
+R338. *The reasons that refuse split indices of the caller were in two functions.* `validation.check_custom_split` has all of them.
+
+R339. *The epoch of `peak_fraction` was chosen in the trainer, and a rule on a network that learned nothing was applied twice.* `training/epochs.py` does both.
+
+R340. *`dimensionality()` computed the held-out ceiling again and compared it in another way.* It reads the ceiling of the trainer.
+
+R341. *`coding_precision()` ordered its levels and its thresholds twice.*
+
+R342. *Four small rules of a call had two places.* They are the first signal of a call, the number of its repeats, the time step of a rate and the defaults of the arguments of a quantity.
+
+R343. *Four rules of the networks were written twice, and four parts of their code had no effect.*
+
+R344. *The colours and the legend of classes, the unit of `best` and the colours of the lines were written again beside their place.* The legend of `plot_embeddings(cmap=...)` had other colours than the points (R418).
+
+R345. *The line about spike times that are not sorted was written in two places at two levels.* `data.plan.resolve_streams` writes it once for each signal, also for `create_dataset`.
+
+R346. *Some code could not run or was read by nobody.* It is gone.
+
+### F-141 A value means the same alone, in a list and in a grid
+
+**Why.** A setting can be given alone, as a list or as a key of `sweep_grid`. A check that read only the value given alone let a wrong call run. `nmi.mi(x, y, window_size=[1, 2], split=nmi.Split(train_indices=..., test_indices=...))` trained the second configuration on rows that the indices do not name, while `window_size=2` alone was refused.
+
+**Rule.** `reference/USING.md` says "Each configuration of a grid computes what a separate call with its settings computes." `reference/INTERNALS.md` says of the values "The call then reads each value as a value of Python, and a count as an int (`places.read_as`)." `plan/part2/names.md` says "`None` means that the setting is not set, and the default then applies." The step F-20 says that the correction counts the different values of `n_chunks`.
+
+**Change.**
+
+1. `check_custom_split`, `check_requests` and the checks of `custom_smoothing_fn`, `custom_critic` and `save_best_model_path` read every configuration of the call.
+2. `places.read_as` reads a value in every place. `None` in a grid is the default of the setting. A count takes 2.0 as 2. A value written as `1` is not taken for the switch `True`.
+3. One function (`places.is_list`) says what a list of values is. A list, a tuple, a range and an array are one, for the grid, `lag`, the windows, `n_chunks`, `corruption_levels`, `threshold_fraction` and `embedding_dims`.
+4. `None` for any argument of a function is an argument that the call does not give (`quantities._named`). A signal is the exception.
+5. A value that `n_chunks` has twice counts once.
+6. A grid of `custom_quantity()` over a setting of a record reaches signals of every name.
+7. The tables name a function or a class of a grid by its text. The column of a swept `test_eval_rows` or `train_eval_rows` has the values that the caller wrote.
+
+**Tests.** `tests/test_settings.py` compares a whole number in four forms and gives `None` for every argument. `tests/test_split.py` checks split indices as arrays and as lists, alone and in a grid. `tests/test_rigorous.py`, `tests/test_sweeps.py` and `tests/test_quantities.py` have one more input each.
+
+**Pages.** `reference/PARAMETERS.md` says what `None` and a double value of `n_chunks` mean. `reference/USING.md` says how the tables name a function.
+
+**Numbers.** A call that ran with a wrong split, a `None` in its grid or a double value in `n_chunks` returns another number. No other number changes. For `n_chunks=[1, 2, 2, 3, 4]` a reader of the first round had measured that a double value lowers the error of the fit from 0.0786 to 0.0343.
+
+**Done when.** Each value gives the same configuration alone, in a list and in a grid.
+
+**As executed.** As described. The records of 1690 and 142 calls have no other number after the step.
+
+### The findings of the step F-141
+
+The library had these faults before the step.
+
+R347. *Split indices of the caller ran on the wrong rows when the window, the lag or the indices themselves were in a list or a grid.*
+
+R348. *The refusal of such indices gave a reason of another call.* `lag=2` was refused with the reason of `dimensionality()`, `lag=[0]` was refused and `lag=0` ran, and the advice beside `rigorous` was to pass the data that the caller had passed.
+
+R349. *A double value of `n_chunks` counted the same chunks again and lowered the error.* `[2, 2.0]` passed the check for two different values and gave no number.
+
+R350. *A grid of `custom_quantity()` over `bin_size` did not reach a signal with another name than `x`, `y` and `w`.* Every configuration then gave one number, or the call stopped.
+
+R351. *`return_embeddings`, `track_embeddings`, `custom_smoothing_fn` and `save_best_model_path` were not checked in a grid.*
+
+R352. *A whole number written as a float was read in three ways.* `track_embeddings=100.0` kept every row, `n_layers=2.0` stopped with an error of Python and other counts took it.
+
+R353. *A grid over functions or classes had `None` in its columns.*
+
+R354. *`None` in a grid ran as `False` or stopped the call, and `True` and `1` counted as one value.*
+
+R355. *Each setting took its own kinds of list, and three arguments refused the switch of NumPy.*
+
+R356. *`None` in a list of lags or of windows stopped with an error of Python.* It is refused with its reason.
+
+R357. *Two thresholds of `dimensionality()` refused infinity. Every other threshold takes it.*
+
+R358. *The tables and the record of the settings had values that the caller did not write.* They are the resolved numbers of the evaluated rows and a key `repeat_id` in `settings['sweep_grid']`.
+
+R359. *`dimensionality()` announced more networks than it trained when `embedding_dims` had a value twice. It also suggested a key of a grid that it refuses.*
+
+### F-142 The signals and their rows follow the rules of the page in seven more cases
+
+**Why.** Three faults changed an estimate or a p-value without a message. A copula transform kept the rounding of a constant channel, and KSG then read 0.93 bits from it. A transform of the caller that lost one sample moved the two signals against each other. A permutation trial read the spikes after `nmi.Spikes(duration=...)`, although no estimate reads them.
+
+**Rule.** `reference/MESSAGES.md` says "The transforms set a constant channel to 0." `reference/PARAMETERS.md` says of `duration` "The windows read no spike after `duration`". `reference/USING.md` says "a recording whose signals all move by one time gives the same rows and the same estimate". The docstring of `time_tolerance` says "Every comparison of two times allows this distance".
+
+**Change.**
+
+1. `Copula` sets a constant channel to 0, as the other transforms do (`transforms.constant_columns`).
+2. The call checks what a transform of the caller returns and names the transform when the number of rows is another one.
+3. The number of slots of a window of spike times is counted with the tolerance for two times. The count can be one larger than before.
+4. One function says what a number is (`arrays.refuse_values_that_are_no_numbers`), for a call, for `create_dataset` and for the direct estimators.
+5. `spikes.trains_until` gives the spikes up to `duration` to the slots, to the search for neurons that burst and to the permutation trials.
+6. A block shuffle stops when the recording has room for one block. A circular shift stops in the same case since the step F-106.
+7. The counts of unread samples and spikes, the warning on the first interval and four refusals say what the call read.
+
+**Tests.** `tests/test_preprocessing.py` checks the copula of a constant. `tests/test_rows.py` checks the spikes after `duration`. `tests/test_signals.py` reads wrong data through `create_dataset` as well.
+
+**Pages.** `reference/USING.md` and `reference/MESSAGES.md` have the sentences about these cases.
+
+**Numbers.** The estimates of the cases above change. A reader of the first round measured p = 0.04 in place of 0.09 for a recording with spikes after `duration`. A window of spike times can have one more empty slot.
+
+**Done when.** Each case follows the sentence that is quoted under **Rule**.
+
+**As executed.** As described. The rows of the recorded calls did not change.
+
+### The findings of the step F-142
+
+The library had these faults before the step.
+
+R360. *The copula transform kept a constant channel that comes out of a computation.* KSG gave 0.93 bits where the other transforms give 0. The page did not say that its limit for a constant channel fits numbers of 64 bits.
+
+R361. *The result of a transform of the caller was not checked.* One sample fewer gave 0.0 in place of 0.95 bits.
+
+R362. *Spikes after `duration` reached the permutation trials, the number of slots and the search for neurons that burst.* A trial read 3991 spikes where the estimate read 1007.
+
+R363. *A block shuffle with one block ran the observed call in every trial and gave p = 1.*
+
+R364. *The number of slots changed when every time of a recording moved by one time.*
+
+R365. *Numbers written as text were refused by a call and read by `create_dataset` and the direct estimators.* All of them refuse such text.
+
+R366. *The log counted spikes as unread that a moved window reads, and one sample too few before the stretch of the windows.* The count was 681 where 614 is right.
+
+R367. *No warning came for an odd first interval when the period of the clock is near 1e-8.*
+
+R368. *Three refusals named a wrong reason or no signal.* A signal with one spike stopped with "The signals share no stretch of time".
+
+R369. *`create_dataset` counted windows for rows that the caller had built.*
+
+R370. *Two texts did not fit their call.* They are the line about moving rows for a call with spike times only and the plural for a count of one.
+
+R371. *The remedy for a slow signal promised an exact number of rows under a time transform.* It says "keeps about".
+
+R372. *Two docstrings said something else than the code does.*
+
+### F-143 A result names what it measured and keeps what the call gave
+
+**Why.** A user reads a result by its labels, its columns and its settings. Two of them were wrong. `pairwise=[(0, 1), (1, 0)]` on one recording put the value of the later pair into both cells of the matrix. The summary of `conditional_transfer_entropy()` gave its terms the formulas of `transfer_entropy()`. These formulas leave out the third signal.
+
+**Rule.** `reference/USING.md` says that `estimate_matrix` "arranges these values as a matrix" and that "Every other setting stands in `settings` under its own name". `plan/part2/names.md` says "A key that reports a setting has the name of the setting", "An aggregate over the repeats ends in `_mean` or `_std`" and "One idea, one word." The fifth principle asks for a message that says what the call received and what the library needs.
+
+**Change.**
+
+1. The matrix of the pairs keeps the value of each listed order. A pair that the call lists in one order fills both cells for a symmetric quantity.
+2. The labels name W where a term reads it. `custom_quantity()` without a group C has the symbol $I(A;B)$.
+3. `settings['pairwise']` and `settings['lag']` are what the call gave. The key `pairs` is gone. The table of the pairs has no column `test_eval_rows`.
+4. `result.details[config_id]['n_rows']` is there for the pairs of a transfer entropy as well.
+5. A repeat of interaction information that measured exactly 0 counts in the mean. This quantity can have either sign, so 0 is a value like any other.
+6. A part of a difference is a "term" in every name, figure, message and page. The keys of the correction say `n_chunks` and `ceiling`: `per_n_chunks_train_mi_spread`, `per_n_chunks_train_mi_ceiling`, `per_n_chunks_train_ceiling_fraction` and `n_chunks_near_ceiling`.
+7. A refusal of a wrong value has the form of `places.wrong_value` in the verbosity, the grid, the spec of a custom quantity and `Results.load`.
+8. `create_dataset(...).signal(name)` gives the rows of a signal. The method was called `stream`.
+9. `ksg_mi` and `ksg_cmi` take `seed` last, as the Gaussian functions do. `nmi.Categorical` takes `sample_rate` third, as `nmi.Continuous` does.
+10. The random numbers of the session are after a call what they were before it (`seeds.generators_kept`).
+
+**Tests.** `tests/test_sweeps.py` gives the pairs as an array. `tests/test_settings.py` reads the recorded lag and pairs. `tests/test_equal_calls.py` compares the next random numbers with and without a call. `tests/test_rows.py` uses the new name of the method.
+
+**Pages.** `reference/USING.md`, `reference/MESSAGES.md` and `reference/THEORY.md` have the new names. Tutorial 04 and 24 kept scripts use `signal(name)`.
+
+**Numbers.** The matrix of a list with both orders of a pair and the mean of interaction information with a repeat of exactly 0 change. No other number changes.
+
+**Done when.** Each label, key and message names what the call did.
+
+**As executed.** As described.
+
+### The findings of the step F-143
+
+The library had these faults before the step.
+
+R373. *A list with both orders of a pair put one value into both cells of the matrix.* A transfer entropy at lag 1 showed 0.0002 where the table has 0.3719.
+
+R374. *The mean of interaction information left out a repeat of exactly 0.*
+
+R375. *The terms of `conditional_transfer_entropy()` had labels without W. A custom quantity had the symbol $I(X;Y)$.*
+
+R376. *`settings['pairwise']` did not exist, and `settings['lag']` was a list for one lag and missing for a lag of 0.*
+
+R377. *The number of rows was missing for the pairs of a transfer entropy, and the table of the pairs had a column that no other table has.*
+
+R378. *Some names and texts kept a replaced word.* The words are "component" for a term, "process" and "stream" for a signal, "row" for a time step, "gamma" for a number of chunks and "offset quantity" for a custom quantity.
+
+R379. *`ksg_mi` and `ksg_cmi` took `seed` before their last option.*
+
+R380. *Refusals of one kind had different forms.*
+
+R381. *A seeded call left the generators of Python, NumPy and torch seeded.* A loop that draws its data from `np.random` then repeated the same data. The pass that counts the rows for `equalize_rows` already leaves the random state as it found it.
+
+R382. *`transfer_entropy(None, pairwise=True, ...)` stopped with an empty error of Python.*
+
+R383. *The help text described an argument that two functions refuse, was cut wrongly on Python 3.13 and said that the device is detected.*
+
+R384. *Five messages did not fit their call.* They are the failed term of the reverse direction, a double count in a call of pairs, the refusal of one channel with itself under a lag, the window of one second at `history_window=0` and the reason for a missing warning on interaction information.
+
+R385. *A second warning was hidden when the names of two signals differ in a digit, such as V1 and V4.*
+
+R386. *Messages named the wrong thing.* They spoke of the configurations of a grid that the call did not have, of a network for KSG, of other trials when no trial gave a value, of a dict of Python and of a call of pairs in three ways.
+
+R387. *The remedy for repeated values led to a second warning that took it back.*
+
+### F-144 `coding_precision()` gives no precision when its network found nothing
+
+**Why.** For two independent signals the network of `coding_precision()` can learn nothing. The baseline is then 0 bits. The function reported a precision of 1000, the largest level of the call, and a value of "infx the baseline".
+
+**Rule.** `reference/USING.md` says of the level 0 "so the value at $\tau = 0$ is the reported estimate." The fourth principle says "Anything that may change how a result should be read is a Python warning". `plan/part2/names.md` renamed the setting `n_noise_draws` with the reason "A sample is one time point of a recording. These are draws of the noise."
+
+**Change.**
+
+1. A baseline of 0 gives the precision `None` and a warning of its own.
+2. The value at the level 0 is the reported estimate.
+3. The message about the first level below the threshold appears only where it is true.
+4. The column of the draws is `noise_draw_id`. The title of the figure fits values as well as spike times.
+5. `reference/USING.md` says that `n_repeats` and `estimate_std` of its table are over the draws of the noise.
+
+**Tests.** `tests/test_measurements.py` checks a network that found nothing.
+
+**Pages.** `reference/USING.md` and `reference/MESSAGES.md`.
+
+**Numbers.** The precision of a call whose baseline is 0 changes from a number to `None`. No MI changes.
+
+**Done when.** A call on independent signals gives no number for the precision.
+
+**As executed.** As described.
+
+### The findings of the step F-144
+
+The library had these faults before the step.
+
+R388. *A network that learned nothing had a coding precision, and the message said "infx the baseline".*
+
+R389. *The function said that the first level below the threshold lies before the first level with a value below 0. The two were one level.*
+
+R390. *The value at the level 0 was not the reported estimate when the network learned nothing.*
+
+R391. *The table counted the draws of the noise under two names, the figure spoke of a timing corruption for values, and the page promised diagnostics that the table does not have.*
+
+### F-145 The evaluated rows cover the whole recording and leave the training alone
+
+**Why.** An evaluation reads at most `max_eval_rows` rows. The library takes them in stretches. The stretches with the largest rounding got the extra rows, and with many short stretches these lie in one part of the recording. For 40,000 rows of which every second one trains, all 5,000 evaluated rows came from five of its tenths. The input scaling read the same evaluated rows, so `train_eval_rows` changed the training.
+
+**Rule.** The docstring of `select_eval_indices` says that the rows are "sized in proportion to the segment's length, so the evaluated rows cover every part of the recording instead of sampling from one segment only". `reference/PARAMETERS.md` says "Training uses every training sample either way." and "with statistics of the training rows". It says of an epoch without a number "The call warns at each such epoch and skips it for early stopping".
+
+**Change.**
+
+1. The shares of the stretches are added up along the recording and rounded there (`training/split.py`).
+2. The input scaling takes its statistics from every training row. It reads the rows in parts, so a call needs as much memory as before the step (2.26 GB for 100,000 rows of 20 channels and 40 samples).
+3. An epoch whose held-out value is no number does not stop the call.
+4. `custom_smoothing_fn` is checked on one, two and three values before any work.
+5. `too_fast_fall_epochs=N` looks N epochs past the top.
+6. One function gives the advice on the number of evaluated rows to the trainer, to `dimensionality()` and to the correction. It advises a larger `max_eval_rows` only where the split has more held-out rows.
+7. KSG and the Gaussian estimator report 0 held-out rows.
+8. The keys of the rotation of the tracked embeddings start with `embedding_history_rotation_`.
+
+**Tests.** `tests/test_split.py` compares the share of the evaluated rows with the share of all rows at the end of each stretch. `tests/test_training.py` checks the scaling, an epoch without a number and the smoothing function.
+
+**Pages.** `reference/PARAMETERS.md`, `reference/USING.md`, `reference/MESSAGES.md` and `reference/THEORY.md`.
+
+**Numbers.** An estimate changes when an evaluation reads a part of the rows. The table has the estimates in bits for the seeds 0, 1 and 2.
+
+| Call | Before | After |
+|---|---|---|
+| 8000 rows, the default settings | 0.4152, 0.4418, 0.4264 | 0.4156, 0.4409, 0.4248 |
+| 8000 rows, `train_eval_rows=200` | 0.4082, 0.4715, 0.4702 | 0.3937, 0.4812, 0.4716 |
+| every second row for training, `max_eval_rows=1000` | 0.5899, 0.6035, 0.5682 | 0.4370, 0.4407, 0.4372 |
+| conditional MI, 8000 rows | 0.0213, 0.1434, 0.2002 | 0.0216, 0.1490, 0.2115 |
+| the correction, 8000 rows | 0.5355, 0.4981, 0.4317 | 0.5354, 0.4989, 0.4329 |
+
+A call that evaluates every row keeps its number.
+
+**Done when.** The evaluated rows have the share of each stretch, and the held-out curve is the same for every `train_eval_rows`.
+
+**As executed.** As described. One agent wrote the code and the session reviewed it. In 12,000 random curves with an epoch without a number, 223 had stopped the call before the step and none after it.
+
+### The findings of the step F-145
+
+The library had these faults before the step.
+
+R392. *The evaluated rows came from a small part of the recording when the stretches are short.*
+
+R393. *`train_eval_rows` and `max_eval_rows` changed the training.*
+
+R394. *One early epoch without a number stopped the call with a `KeyError`.*
+
+R395. *A smoothing function that needs several values passed the check and failed after the first epoch.*
+
+R396. *`too_fast_fall_epochs` looked one epoch less than the page says.*
+
+R397. *One evaluated training row gives an estimate of 0 without a message.* The call warns.
+
+R398. *Four messages advised a setting that changes nothing.*
+
+R399. *KSG and the Gaussian estimator reported every row as held out.*
+
+R400. *Three keys of a rotation had two spellings, and a fourth was read by nobody.*
+
+R401. *Two pages, a line of the log and a docstring said something else than the code does.*
+
+### F-146 Networks of torchvision, of the caller and of spike times train as the pages say
+
+**Why.** Four kinds of networks did not read their input as the pages say. The empty slots of a third signal were read with the padding value of X. The networks of the Swin family of torchvision passed 7 numbers of each image to their last layers in place of 768. An LRU started with a parameter of minus infinity in 99 of 4000 starts. A custom encoder whose last layer is not linear stopped the default critic with an error of Python.
+
+**Rule.** `reference/PARAMETERS.md` describes `padding_value` as the "Value of an empty spike-time slot" of its record, "Read only without `bin_size`". `reference/USING.md` says "A global average pool turns the features of the network into one vector". The docstring of `start_at_zero` says "a critic without a way keeps its start". The first decision of `CLAUDE.md` says "The message of a refusal gives the reason."
+
+**Change.**
+
+1. Each signal has its own padding value, also where X and W are one input. A record with `bin_size` has none.
+2. The scale of spike times leaves out every empty slot, for each padding value.
+3. The pool of a torchvision network is over the two axes of the image.
+4. The LRU starts with finite parameters.
+5. A custom encoder can have any last layer. The critic then keeps its start.
+6. One check for a custom encoder and one for a custom critic say what the class returned and what the call needs.
+7. `extract_embeddings` builds a saved network without downloading its pretrained weights, reads flat rows of windows and takes the pair of X and W in the order that the page gives.
+8. Every setting that a call does not read is named in the warning and refused in a grid. The new cases are `hidden_dim` with `n_layers=0`, `use_zero_start` with a shared encoder, `embedding_whitening_method` with `critic='concat'`, the two settings of a fast fall beside `custom_smoothing_fn`, `reconstruction_weight` and `augmentation_params` when each side has its own, `min_shift_fraction` with a block shuffle and `warn_chunk_rows_below` without a network.
+
+**Tests.** `tests/test_models.py` checks the padding of each part, a Swin network, the last layer of a custom encoder and the two refusals. `tests/test_settings.py` has the new unread settings.
+
+**Pages.** `reference/PARAMETERS.md`, `reference/USING.md` and `reference/MESSAGES.md`.
+
+**Numbers.** The estimate of `conditional_mi()` with DeepSets on spike times was 0.5673 bits when the padding values of X, Y and W were 0. It was 0.8668 with -1 for W alone and 0.3435 with -1 for X and Y. It is 0.567 in every case after the step. DeepSets on counts gave 0.2950, 0.3848 and 0.1263 bits for three padding values that the call did not read, and gives 0.2950 for all of them. In 228 other calls of networks no number differs.
+
+**Done when.** Each case gives the number or the message that the page describes.
+
+**As executed.** As described. One agent wrote the code and the session reviewed it. No pretrained weights were downloaded. A script replaced the download by random weights of the same form.
+
+### The findings of the step F-146
+
+The library had these faults before the step.
+
+R402. *Conditional MI and interaction information read the empty slots of W with the padding value of X.* DeepSets on counts read the padding value of a record that has no slots.
+
+R403. *A padding value such as -0.1 counted as a spike time in the scale.* The rows have 32 bits and the padding value has 64.
+
+R404. *The Swin networks passed 7 numbers of each image to their last layers.*
+
+R405. *A shared CNN with two window lengths stopped with an error of torch.* The message names `Model(pooling_method='mean')`.
+
+R406. *A custom encoder whose last layer is not linear stopped the call.*
+
+R407. *An LRU could start with an infinite parameter. Its training then failed under weight decay.*
+
+R408. *`vit_h_14` stopped with its pretrained weights, and `extract_embeddings` downloaded weights that the file has.*
+
+R409. *The messages about a list in `hidden_dim` named Y alone.* `n_layers=0` stays refused for a network of torchvision, as `reference/PARAMETERS.md` says.
+
+R410. *A custom critic with an encoder for each side was said to give no embeddings.*
+
+R411. *Five sentences on the networks did not say what the code does.* `use_bias=False` with a sigmoid gives a warning that zeros do not embed to zero.
+
+R412. *Errors and warnings of torch and of Python reached the user.*
+
+R413. *The call said that `use_bias` has no effect beside a custom encoder. It changes the scaling of the input there.*
+
+R414. *In eleven cases a setting that the call does not read had no warning.*
+
+### F-147 The figures, `best` and `compare()` show the values of the table
+
+**Why.** Two figures and one table showed something else than the result. `compare()` over a swept setting whose values are names drew points under the name of another value. `best` took the error of a pair from the held-out rows of all pairs. The third is the band of the correction over a grid. Its label said "±1 Std Dev", although it is the half-width of a confidence interval.
+
+**Rule.** `reference/USING.md` says that "Values that are no numbers, such as names, lists of widths and `True` and `False`, stand at equal distances under their text". The docstring of `best` says "The standard error is that of the best value on its held-out rows". The third principle says that a setting that a path does not read is named.
+
+**Change.**
+
+1. `plot.curve_axes` forms one axis from the values of every curve.
+2. `best` reads the held-out rows of the configuration and of its pair, lag or window.
+3. The label of a band says what the band is. The bars of a rigorous result have the half-widths as well.
+4. The figures and the animation say "Held-out MI" and "Training MI", name the quantity of the call and write a missing value as "(none)".
+5. `plot()`, `compare()` and `animate()` give one reason when there is nothing to draw. They suggest a name for a misspelt argument in the same way.
+6. `animate()` warns about settings of the embeddings that it does not read. It draws a configuration that has no spectrum.
+7. `plot_embeddings(embedding_labels=...)` has the name that `animate()` uses. It was `color`.
+8. Every plot function takes `figsize`, and a call that stops leaves no empty figure open.
+9. `compare()` draws the correction of a difference quantity. The figure of `coding_precision()` says why it is empty after a failed training.
+
+**Tests.** `tests/test_visualize.py` and `tests/test_results.py` check the shared axis and a file that is no result.
+
+**Pages.** `reference/USING.md`, `reference/MESSAGES.md` and `reference/ANATOMY.md`.
+
+**Numbers.** `best` lists other rows where the pairs have different numbers of held-out rows. No estimate changes.
+
+**Done when.** Each figure and `best` agree with the table.
+
+**As executed.** As described. One agent wrote the code and the session reviewed it. It compared the texts of the summaries, tables and figures of about 45 results before and after the step.
+
+### The findings of the step F-147
+
+The library had these faults before the step.
+
+R415. *`compare()` over a setting whose values are names or `None` drew points at the wrong name.*
+
+R416. *`best` took the standard error from the mean number of held-out rows of all pairs.*
+
+R417. *The band of the correction was called a standard deviation, and the bars had none.*
+
+R418. *The legend of `plot_embeddings(cmap=...)` had other colours than the points.*
+
+R419. *`animate()` stopped when only another configuration of the grid had recorded the spectrum.*
+
+R420. *Four arguments of the figures were not read and gave no warning.*
+
+R421. *The figures refused, named and closed things in different ways.* `animate()` for an embedding of one dimension says that `panels=['mi']` runs.
+
+R422. *Two docstrings and `Results.load` promised something else than they did.* A table in a file of comma-separated values gave the error "No module named 'onfig_id,...'".
+
+R423. *The figures and the summary used other words than the pages.* Examples are "Test MI" for the held-out MI, "Number of Subsets" for the number of chunks and "MI" for a transfer entropy.
+
+### F-148 The generators return the information of the data that they draw
+
+**Why.** The exact value of a generator has to fit its data. `LatentGaussian` kept the arrays of the caller, so a later change of them changed the exact value and not the data. An information given as a number of 32 bits gave data of another information from about 12 bits for each channel.
+
+**Rule.** `reference/USING.md` says "`exact` is the known answer in bits." The first decision of `CLAUDE.md` says "The library refuses only what it cannot do." `reference/INTERNALS.md` gives a function of an estimator the form `(x, y, **options, seed)`.
+
+**Change.**
+
+1. The model copies its matrices and its noise.
+2. An information is read as a number of Python.
+3. `phi` between -1 and 1 is accepted. A latent with a negative `phi` is stationary.
+4. The refusals have the one form of the library.
+5. The docstrings say how many windows a call builds, that a silent window counts in the exact value and that `high` of `count_range` is excluded.
+6. Every generator takes the size first, then `n_channels`, and `seed` last. Three generators had `n_channels` later, and two functions had `seed` before their last argument.
+
+**Tests.** `tests/test_generators.py` checks the copy of the matrices, 32 bits and a negative `phi`.
+
+**Pages.** `reference/USING.md`.
+
+**Numbers.** The data of a call with an information in 32 bits change by about 1e-7, and by up to 0.043 where two channels share one information. A call by position with `n_channels` as its second or third argument means something else after the step. The data of every other call are the same to the last bit.
+
+**Done when.** The exact value fits the data for each of these arguments.
+
+**As executed.** As described. An agent wrote the code, apart from the order of the arguments, and compared 552 calls. The session changed the order afterwards. The calls by keyword return the same data.
+
+### The findings of the step F-148
+
+The library had these faults before the step.
+
+R424. *A change of an array that the caller had passed to `LatentGaussian` changed its exact value and not its data.*
+
+R425. *An information in 32 bits gave data of another information.* At 13 bits the Gaussian estimator returned 19.4.
+
+R426. *`LatentGaussian.shared` refused a negative `phi`. The general model takes it.*
+
+R427. *Five docstrings were wrong or silent on a point.* The quick check of `generate_spike_pair` failed for every correct call.
+
+R428. *The docstrings called the exact value in two ways.*
+
+R429. *The generators had `n_channels` and `seed` at different places of their arguments.*
+
+### F-149 The device, the memory and two thresholds follow the call
+
+**Why.** A grid whose first configuration uses KSG trained every later network on the CPU without timing the GPU, although the page promises the timing. A warning about the memory of an accelerator came when the data were on the CPU. Two warnings had their threshold as a number in the code.
+
+**Rule.** `reference/USING.md` says "NeuralMI times a few training steps of the first network on the CPU". It says "Setting `OMP_NUM_THREADS` before the call keeps your own count." The owner said of a threshold "as usual with anything in the library where we have defaults and never hard coding things".
+
+**Change.**
+
+1. The device comes from the first configuration that trains a network. The timing run keeps its warnings to itself.
+2. The memory warning comes only for networks whose data are on an accelerator.
+3. `nmi.Training(warn_sequential_networks_above=20)` and `nmi.Continuous(warn_clock_deviation_above=0.1)` are settings.
+4. `OMP_NUM_THREADS` can be a list of numbers or empty. The check of the `__main__` guard reads a script in any encoding.
+
+**Tests.** The table of the settings in `tests/test_settings.py` covers the two new settings.
+
+**Pages.** `reference/PARAMETERS.md` and `reference/MESSAGES.md`.
+
+**Numbers.** No estimate changes on the CPU. A grid that begins with KSG can choose the GPU.
+
+**Done when.** The device, the warning and the count of threads fit the call.
+
+**As executed.** As described. The script `devices_and_memory.py` of the session ran 22 networks on the GPU of the Mac. The warning came at the default of 20 and did not come at 30 or with the data on the CPU.
+
+### The findings of the step F-149
+
+The library had these faults before the step.
+
+R430. *A grid that begins with KSG or the Gaussian estimator trained its networks on the CPU without a line in the log.*
+
+R431. *The memory warning came for data on the CPU, and the warnings of the timing run counted twice.*
+
+R432. *The thresholds of two warnings were numbers in the code.*
+
+R433. *A list in `OMP_NUM_THREADS` stopped KSG, and a script in another encoding passed the check of the guard.*
+
+### F-150 Each network of a call has its own file
+
+**Why.** `nmi.dimensionality(x, y, embedding_dims=[1, 2], sweep_grid={...}, output=nmi.Output(save_best_model_path=...))` trained twelve networks and kept six files. The names of the files lacked the value of the grid, so the networks of the second value replaced those of the first. Two classes of one name in a grid shared a file as well.
+
+**Rule.** `reference/USING.md` says "A call that trains several networks saves each one". The docstring of `models/io.py` says that "each network's file name carries the labels that identify it".
+
+**Change.**
+
+1. `analysis/grid.network_labels` gives the labels of a configuration to every analysis.
+2. Two values with the same text get a number at the end of the second name.
+3. The line of the log about the saved networks counts the files of the call and follows `verbose`.
+
+**Tests.** `tests/test_results.py` counts the files of a grid with repeats, of two classes with one name and of a grid of `dimensionality()`.
+
+**Pages.** `reference/USING.md` says how such files are named.
+
+**Numbers.** No estimate changes.
+
+**Done when.** The number of files is the number of networks for each analysis.
+
+**As executed.** As described. The session counted the files of 14 kinds of calls.
+
+### The findings of the step F-150
+
+The library had these faults before the step.
+
+R434. *A grid of `dimensionality()` kept the networks of its last value only.* The session found this while it repaired the next finding.
+
+R435. *Two classes with one name in a grid were saved to one file, and both rows of the table named it.*
+
+R436. *The log counted the files of other calls and ignored `verbose`.*
+
+### F-151 The page about the internals has a place for each concept and the pages say what the code does
+
+**Why.** `reference/INTERNALS.md` has a table of the places of the concepts. It lacked many of them and named one table as the place of every default. A reader could not find the place of a list of values, of the checks of a custom split or of the labels of a network.
+
+**Rule.** `plan/part2/README.md` says "The pages follow the code in the same commit." Each sentence of a page is a promise of the library.
+
+**Change.**
+
+1. The table of homes has 43 rows. It names a place for each concept that the first round looked for.
+2. The part on the defaults names every table of defaults.
+3. The path of a call names `_estimate` for a call with one preparation.
+4. `reference/ANATOMY.md` compares its loop with a call that has the same network, with `n_layers=1` and `activation='relu'`.
+5. `reference/PARAMETERS.md` describes the schedules `cosine_warmup` and `step`. `reference/USING.md` says which rectangle `random_erase` takes.
+
+**Tests.** `tests/test_docs_drift.py`.
+
+**Pages.** The pages of `reference/`.
+
+**Numbers.** None.
+
+**Done when.** The sentences below agree with a run of the code.
+
+**As executed.** As described. The library call of `reference/ANATOMY.md` gives 3.87 bits in place of the 4.00 of the data.
+
+### The findings of the step F-151
+
+The library had these faults before the step.
+
+R437. *Some sentences about the inside of the library were wrong or left out a case.*
+
+R438. *The numbers of two schedules and of one augmentation were on no page.*
+
+R439. *Three sentences about `dimensionality()` and KSG were wrong, and `channel_split_method='random'` beside `first_side_channels` gave no warning.*
+
+R440. *The page told the user to set `drop_empty_windows=False` where it has no effect, and a message showed a form that the library does not take.*
+
+R441. *A comment and a docstring named the wrong check.*
+
+### F-152 The rows of a lag, of three signals and of a pause near the end follow the page
+
+**Why.** Three kinds of calls did not read the rows that the page gives them. A transfer entropy with a negative `lag` and a `stride` above 1 had rows in other places than the call without a lag. A call of three signals took its first window from the third signal when the first one has no clock. A pause among the last samples of a recording took windows away or left them out of the count.
+
+**Rule.** `reference/USING.md` says of a `lag` in `mi`, `conditional_mi` and the two transfer entropies "A lag keeps the windows of lag 0 and leaves out the windows that it pushes off the recording of a signal." It says of the grid "the grid starts on a sample of the first such signal in the order of the call". It says of a pause "A window is dropped when one of its slots lies in a hole, before the first sample or after the last one", and of the counts "These counts describe the windows of the recording".
+
+**Change.**
+
+1. The rows of a quantity over time start where they start at lag 0. A lag leaves out the ones that it moves off a signal.
+2. `conditional_mi()` and `interaction_information()` read their signals in the order of the call: x, y and the third one.
+3. The windows of a stretch behind a pause near the end of a recording are counted, and an interpolation keeps the windows whose slots all have a value.
+4. Three sentences on the cut by sample number say when it applies.
+
+**Tests.** `tests/test_rows.py` has a test of each of the three rules. One of them compares the rows of an estimate with the rows of `create_dataset`.
+
+**Pages.** `reference/USING.md` and `reference/INTERNALS.md`.
+
+**Numbers.** With `stride=4` and `lag=-1` a transfer entropy with the exact value 0.0009 bits gave 1.1660 bits before the step and gives 0.0009 after it. With `stride=1` it has one row less, 23,997 in place of 23,998. The rows of a call at lag 0 or at a positive lag did not change. Of 156 random calls of three signals 18 had other rows than `create_dataset` before the step and none after it. A pause of 4 s that ends 4.9 s before the end of a recording leaves 1039 windows with `interpolation_method='linear'` in place of 999. A recording that ends 0.98 s after a pause of 600 s reports 699 built and 100 kept windows in place of 99 of 99.
+
+**Done when.** The random calls of the testers give the rows that their own readers expect.
+
+**As executed.** As described. The two sentences of the page on the pause and the text of the step F-130 agree, so no rule was changed. The testers' scripts ran again on the code after the step: 4,077 cases of rows and 5,081 comparisons of values. The differences that remain have the reasons that this part names.
+
+### The findings of the step F-152
+
+The library had these faults before the step.
+
+R442. *A negative lag moved the grid of the rows of a transfer entropy.*
+
+R443. *A third signal with a clock came before the second one.*
+
+R444. *A pause among the last samples of a recording took windows away or was left out of the count.*
+
+R445. *Two sentences described the cut by sample number for one sample rate only.*
+
+### F-153 A result says what both directions and each repeat gave
+
+**Why.** A result left out four things that the pages promise or that its other direction has. The summary of a transfer entropy in both directions had no reliability of the reverse fit. A repeat of a quantity of several terms did not say how many windows it kept. The levels of `coding_precision()` had no measured value at the level 0. A mean over repeats that all found nothing had a spread of 0.
+
+**Rule.** `reference/USING.md` says of the summary "for a rigorous fit it prints the reliability together with the checks behind it". It says of the windows "Every result reports the share of the windows that the call kept". It says of the measured value "The key with `_raw` then keeps the measured value", and of `estimate_std` "For a single network, `estimate_mean` and `estimate_std` use the repeats that produced a value".
+
+**Change.**
+
+1. The summary prints the error amplification, the half-width, the spread and the reliability of the reverse direction. `dataframe` has `n_reliable_repeats_reverse`, `estimate_reverse_raw_mean` and `estimate_reverse_std`.
+2. The rungs of a rigorous call have the window counts of the recording, and each repeat of a quantity of several terms has its own.
+3. A rigorous result with several rows prints how many of its fits are reliable.
+4. `row_step` and `row_span` of a quantity over time count time steps, as the page says of its settings.
+5. The baseline of `coding_precision()` keeps its measured value in `estimate_raw`.
+6. `estimate_std` is empty when no repeat of a network produced a value.
+
+**Tests.** `tests/test_results.py` checks two summaries, the counts of the windows and the spread. `tests/test_measurements.py` checks the measured value at the level 0.
+
+**Pages.** `reference/USING.md`, `reference/PARAMETERS.md`, `reference/THEORY.md` and the docstrings of `Results`.
+
+**Numbers.** The rungs of a rigorous call reported a share of 1.0 and no counts before the step. After it they report 0.118, 993 and 117 for the same recording. `estimate_raw` at the level 0 was 0 and is -0.000622, the value that `mi()` reports for the same network. No estimate changed.
+
+**Done when.** The summary and the tables of the examples of the testers have every line that the page names.
+
+**As executed.** As described.
+
+### The findings of the step F-153
+
+The library had these faults before the step.
+
+R446. *The reliability of the reverse direction was missing in the summary and in `dataframe`.*
+
+R447. *The rungs of a rigorous call and the repeats of a quantity of several terms had no window counts.*
+
+R448. *The message of `get()` described a repeat in other words than the page.*
+
+R449. *A rigorous result with several rows did not say which of its fits are reliable.*
+
+R450. *`row_step` and `row_span` were given in another unit than the settings of the same call.*
+
+R451. *Repeats that all found nothing had a spread of 0.*
+
+R452. *The reverse direction had no measured mean and no spread.*
+
+R453. *`estimate_raw` was 0 at the level 0 of `coding_precision()`.* The step F-144 had caused this.
+
+### F-154 A figure shows each row of its table and names its rows, its values and its line of code
+
+**Why.** Six cases of the figures did not show the table behind them. Two rows with one label became one bar. A setting with one value beside a swept one turned a curve into a heatmap. Long labels were cut at the edge. A known value on an axis of names stood at a wrong place. A warning of `animate()` named a line of Python and not the line of the caller.
+
+**Rule.** `reference/USING.md` says "`kind='bar'` draws every row" and "MI as one bar for each row". The docstring of `plot_sweep_curve` says of `true_value` "A known value of the swept setting, drawn as a vertical dashed line".
+
+**Change.**
+
+1. Each row of a bar plot has a position of its own.
+2. Only the settings with several values choose between a curve, a heatmap and bars.
+3. Every figure that the library makes is laid out so that its labels lie inside it.
+4. A known or an estimated value stands at the place of its value on an axis of names. A value that the axis does not have gives a warning and no line.
+5. `compare()` says which curve a keyword would overlay.
+6. The refusal of a keyword of a figure does not claim that no other part of the library has the name.
+7. A warning of a figure names the line of the caller.
+
+**Tests.** `tests/test_visualize.py` has the fixed lag and the known value. `tests/test_messages.py` checks the line of a warning for a figure as well.
+
+**Pages.** `reference/USING.md` and `reference/MESSAGES.md`.
+
+**Numbers.** The labels of the bars of one example reached 143 pixels beyond the figure and lie 15 pixels inside it after the step. No table changed.
+
+**Done when.** The session looked at the figures of the examples. Their drawn values equal the tables.
+
+**As executed.** As described.
+
+### The findings of the step F-154
+
+The library had these faults before the step.
+
+R454. *The labels of a bar plot and of a matrix were cut at the edge of the figure.*
+
+R455. *A fixed lag turned the curve of a sweep into a heatmap.*
+
+R456. *Two rows with one label were drawn over each other.*
+
+R457. *The message about a keyword that a figure does not read claimed that no other part has it.*
+
+R458. *`compare()` did not name the results whose keyword it refused.*
+
+R459. *Warnings of `animate()` and of the plots named a file of Python.* The step F-147 had caused this.
+
+R460. *A known value was drawn at its number on an axis of names.*
+
+### F-155 A message names the signal, the argument and the unit that the caller knows
+
+**Why.** Some messages were wrong in one detail or could not be understood by a first user. Some named `x` where the caller wrote `source`. Some gave a time of a recording in Unix seconds as 1.7e+09, so two different times read alike. Two messages with a long common beginning counted as one, so the second one was never shown.
+
+**Rule.** The fifth decision of `CLAUDE.md` says "A message or a warning is written for a person who uses the library for the first time." `reference/USING.md` says "A warning gives the number of samples whenever a window, a step or a lag is not a whole number of samples." and "Later warnings whose first sentence differs only in its numbers are counted, and so are exact repeats." The third principle says "A setting that is accepted is read."
+
+**Change.**
+
+1. A window, a step or a lag that is no whole number of samples always warns, also when it is a part of one sample. The message says how a signal without a clock is counted.
+2. `transfer_entropy(x=...)` names `source`, and `conditional_mi(w=...)` names `given`. The other functions do the same for their arguments.
+3. KSG names the signals of the call in its warning about equal values.
+4. A signal of one value and a neuron without a spike give a warning.
+5. Two interpolations that keep the windows together are named together.
+6. A time has as many digits as the step of the windows needs (`grid.time_text`).
+7. Two messages count as one kind when their whole first sentences agree.
+8. `Training(warn_sequential_networks_above=...)` is named as unread when the data lie on the CPU.
+9. The checks of `custom_smoothing_fn`, of `hidden_dim=[]` with a network of torchvision and of two generators say what is true for the call.
+10. The warning about a negative MI of `coding_precision()` lists the levels and gives the depth with one decimal.
+
+**Tests.** `tests/test_quantities.py`, `tests/test_estimators.py`, `tests/test_preprocessing.py`, `tests/test_rows.py` and `tests/test_training.py` have one case each.
+
+**Pages.** `reference/MESSAGES.md`, `reference/USING.md` and `reference/PARAMETERS.md`.
+
+**Numbers.** No number changed.
+
+**Done when.** The examples of the testers print the new texts.
+
+**As executed.** As described. The step F-164 changed the text of the warning about a negative MI once more.
+
+### The findings of the step F-155
+
+The library had these faults before the step.
+
+R461. *A window shorter than one sample gave no warning, and a signal without a clock was not explained.*
+
+R462. *A call with a name of another function was refused without the right name.*
+
+R463. *A signal that never changes gave no warning.*
+
+R464. *KSG named `x` and `y` for signals with other names.*
+
+R465. *A message on two interpolations named a setting that brings back no window.*
+
+R466. *Three messages gave a count, an epoch or a unit in a form that a first user misreads.*
+
+R467. *The check of a smoothing function reported an error of Python in place of what the function returned.* The step F-145 had caused this.
+
+R468. *The log named a setting that a network of torchvision refuses.*
+
+R469. *Two generators named `LatentGaussian.shared` in their refusals.*
+
+R470. *The refusal of a critic without embeddings named one of the two ways to give them.*
+
+R471. *A message with a long beginning hid another one.*
+
+R472. *Times in Unix seconds read alike in six messages.*
+
+R473. *A threshold that the call does not read gave no warning.*
+
+R474. *The page did not name the repeat and the pair at the beginning of a message of a fit.*
+
+R475. *The warning about a negative MI said "onward" where a later level is positive.*
+
+### F-156 Images, labels beside them, classes of the caller and saved networks work as the pages say
+
+**Why.** Users who followed the pages met calls that stopped or gave wrong values. Labels beside images were refused. A saved network with a class of a script could not be loaded in another one. A custom critic with two encoders trained to its end and then stopped. `extract_embeddings()` gave wrong embeddings without a message for a network that a transform of `Preprocessing` had preceded.
+
+**Rule.** `reference/USING.md` says of `extract_embeddings` "embeds new rows with a saved network". Its example of a critic is a subclass of `BaseCritic`. The fourth principle says "Anything that may change how a result should be read is a Python warning, whatever the level of the logger."
+
+**Change.**
+
+1. A record of labels can stand beside images. Each label then belongs to one image.
+2. A saved network keeps the name of a class of the caller. `extract_embeddings(..., model=nmi.Model(custom_encoder=...))` gives the class where Python cannot import it.
+3. A custom critic whose encoders do not read the rows as they are counts as one without embeddings. The library finds this out on two rows before the training.
+4. A custom augmentation that changes the form of its rows stops with the two forms.
+5. A saved network keeps the transforms of its signals, and `extract_embeddings()` warns about them and names the remedy.
+6. `build_critic` takes the class of the encoder from the settings alone.
+
+**Tests.** `tests/test_signals.py`, `tests/test_models.py` and `tests/test_results.py` have a test of each case. The test of the transform checks that the remedy of the warning gives the embeddings of the call.
+
+**Pages.** `reference/USING.md`, `reference/PARAMETERS.md` and `reference/MESSAGES.md`.
+
+**Numbers.** With each of the five transforms the embeddings differed by up to 4.9 from those of the call. With the remedy they differ by 0.
+
+**Done when.** The examples of the testers run.
+
+**As executed.** As described.
+
+### The findings of the step F-156
+
+The library had these faults before the step.
+
+R476. *A saved network with a class of a script could not be loaded elsewhere.*
+
+R477. *Labels beside images were refused.*
+
+R478. *An augmentation that returned another form gave an error of torch and did not name the side.*
+
+R479. *Four sentences on images and augmentations were incomplete.*
+
+R480. *A subclass of `BaseCritic` with two encoders stopped after its training.* The step F-146 had caused this.
+
+R481. *An argument of `build_critic` had no effect.*
+
+R482. *`extract_embeddings()` said nothing about a transform behind the network.*
+
+R483. *The docstring on the rotation of new embeddings left out the mean.*
+
+### F-157 The names and the paths of the files of a call have one home
+
+**Why.** A call wrote its files by two rules. A network got a new name when its path was a folder, and a result did not get the extension that its loader needs. A grid over the rows of a split made a file name that is longer than the system allows, so the call stopped after its first training. The log named files that do not exist when a grid gives several paths.
+
+**Rule.** The first principle of `plan/part2/README.md` is that each concept is defined in one place. `reference/USING.md` says "The log of a call that saves several networks says so before the training."
+
+**Change.**
+
+1. `places.file_to_write` forms the path of every file that a call writes.
+2. A list whose text is longer than 40 characters stands in a file name as the number of its values, as in `300-values`.
+3. The log names the paths of the grid when they are the names of the files, and the names with labels otherwise.
+4. A path that a grid gives twice gets a number at its second place.
+
+**Tests.** `tests/test_results.py` saves a result twice and saves the networks of a grid over long lists.
+
+**Pages.** `reference/USING.md` and `reference/INTERNALS.md`.
+
+**Numbers.** No estimate changed.
+
+**Done when.** The number of the files equals the number of the trained networks in the examples.
+
+**As executed.** As described.
+
+### The findings of the step F-157
+
+The library had these faults before the step.
+
+R484. *`save()` and `Output(save_best_model_path=...)` read a path by two rules.*
+
+R485. *Saving the networks of a grid over split indices stopped after the first training.*
+
+R486. *The log named files that do not exist.* The step F-150 had caused this.
+
+### F-158 A call with workers stops when no worker can import a class of the caller
+
+**Why.** `n_workers` above 1 with a class or a function that a notebook defines made the call hang. Each worker failed to find the name, ended and was replaced by a new one. A class inside a function stopped the same call with an error of Python that named no setting.
+
+**Rule.** The second principle of `plan/part2/README.md` is "The library refuses a call only when it cannot give it a meaningful answer, and the message gives the reason." The step F-34 applied it to a script without the guard.
+
+**Change.**
+
+1. `parallel.refuse_what_no_worker_can_import` asks one worker for every class and every function of the caller in the tasks, before the first task runs. The call stops when the worker does not find one. The message names it, its setting and the two remedies.
+
+**Tests.** `tests/test_messages.py` runs the call in an interactive session of Python.
+
+**Pages.** `reference/USING.md` says which classes a worker finds.
+
+**Numbers.** A call without a class of the caller does the same as before. A call that hung stops after about 3 s.
+
+**Done when.** The call returns or stops for a class of a module, of a script, of its guarded block, of a function and of an interactive session.
+
+**As executed.** As described. No Jupyter kernel was started. The interactive session has a main module without a file, as a kernel has.
+
+### The finding of the step F-158
+
+The library had this fault before the step.
+
+R487. *A call with workers never returned when a notebook defined the encoder or the smoothing function.*
+
+### F-159 A rounding of the computer decides no p-value and no bin
+
+**Why.** Two results depended on the last digits of a number. A trial of a permutation test that equals the observed value counted as smaller when its sums were added in another order. A spike time in whole milliseconds that lies on the edge of a bin of `coding_precision()` went to the bin below, because the rows have 32 bits.
+
+**Rule.** `reference/THEORY.md` counts the trials with a value at or above the observed one. `reference/USING.md` says "The `'rounding'` method moves every value to the centre of its bin of width". `reference/PARAMETERS.md` gives the rule for an edge, "A spike on the edge between two bins counts in the bin that starts there." `reference/USING.md` also says "Neither method creates a spike in an unused slot or moves a spike onto the empty value."
+
+**Change.**
+
+1. A trial counts when it lies at or above the observed value or equals it up to the share `ROUNDING`. The library compares two numbers with this share everywhere (`grid.same_number`).
+2. The bins of `coding_precision()` allow the distance to an edge that the bins of spike counts allow.
+3. A spike whose bin has its centre at the value of an empty slot is stored next to it.
+4. The call warns when a transform of `Preprocessing` changed the units of its levels.
+
+**Tests.** `tests/test_permutation.py` has two signals whose events never meet. `tests/test_measurements.py` has times in whole milliseconds and an empty value at the centre of a bin.
+
+**Pages.** `reference/USING.md`, `reference/THEORY.md`, `reference/PARAMETERS.md` and `reference/MESSAGES.md`.
+
+**Numbers.** The p-value of 60 pairs of rare events with the Gaussian estimator was too small in 33 pairs before the step, by up to 0.70, and equals the exact one in all of them after it. A recording in whole milliseconds gave a coding precision of 0.002 s in seconds and of 8 ms in milliseconds. It gives 8 ms in both units after the step. Of 200,000 values that are spread evenly none changed its bin.
+
+**Done when.** The two examples of the testers give the exact values.
+
+**As executed.** As described. The records of 1,832 calls contain no difference that this step caused.
+
+### The findings of the step F-159
+
+The library had these faults before the step.
+
+R488. *Rounding broke ties between the null and the observed value.*
+
+R489. *A value on the edge of a bin went to the bin below.*
+
+R490. *The rounding could move a spike onto the value of an empty slot.*
+
+R491. *Nothing said that a transform changes the units of the levels.*
+
+### F-160 The pages say what a fit, a block shuffle and a default give
+
+**Why.** Some sentences of the pages claimed more or less than the code does. Two of them concern numbers that a user would trust. The interval of the rigorous correction describes the fitted line and not the scatter of the estimate. A block shuffle removes the slow structure of X across its blocks.
+
+**Rule.** The fourth rule of `CLAUDE.md` for a text is "Exact claims."
+
+**Change.**
+
+1. `reference/THEORY.md` says how often the interval contained the exact value in a test, and why.
+2. It says what a block shuffle keeps and removes and gives the numbers of a test.
+3. `reference/USING.md` says that `result.best` averages over the repeats that produced a value.
+4. `reference/PARAMETERS.md` says that the best restart stops the grid of `dimensionality()`.
+5. The other sentences name the Gaussian estimator beside KSG and the three values of each number of chunks.
+
+**Tests.** None. The pages change.
+
+**Pages.** `reference/THEORY.md`, `reference/USING.md` and `reference/PARAMETERS.md`.
+
+**Numbers.** The session measured the interval on 720 recordings with an exact value. The 68% interval contained it in 41, 53 and 41 of 100 recordings of three cases. The prediction interval did so in 68, 73 and 70 of them.
+
+**Done when.** Each sentence was compared with a run.
+
+**As executed.** As described. The formula of the interval did not change, because another one changes a number that the library returns. The owner decides about it.
+
+### The findings of the step F-160
+
+The library had these faults before the step.
+
+R492. *The interval of the rigorous correction contains the exact value less often than its level says.*
+
+R493. *The page said that `result.best` averages over all repeats.*
+
+R494. *The page said that a block shuffle removes the alignment only.*
+
+R495. *The page said that the curve stops the grid of `dimensionality()`.*
+
+R496. *Three sentences left out a case.*
+
+### F-161 Three results of a network come with their reason
+
+**Why.** Two warnings and two pages called every held-out value a lower bound on the information. A value of SMILE can lie above the information. A concat critic without a hidden layer gives 0 for any data, but the call said that more data may help. A training of two epochs that still rose had no message.
+
+**Rule.** The fourth rule of `CLAUDE.md` for a text is "Exact claims." The fourth principle says "Anything that may change how a result should be read is a Python warning, whatever the level of the logger." `reference/PARAMETERS.md` says of `still_rising_epochs` "When training runs to `max_epochs`, the curve is diagnosed `'still_rising'` if it rose by more than `still_rising_noise` noise units over its last `still_rising_epochs` epochs."
+
+**Change.**
+
+1. The record of an estimator says whether its value on new rows is a lower bound (`EstimatorSpec.is_lower_bound`). The warning about a held-out value that falls short of the estimate reads it.
+2. The pages say that a value of SMILE can lie above the information. They give the numbers of a test.
+3. A concat critic without a hidden layer warns and says why its estimate is 0.
+4. A training of two epochs whose second value lies above the first is diagnosed `'still_rising'`. The message says that two epochs do not show the noise of the curve.
+
+**Tests.** `tests/test_estimators.py` compares each bound with 10 bits on the scores of the true density. `tests/test_training.py` has the training of two epochs.
+
+**Pages.** `reference/USING.md`, `reference/THEORY.md`, `reference/PARAMETERS.md` and `reference/MESSAGES.md`.
+
+**Numbers.** On 200 samples of 600 rows with 20 channels, the exact scores give 7.61 bits with SMILE for 7 bits and 11.37 bits for 10 bits. InfoNCE gives 6.26 and 7.86 bits. TUBA and NWJ give 7.01 and 10.03 bits. No estimate changed.
+
+**Done when.** The three cases print their messages.
+
+**As executed.** As described. A training of one epoch still has no message, because one value has no rise.
+
+### The findings of the step F-161
+
+The library had these faults before the step.
+
+R497. *The pages and a warning called a held-out value of SMILE a lower bound.*
+
+R498. *A concat critic without a hidden layer gave 0 without the reason.*
+
+R499. *A training of two epochs that still rose gave no warning.*
+
+### F-162 The figures over a grid and the summary follow the names and the lines of the rest of the library
+
+**Why.** Two points had been noted as open during this check. The first are the arguments `param_col`, `param_x`, `param_y` and `param_cols` of the three figures over a grid. The second is the summary. It prints what `rigorous=True` gives, but it printed nothing of `permutation=True`. Two users of this check noted its absence.
+
+**Rule.** The table of the words in `plan/part2/names.md` has the row "what the user sets | setting". The third rule for an audit in `CLAUDE.md` leaves a point without a written sentence to "the way the rest of the library does the same thing".
+
+**Change.**
+
+1. The four arguments are `setting_col`, `setting_x`, `setting_y` and `setting_cols`.
+2. `result.summary()` names `permutation=True` beside the function of the call. It prints the p-value, or the smallest and the largest p-value of several rows.
+3. The page says that `train_minus_held_out` compares two epochs when `peak_fraction` is below 1.
+4. `reference/THEORY.md` and `reference/USING.md` say what one encoder for both halves means for the dimension that `dimensionality(x)` reports.
+5. Three texts of the package say "settings" in place of "hyperparameters".
+
+**Tests.** `tests/test_results.py` checks the line of the summary.
+
+**Pages.** `reference/USING.md` and `reference/THEORY.md`.
+
+**Numbers.** In a test with 8 channels that read one, two or three factors with random weights, the reported dimension was the number of factors in 4 of 6 recordings with one encoder and one more in the other 2. With an encoder for each half it was the number of factors in all 6. No number of the library changed.
+
+**Done when.** The examples of the page run.
+
+**As executed.** As described. The names `rho` and `snr` of the generators stay. Their docstrings say what each one is.
+
+### The findings of the step F-162
+
+The library had these faults before the step.
+
+R500. *Three figures named a swept setting with another word than the rest of the library.*
+
+R501. *The summary of a call with a permutation test had no p-value.*
+
+R502. *The page did not say that two columns of `result.best` can come from two epochs.*
+
+R503. *The page said that an embedding of the size of the factors always reaches the plateau.*
+
+### F-163 An estimator of the covariance warns about labels, and three small points of the last user
+
+**Why.** The Gaussian estimator read labels without a message. Two copies of three equally frequent labels share 1.58 bits. In 3000 samples the estimator gave 39.4 bits for them. A copy that keeps 90 % of the labels and draws the others at random gave 2.50 bits in place of 1.16. The estimator already warned about padded spike times. They are the other kind of rows whose covariance does not give the information. KSG warned about the ties of the same labels. Three smaller points came from the user who worked through the pages and the notebooks.
+
+**Rule.** The fourth principle says "Anything that may change how a result should be read is a Python warning, whatever the level of the logger." The rules for an audit in `CLAUDE.md` say "Where the other paths of the library follow a rule, the path that does not is a fault." `reference/THEORY.md` says "The estimate on each chunk is a *rung* of the resulting *ladder*."
+
+**Change.**
+
+1. `report.warn_covariance_rows` takes the place of `warn_padded_times`. It warns about padded spike times in any signal and about labels as X or as Y. Labels as the condition of a conditional quantity give no warning, because the estimator then compares the rows within each label.
+2. `animate(path=...)` creates the folder of its file, as `save`, `to_json` and `save_best_model_path` do.
+3. `dimensionality()` compares the held-out MI of its reference networks with their training MI only for a split that has a resolved reference curve. The check of every other network leaves out an unresolved curve in the same way.
+4. A percentage of 100 is written as 100%. It was written as 1e+02%.
+5. The notebook `02_Your_First_Number.ipynb` called each value of $\gamma$ a rung. It says that the estimate on one chunk is a rung, and `reference/USING.md` says so where the word first comes.
+
+**Tests.** `tests/test_estimators.py` has the two kinds of rows and `tests/test_visualize.py` a new folder.
+
+**Pages.** `reference/USING.md`, `reference/MESSAGES.md`, `reference/PARAMETERS.md` and the notebook.
+
+**Numbers.** No estimate changes.
+
+**Done when.** The calls of the user give the messages.
+
+**As executed.** As described. With a label as the condition, two signals with an exact information of 0.5 bits gave 0.512 bits.
+
+### The findings of the step F-163
+
+The library had these faults before the step.
+
+R504. *The Gaussian estimator read labels without a warning.*
+
+R505. *`animate(path=...)` stopped with a `FileNotFoundError` in a folder that did not exist.*
+
+R506. *`dimensionality()` warned that a held-out MI of 0.000 bits falls short of a training MI of 0.000 bits.* The channels of the call shared nothing.
+
+R507. *A message gave 100 % as `1e+02%`.*
+
+R508. *A notebook defined a rung in another way than the pages.*
+
+### F-164 The first row of `coding_precision()` is the reported estimate
+
+**Why.** The row of the level 0 had the raw training MI of the network in place of the reported estimate. For two independent signals the table and the figure showed 0.005 bits at the level 0 beside a baseline of 0 bits. A repair of the second round had caused this. The warning about a negative MI had two smaller faults. It gave a shallow fall as "0.0 times the MI on the clean data". It also spoke of a lower bound for SMILE.
+
+**Rule.** `reference/USING.md` says "The value at $\tau = 0$ is the reported estimate." The fourth rule of `CLAUDE.md` for a text is "Exact claims."
+
+**Change.**
+
+1. The row of the level 0 reports the estimate of the network. Its `estimate_raw` is the measured value only where this value lies below 0, as at every other level.
+2. The warning gives the depth of the fall with two digits, such as 0.046. It says that the value of the estimator has no lower limit on inputs that the critic was not trained for.
+
+**Tests.** `tests/test_measurements.py` fits a network to the training rows of two independent signals. The network finds nothing on held-out rows, and the first row of the table is 0.
+
+**Pages.** `reference/MESSAGES.md` and `reference/THEORY.md`.
+
+**Numbers.** In 24 calls with rounding and with noise, three rows of the level 0 changed. They were 0.0051 bits, 0.0051 bits and 0.0036 nats before the step and are 0 after it. No other number of these calls changed.
+
+**Done when.** The table, the figure and the summary agree on the baseline.
+
+**As executed.** As described.
+
+### The findings of the step F-164
+
+The library had these faults before the step.
+
+R509. *The first row of `coding_precision()` had an MI above 0 where the reported estimate is 0.*
+
+R510. *The warning about a negative MI said "0.0 times" for a shallow fall and named a lower bound that SMILE does not have.*
+
+### F-165 A custom critic trains as its author wrote it, and a missing embedding has one explanation
+
+**Why.** The library asks a custom critic for its embeddings before the training, because it records their spectrum afterwards. PyTorch gives a layer without a fixed input size its first weights when it first reads data. A critic with such layers therefore drew its weights in this look. Its estimate changed from 1.5704 to 1.5773 bits with one seed. A critic whose encoders return no vector for each row stopped after its whole training. `extract_embeddings()` named the form of the rows, or stopped with an `AttributeError`, for a saved critic that gives no embeddings.
+
+**Rule.** `reference/USING.md` says of a custom critic "The method gives the rows to the encoders as they are. A critic whose `forward` prepares the rows first, for example by flattening them, needs a method of its own." The second principle says "The library refuses a call only when it cannot give it a meaningful answer, and the message gives the reason."
+
+**Change.**
+
+1. The look before the training reads a copy of a critic whose layers have no weights yet.
+2. A critic whose encoders cannot read the rows, or return no vector for each row, trains without embeddings. The log says why.
+3. A call that needs the embeddings and `extract_embeddings()` refuse such a critic with one text that gives the reason.
+
+**Tests.** `tests/test_models.py` trains a critic whose encoders cannot read the rows. The critics of the agent ran on the code before and after the step. They are no part of the suite.
+
+**Pages.** None.
+
+**Numbers.** The critic with such layers gives 1.5704 bits with one seed and 1.5487 bits with a second, as it did before the look existed.
+
+**Done when.** The nine critics of the agent train, and each one gives its embeddings or the reason.
+
+**As executed.** As described.
+
+### The findings of the step F-165
+
+The library had these faults before the step.
+
+R511. *The look at the embeddings before the training changed the estimate of a custom critic.*
+
+R512. *A custom critic whose encoders return no vector for each row stopped after its training.*
+
+R513. *`extract_embeddings()` gave a wrong reason for a critic without embeddings.*
+
+### F-166 A figure keeps the layout of the user and finds every known value
+
+**Why.** `result.plot()` of a heatmap or of a matrix of pairs stopped with a `RuntimeError` when the user had switched on `figure.constrained_layout.use` in matplotlib. The library then fitted a figure that has a layout of its own. A repair of the second round had caused this for `show=False`. `compare(true_value=...)` drew the line of the known value and also warned that it draws none, because each curve searched only its own values. `plot(true_value=[8, 4])` found no place on an axis of lists of widths, because the table contains tuples.
+
+**Rule.** The fifth rule for an audit in `CLAUDE.md` says "A fix changes only what its step names." `reference/MESSAGES.md` says of the warning "The value of `true_value` or of `estimated_values` is not one of them, so the figure has no place for its line."
+
+**Change.**
+
+1. `visualize.plot.fit_layout` fits a figure only when the figure has no layout of its own. Every figure of the library calls it.
+2. A known value is searched among the values of all curves on the axis. `compare()` draws its line once.
+3. A list and a tuple with the same values are one value of an axis.
+
+**Tests.** `tests/test_visualize.py` draws a heatmap under this setting of matplotlib. It also compares two grids over names with a known value that only one of them has.
+
+**Pages.** None.
+
+**Numbers.** No estimate changes. The content of 268 figures is the same before and after the step.
+
+**Done when.** The figures of the agent draw without an error and without a wrong warning.
+
+**As executed.** As described.
+
+### The findings of the step F-166
+
+The library had these faults before the step.
+
+R514. *A figure with a colour bar stopped under a layout that the user chose.*
+
+R515. *`compare()` drew the line of a known value and warned that it draws none.*
+
+R516. *A known value that is a list had no place on its axis.*
+
+### F-167 A message names the signal, the setting and the function that the user wrote
+
+**Why.** The messages of five places named something else than the user wrote. For the reverse direction of a transfer entropy, KSG warned about ties in `source` when the values of `target` tie. `extract_embeddings()` named the wrong signals of a training with a transform when the quantity reads its signals over time. The refusal of a function that no worker can import named `gap_factor` in place of `interpolation_method`. Two generators refused a wrong value in the name of `LatentGaussian`. A function over time advised the user to pass both signals as rows, but it reads only series.
+
+**Rule.** The fifth principle says of a message "It says what the call received and what the library needs, in the names of the finished library." The first principle says "Each concept is defined in one place, and every other place reads it from there."
+
+**Change.**
+
+1. A plan of rows knows the signals that each part of a row comes from (`RowPlan.signals`). The warning of KSG, the record of a saved network and the message of `extract_embeddings()` read the names from it.
+2. The record of what a signal loses has the setting under its name, `interpolation_method`.
+3. A generator that uses `LatentGaussian` refuses a value in its own name.
+4. A function over time that gets rows says that it builds its rows from series.
+5. `transforms.py` says in one function which signals a transform changes.
+
+**Tests.** `tests/test_estimators.py` has the ties of the reverse direction, `tests/test_signals.py` the rows in a function over time and `tests/test_messages.py` a function that no worker can import.
+
+**Pages.** None.
+
+**Numbers.** No estimate changes.
+
+**Done when.** The calls of the two agents name what the user wrote.
+
+**As executed.** As described.
+
+### The findings of the step F-167
+
+The library had these faults before the step.
+
+R517. *The warning about ties named the wrong signal for the reverse direction of a transfer entropy.*
+
+R518. *The warning about a transform behind a saved network named the wrong signals for a quantity over time.*
+
+R519. *The refusal of a function that no worker can import named another setting.*
+
+R520. *Two generators refused a value in the name of a class that the user had not called.*
+
+R521. *A function over time gave an advice that it does not accept.*
+
+R522. *The rule of which signals a transform changes stood in two places.*
+
+### F-168 Five messages give the right reason
+
+**Why.** Five messages gave a wrong reason or a claim that is not always true. A window that the last pause of a recording cuts was counted among the windows that reach outside the recording, so the message did not name the interpolation that keeps it. A call on a GPU said that `warn_sequential_networks_above` has no effect and then warned because of it. A held-out curve that fell after its first epoch was called still rising when a smoothing of 0 leaves no noise to compare with. The message about a concat critic without a hidden layer said that the estimate is 0 for any data. SMILE with a small `clip` gave 0.011 bits. The refusal of a smoothing function printed a Series of pandas over several lines.
+
+**Rule.** `reference/MESSAGES.md` says of the dropped windows "For a hole the message gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps." `reference/PARAMETERS.md` says of `still_rising_epochs` "the curve is diagnosed `'still_rising'` if it rose by more than `still_rising_noise` noise units". The third principle says "A setting that the chosen path does not read produces a warning that names it."
+
+**Change.**
+
+1. A window reaches outside the recording when its time does, or when it starts after the last pause and the recording ends before the window is full. Every other window that lacks a sample meets a pause.
+2. The check of the settings without an effect knows the device that the call uses.
+3. A curve still rises only when its last value lies above the value with which it is compared.
+4. The message says that an estimate of 0 of such a critic says nothing about the data.
+5. The refusal of a smoothing function gives the returned values as a list.
+
+**Tests.** `tests/test_training.py` has the training of two epochs that still rises. The calls of the agents ran on the code before and after the step.
+
+**Pages.** `reference/MESSAGES.md`, `reference/USING.md` and `reference/PARAMETERS.md`.
+
+**Numbers.** No estimate changes. In 1,560 calls of `create_dataset`, 104 messages changed. All of them count windows that the last pause of a signal cuts.
+
+**Done when.** Each remedy of the changed messages keeps the number of windows that the message gives.
+
+**As executed.** As described.
+
+### The findings of the step F-168
+
+The library had these faults before the step.
+
+R523. *Windows in the last pause of a signal were said to reach outside the recording.*
+
+R524. *A call on a GPU named a setting as one without an effect and then used it.*
+
+R525. *A curve that fell after its first epoch was called still rising.*
+
+R526. *A message said that an estimate is 0 for any data, and one estimator gave another value.*
+
+R527. *A refusal printed the returned values over several lines.*
+
+### F-169 The log counts the networks that are saved, and a path behind a file is refused with the reason
+
+**Why.** The log said that a call saves every network when the grid of `save_best_model_path` gives None for one of them. `result.save('file/x')` stopped with a `FileExistsError` of Python where `file` is a file and no folder.
+
+**Rule.** `reference/USING.md` says of `save_best_model_path` "The path is read as in `result.save(path)`, with the extension `.pt`." It also says that the trials of a permutation test are never saved. The second principle says of a refusal that "the message gives the reason".
+
+**Change.**
+
+1. The line of the log counts the networks that have a path. It leaves out the trials of a permutation test. A call that saves one network does not write the line.
+2. `places.refuse_unwritable` checks the folder of `result.save`, of `to_json`, of `animate` and of `save_best_model_path`. A path that is no text and no path of Python is refused as well.
+
+**Tests.** `tests/test_results.py` saves a result behind a file.
+
+**Pages.** `reference/MESSAGES.md`.
+
+**Numbers.** No estimate changes.
+
+**Done when.** 21 paths for `save` and 8 for `to_json` give a file or the reason.
+
+**As executed.** As described.
+
+### The findings of the step F-169
+
+The library had these faults before the step.
+
+R528. *The log counted networks that the call does not save.*
+
+R529. *A path behind a file stopped with an error of Python.*
+
+### F-170 An encoder of two signals scales each of them by itself
+
+**Why.** A quantity over time can give one encoder two signals. `nmi.conditional_transfer_entropy(source=x, target=y, given=w)` gives it the past of the target and the past of W. With a continuous target and spike counts as W, the encoder left both as they were, so the estimate depended on the unit of the target. A target in volts has values near 0, and the network did not see it. The exact value of the example is 1.161 bits. With the target multiplied by 100,000 the network gave 0.000 bits and no message.
+
+**Rule.** `reference/USING.md` says of the scaling of an encoder "It uses statistics of the training rows, so that an estimate does not depend on the units of the data." It also says "X, Y and W each have their own statistics". `reference/PARAMETERS.md` says "`True` scales each signal according to its kind." The log of the call said that the encoders centre and scale both signals. The paragraph "As executed" of the step E-04 describes the group as one that "stays unscaled". It records what the code did and no decision of the owner. The sixth rule for an audit in `CLAUDE.md` says that the path that does not follow the rule of a page is a fault.
+
+**Change.**
+
+1. The plan of the rows names the kind and the number of channels of each signal in a group of several signals (`data/offsets.plan_by_offsets`).
+2. `ChannelScaling` takes the statistics of each signal from its own channels. A group with one signal is scaled as before.
+3. The kind `'mixed'` is gone from `SCALING_OF_KIND`, and so is a branch of `side_scaling` that no call reached.
+
+**Tests.** `tests/test_equal_calls.py` compares a quantity whose first group joins a continuous signal and spike counts in two units of each signal. The estimates were 0.012 and 0.337 bits before the step. They are equal in every digit after it.
+
+**Pages.** `reference/USING.md` and `reference/PARAMETERS.md` say that two signals of one encoder have statistics of their own.
+
+**Numbers.** The session ran 116 calls on the code before and after the step, with eight kinds of networks, such as `critic='hybrid'` and `encoder='deepsets'`. The 12 calls with one signal in each group and the 7 calls with `Model(use_input_scaling=False)` give the same numbers. So do 24 of the 27 other calls that join two continuous signals. The three others use `encoder='deepsets'`. This encoder divides a signal by one number, so two signals have two numbers after the step. The estimates of the calls with spike counts beside another signal change. The largest change of an estimate with the unit of a signal was 0.47 bits before the step and is 0.0001 bits after it. In the example above the network gave 1.125, 0.998 and 0.000 bits for the target multiplied by 1, 1000 and 100,000. It gives 1.123 bits for each of them.
+
+**Done when.** The estimate of each call is the same in every unit of its signals.
+
+**As executed.** As described. A correction, a call with two workers and a call on the GPU of the Mac give the same number in both units as well. A saved network gives the same embeddings. The script `the_unit_of_a_signal_beside_spike_counts.py` in `established/audit_before_release_probes/` has the three calls for three recordings. The session first had this point among the questions for the owner. A second look found the sentence of the page.
+
+### The finding of the step F-170
+
+The library had this fault before the step.
+
+R530. *A network read a continuous signal and spike counts of one encoder without a scaling, although the pages and the log say that it scales them.*
+
+### The tests after the steps
+
+The steps added tests and changed others. The owner wants a small suite for the core of the library, so the session looked at the new tests with the rule of the second look. A test goes when it checks one repaired case or when another test checks the same rule. 16 of the new tests went. No test from before this check went. Two of them have a wider form and a new name. Each case that the last round added to a test fails on the code from before that round.
+
+| | before this check (`88c4a45`) | after it |
+|---|---|---|
+| test files | 21 | 21 |
+| test functions | 313 | 336 |
+| tests that run, because a function can run on several inputs | 608 | 657 |
+| lines | 3131 | 3454 |
+
+### The checks after the steps
+
+| Check | Result |
+|---|---|
+| The test suite on Python 3.13 | 657 passed in about 40 s |
+| The same suite on Python 3.12 | 656 passed and one was skipped, because this installation has no torchvision |
+| The same suite on Python 3.11 | 631 passed. The file `test_visualize.py` did not run, because scikit-learn ends the process of this installation in its t-SNE |
+| `established/rules_as_checks.py` | 2,312 comparisons of two calls that the pages say agree, without a failure |
+| Its 1,690 calls and the 142 calls of `established/wider_record_of_calls.py` before and after the third round, and before and after the step F-170 | No call returns something else |
+| The 502 calls of the first reviewer of the third round and the 1,379 calls of the second one before and after the repairs of this round | Every difference is named by a step, or the call had no seed |
+| The documentation site | It builds without a warning |
+| The examples of `README.md`, `reference/ANATOMY.md` and `reference/USING.md` | Every example runs apart from the one of the correction in `reference/USING.md`. It prints the half-width of a fit. The 1,000 rows and the short trainings of this check give no fit. The same example stopped for the same reason in the checks of the final test |
+| The sentences of `README.md` and of the reference pages that state a default | Each of them gives the default of the code. The tables of the pages are compared by `tests/test_docs_drift.py` |
+| The pages, the tutorials and the package, 98 files | No text uses a name that this check replaced |
+| The five tutorials and the notebook of the figures | All six run without an error. The next part compares their numbers with an older run |
+| `established/networks_against_exact_values.py` | Its 26 estimates are the same as at the commit `88c4a45` |
+| `established/traces_of_the_development.py` | It finds no trace |
+
+### The numbers of the notebooks
+
+The older run of the notebooks is from 27 Dec 2026, after the step F-99. The session compared the printed numbers of both runs. Where a number differs, it ran the same call on the commit `88c4a45` and on the final code.
+
+| Notebook | What differs |
+|---|---|
+| 01 and the figures of `README.md` | No estimate |
+| 02 | The part on the ceiling and the corrected estimates with 16,000 samples, because these calls evaluate a part of their rows. For 8000 samples with 2 bits the commit gives 2.004 bits and the final code 1.972. With groups of 64 rows they give 2.065 and 2.078. With `max_eval_rows=10**6` both give 2.006 |
+| 03 | All estimates of a network. Its calls evaluate 5000 of about 16,000 training rows. For predictive information the commit gives 0.5906 bits and the final code 0.5887. For the MI of single samples they give 0.4791 and 0.4808. With `max_eval_rows=10**6` both give the same estimates in every digit. The rest of the change is older than this check. Predictive information was 0.5463 bits in the older run |
+| 04 | The sweeps over the overlap of the windows. The commit gives the same estimates as the final code for each step of the windows above 1. At the step 1 a call evaluates 5000 of its training rows. The estimates of the default encoder there changed from 4.401 to 4.423 and from 4.456 to 4.428 bits |
+| 05 | The three critics with `max_eval_rows=512`. The commit gives the estimates of the older run, 2.877, 2.903 and 2.925 bits. The final code gives 2.877, 2.907 and 2.943 bits |
+
+The step F-145 changes which rows an evaluation reads when it reads a part of them. It explains each difference between the commit and the final code. The exact predictive information of tutorial 03 is 0.506 bits. The recording of the tutorial has more information by chance. The Gaussian estimator gives 0.593 bits on it, and 0.549 bits on average over ten recordings of the same model.
+
+### What was not checked
+
+- No run used a GPU with CUDA. The runs on a GPU used the one of a Mac.
+- No run used Linux or Windows. GitHub runs the suite on Linux after a push.
+- No Jupyter kernel started workers with a class of a notebook. An interactive session of Python did (F-158).
+- The session did not repeat the run with 240 faults from the second look at the test suite. The suite has every rule that it checked then.

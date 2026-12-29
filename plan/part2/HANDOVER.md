@@ -736,8 +736,8 @@ For the owner, from this batch:
 
 ### 28 Dec 2026: the audit before the release, its fixes and the small test suite
 
-`7_audit_before_release.md` is the record of this work. It has the findings of the audit of 25 Dec 2026, the steps F-66 to F-126, the cleaning step, and the final test of 28 Dec 2026 with the steps F-127 to F-139.
+`7_audit_before_release.md` is the record of this work. It has the findings of the audit of 25 Dec 2026, the steps F-66 to F-126, the cleaning step, the final test of 28 Dec 2026 with the steps F-127 to F-139, and the final check of the same day with the steps F-140 to F-170. The part "The questions for the owner" of the final check has eight points that wait for the owner.
 
-The cleaning step replaced the test suite of the development with a small suite for the core of the library. It has 21 files and runs in less than a minute with `python -m pytest`. A second look on the same day made it shorter again. The last part of `7_audit_before_release.md` describes this step. This file and the steps of the plan name test files, stored numbers and the mark `slow` of the suite before it. That suite is in the repository at `dfca7a0`.
+The cleaning step replaced the test suite of the development with a small suite for the core of the library. It has 21 files and runs in less than a minute with `python -m pytest`. A second look on the same day made it shorter again. The part "The second look at the test suite of 28 Dec 2026" of `7_audit_before_release.md` describes this step. This file and the steps of the plan name test files, stored numbers and the mark `slow` of the suite before it. That suite is in the repository at `dfca7a0`.
 
 F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of the library. The owner answered its two points on 28 Dec 2026, and the step is done. The final cleaning, the versions and the release come next.

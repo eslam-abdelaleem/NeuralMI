@@ -3300,3 +3300,34 @@ Every step up to F-53 is done but F-36, F-49 and F-50. F-49 runs with the two po
 - [x] F-137 A warning calls a training MI overfitting only when it is above 0
 - [x] F-138 The default ridge of the Gaussian estimator is 1e-12
 - [x] F-139 The Gaussian estimator warns when the mean of a channel is far from zero
+- [x] F-140 Each rule and each number of the code stands in one place
+- [x] F-141 A value means the same alone, in a list and in a grid
+- [x] F-142 The signals and their rows follow the rules of the page in seven more cases
+- [x] F-143 A result names what it measured and keeps what the call gave
+- [x] F-144 `coding_precision()` gives no precision when its network found nothing
+- [x] F-145 The evaluated rows cover the whole recording and leave the training alone
+- [x] F-146 Networks of torchvision, of the caller and of spike times train as the pages say
+- [x] F-147 The figures, `best` and `compare()` show the values of the table
+- [x] F-148 The generators return the information of the data that they draw
+- [x] F-149 The device, the memory and two thresholds follow the call
+- [x] F-150 Each network of a call has its own file
+- [x] F-151 The page about the internals has a place for each concept and the pages say what the code does
+- [x] F-152 The rows of a lag, of three signals and of a pause near the end follow the page
+- [x] F-153 A result says what both directions and each repeat gave
+- [x] F-154 A figure shows each row of its table and names its rows, its values and its line of code
+- [x] F-155 A message names the signal, the argument and the unit that the caller knows
+- [x] F-156 Images, labels beside them, classes of the caller and saved networks work as the pages say
+- [x] F-157 The names and the paths of the files of a call have one home
+- [x] F-158 A call with workers stops when no worker can import a class of the caller
+- [x] F-159 A rounding of the computer decides no p-value and no bin
+- [x] F-160 The pages say what a fit, a block shuffle and a default give
+- [x] F-161 Three results of a network come with their reason
+- [x] F-162 The figures over a grid and the summary follow the names and the lines of the rest of the library
+- [x] F-163 An estimator of the covariance warns about labels, and three small points of the last user
+- [x] F-164 The first row of `coding_precision()` is the reported estimate
+- [x] F-165 A custom critic trains as its author wrote it, and a missing embedding has one explanation
+- [x] F-166 A figure keeps the layout of the user and finds every known value
+- [x] F-167 A message names the signal, the setting and the function that the user wrote
+- [x] F-168 Five messages give the right reason
+- [x] F-169 The log counts the networks that are saved, and a path behind a file is refused with the reason
+- [x] F-170 An encoder of two signals scales each of them by itself
