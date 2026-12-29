@@ -105,6 +105,7 @@ It is not part of the release notes.
 
 - `LatentGaussian.sample` drew the same random numbers as the matrices of the model. Over many seeds the first value of a slow latent had a mean of 0.41 standard deviations in place of 0.
 - The sample draws from a stream of its own. The data of each seeded call of `sample`, `generate_shared_latent_gaussian` and `generate_lagged_pair` change. The exact values stay the same.
+- The data of the tutorials 03, 04 and 05 change. Six statements of these tutorials described results that the new data do not show in every case. They are reworded.
 
 ### Changed: Each level of `coding_precision()` draws its own noise (F-172)
 
