@@ -80,7 +80,7 @@ def second_signals(y, t, rng):
 
 
 def digest(rows, key):
-    data = np.asarray(rows.stream(key).data, dtype=float)
+    data = np.asarray(rows.signal(key).data, dtype=float)
     data = np.where(np.isfinite(data), data, 0.0).reshape(len(data), -1)
     return f"{data.shape[1]} wide, sum {data.sum():.3f}, weighted {float((data * np.arange(1, data.shape[1] + 1)).sum()):.3f}, first row {np.round(data[0, :3], 3).tolist()}"
 
@@ -177,8 +177,8 @@ def rows_at_starts(t, make, settings):
         except Exception as e:
             return None, f"{type(e).__name__}: {str(e)[:80]}", None
     starts = np.round(np.asarray(built.window_times), 4)
-    x = np.asarray(built.stream('x').data).reshape(len(starts), -1)
-    y = np.asarray(built.stream('y').data).reshape(len(starts), -1)
+    x = np.asarray(built.signal('x').data).reshape(len(starts), -1)
+    y = np.asarray(built.signal('y').data).reshape(len(starts), -1)
     return built.plan.route, {s: (x[i], y[i]) for i, s in enumerate(starts)}, (built.n_windows_retained, built.n_windows_built)
 
 

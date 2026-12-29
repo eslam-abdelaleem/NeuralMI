@@ -56,8 +56,9 @@ class TestPairsOfChannels:
         assert r.details[0]['estimate_matrix'].shape == (2, 2) and len(r.dataframe) == 4
 
     def test_a_list_of_pairs(self):
-        r = nmi.mi(self.DATA, pairwise=[(0, 2), (1, 3)], **GAUSSIAN)
-        assert list(zip(r.dataframe['channel_x'], r.dataframe['channel_y'])) == [(0, 2), (1, 3)]
+        for pairs in ([(0, 2), (1, 3)], np.array([[0, 2], [1, 3]])):
+            r = nmi.mi(self.DATA, pairwise=pairs, **GAUSSIAN)
+            assert list(zip(r.dataframe['channel_x'], r.dataframe['channel_y'])) == [(0, 2), (1, 3)]
         with pytest.raises((IndexError, ValueError), match='channel'):
             nmi.mi(self.DATA, pairwise=[(0, 9)], **GAUSSIAN)
 

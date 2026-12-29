@@ -21,8 +21,8 @@ from neural_mi.training.spectrum import compute_cross_covariance_rotation
 from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic, library_encoders, side_encoders
 from neural_mi.estimators import ESTIMATORS, options_in, trains_network
 from neural_mi.training.trainer import Trainer
-from neural_mi.messages import logger, signal_name, user_stacklevel
-from neural_mi.places import listed_as, setting_with
+from neural_mi.messages import function_name, logger, signal_name, signal_words, user_stacklevel, words_of
+from neural_mi.places import listed_as, setting_with, values_text
 from neural_mi.models.io import EMBEDDING_BATCH, MODEL_LABELS, save_network
 from neural_mi.data.rows import IDENTITY_KEY, PAIR, Roles, record_rows
 from neural_mi.data.processors import scaled_streams, side_scaling, stream_kind_of
@@ -30,7 +30,8 @@ from neural_mi.defaults import default_of, setting, setting_of_y
 from neural_mi.seeds import network_seed, repeat_seed
 from neural_mi.data.plan import TermRows, retention_record
 from neural_mi.data.arrays import as_array
-from neural_mi.models.critics import embeds_each_side, side_embedding_sizes
+from neural_mi.models.critics import (OWN_EMBEDDINGS, embeds_each_side, side_embedding_sizes,
+                                      try_inherited_embeddings)
 from neural_mi.models.decoders import CUSTOM_ENCODER_PREFIX, PairDecoder, build_decoder
 from neural_mi.training.trainer import to_device
 
@@ -96,9 +97,10 @@ def reconstruction_weight_of(settings: Dict[str, Any], axis: str) -> float:
 
 
 def _reported(settings: Dict[str, Any]) -> Dict[str, Any]:
-    """The task's settings as its result carries them, without the objects of the caller. The values of the settings
-    that the network reports resolved stay apart, for the lookup of the configuration (``GRID_VALUES_KEY``)."""
-    return {**{k: v for k, v in settings.items() if k not in ('custom_critic', 'custom_encoder', 'custom_smoothing_fn')},
+    """The task's settings as its result carries them, with the text that names a function or a class of the caller in
+    its place (``messages.function_name``). The values of the settings that the network reports resolved stay apart, for
+    the lookup of the configuration (``GRID_VALUES_KEY``)."""
+    return {**{k: function_name(v) if callable(v) else v for k, v in settings.items()},
             GRID_VALUES_KEY: {k: settings.get(k) for k in RESOLVED_SETTINGS}}
 
 
@@ -122,13 +124,21 @@ def _without_network(dataset, task: Task) -> Dict[str, Any]:
     settings = task.settings
     x, y = dataset.x_data, as_array(dataset.y_data)
     options = dict(options_in(settings), seed=_seeds(task)[0])
-    spec = ESTIMATORS[settings['estimator']]
+    spec, roles = ESTIMATORS[settings['estimator']], task.rows.roles
+    signals = task.rows.plan.signals or {}
+    # The messages of the estimator name the signals of the call in place of its own arguments.
+    of_x = [words_of(signals.get(name) or (name,)) for name in roles.x]
+    of_y = words_of(signals.get(roles.y) or (roles.y,))
     if isinstance(x, tuple):
         rest, z = (as_array(part) for part in x)
-        value = spec.fn(z, y, **options) + spec.conditional_fn(rest, y, z, **options)
+        with signal_words({'x': of_x[1], 'y': of_y}):
+            value = spec.fn(z, y, **options)
+        with signal_words({'x': of_x[0], 'y': of_y, 'z': of_x[1]}):
+            value += spec.conditional_fn(rest, y, z, **options)
     else:
-        value = spec.fn(as_array(x), y, **options)
-    return {'train_mi': value, 'test_eval_rows': len(y), 'train_eval_rows': len(y)}
+        with signal_words({'x': of_x[0], 'y': of_y}):
+            value = spec.fn(as_array(x), y, **options)
+    return {'train_mi': value, 'test_eval_rows': 0, 'train_eval_rows': len(y)}
 
 
 def _retention(dataset) -> Dict[str, Any]:
@@ -309,9 +319,12 @@ def _train(task: Task, dataset, rows, sizes: Dict[str, Any], device, task_seed, 
     settings = task.settings
     _scale_inputs(task)
     # What builds the network: the settings, the sizes of the inputs and whether the task is a term of a quantity of
-    # several terms. A saved network keeps the same (models.io.save_network).
-    architecture = {**settings, **sizes, 'difference_term': task.term}
-    critic = _critic(settings, architecture)
+    # several terms, and the streams that it reads as X and as Y. A saved network keeps the same
+    # (models.io.save_network). It names the signals behind each stream, for rows built from several series.
+    roles = task.rows.roles
+    architecture = {**settings, **sizes, 'difference_term': task.term, 'streams_x': roles.x, 'stream_y': roles.y,
+                    '_signals': task.rows.plan.signals or {}}
+    critic = _critic(settings, architecture, dataset)
     decoder_x, decoder_y = (_decoders(critic, dataset, settings, sizes) if setting(settings, 'use_decoder')
                             else (None, None))
     trainer = _trainer(critic, decoder_x, decoder_y, settings, device, task_seed, shift_seed)
@@ -371,26 +384,33 @@ def _scale_inputs(task: Task) -> None:
     settings['input_scaling_x'], settings['input_scaling_y'] = side_scaling(settings, rows.roles.x, rows.roles.y)
 
 
-def _critic(settings: Dict[str, Any], architecture: Dict[str, Any]):
+def _critic(settings: Dict[str, Any], architecture: Dict[str, Any], dataset):
     """The critic that ``critic`` names, built from ``architecture`` under the seed of the task.
 
     A custom critic is the caller's recipe, built here like every other critic (build_critic). Decoders, returned
     and tracked embeddings and the spectrum of the embeddings read the critic's embedding of each side. A critic
-    without one (the concat critic, or a custom critic without a get_embeddings of its own) cannot serve
-    them, which is said before it trains.
+    without one (:func:`neural_mi.models.critics.embeds_each_side`) cannot serve them, and the call stops before the
+    training when a setting asks for them.
     """
-    critic = build_critic(setting(settings, 'critic'), architecture, settings.get('custom_encoder'))
+    critic = build_critic(setting(settings, 'critic'), architecture)
+    stopped = try_inherited_embeddings(critic, *_two_rows(critic, dataset))
     if not embeds_each_side(critic):
         _wanted = [setting_with(name, setting(settings, name)) for name in _READ_EMBEDDINGS if setting(settings, name)]
         if _wanted:
             raise ValueError(
                 f"{listed_as(_wanted)} {'needs' if len(_wanted) == 1 else 'need'} the embedding of each side from "
                 f"the critic. This critic gives none. Model(critic='concat') scores the pair without embedding "
-                f"either side. A critic of Model(custom_critic=...) gives embeddings only when it defines "
-                f"get_embeddings(x, y) returning (z_x, z_y). Use Model(critic='separable') or "
-                f"Model(critic='hybrid')."
+                f"either side. {OWN_EMBEDDINGS}"
+                + ("" if stopped is None else f" {stopped}")
+                + " Model(critic='separable') and Model(critic='hybrid') give embeddings as well."
             )
     return critic
+
+
+def _two_rows(critic, dataset):
+    """Two rows of X and of Y on the device of the critic, for a look at what the critic gives before it trains."""
+    device = next((weight.device for weight in critic.parameters()), None)
+    return tuple(to_device(side, device) for side in dataset[torch.arange(min(2, len(dataset)))])
 
 
 def _decoders(critic, dataset, settings: Dict[str, Any], sizes: Dict[str, Any]):
@@ -400,10 +420,7 @@ def _decoders(critic, dataset, settings: Dict[str, Any], sizes: Dict[str, Any]):
     rows. Each decoder follows the encoder of its side. Y takes the setting of X where its own is unset, as the
     encoders do (models/factory.py, build_critic).
     """
-    _probe = torch.arange(min(2, len(dataset)))
-    _on = next(critic.parameters()).device
-    _probe_x, _probe_y = dataset[_probe]
-    _size_x, _size_y = side_embedding_sizes(critic, to_device(_probe_x, _on), to_device(_probe_y, _on))
+    _size_x, _size_y = side_embedding_sizes(critic, *_two_rows(critic, dataset))
 
     for _key in ('hidden_dim', 'hidden_dim_y'):
         if isinstance(settings.get(_key), list):
@@ -500,11 +517,6 @@ def _trainer(critic, decoder_x, decoder_y, settings: Dict[str, Any], device, tas
     )
 
 
-def _labels(task: Task) -> str:
-    """The labels that tell a task apart within its call (``Task.labels``), as a message names them."""
-    return ', '.join(f"{name}={value!r}" for name, value in task.labels.items())
-
-
 def _one_of_several_chunks(task: Task) -> bool:
     """Whether the rows of the task are one of the chunks into which a ladder cuts the rows of the call. The one chunk
     at gamma=1 has every row of the call."""
@@ -519,7 +531,7 @@ def _name_the_estimate(task: Task, error: ValueError) -> None:
         return
     advice = (" Smaller values of Rigorous(n_chunks=...) give each chunk more rows."
               if _one_of_several_chunks(task) else '')
-    error.args = (f"The estimate of {_labels(task)} cannot be made. {error}{advice}",)
+    error.args = (f"The estimate of {values_text(task.labels)} cannot be made. {error}{advice}",)
 
 
 def _failed(task: Task, error: TrainingError, dataset, rows) -> Dict[str, Any]:
@@ -530,7 +542,7 @@ def _failed(task: Task, error: TrainingError, dataset, rows) -> Dict[str, Any]:
     apart within its call (``Task.labels``) and gives the cause. A summary over repeats counts the network as
     failed, and a ladder leaves its rung out.
     """
-    labels = _labels(task)
+    labels = values_text(task.labels)
     named = f"The network of {labels}" if labels else "The network"
     warnings.warn(
         f"{named} failed to train. {error} Its result records train_mi as NaN and the message as "

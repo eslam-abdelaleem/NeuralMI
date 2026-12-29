@@ -589,8 +589,8 @@ def main():
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             rows = nmi.data.create_dataset(nmi.Continuous(x32, timestamps=stamps_x), nmi.Categorical(labels, timestamps=stamps), window_size=0.01)
-        sample = np.asarray(rows.stream('x').data).reshape(rows.n_windows_retained, -1)[:, 0].astype(int)
-        label = np.asarray(rows.stream('y').data).reshape(rows.n_windows_retained, -1).argmax(1)
+        sample = np.asarray(rows.signal('x').data).reshape(rows.n_windows_retained, -1)[:, 0].astype(int)
+        label = np.asarray(rows.signal('y').data).reshape(rows.n_windows_retained, -1).argmax(1)
         later = (label - sample) % 50
         return (f"{rows.n_windows_retained} of {rows.n_windows_built} windows kept. The label of the same sample in {int((later == 0).sum())} rows, "
                 f"of the next sample in {int((later == 1).sum())} rows")

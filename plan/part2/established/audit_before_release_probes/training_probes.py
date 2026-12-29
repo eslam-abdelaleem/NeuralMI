@@ -90,5 +90,5 @@ print("T1, T5, T22, T23. generators")
 from neural_mi import generators as G
 for noise in (1e-2, 1e-4, 2e-5, 1e-5, 1e-6):
     run(f"generate_xor_pair(10, noise={noise:g}): exact value", lambda: f"{float(G.generate_xor_pair(10, noise=noise)[2]):.3f} bits")
-run("generate_nonlinear_from_latent(5, 2, 3, 1.0, seed=None)", lambda: G.generate_nonlinear_from_latent(5, 2, 3, 1.0, seed=None) and 'runs')
+run("generate_nonlinear_from_latent(5, 3, 2, 1.0, seed=None)", lambda: G.generate_nonlinear_from_latent(5, 3, 2, 1.0, seed=None) and 'runs')
 run("generate_correlated_gaussians(10, 2, -1.0)", lambda: G.generate_correlated_gaussians(10, 2, -1.0) and 'runs')

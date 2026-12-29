@@ -12,12 +12,34 @@ runs it. Every configuration therefore runs a repeat from the same seeds,
 whether it runs alone or in a grid, as a setting or as a grid value, in one
 call or in one call per processor setting.
 """
+import contextlib
 import hashlib
+import random
 from typing import Any, Optional
 
 import numpy as np
+import torch
 
 _BOUND = 2 ** 31
+
+
+@contextlib.contextmanager
+def generators_kept():
+    """Leave the generators of Python, NumPy and torch at the end of the block as they were at its start, so that the
+    numbers that the caller draws after a call do not depend on the seed of the call."""
+    of_python, of_numpy, of_torch = random.getstate(), np.random.get_state(), torch.get_rng_state()
+    of_cuda = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+    of_mps = torch.mps.get_rng_state() if torch.backends.mps.is_available() else None
+    try:
+        yield
+    finally:
+        random.setstate(of_python)
+        np.random.set_state(of_numpy)
+        torch.set_rng_state(of_torch)
+        if of_cuda is not None:
+            torch.cuda.set_rng_state_all(of_cuda)
+        if of_mps is not None:
+            torch.mps.set_rng_state(of_mps)
 
 
 def _mixed(seed: int, key: str) -> int:

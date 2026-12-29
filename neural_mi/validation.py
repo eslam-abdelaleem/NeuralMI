@@ -1,33 +1,30 @@
 # neural_mi/validation.py
-"""Provides classes for validating input data and parameters.
+"""The checks of a call before any work: its signals, its settings and what they ask of each other.
 
-This module contains validators that are used by the main `run` function to
-ensure that the provided data and hyperparameters are valid and compatible
-before starting a potentially long-running analysis.
+``engine.run`` makes these checks, so a call that cannot run stops before a long analysis starts.
 """
 import dataclasses
 import itertools
-import numbers
 import warnings
 from collections import OrderedDict
 from dataclasses import fields
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
-import numpy as np
 
 from neural_mi.analysis.grid import grid_settings
 from neural_mi.analysis.analyses import ANALYSES, analysis_settings, named, refusal, refuse
 from neural_mi.analysis.report import direct_reading
 from neural_mi.analysis.task import reconstruction_weight_of
-from neural_mi.config import SIGNALS, Estimator, Evaluation, Model, Output, Preprocessing, Split, Training
+from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing, Rigorous,
+                              Split, Training)
 from neural_mi.defaults import (ARGUMENTS, BASE_PARAMS_SCHEMA, CHECK_SETTINGS, PERMUTATION_SETTINGS,
                                 PROCESSOR_PARAMS_SCHEMA, PROCESSOR_SETTINGS, RIGOROUS_SETTINGS, base_settings,
                                 default_of, rigorous_settings, setting)
-from neural_mi.devices import check_device
+from neural_mi.devices import accelerator, check_device, storage_device
 from neural_mi.estimators import ESTIMATORS, has_log_n_ceiling, options_of, trains_network
 from neural_mi.messages import as_written, logger, signal_name, user_stacklevel, warn_ignored_settings
-from neural_mi.places import (Place, check_value, estimator_place, grid_place, is_list, listed_as, name_error,
-                              setting_place, setting_with)
+from neural_mi.places import (Place, check_value, empty_list, estimator_place, grid_place, is_list, listed_as,
+                              name_error, setting_place, setting_with, wrong_value)
 from neural_mi.models.critics import CRITICS, ConcatCritic, embeds_each_side
 from neural_mi.models.embeddings import (ENCODERS, MLP, TorchvisionEncoder, encoder_class, hidden_widths,
                                          loads_pretrained_weights, no_widths, unknown_encoder)
@@ -36,7 +33,7 @@ from neural_mi.models.factory import (CRITIC_SETTINGS, ENCODER_SIZES, MODEL_CHOI
                                       encoders_scale, read_by_decoders, side_encoders, takes_width_list)
 from neural_mi.data.arrays import refuse_values_that_are_no_numbers
 from neural_mi.data.check import unread_checks
-from neural_mi.data.plan import RECORD_CHOICES, check_window, refuse_no_data
+from neural_mi.data.plan import RECORD_CHOICES, check_window
 from neural_mi.training.augmentations import check_augmentations
 from neural_mi.training.epochs import EPOCH_RULES
 from neural_mi.training.optim import OPTIMIZERS, SCHEDULER_NAMES, class_of, keywords_taken
@@ -54,107 +51,40 @@ ALLOWED_VALUES = {
     'estimator': list(ESTIMATORS),
     'optimizer': list(OPTIMIZERS),
     'scheduler': [None, *SCHEDULER_NAMES],
-    'embedding_whitening_method': [None, *WHITENING_METHODS],
+    'embedding_whitening_method': list(WHITENING_METHODS),
     'epoch_selection_method': list(EPOCH_RULES),
 }
 
 
-def holds_numbers(array: np.ndarray) -> bool:
-    """Whether the values of an array are numbers: numbers, bools and objects that are numbers. ``None`` among such
-    objects reads as NaN. Text is no number, also where it spells one, as in ``'10'``. The check of a signal and the
-    check of the stream of a record both read it."""
-    if np.issubdtype(array.dtype, np.number) or array.dtype == bool:
-        return True
-    return array.dtype == object and all(
-        issubclass(kind, (numbers.Number, np.bool_, type(None))) for kind in set(map(type, array.flat)))
-
-
 def check_signal(name: str, data: Any) -> None:
-    """Refuse a signal without data and a signal of values that are no real numbers. The call has read the signal
-    (``data.plan.read_signal``). ``name`` is the name of the signal in a message (``messages.signal_name``). A record
-    checks its own data (``data.plan.check_record``)."""
+    """Refuse a signal of values that are no real numbers. The call has read the signal (``data.plan.read_signal``).
+    ``name`` is the name of the signal in a message (``messages.signal_name``). A record checks its own data
+    (``data.plan.check_record``)."""
     if isinstance(data, tuple(SIGNALS.values())):
         return
-    refuse_no_data(name, data)
     refuse_values_that_are_no_numbers(name, data)
-    if isinstance(data, np.ndarray) and not holds_numbers(data):
-        raise TypeError(f"{name} must contain numeric data and holds type {data.dtype}.")
 
 
-class DataValidator:
-    """Validates the values of each stream of a call, and X and Y against each other."""
-    def __init__(self, x_data: Any, y_data: Any, processor_x: Optional[str], processor_y: Optional[str],
-                 names: Tuple[str, str] = ('x', 'y'), others: Sequence[Tuple[Any, Optional[str], str]] = ()):
-        """
-        Parameters
-        ----------
-        x_data : Any
-            The data for variable X.
-        y_data : Any
-            The data for variable Y.
-        processor_x : str, optional
-            The processor of X ('continuous', 'spike', 'categorical').
-        processor_y : str, optional
-            The processor of Y ('continuous', 'spike', 'categorical').
-        names : tuple of str, optional
-            The names of the two streams. A message gives the signal of each (:func:`neural_mi.messages.signal_name`).
-        others : sequence of (data, processor, name), optional
-            Every further stream of the call, such as the signal that a quantity conditions on. Each one passes the
-            checks of one stream, as X and Y do.
-        """
-        self.x_data, self.y_data = x_data, y_data
-        self.names = tuple(names)
-        self.proc_type_x, self.proc_type_y = processor_x, processor_y
-        self.others = tuple(others)
-
-    def validate(self):
-        """Runs the checks of one stream for every stream, then the checks of X against Y."""
-        self._validate_stream(self.x_data, self.names[0], self.proc_type_x)
-        self._validate_stream(self.y_data, self.names[1], self.proc_type_y)
-        for data, processor, name in self.others:
-            self._validate_stream(data, name, processor)
-        self._validate_compatibility()
-
-    def _validate_stream(self, data: Any, name: str, proc_type: Optional[str]):
-        """Runs a full validation suite on a single data stream."""
-        if data is None: return
-        name = signal_name(name)
-        if proc_type == 'categorical':
-            # The labels of a record can be words. The call has checked them with the values of every signal
-            # (neural_mi.data.check.refuse_values_that_are_not_finite).
-            refuse_no_data(name, data)
-        else:
-            check_signal(name, data)
-        self._validate_values(data, name, proc_type)
-
-    def _validate_values(self, data: Any, name: str, proc_type: Optional[str]):
-        """Logs a line when the spike times of a neuron are not sorted. Every signal was checked for values that are
-        not finite before (:func:`neural_mi.data.check.refuse_values_that_are_not_finite`)."""
-        if proc_type == 'spike':
-            for i, spikes in enumerate(data):
-                if len(spikes) > 1 and not np.all(spikes[:-1] <= spikes[1:]):
-                    logger.info(f"The spike times of neuron {i} of {name} are not sorted. The library sorts them.")
-
-    def _validate_compatibility(self):
-        """Validates that the two data streams are compatible."""
-        if self.y_data is None: return
-        
-        is_x_list = isinstance(self.x_data, list)
-        is_y_list = isinstance(self.y_data, list)
-        
-        if self.proc_type_x == 'spike' and self.proc_type_y == 'spike':
-            if is_x_list and is_y_list and len(self.x_data) != len(self.y_data):
-                logger.debug(f"{signal_name(self.names[0])} has {len(self.x_data)} channels. "
-                             f"{signal_name(self.names[1])} has {len(self.y_data)}.")
-        elif not is_x_list and not is_y_list:
-            if self.x_data.ndim == 3 and self.y_data.ndim == 3:
-                rows_line_up({'x': self.x_data.shape[0], 'y': self.y_data.shape[0]})
+def check_pair(x_data: Any, y_data: Any, processor_x: Optional[str], processor_y: Optional[str],
+               names: Tuple[str, str]) -> None:
+    """Check X against Y before any work. Two signals of windows that are built already need the same number of rows.
+    Two populations of neurons can have different sizes, and the log then gives them at the debug level. ``names`` are
+    the names of the two streams, and ``processor_x`` and ``processor_y`` their processors."""
+    if y_data is None:
+        return
+    x_is_list, y_is_list = isinstance(x_data, list), isinstance(y_data, list)
+    if processor_x == 'spike' and processor_y == 'spike':
+        if x_is_list and y_is_list and len(x_data) != len(y_data):
+            logger.debug(f"{signal_name(names[0])} has {len(x_data)} channels. "
+                         f"{signal_name(names[1])} has {len(y_data)}.")
+    elif not x_is_list and not y_is_list and x_data.ndim == 3 and y_data.ndim == 3:
+        rows_line_up({'x': x_data.shape[0], 'y': y_data.shape[0]})
 
 
 class ParameterValidator:
     """Checks the record of a call (``engine.Call``) and fills its defaults.
 
-    :meth:`validate` checks the settings that the analysis needs and runs the checks that its declaration names.
+    :meth:`validate` runs the checks that the declaration of the analysis names.
     Each value was checked where the call first read it (:func:`check_values`).
     :meth:`apply_defaults` then fills every setting that the caller left unset.
     """
@@ -162,12 +92,8 @@ class ParameterValidator:
         self.call, self.analysis = call, call.analysis
 
     def validate(self):
-        """Refuses a call that lacks a required setting of its analysis, with the function that takes it, and runs the
-        checks of the analysis that its declaration names (``Analysis.check``)."""
+        """Runs the checks of the analysis that its declaration names (``Analysis.check``)."""
         spec = ANALYSES[self.analysis]
-        for key, entry in spec.settings.items():
-            if entry.get('required') and self.call.analysis_settings.get(key) is None:
-                raise ValueError(f"{named(self.analysis)} needs {key}.")
         if spec.check is not None:
             spec.check(self.call)
 
@@ -198,15 +124,6 @@ _CALL_LEVEL_CHECKS = (*CHECK_SETTINGS, 'warn_rows_below', 'warn_retained_window_
 PROCESSOR_KEYS = frozenset().union(*PROCESSOR_PARAMS_SCHEMA.values())
 
 
-def stream_processors(reads_w: bool, processor_x, processor_y, processor_w, w_data) -> dict:
-    """The processor that reads each stream, by the name of the stream, Y's and W's as the record of the call
-    resolved them (engine.resolve_call)."""
-    streams = {'x': processor_x, 'y': processor_y}
-    if reads_w and w_data is not None:
-        streams['w'] = processor_w
-    return streams
-
-
 def normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
     """Every value of `sweep_grid` as a list of the values to run.
 
@@ -217,10 +134,7 @@ def normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
     if sweep_grid is None:
         return None
     if not isinstance(sweep_grid, dict):
-        raise TypeError(
-            f"sweep_grid must be a dict of setting names to values, got "
-            f"{type(sweep_grid).__name__}."
-        )
+        raise TypeError(wrong_value("sweep_grid", sweep_grid, "a dictionary of settings and their values"))
     grid = {}
     for key, values in sweep_grid.items():
         if isinstance(values, (str, bytes, dict)) or not hasattr(values, '__iter__'):
@@ -230,10 +144,7 @@ def normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
         else:
             grid[key] = list(values)
         if not grid[key]:
-            raise ValueError(
-                f"sweep_grid['{key}'] holds no values and leaves the grid no configuration "
-                f"to run. Give it at least one value or remove the key."
-            )
+            raise ValueError(empty_list(f"sweep_grid['{key}']"))
     return grid
 
 
@@ -248,8 +159,7 @@ def _configurations(sweep_grid: Optional[dict], groups: Dict[type, Any], estimat
         point = dict(zip(varied, values))
         at = {cls: dataclasses.replace(cfg, **{k: v for k, v in point.items() if k in names[cls]})
               for cls, cfg in groups.items()}
-        yield at, (Estimator(getattr(point['estimator'], 'name', point['estimator'])) if 'estimator' in point
-                   else estimator)
+        yield at, Estimator(point['estimator']) if 'estimator' in point else estimator
 
 
 def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model] = None,
@@ -266,7 +176,8 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
     configuration of the grid. A configuration reads with its own groups and its own estimator
     (:func:`_configurations`). The check reads the configurations until one of them has read each key, so it reads
     all of them only for a grid that it refuses. ``rows_move`` says that the rows of the call can move
-    (:func:`_unread_settings`).
+    (:func:`_unread_settings`). A fixed ``use_random_window_offset`` for rows that cannot move has a warning of its own
+    (:func:`neural_mi.analysis.report.warn_if_shift_windows_dead`).
     """
     spec = ANALYSES[analysis]
     if not sweep_grid:
@@ -294,7 +205,7 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
             continue
         if key == 'units':
             raise ValueError(
-                "sweep_grid varies 'units'. That setting fixes the units of the whole "
+                "sweep_grid varies `units`. That setting fixes the units of the whole "
                 "result. Set Output(units=...) and leave it out of the grid."
             )
         raise name_error(grid_place(function), key)
@@ -313,14 +224,18 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
                                             evaluation=at[Evaluation], rows_move=rows_move):
             unread |= set(group)
             why.update({name: text for name in group})
+        if 'use_random_window_offset' in judged and not rows_move:
+            unread.add('use_random_window_offset')
+            why.setdefault('use_random_window_offset', "Training(use_random_window_offset=...) (a call with a window "
+                                                       "or with a stride above one only)")
         read |= set(judged) - unread
         if read == set(judged):
             return
     for key in judged:
         if key not in read:
             raise ValueError(
-                f"sweep_grid varies '{key}', but nothing in this call reads {why[key]}. Every "
-                f"configuration would give the same result. Remove '{key}' from the grid."
+                f"sweep_grid varies `{key}`, but nothing in this call reads {why[key]}. Every "
+                f"configuration would give the same result. Remove `{key}` from the grid."
             )
 
 
@@ -383,10 +298,13 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
     frozen_heads = [depth for frozen, cls, depth, branched in frozen_sides
                     if sides and frozen and not branched and not hasattr(cls, 'frozen_part')]
 
+    # The scaling of the input and the variational layers around an encoder have a bias, or none, as the encoders do.
+    bias_around = setting(model.settings(), 'use_input_scaling') or setting(model.settings(), 'use_variational')
+
     def reads(cls, name, n_layers):
         if cls in ENCODERS.values() or cls is TorchvisionEncoder:
             return cls.reads(name, n_layers)
-        return names(cls, name) or (name == 'use_bias' and accepts_kwarg(cls, 'use_bias'))
+        return names(cls, name) or (name == 'use_bias' and (bias_around or accepts_kwarg(cls, 'use_bias')))
 
     def head_reads(name):
         if name not in MLP.head_settings:
@@ -396,8 +314,8 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
 
     # The setting that makes an MLP of this call a single linear layer, for the text of the warning.
     of_x = 'hidden_dim=[]' if no_widths(model.hidden_dim) else 'n_layers=0'
-    linear = [of_x] if (x_cls is MLP and x_depth == 0 and sides) or head_depth == 0 else []
-    if sides and y_cls is MLP and y_depth == 0:
+    linear = [of_x] if (x_cls in (MLP, TorchvisionEncoder) and x_depth == 0 and sides) or head_depth == 0 else []
+    if sides and y_cls in (MLP, TorchvisionEncoder) and y_depth == 0:
         linear.append('hidden_dim_y=[]' if no_widths(model.hidden_dim_y) else
                       of_x if model.hidden_dim_y is None and no_widths(model.hidden_dim) else
                       'n_layers_y=0' if model.n_layers_y == 0 else 'n_layers=0')
@@ -427,7 +345,7 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
             text += (", but a recurrent encoder applies it between stacked layers, and Model(n_layers=1) stacks "
                      "none")
         ignored.append(([name], f"{named_settings([name])} (applies to {text.strip()})"))
-    ignored += _unread_sizes(model, chosen, critic, encoders, several_terms)
+    ignored += _unread_sizes(model, chosen, critic, encoders, several_terms, x_depth, y_depth)
     # The switches of Y apply to a Y side with an encoder of its own. Any other Y side is built like X.
     switches_y = [name for name in ('use_pretrained_weights_y', 'freeze_encoder_y') if name in chosen]
     if switches_y and sides and not own_y:
@@ -437,6 +355,10 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
     for name in ('encoder', 'encoder_y'):
         if embeds_each_side(critic) and name in chosen and getattr(model, f'custom_{name}') is not None:
             ignored.append(([name], f"{named_settings([name])} (Model(custom_{name}=...) takes its place)"))
+    if 'use_zero_start' in chosen and model.use_shared_encoder and critic == 'separable':
+        ignored.append((['use_zero_start'],
+                        "Model(use_zero_start=...) (Model(use_shared_encoder=True) has one readout, so "
+                        "Model(critic='separable') keeps its start)"))
     if (critic == 'concat' and 'max_rows_at_once' in chosen
             and not ConcatCritic.reads_max_rows_at_once(bool(model.use_variational), x_depth)):
         ignored.append((['max_rows_at_once'],
@@ -450,39 +372,52 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
     return ignored
 
 
-def _unread_sizes(model: Model, chosen: set, critic: str, encoders, several_terms: bool
+def _unread_sizes(model: Model, chosen: set, critic: str, encoders, several_terms: bool, x_depth: int, y_depth: int
                   ) -> List[Tuple[List[str], str]]:
-    """The sizes in ``chosen`` (``hidden_dim``, ``n_layers``, ``embedding_dim`` and those of Y) that a class of the
-    caller does not take and that no other network of the call reads, in the form of :func:`_unread_model_settings`.
-    A call without such a class reads each size. The other readers are the head of the hybrid critic, the head of a
-    frozen encoder, and for ``embedding_dim`` also the variational layers and the head over the branches of a
-    difference. The decoders read the other sizes as well (:func:`read_by_decoders`). They take the width of an
-    embedding from the critic."""
-    if not embeds_each_side(critic) or all(own.custom is None for own in encoders.values()):
-        return []
+    """The sizes in ``chosen`` (``hidden_dim``, ``n_layers``, ``embedding_dim`` and those of Y) that no network of the
+    call reads, in the form of :func:`_unread_model_settings`. A class of the caller can leave a size out. A network
+    without a hidden layer reads no width. ``x_depth`` and ``y_depth`` are the numbers of hidden layers of the two
+    sides. The other readers of a size are the head of the hybrid critic, the head of a frozen encoder, and for
+    ``embedding_dim`` also the variational layers and the head over the branches of a difference. The decoders read the
+    other sizes as well (:func:`read_by_decoders`). They take the width of an embedding from the critic."""
+    def width_unread(hidden_dim, depth):
+        """Whether a network of the library with this width and depth has no layer of the width. An empty list is read,
+        because it sets the depth."""
+        return depth == 0 and not isinstance(hidden_dim, list)
+
+    no_layer = "a network with n_layers=0 has no hidden layer"
+    if not embeds_each_side(critic):
+        return ([(['hidden_dim'], f"{named_settings(['hidden_dim'])} ({no_layer})")]
+                if 'hidden_dim' in chosen and width_unread(model.hidden_dim, x_depth) else [])
     head = getattr(CRITICS.get(critic), 'has_mlp_head', False)
     x, y = encoders['x'], encoders['y']
     frozen_y = model.freeze_encoder_y if y.of_y else model.freeze_encoder
+    no_width = {'x': width_unread(model.hidden_dim, x_depth),
+                'y': width_unread(model.hidden_dim if model.hidden_dim_y is None else model.hidden_dim_y, y_depth)}
     ignored = []
     for name in ENCODER_SIZES:
         for key in (name, f'{name}_y'):
             if key not in chosen:
                 continue
             # The sides that are built with this key. Y takes the size of X where its own is unset.
-            sides = [(own, frozen) for own, frozen, built_with in (
-                (x, model.freeze_encoder and not several_terms, key == name),
-                (y, frozen_y, key != name or getattr(model, f'{name}_y') is None)) if built_with]
-            if any(own.custom is None or accepts_kwarg(own.custom, name) or
-                   (frozen and not hasattr(own.custom, 'frozen_part')) for own, frozen in sides):
+            sides = [(own, frozen, name == 'hidden_dim' and no_width[side]) for side, own, frozen, built_with in (
+                ('x', x, model.freeze_encoder and not several_terms, key == name),
+                ('y', y, frozen_y, key != name or getattr(model, f'{name}_y') is None)) if built_with]
+            if any(not unread if own.custom is None else
+                   accepts_kwarg(own.custom, name) or (frozen and not unread and not hasattr(own.custom, 'frozen_part'))
+                   for own, frozen, unread in sides):
                 continue
             if head and (name == 'embedding_dim' or (key == 'hidden_dim' and model.hidden_dim_head is None)
                          or (key == 'n_layers' and model.n_layers_head is None)):
                 continue
             if name == 'embedding_dim' and (model.use_variational or several_terms):
                 continue
-            who = list(dict.fromkeys(f"Model({own.setting}={as_written(own.custom)})" for own, _ in sides))
-            ignored.append(([key], f"{named_settings([key])} ({listed_as(who)} {'takes' if len(who) == 1 else 'take'} "
-                                   f"no `{name}`)"))
+            who = list(dict.fromkeys(f"Model({own.setting}={as_written(own.custom)})" for own, _, _ in sides
+                                     if own.custom is not None))
+            why = [f"{listed_as(who)} {'takes' if len(who) == 1 else 'take'} no `{name}`"] if who else []
+            if any(own.custom is None for own, _, _ in sides):
+                why.append(no_layer)
+            ignored.append(([key], f"{named_settings([key])} ({listed_as(why)})"))
     return ignored
 
 
@@ -618,10 +553,8 @@ def warn_depths_beside_a_list(settings: dict, sweep_grid: Optional[dict], set_by
         if each_side and takes_y and isinstance(widths_y, list) and depth_y not in (None, len(widths_y)):
             pairs.append((widths_y, 'hidden_dim' if own_y is None else 'hidden_dim_y', "the encoder of Y has",
                           'hidden_dim_y', 'n_layers_y', depth_y))
-        # An empty list for the head is refused when the head is built.
         head = CRITICS.get(critic)
         if (head is not None and head.has_mlp_head and head.embeds_each_side and isinstance(widths_head, list)
-                and widths_head
                 and depth_head not in (None, len(widths_head))):
             pairs.append((widths_head, 'hidden_dim_head', "the head of the hybrid critic has",
                           'hidden_dim_head', 'n_layers_head', depth_head))
@@ -700,8 +633,8 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
                      estimator: Optional[Estimator] = None,
                      chosen: Optional[set] = None, several_terms: bool = False,
                      evaluation: Optional[Evaluation] = None, rows_move: bool = False,
-                     preprocessing: Optional[Preprocessing] = None, kinds=frozenset(), rate: bool = False
-                     ) -> List[Tuple[List[str], str]]:
+                     preprocessing: Optional[Preprocessing] = None, kinds=frozenset(), rate: bool = False,
+                     device: Any = None) -> List[Tuple[List[str], str]]:
     """The Model, Training, Evaluation, Output and Split settings that nothing this call builds or runs reads, and the
     settings of ``preprocessing`` that the data check reads for no signal of the call.
 
@@ -715,7 +648,7 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
     them, or a stride above one thins the rows of a quantity over time. The plan of such a call keeps a step at
     the end of its grid for the offset of the rows (``RowPlan.shift``), so every estimator reads
     ``use_random_window_offset``. ``kinds`` holds the kind of each signal of the call and ``rate`` says whether the
-    call estimates a rate quantity (:func:`neural_mi.data.check.unread_checks`).
+    call estimates a rate quantity (:func:`neural_mi.data.check.unread_checks`). ``device`` is the argument of the call.
     """
 
     def set_away(cfg, name):
@@ -778,10 +711,19 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         spec = CRITICS.get(critic)
         if head and not (spec is not None and spec.has_mlp_head and spec.embeds_each_side):
             groups.append((head, f"{named_settings(head)} (Model(critic='hybrid') only)"))
+        if set_away(output, 'embedding_whitening_method') and not embeds_each_side(critic):
+            groups.append((['embedding_whitening_method'], f"Output(embedding_whitening_method=...) "
+                                                           f"(Model(critic='{critic}') gives no embeddings)"))
         groups += no_kl
     decoder = [n for n in _DECODER_SETTINGS if n in model_set]
     if decoder and not (model.use_decoder or False):
         groups.append((decoder, f"{named_settings(decoder)} (Model(use_decoder=True) only)"))
+    # A setting for both sides has no effect where each side has a value of its own.
+    for cfg, name in ((model, 'reconstruction_weight'), (training, 'augmentation_params')):
+        if (set_away(cfg, name) and name not in {n for group, _ in groups for n in group}
+                and all(getattr(cfg, f'{name}_{side}') is not None for side in 'xy')):
+            groups.append(([name], f"{named_settings([name])} ({named_settings([f'{name}_x', f'{name}_y'])} take its "
+                                   f"place)"))
     for key, through in ANALYSES[analysis].sets_itself.items():
         if key in model_set:
             groups.append(([key], f"{named_settings([key])} ({named(analysis)} sets it from {through})"))
@@ -796,14 +738,25 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
         blocked = [key for key in ('n_test_blocks', 'split_gap_fraction') if set_away(split, key)]
         if blocked:
             groups.append((blocked, f"{named_settings(blocked)} (Split(split_method='blocked') only)"))
-    # The function of the caller replaces the two filters where it is set, whichever settings are asked about.
+    # The function of the caller replaces the two filters where it is set, whichever settings are asked about. The check
+    # for a curve that falls too fast needs the reach of the filters.
     if evaluation is not None and evaluation.custom_smoothing_fn is not None:
-        filters = [key for key in ('curve_smoothing_sigma', 'curve_median_window') if set_away(evaluation, key)]
-        if filters:
-            groups.append((filters, f"{named_settings(filters)} (Evaluation(custom_smoothing_fn=...) smooths the "
-                                    f"held-out curve in their place)"))
+        for keys, why in ((('curve_smoothing_sigma', 'curve_median_window'),
+                           "Evaluation(custom_smoothing_fn=...) smooths the held-out curve in their place"),
+                          (('too_fast_fall_epochs', 'too_fast_fall_noise'),
+                           "the smoothing of Evaluation(curve_smoothing_sigma=...) and "
+                           "Evaluation(curve_median_window=...) only")):
+            filters = [key for key in keys if set_away(evaluation, key)]
+            if filters:
+                groups.append((filters, f"{named_settings(filters)} ({why})"))
     if set_away(training, 'scheduler_params') and training.scheduler is None:
         groups.append((['scheduler_params'], "Training(scheduler_params=...) (Training(scheduler=...) only)"))
+    # A call without a device can train on the GPU of this machine (analysis.runner.choose_device), and 'auto' then puts
+    # the data there.
+    if (set_away(training, 'warn_sequential_networks_above')
+            and storage_device(device or accelerator(), setting(training.settings(), 'dataset_device')).type == 'cpu'):
+        groups.append((['warn_sequential_networks_above'], "Training(warn_sequential_networks_above=...) "
+                                                           "(Training(dataset_device=...) with an accelerator only)"))
     thresholds = [key for key in _CEILING_THRESHOLDS if set_away(evaluation, key)]
     if thresholds and not has_log_n_ceiling((estimator and estimator.name) or default_of('estimator')):
         bounded = [f"Estimator('{name}')" for name in ESTIMATORS if has_log_n_ceiling(name)]
@@ -842,10 +795,12 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
                                evaluation: Optional[Evaluation] = None, rows_move: bool = False,
                                grid: Optional[dict] = None, records: Optional[Dict[str, Any]] = None,
                                device: Any = None, preprocessing: Optional[Preprocessing] = None,
-                               kinds=frozenset(), rate: bool = False) -> None:
+                               kinds=frozenset(), rate: bool = False, permutation: Optional[Permutation] = None,
+                               correction: Optional[Rigorous] = None) -> None:
     """Warn about Model, Training, Evaluation, Output, Split and Preprocessing settings that this call would ignore,
-    about a setting of a group, of the estimator or of the record of a signal that a key of ``grid`` also sets, and
-    about ``device`` where no estimator of the call trains a network.
+    about a setting of a group, of the estimator or of the record of a signal that a key of ``grid`` also sets, about
+    a setting of ``permutation`` or of ``correction``, the rigorous correction, that its method or the estimator does
+    not read, and about ``device`` where no estimator of the call trains a network.
 
     A setting counts when the caller wrote it, also at its default value. With a grid over a setting of a group or
     over the estimator, a setting has no effect when no configuration of the grid reads it
@@ -856,7 +811,7 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
     """
     fixed = {Model: model, Training: training, Output: output, Evaluation: evaluation, Split: split,
              Preprocessing: preprocessing}
-    call = dict(several_terms=several_terms, rows_move=rows_move, kinds=kinds, rate=rate)
+    call = dict(several_terms=several_terms, rows_move=rows_move, kinds=kinds, rate=rate, device=device)
     if any(key == 'estimator' or key in {f.name for f in fields(cls)} for key in grid or {} for cls in fixed):
         written = {f.name for cfg in fixed.values() if cfg is not None for f in fields(cfg)
                    if getattr(cfg, f.name) is not None}
@@ -880,12 +835,22 @@ def warn_ineffective_settings(analysis: str, model: Optional[Model], training: O
                                   preprocessing=preprocessing, **call)
     groups += _fixed_beside_the_grid(grid, (model, training, evaluation, output, split), estimator, records)
     # The device is the device of the networks, so a call whose estimators train none does not read it.
-    estimators = list(dict.fromkeys(getattr(value, 'name', value) for value in (
-        (grid or {}).get('estimator') or [(estimator and estimator.name) or default_of('estimator')])))
-    if device is not None and not any(trains_network(name) for name in estimators):
-        written = listed_as([f"Estimator('{name}')" for name in estimators])
-        groups.append((['device'], f"device=... ({written} {'trains' if len(estimators) == 1 else 'train'} no "
-                                   f"network)"))
+    estimators = list(dict.fromkeys((grid or {}).get('estimator')
+                                    or [(estimator and estimator.name) or default_of('estimator')]))
+    trains = any(trains_network(name) for name in estimators)
+    no_network = (listed_as([f"Estimator('{name}')" for name in estimators])
+                  + f" {'trains' if len(estimators) == 1 else 'train'} no network")
+    if device is not None and not trains:
+        groups.append((['device'], f"device=... ({no_network})"))
+    if correction is not None and correction.warn_chunk_rows_below is not None and not trains:
+        groups.append((['warn_chunk_rows_below'], f"Rigorous(warn_chunk_rows_below=...) ({no_network})"))
+    if (permutation is not None and permutation.min_shift_fraction is not None
+            and permutation.shuffle_method == 'block'):
+        groups.append((['min_shift_fraction'], "Permutation(min_shift_fraction=...) "
+                                               "(Permutation(shuffle_method='circular') only)"))
+    if trains and model is not None and model.use_bias is False and model.custom_critic is None:
+        # The factory names each class that cannot leave its biases out, with the remedy (models.factory.build_critic).
+        groups = [(names, text) for names, text in groups if names != ['use_bias']]
     if groups:
         warn_ignored_settings(listed_as([text for _, text in groups]))
 
@@ -907,7 +872,8 @@ def check_requests(analysis: str, model: Optional[Model], output: Optional[Outpu
                advice=f"Permutation testing is available for "
                       f"{' and '.join(named(m) for m in ANALYSES if refusal(m, 'permutation') is None)}.")
     flags = [k for k in ('return_embeddings', 'track_embeddings', 'return_rotated_embeddings',
-                         'return_rotation_matrices') if output is not None and getattr(output, k)]
+                         'return_rotation_matrices')
+             if any((sweep_grid or {}).get(k, [output is not None and getattr(output, k)]))]
     if flags:
         refuse(analysis, 'embeddings', f"Output({flags[0]}=...)", several_terms=several, rigorous=rigorous,
                function=function,
@@ -1020,7 +986,7 @@ def check_values(*, settings: Optional[Dict[str, Any]] = None, grid: Optional[Di
     if analysis is not None:
         declared = ANALYSES[analysis].settings
         for key, value in (own or {}).items():
-            if key in declared and key != 'pairs' and value is not None:
+            if key in declared and value is not None:
                 check_value(_own_place(analysis, key), declared[key], value)
     for table, given in ((RIGOROUS_SETTINGS, rigorous), (PERMUTATION_SETTINGS, permutation)):
         for key, value in (given or {}).items():
@@ -1036,9 +1002,8 @@ def check_values(*, settings: Optional[Dict[str, Any]] = None, grid: Optional[Di
         else:
             _check_setting(name, value, f"{name}=...", trains=trains)
     check_window(window)
-    for value in (lag if is_list(lag) else [lag]):
-        if value is not None:
-            check_value("lag=...", BASE_PARAMS_SCHEMA['lag'], value)
+    for value in (lag if is_list(lag) else () if lag is None else [lag]):
+        check_value("lag=...", BASE_PARAMS_SCHEMA['lag'], value)
 
 
 def check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict[str, Any]]) -> None:
@@ -1056,27 +1021,28 @@ def check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict[
                 raise name_error(estimator_place(name), option)
 
 
-def check_custom_split(analysis: str, train_indices, test_indices, processed: bool, rigorous: bool, lag,
-                        by_offsets: bool, function: Optional[str] = None) -> None:
-    """Refuse custom split indices wherever they would index the wrong rows.
+def check_custom_split(call: str, train_indices, test_indices, *, rigorous: bool, by_offsets: bool,
+                       lagged_split: bool, lag: bool, windowed: bool) -> None:
+    """Refuse custom split indices of one configuration wherever they would index the wrong rows.
 
-    The indices address the rows the network trains on. They mean what the
-    caller intends only when those rows are the ones the caller passed.
+    The indices address the rows that the network trains on. They mean what the caller intends only when those rows
+    are the ones that the caller passed. The other arguments say what else the configuration does with the rows, and
+    ``call`` names the function of the call.
     """
     if (train_indices is None) != (test_indices is None):
         raise ValueError(
             "Split(train_indices=...) and Split(test_indices=...) are used together. "
             "Pass both or neither."
         )
-    reason = refusal(analysis, 'custom_split', rigorous=rigorous, by_offsets=by_offsets)
-    if reason is None and lag:
-        reason = 'it shifts one half of the data in time by lag'
-    if reason is None and processed:
-        reason = 'it windows the data first and trains on the windows it builds'
+    reason = ('it trains on chunks of the data with the rigorous correction' if rigorous else
+              'it trains on rows built by time offsets from the data' if by_offsets else
+              'its lagged split moves one half of the data in time by temporal_lag' if lagged_split else
+              'its lag pairs each row of one signal with another row of the other signals' if lag else
+              'it windows the data first and trains on the windows it builds' if windowed else None)
     if reason is not None:
+        prepared = '' if rigorous else 'Pass the prepared rows as the data or split with '
         raise ValueError(
             f"Split(train_indices=..., test_indices=...) indexes the rows the network trains on. It is not "
-            f"available for {named(analysis, function)}, because {reason}. The indices would then address rows other "
-            f"than the ones you passed. Pass the prepared rows as the data or split with "
-            f"Split(split_method=...) and Split(train_fraction=...)."
+            f"available for {call}, because {reason}. The indices would then address rows other than the ones you "
+            f"passed. {prepared or 'Split each chunk with '}Split(split_method=...) and Split(train_fraction=...)."
         )

@@ -15,11 +15,9 @@ import numpy as np
 import torch
 
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_window, read_signal, record_without_window,
-                                 refuse_no_data, refuse_step_without_window, report_dropped, resolve_streams,
-                                 say_label_numbers, say_unread_samples, signal_entry, warn_filled,
-                                 warn_first_interval, warn_labels_off_clock, warn_long_bins,
-                                 warn_spikes_at_window_start, warn_spikes_beyond_the_cap,
-                                 warn_unread_record_settings, window_without_signal)
+                                 refuse_step_without_window, report_rows, resolve_streams,
+                                 retention_record, signal_entry, warn_first_interval, warn_unread_record_settings,
+                                 window_without_signal)
 from neural_mi.data.arrays import placed
 from neural_mi.data.check import refuse_values_that_are_not_finite
 from neural_mi.defaults import default_of
@@ -49,14 +47,15 @@ def _is_pair(signal) -> bool:
 class PreparedRows:
     """The rows of a row plan at offset 0, as :func:`create_dataset` returns them.
 
-    ``stream(name).data`` holds the windows of one stream, of shape ``(n_windows, n_channels, width)``.
+    ``signal(name).data`` holds the windows of one stream, of shape ``(n_windows, n_channels, width)``.
     ``x_data`` and ``y_data`` are the windows of the first two streams. ``x_window_width`` and
     ``y_window_width`` are the sizes of their last axis. What that axis counts depends on the processor:
     the samples of a continuous window, the categories or the categories times the samples of a
     categorical window, the spike slots or the bins of a spike window. ``window_times`` holds the start of
     each window in the unit of the window, or ``None`` for rows that were passed in built.
     ``n_windows_built``, ``n_windows_retained`` and ``retained_window_fraction`` say how many windows the grid held,
-    how many of them every stream is valid on and their share. ``plan`` is the row plan itself, and
+    how many of them every stream is valid on and their share. Rows that were passed in built have no windows, so the
+    two counts are ``None`` and the share is 1. ``plan`` is the row plan itself, and
     ``plan.build()`` gives the dataset that the ``Trainer`` trains on.
     """
 
@@ -68,15 +67,16 @@ class PreparedRows:
                                     for name, window in rows['windows'].items())
         self._n = len(rows['times'])
         self.window_times = None if plan.route == 'rows' else np.asarray(rows['times'], dtype=float)
-        self.n_windows_built, self.n_windows_retained, self.retained_window_fraction = (
-            rows['retention'] or (self._n, self._n, 1.0))
+        record = retention_record(rows['retention'])
+        self.n_windows_built, self.n_windows_retained = record['n_windows_built'], record['n_windows_retained']
+        self.retained_window_fraction = record['retained_window_fraction']
 
     @property
-    def stream_names(self) -> Tuple[str, ...]:
+    def signal_names(self) -> Tuple[str, ...]:
         """The names of the streams, in order."""
         return tuple(self._streams)
 
-    def stream(self, name: str) -> Optional[Stream]:
+    def signal(self, name: str) -> Optional[Stream]:
         """The rows of one stream, as a stream whose ``data`` holds its windows, or ``None`` when there is no
         stream of that name."""
         return self._streams.get(name)
@@ -128,7 +128,8 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
     """Build the rows of one, two or any number of signals on the row plan that an estimate trains on.
 
     The function takes the signals and the window as an estimate takes them. An array of one dimension is one channel.
-    A list, a tuple and a table of pandas give the rows of the array of their numbers. A signal is a record of its
+    A list, a tuple and a table of pandas give the rows of the array of their numbers. Only a tuple of tensors of two
+    or more axes gives the rows of a joint term, with one tensor for each part. A signal is a record of its
     kind (:class:`~neural_mi.Continuous`, :class:`~neural_mi.Spikes`, :class:`~neural_mi.Categorical`), a plain array
     of one or two dimensions that the window cuts, or rows built already:
 
@@ -171,7 +172,7 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
     Returns
     -------
     PreparedRows
-        The rows of every signal (``stream(name).data``), the first two also as ``x_data`` and ``y_data``, and the
+        The rows of every signal (``signal(name).data``), the first two also as ``x_data`` and ``y_data``, and the
         number of windows that the grid held and kept.
     """
     window = {key: value for key, value in (('window_size', window_size), ('step_size', step_size),
@@ -199,8 +200,7 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
         if entry is None:
             entry = (signal, None, None, None)
         elif 'window_size' not in window:
-            raise record_without_window(signal_name(name), signal, 'create_dataset')
-        refuse_no_data(signal_name(name), entry[0])
+            raise record_without_window(signals, 'create_dataset')
         entries[name] = entry
     if window and not any(entry[2] is not None for entry in entries.values()):
         raise window_without_signal(window)
@@ -235,16 +235,9 @@ def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_dev
         # A wrong time stamp can leave a call without a row, so this warning comes before the rows are built.
         warn_first_interval([plan])
     prepared = PreparedRows(plan, device=device, dataset_device=dataset_device)
-    report_dropped(plan.rows())
+    report_rows(plan, over_time=over_time)
     if not over_time:
-        warn_filled(plan)
         warn_unread_record_settings([plan])
-    warn_long_bins(plan, over_time)
-    say_label_numbers(plan)
-    warn_labels_off_clock(plan)
-    warn_spikes_at_window_start(plan)
-    warn_spikes_beyond_the_cap(plan)
-    say_unread_samples(plan)
     return prepared
 
 

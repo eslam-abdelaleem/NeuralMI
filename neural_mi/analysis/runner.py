@@ -42,10 +42,11 @@ from tqdm.auto import tqdm
 from neural_mi.analysis.task import Task, run_training_task
 from neural_mi.data.plan import TermRows
 from neural_mi.defaults import default_of, setting
-from neural_mi.devices import accelerator
+from neural_mi.devices import accelerator, storage_device
 from neural_mi.estimators import trains_network
-from neural_mi.messages import logger, user_stacklevel
-from neural_mi.parallel import CapturedTask, in_worker, released, threads_per_worker, worker_pool
+from neural_mi.messages import call_verbosity, logger, user_stacklevel
+from neural_mi.parallel import (CapturedTask, in_worker, refuse_what_no_worker_can_import, released, threads_per_worker,
+                                worker_pool)
 
 GPU_WORTH_SECONDS = 120.0   # expected CPU training time below which a GPU is not timed
 GPU_MARGIN = 1.5            # the GPU must beat the CPU workers together by this factor
@@ -64,8 +65,8 @@ def run_tasks(tasks: Sequence[Any], worker: Optional[Callable[[Any], Any]] = Non
     counts as one. With more than one worker the tasks run in one :func:`worker_pool`. The warnings and log messages of
     each task are then raised here. The list shows one progress bar unless it runs inside a task of another list.
     Without a ``worker`` the tasks are training tasks (:class:`neural_mi.analysis.task.Task`) of
-    :func:`run_training_task`. The runner then gives them the device of the call (:func:`with_device`). It also warns before a long run in
-    sequence that keeps its data on an accelerator.
+    :func:`run_training_task`. The runner then gives them the device of the call (:func:`with_device`). It also warns
+    before a long run in sequence that keeps its data on an accelerator.
     """
     tasks = list(tasks)
     if not tasks:
@@ -74,8 +75,8 @@ def run_tasks(tasks: Sequence[Any], worker: Optional[Callable[[Any], Any]] = Non
     with one_call():
         if worker is None:
             worker = run_training_task
-            _warn_memory(tasks, n_workers)
             tasks = with_device(tasks, n_workers)
+            _warn_memory(tasks, n_workers)
         claim = len(tasks) > 1 and not _CLAIMED.get()
         bar = dict(desc=desc, total=len(tasks), disable=not show_progress or not claim)
         token = _CLAIMED.set(_CLAIMED.get() or claim)
@@ -83,6 +84,7 @@ def run_tasks(tasks: Sequence[Any], worker: Optional[Callable[[Any], Any]] = Non
             if n_workers <= 1:
                 return [worker(task) for task in tqdm(tasks, **bar)]
             with worker_pool(n_workers) as pool:
+                refuse_what_no_worker_can_import(pool, tasks)
                 return list(tqdm(released(pool.imap(CapturedTask(_Inside(worker)), tasks)), **bar))
         finally:
             _CLAIMED.reset(token)
@@ -182,44 +184,55 @@ def one_call():
 
 def with_device(tasks: List[Task], n_workers: int) -> List[Task]:
     """Training tasks with the device of the call when they name none. The first trainings of a call choose it
-    with :func:`choose_device`, and the later ones of the same call reuse it (:func:`one_call`)."""
+    with :func:`choose_device`, and the later ones of the same call reuse it (:func:`one_call`). Tasks that train no
+    network choose none and compute on the CPU."""
     if not tasks or tasks[0].settings.get('device') is not None:
         return tasks
+    networks = _networks(tasks)
     chosen = _CALL_DEVICE.get()
     device = chosen.get('device') if chosen is not None else None
     if device is None:
-        device = choose_device(tasks, n_workers)
-        if chosen is not None:
+        device = choose_device(networks, n_workers) if networks else 'cpu'
+        if chosen is not None and networks:
             chosen['device'] = device
     return [replace(task, settings={**task.settings, 'device': device}) for task in tasks]
 
 
-def _warn_memory(tasks: List[Task], n_workers: int) -> None:
-    """Warn before more than 20 trainings of one call run in sequence with their data on an accelerator.
+def _networks(tasks: List[Task]) -> List[Task]:
+    """The tasks that train a network. A grid over the estimator can mix them with estimates that train none."""
+    return [task for task in tasks if trains_network(task.settings.get('estimator'))]
 
-    The trainings of every batch of the call count (:func:`one_call`). A call whose preparation grid runs its
+
+def _warn_memory(tasks: List[Task], n_workers: int) -> None:
+    """Warn before a call trains more networks than ``warn_sequential_networks_above`` in sequence with their data on an
+    accelerator.
+
+    The networks of every batch of the call count (:func:`one_call`). A call whose preparation grid runs its
     trainings in several batches, such as a list of lags, therefore warns once, as one batch would.
     """
-    where = setting(tasks[0].settings, 'dataset_device')
-    if n_workers > 1 or str(where).lower() in ('cpu', 'none'):
+    networks = _networks(tasks)
+    if n_workers > 1 or not networks:
+        return
+    settings = networks[0].settings
+    where, most = setting(settings, 'dataset_device'), setting(settings, 'warn_sequential_networks_above')
+    if storage_device(settings.get('device'), where).type == 'cpu':
         return
     scope = _CALL_DEVICE.get()
-    count = len(tasks)
+    count = len(networks)
     if scope is not None:
         before = scope.get('sequential', 0)
-        scope['sequential'] = count = before + len(tasks)
-        if before > 20:
+        scope['sequential'] = count = before + len(networks)
+        if before > most:
             return
-    if count <= 20:
+    if count <= most:
         return
-    size = _nbytes(tasks[0].rows)
+    size = _nbytes(networks[0].rows)
     if size > 0:
         warnings.warn(
-            f"Running {count} sequential tasks with "
-            f"Training(dataset_device='{where}') (dataset ≈ {size / 1e9:.2f} GB). "
-            f"On accelerators, freed tensors may linger in the allocator "
-            f"cache between tasks and exhaust system memory. If you "
-            f"experience slowdown or a system freeze, set "
+            f"This call trains {count} networks one after the other, more than "
+            f"Training(warn_sequential_networks_above={most}), with Training(dataset_device='{where}') "
+            f"(dataset ≈ {size / 1e9:.2f} GB). On accelerators, freed tensors may linger in the allocator cache "
+            f"between networks and exhaust system memory. If you experience slowdown or a system freeze, set "
             f"Training(dataset_device='cpu').",
             UserWarning,
             stacklevel=user_stacklevel(),
@@ -241,10 +254,10 @@ def _data_nbytes(data) -> int:
 
 
 def choose_device(tasks: List[Task], n_workers: int) -> str:
-    """The device for these training tasks, run ``n_workers`` at a time. The main process logs the device that it
-    chooses, with the reason, at the info level."""
-    if in_worker() or not trains_network(tasks[0].settings.get('estimator')):
-        return 'cpu'                    # a worker, or an estimator that trains nothing
+    """The device for these tasks, which train a network each, run ``n_workers`` at a time. The main process logs the
+    device that it chooses, with the reason, at the info level."""
+    if in_worker():
+        return 'cpu'
     gpu = accelerator()
     if gpu is None:
         logger.info("Training on the CPU: torch finds no GPU on this machine.")
@@ -278,13 +291,16 @@ def choose_device(tasks: List[Task], n_workers: int) -> str:
 def _time(task: Task, device: str, threads: Optional[int], n_networks: int = 1):
     """Seconds per training step of the task's network on ``device`` and its steps per epoch, or None for a chunk of a
     ladder with too few rows (:func:`neural_mi.analysis.task.run_training_task`). The timing takes no more steps than
-    the ``n_networks`` networks of the list train together."""
+    the ``n_networks`` networks of the list train together. It keeps its messages to itself, because the network gives
+    them again when it trains."""
     previous = torch.get_num_threads()
     if threads is not None:
         torch.set_num_threads(threads)
     try:
-        timed = run_training_task(replace(task, settings={**task.settings, 'device': device}, time_steps=True,
-                                          n_networks=n_networks))
+        with call_verbosity(False), warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            timed = run_training_task(replace(task, settings={**task.settings, 'device': device}, time_steps=True,
+                                              n_networks=n_networks))
     finally:
         torch.set_num_threads(previous)
     return (timed['seconds_per_step'], timed['steps_per_epoch']) if 'seconds_per_step' in timed else None

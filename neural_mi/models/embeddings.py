@@ -6,7 +6,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import math
 import numpy as np
-from typing import Any, Dict, FrozenSet, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Union
 from torch.nn.utils import spectral_norm as _spectral_norm
 
 from neural_mi.defaults import default_of, processor_setting
@@ -370,15 +370,34 @@ class MLP(BaseEncoder):
 class _Convolutional(BaseEncoder):
     """What the two convolutional encoders share (:class:`CNN1D` and :class:`CNN2D`): convolutions of the kind
     ``conv`` feed the final layers, and the last of the final layers gives the embedding."""
-    conv = nn.Conv1d
+    input_style = 'channels'
+    hidden_dim_list = True
+    needs_rectangular_input = True
+    conv = SameConv1d
 
-    def _finish(self, embedding_dim: int, widths: List[int]) -> None:
-        """Record the size of the embedding and the width of the last convolution, and draw the initial weights of
-        the convolutions and of the final layers."""
-        self.embedding_dim = embedding_dim
-        self.hidden_dim = widths[-1]
+    def _build(self, input_dim: int, widths: List[int], embedding_dim: int, reduce: List[nn.Module], n_positions: int,
+               *, kernel_size: int, activation: str, use_bias: bool, norm_layer: Optional[str]) -> None:
+        """Build the convolutions, one for each of ``widths``, and the final layers, and draw their initial weights.
+        ``reduce`` turns the output of the convolutions into one vector with ``n_positions`` values for each channel."""
+        activation_fn = resolve_activation(activation)
+        layers = []
+        for c_in, c_out in zip([input_dim, *widths[:-1]], widths):
+            layers += _normed(self.conv(c_in, c_out, kernel_size, bias=use_bias),
+                              _make_channel_norm(norm_layer, c_out, use_bias), activation_fn())
+        self.conv_layers = nn.Sequential(*layers)
+        last = widths[-1]
+        self.final_layers = nn.Sequential(
+            *reduce,
+            *_normed(nn.Linear(last * n_positions, last, bias=use_bias), _make_norm(norm_layer, last, use_bias),
+                     activation_fn()),
+            nn.Linear(last, embedding_dim, bias=use_bias)
+        )
         xavier(self.conv_layers, (self.conv,))
         xavier(self.final_layers, (nn.Linear,))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """The convolutions of the rows ``x`` through the final layers."""
+        return self.final_layers(self.conv_layers(x))
 
     @property
     def readout(self) -> Optional[nn.Module]:
@@ -408,15 +427,8 @@ class CNN1D(_Convolutional):
     final_layers : nn.Sequential
         The flattening or pooling and the fully-connected layers that map to the
         embedding.
-    embedding_dim : int
-        The dimensionality of the output embedding.
-    hidden_dim : int
-        The number of feature channels after the CNN layers.
     """
-    input_style = 'channels'
     settings = frozenset({'kernel_size', 'pooling_method', 'norm_layer', 'use_bias', 'activation'})
-    hidden_dim_list = True
-    needs_rectangular_input = True
 
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int, n_layers: int,
                  activation: str = default_of('activation'), kernel_size: int = default_of('kernel_size'),
@@ -463,28 +475,12 @@ class CNN1D(_Convolutional):
                 "Model(pooling_method='flatten') reads every position of the window and needs the length of the "
                 "window. Pass window_size=..., or Model(pooling_method='mean') to average over the window."
             )
-        activation_fn = resolve_activation(activation)
-        ch = hidden_widths(hidden_dim, n_layers)
-
-        layers = []
-        for c_in, c_out in zip([input_dim, *ch[:-1]], ch):
-            layers += _normed(
-                SameConv1d(c_in, c_out, kernel_size, bias=use_bias),
-                _make_channel_norm(norm_layer, c_out, use_bias), activation_fn())
-        self.conv_layers = nn.Sequential(*layers)
-        # 'same' padding keeps the window length, so flattening gives ch[-1] * window_size
-        # features, one set per position. Averaging collapses any length to ch[-1].
-        reduce = [nn.Flatten()] if pooling_method == 'flatten' else [nn.AdaptiveAvgPool1d(1), nn.Flatten()]
-        self.final_layers = nn.Sequential(
-            *reduce,
-            *_normed(nn.Linear(ch[-1] * (window_size if pooling_method == 'flatten' else 1), ch[-1], bias=use_bias),
-                     _make_norm(norm_layer, ch[-1], use_bias), activation_fn()),
-            nn.Linear(ch[-1], embedding_dim, bias=use_bias)
-        )
-        self._finish(embedding_dim, ch)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.final_layers(self.conv_layers(x))
+        # 'same' padding keeps the window length, so flattening gives one set of features for each position of the
+        # window. Averaging gives one set for a window of any length.
+        reduce, n_positions = (([nn.Flatten()], window_size) if pooling_method == 'flatten'
+                               else ([nn.AdaptiveAvgPool1d(1), nn.Flatten()], 1))
+        self._build(input_dim, hidden_widths(hidden_dim, n_layers), embedding_dim, reduce, n_positions,
+                    kernel_size=kernel_size, activation=activation, use_bias=use_bias, norm_layer=norm_layer)
 
 
 class _WindowEncoder(BaseEncoder):
@@ -605,10 +601,12 @@ class LRULayer(nn.Module):
     def __init__(self, hidden_dim: int):
         super().__init__()
         self.hidden_dim = hidden_dim
-        u1 = torch.rand(hidden_dim)
-        u2 = torch.rand(hidden_dim)
-        nu_log = torch.log(-0.5 * torch.log(u1 * (1 - 0.999) + 0.999))
-        theta_log = torch.log(u2 * np.pi * 2)
+        # A draw at the end of its range rounds to a radius of 1 or to an angle of 0 in 32 bits. The logarithms below
+        # would then be infinite. The two clamps move such a draw alone, to the nearest value with finite logarithms.
+        radius = (torch.rand(hidden_dim) * (1 - 0.999) + 0.999).clamp_max(1 - 2 ** -23)
+        angle = torch.rand(hidden_dim).clamp_min(2 ** -24) * np.pi * 2
+        nu_log = torch.log(-0.5 * torch.log(radius))
+        theta_log = torch.log(angle)
         self.nu_log = nn.Parameter(nu_log)
         self.theta_log = nn.Parameter(theta_log)
         self.gamma_log = nn.Parameter(torch.log(torch.sqrt(1 - torch.exp(-torch.exp(self.nu_log)) ** 2)))
@@ -637,8 +635,7 @@ class LRUBlock(nn.Module):
     shape, with the LRU recurrence standing in for self-attention."""
     def __init__(self, hidden_dim: int, dropout: float, use_bias: bool = default_of('use_bias')):
         super().__init__()
-        self.norm = (nn.LayerNorm(hidden_dim) if use_bias
-                     else nn.RMSNorm(hidden_dim, elementwise_affine=False))
+        self.norm = _make_norm('layer', hidden_dim, use_bias)
         self.lru = LRULayer(hidden_dim)
         self.dropout = LockedDropout(dropout)
         self.out_proj = nn.Sequential(nn.Linear(hidden_dim, hidden_dim, bias=use_bias), nn.GELU(),
@@ -860,11 +857,10 @@ class Transformer(_WindowEncoder):
         encoder_layers = nn.TransformerEncoderLayer(d_model=hidden_dim, nhead=n_heads, dropout=dropout,
                                                     activation=resolve_activation(activation)(),
                                                     batch_first=True, bias=use_bias)
-        # The nested-tensor fast path needs biased attention and a ReLU or GELU
-        # feed-forward block. Without them torch warns on every construction, so
-        # the path is enabled only with both.
-        self.transformer_encoder = nn.TransformerEncoder(
-            encoder_layers, num_layers=n_layers, enable_nested_tensor=use_bias and activation in ('relu', 'gelu'))
+        # The nested tensors of torch serve windows with a padding mask, and the encoder gives none. torch warns about
+        # each network that cannot use them.
+        self.transformer_encoder = nn.TransformerEncoder(encoder_layers, num_layers=n_layers,
+                                                         enable_nested_tensor=False)
         self.norm = _norm_or_identity(norm_layer, hidden_dim, use_bias)
         self.output_layer = nn.Linear(hidden_dim, embedding_dim, bias=use_bias)
         xavier(self)
@@ -943,9 +939,6 @@ class DeepSets(_WindowEncoder):
                  norm_layer: Optional[str] = None):
         super().__init__()
         self.padding_value = float(padding_value)
-        if isinstance(hidden_dim, (list, tuple)):
-            raise ValueError(f"{type(self).__name__} takes one hidden width. `hidden_dim` is the list "
-                             f"{list(hidden_dim)}. Pass an int.")
         width = hidden_dim
         act = resolve_activation(activation)
         phi = [nn.Linear(1, width, bias=use_bias), act()]
@@ -986,16 +979,11 @@ class CNN2D(_Convolutional):
         Sequence of Conv2d + activation blocks.
     final_layers : nn.Sequential
         Adaptive pooling, flatten, and two linear projection layers.
-    embedding_dim : int
-    hidden_dim : int
     """
-    input_style = 'channels'
     settings = frozenset({'kernel_size', 'norm_layer', 'use_bias', 'activation'})
     image_input = True
     needs_image = True
-    conv = nn.Conv2d
-    hidden_dim_list = True
-    needs_rectangular_input = True
+    conv = SameConv2d
 
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int, n_layers: int,
                  activation: str = default_of('activation'), kernel_size: int = default_of('kernel_size'),
@@ -1025,27 +1013,11 @@ class CNN2D(_Convolutional):
             ``None`` (default) adds none.
         """
         super().__init__()
-        activation_fn = resolve_activation(activation)
-        ch = hidden_widths(hidden_dim, n_layers)
-
-        layers = []
-        for c_in, c_out in zip([input_dim, *ch[:-1]], ch):
-            layers += _normed(SameConv2d(c_in, c_out, kernel_size, bias=use_bias),
-                              _make_channel_norm(norm_layer, c_out, use_bias), activation_fn())
-        self.conv_layers = nn.Sequential(*layers)
         # AdaptiveAvgPool2d(1) collapses any (H, W) → (1, 1), giving a fixed-size
         # representation that is fully picklable at construction time.
-        self.final_layers = nn.Sequential(
-            nn.AdaptiveAvgPool2d(1),
-            nn.Flatten(),
-            *_normed(nn.Linear(ch[-1], ch[-1], bias=use_bias), _make_norm(norm_layer, ch[-1], use_bias), activation_fn()),
-            nn.Linear(ch[-1], embedding_dim, bias=use_bias),
-        )
-        self._finish(embedding_dim, ch)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """Passes (N, C, H, W) input through conv blocks then the projection head."""
-        return self.final_layers(self.conv_layers(x))
+        self._build(input_dim, hidden_widths(hidden_dim, n_layers), embedding_dim,
+                    [nn.AdaptiveAvgPool2d(1), nn.Flatten()], 1, kernel_size=kernel_size, activation=activation,
+                    use_bias=use_bias, norm_layer=norm_layer)
 
 
 
@@ -1057,8 +1029,9 @@ class TorchvisionEncoder(BaseEncoder):
     Input shape: ``(N, C, H, W)``, as for ``CNN2D``. The classification head of the network is dropped. A global
     average pool turns its features into one vector for any size of image, and an MLP head maps the vector to the
     embedding, with ``hidden_dim``, ``n_layers`` and ``embedding_dim``. When the images have another number of
-    channels than the network expects, a trainable 1x1 convolution maps them. Images of another size than 224 by
-    224 pixels are resized to it by bilinear interpolation.
+    channels than the network expects, a trainable 1x1 convolution maps them. Images of another size than the network
+    reads are resized to it by bilinear interpolation. This size is 224 by 224 pixels, or the size that torchvision
+    built a ViT for.
 
     The whole network trains by default. ``use_pretrained_weights=True`` loads its default weights.
     ``Model(freeze_encoder=True)`` keeps the network fixed (:class:`FrozenEncoder`), and the channel adapter and the
@@ -1074,6 +1047,9 @@ class TorchvisionEncoder(BaseEncoder):
         The name of the network in ``torchvision.models``, such as ``'resnet18'`` or ``'efficientnet_b0'``.
     use_pretrained_weights : bool, optional
         Load the default weights of the network. Defaults to False.
+    load_weights : bool, optional
+        False builds the network in the form that it has with these weights and loads none, for a saved network,
+        whose file has every weight. Defaults to True.
     use_spectral_norm, dropout, norm_layer, use_bias, activation
         The MLP head's, as :class:`MLP` takes them.
 
@@ -1087,24 +1063,33 @@ class TorchvisionEncoder(BaseEncoder):
                           'activation'})
     image_input = True
     needs_image = True
+    hidden_dim_list = True
     needs_rectangular_input = True
     has_pretrained_weights = True
 
-    def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int, network: str = 'resnet18',
-                 use_pretrained_weights: bool = default_of('use_pretrained_weights'),
+    @classmethod
+    def reads(cls, setting: str, n_layers: Optional[int] = None) -> bool:
+        """The MLP head reads the settings of an MLP (:meth:`MLP.reads`)."""
+        return setting in cls.settings and (setting == 'use_pretrained_weights' or MLP.reads(setting, n_layers))
+
+    def __init__(self, input_dim: int, hidden_dim, embedding_dim: int, n_layers: int, network: str = 'resnet18',
+                 use_pretrained_weights: bool = default_of('use_pretrained_weights'), load_weights: bool = True,
                  use_spectral_norm: bool = default_of('use_spectral_norm'), dropout: float = default_of('dropout'),
                  norm_layer: Optional[str] = None, use_bias: bool = default_of('use_bias'),
                  activation: str = default_of('activation')):
         super().__init__()
-        _tv_models = _torchvision_models(network)
         self.network = network
         self._pretrained = use_pretrained_weights
-        full = _tv_models.get_model(network, weights='DEFAULT' if use_pretrained_weights else None)
+        full = _torchvision_network(network, use_pretrained_weights, load_weights)
 
         # The classification head goes, and the feature extractor stays. A network with a part `features` (VGG,
         # AlexNet, EfficientNet and others) gives it. In the other networks (ResNet, RegNet and others) the last
-        # child is the classification head, and the children before it run in order.
-        self.backbone = full.features if hasattr(full, 'features') else nn.Sequential(*list(full.children())[:-1])
+        # child is the classification head, and the children before it run in order. The features of a Swin network
+        # have their channels on the last axis, so such a network runs its own forward, which pools them.
+        if isinstance(full, _torchvision_models(network).SwinTransformer):
+            self.backbone = _without_classifier(full)
+        else:
+            self.backbone = full.features if hasattr(full, 'features') else nn.Sequential(*list(full.children())[:-1])
 
         # The number of channels that the network expects, from its first convolution.
         _backbone_in_ch = 3
@@ -1123,10 +1108,11 @@ class TorchvisionEncoder(BaseEncoder):
         else:
             self._channel_adapt = None
 
-        # The size of the features, from one input at the size of 224x224 pixels that the encoder reads. The
-        # children of some networks (GoogLeNet, Inception v3, MaxViT, ViT) do not run in order. Such a network
-        # runs its own forward with its classification head replaced (_without_classifier).
-        _probe_size = 224
+        # The size of the features, from one input at the size that the network reads. A ViT reads images of the size
+        # that torchvision built it for, and every other network reads images of 224x224 pixels. The children of some
+        # networks (GoogLeNet, Inception v3, MaxViT, ViT) do not run in order. Such a network runs its own forward with
+        # its classification head replaced (_without_classifier).
+        _probe_size = getattr(full, 'image_size', 224)
         probe = torch.zeros(1, _backbone_in_ch, _probe_size, _probe_size)
         self.backbone.eval()
         with torch.no_grad():
@@ -1259,6 +1245,22 @@ def _torchvision_models(network: str):
     return models
 
 
+def _torchvision_network(network: str, use_pretrained_weights: bool, load_weights: bool) -> nn.Module:
+    """The network ``network`` of torchvision, with random weights or with its default weights. Without
+    ``load_weights`` a network with default weights has the form that torchvision gives it for them, and random
+    weights. A ViT is built for the size of the images of its weights. GoogLeNet and Inception v3 move their input to
+    the range of their weights, and GoogLeNet has no auxiliary heads."""
+    models = _torchvision_models(network)
+    if load_weights or not use_pretrained_weights:
+        return models.get_model(network, weights='DEFAULT' if use_pretrained_weights else None)
+    form = {}
+    if network.startswith('vit_'):
+        form['image_size'] = models.get_model_weights(network).DEFAULT.meta['min_size'][0]
+    elif network in ('googlenet', 'inception_v3'):
+        form = {'transform_input': True, 'init_weights': False, 'aux_logits': network == 'inception_v3'}
+    return models.get_model(network, weights=None, **form)
+
+
 @functools.lru_cache(maxsize=None)
 def torchvision_names() -> Tuple[str, ...]:
     """The names of the classification networks of torchvision, ``torchvision.models.list_models(module=
@@ -1306,6 +1308,10 @@ def unknown_encoder(name: str, key: str = 'encoder', place: Optional[str] = None
                       + f" {vision} A class of your own goes in {setting_place(f'custom_{key}')}.")
 
 
+# The number of rows that ChannelScaling.fit reads at once. It changes the memory of the fit and no number.
+_ROWS_AT_ONCE = 4096
+
+
 class ChannelScaling(nn.Module):
     """Removes the units and the offset of its input by statistics of the training rows, one scale per unit.
 
@@ -1317,13 +1323,16 @@ class ChannelScaling(nn.Module):
       for spike counts, whose channels share a unit.
     - ``'times'`` divides every value by one root mean square, that of the whole stream, for spike times.
 
+    An input that several signals share, such as the past of Y and of W, has a pair ``(mode, number of channels)`` for
+    each signal in place of one mode. Each signal then has statistics of its own. A mode of None leaves its signal as
+    it is.
+
     ``centre=False`` turns the centring off, for an encoder without biases, which could not add an offset
     back. The mode ``'channel'`` then divides each channel by its root mean square about zero, so a channel of one
     value that is not 0 is divided by the size of that value.
 
-    ``empty`` is a value that marks an empty slot, such as the padding of spike times. It takes no part
-    in the statistics and comes out where it went in. A centred value could land on it, so an input with one
-    is never centred.
+    ``empty`` is the value that marks an empty slot of spike times. It takes no part in the statistics and comes out
+    where it went in. A centred value could land on it, so spike times are never centred. No other mode reads it.
 
     The statistics are buffers, so they are saved with the network and applied
     wherever it is used again. They start as the identity and :meth:`fit` sets
@@ -1334,40 +1343,60 @@ class ChannelScaling(nn.Module):
     (:class:`InputScaling`), or of each side of the concat critic.
     """
 
-    def __init__(self, n_channels: int, mode: str = 'channel', centre: bool = True,
+    def __init__(self, n_channels: int, mode: Union[str, tuple] = 'channel', centre: bool = True,
                  empty: Optional[float] = None):
         super().__init__()
-        self.mode, self.empty = mode, empty
-        self.centre = centre and mode != 'times' and empty is None
+        self.signals = mode if isinstance(mode, tuple) else ((mode, n_channels),)
+        self.centre, self.empty = centre, empty if any(own == 'times' for own, _ in self.signals) else None
         self.register_buffer('shift', torch.zeros(n_channels))
         self.register_buffer('scale', torch.ones(n_channels))
 
     @torch.no_grad()
     def fit(self, x: torch.Tensor) -> None:
         """Set the statistics from the rows ``x``, shaped ``(n, n_channels, ...)``."""
-        # The GPU of a Mac has no double precision, so the statistics of rows that lie there come from the CPU.
-        x = (x.cpu() if x.device.type == 'mps' else x).double()
-        dims = [d for d in range(x.ndim) if d != 1]
-        real = (x != self.empty) if self.empty is not None else torch.ones_like(x, dtype=torch.bool)
-        count = real.sum(dim=dims).clamp_min(1)
-        shift = ((x * real).sum(dim=dims) / count if self.centre
-                 else torch.zeros(x.shape[1], dtype=x.dtype, device=x.device))
+        start = 0
+        for mode, width in self.signals:
+            channels = slice(start, start + width)
+            if mode:
+                for buffer, values in zip((self.shift, self.scale), self._statistics(x[:, channels], mode)):
+                    buffer[channels].copy_(values)
+            start += width
+
+    def _statistics(self, x: torch.Tensor, mode: str) -> Tuple[torch.Tensor, torch.Tensor]:
+        """The shift and the scale of each channel of one signal under ``mode``, from its rows ``x``."""
+        dims, centre = [d for d in range(x.ndim) if d != 1], self.centre and mode != 'times'
         view = (1, -1) + (1,) * (x.ndim - 2)
-        square = ((x - shift.view(view)) ** 2) * real
-        if self.mode == 'channel':
-            spread = (square.sum(dim=dims) / (count - 1).clamp_min(1)).sqrt()
+
+        def total(value) -> torch.Tensor:
+            """The sum of ``value(part, real)`` over the rows, for each channel. The rows are read in parts, because
+            their copy in double precision takes twice their memory. ``real`` marks the values of a part that are no
+            empty slot. The rows are compared with the value of an empty slot in their own precision, as forward
+            compares them. Many values, such as -0.1, change with the precision."""
+            sums = []
+            for part in x.split(_ROWS_AT_ONCE):
+                real = (part != self.empty) if self.empty is not None else torch.ones_like(part, dtype=torch.bool)
+                # The GPU of a Mac has no double precision, so the statistics of rows that lie there come from the CPU.
+                part, real = (part.cpu(), real.cpu()) if part.device.type == 'mps' else (part, real)
+                sums.append(value(part.double(), real).sum(dim=dims))
+            return torch.stack(sums).sum(dim=0)
+
+        n_real = total(lambda part, real: real)
+        count = n_real.clamp_min(1)
+        shift = total(lambda part, real: part * real) / count if centre else torch.zeros_like(count).double()
+        square = total(lambda part, real: (part - shift.view(view)) ** 2 * real)
+        if mode == 'channel':
+            spread = (square / (count - 1).clamp_min(1)).sqrt()
             # A centred spread is the standard deviation, which constant_channels compares with the ends of the channel.
             # Without centring the spread is the root mean square about zero. A channel of one value that is not 0 has
             # such a spread.
-            ends = ((x.amin(dim=dims).cpu().numpy(), x.amax(dim=dims).cpu().numpy()) if self.centre and x.numel()
+            ends = ((x.amin(dim=dims).cpu().numpy(), x.amax(dim=dims).cpu().numpy()) if centre and x.numel()
                     else ())
             constant = torch.as_tensor(constant_channels(spread.cpu().numpy(), *ends), device=spread.device)
             scale = torch.where(constant, torch.ones_like(spread), spread)
         else:
-            one = float((square.sum() / real.sum().clamp_min(1)).sqrt())
-            scale = torch.full((x.shape[1],), one if one > 0 else 1.0, dtype=x.dtype, device=x.device)
-        self.shift.copy_(shift)
-        self.scale.copy_(scale)
+            one = float((square.sum() / n_real.sum().clamp_min(1)).sqrt())
+            scale = torch.full_like(square, one if one > 0 else 1.0)
+        return shift, scale
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         view = (1, -1) + (1,) * (x.ndim - 2)
@@ -1378,19 +1407,20 @@ class ChannelScaling(nn.Module):
 class InputScaling(nn.Module):
     """An encoder whose input passes through :class:`ChannelScaling` first, one per part of a paired input.
 
-    ``modes`` says how each part is scaled (:class:`ChannelScaling`), one mode per part, ``None`` for a part
+    ``modes`` says how each part is scaled (:class:`ChannelScaling`), one entry per part, ``None`` for a part
     left as it is, as a categorical stream is. ``centre=False`` is for an encoder without biases and applies
-    to every part. ``empty`` is the padding value of spike times and applies to the parts scaled as spike
-    times.
+    to every part. ``empty`` is the padding value of spike times, a pair of them for a paired input, and applies to
+    the parts scaled as spike times.
     """
 
-    def __init__(self, encoder: nn.Module, n_channels, modes, centre: bool = True, empty: Optional[float] = None):
+    def __init__(self, encoder: nn.Module, n_channels, modes, centre: bool = True, empty=None):
         super().__init__()
         self.encoder = encoder
         channels = n_channels if isinstance(n_channels, tuple) else (n_channels,)
+        empties = empty if isinstance(empty, tuple) else (empty,) * len(channels)
         self.scalers = nn.ModuleList(
-            ChannelScaling(c, mode, centre=centre, empty=empty if mode == 'times' else None) if mode
-            else nn.Identity() for c, mode in zip(channels, tuple(modes)))
+            ChannelScaling(c, mode, centre=centre, empty=value) if mode else nn.Identity()
+            for c, mode, value in zip(channels, modes, empties))
 
     def fit(self, x) -> None:
         for scaler, part in zip(self.scalers, x if isinstance(x, (tuple, list)) else (x,)):
@@ -1457,11 +1487,8 @@ class VariationalWrapper(nn.Module):
         self.base_encoder = base_encoder
         self.mu_head = nn.Linear(embedding_dim, embedding_dim, bias=use_bias)
         self.log_var_head = nn.Linear(embedding_dim, embedding_dim, bias=use_bias)
-        # Xavier uniform + zero-bias for both projection heads
         for head in (self.mu_head, self.log_var_head):
-            nn.init.xavier_uniform_(head.weight)
-            if head.bias is not None:
-                nn.init.zeros_(head.bias)
+            xavier(head, (nn.Linear,))
 
     @classmethod
     def sharing(cls, other: 'VariationalWrapper', base_encoder: nn.Module) -> 'VariationalWrapper':
@@ -1538,7 +1565,8 @@ class BranchedEncoder(BaseEncoder):
         The encoder class of every branch.
     branch_kwargs : dict
         The keyword arguments of every branch, by name, so ``branch_cls`` can take them in any order. A
-        ``window_size`` in it is a pair for a joint X, and each branch gets the length of its part.
+        ``window_size`` or a ``padding_value`` in it is a pair for a joint X, and each branch gets the value of its
+        part.
     head : dict, optional
         The settings of :class:`MLP` for the head, whatever the class of the
         branches: those of ``MLP.head_settings`` and ``use_linear_path``.
@@ -1549,11 +1577,11 @@ class BranchedEncoder(BaseEncoder):
                  head: Optional[Dict[str, Any]] = None):
         super().__init__()
         dims = input_dim if isinstance(input_dim, tuple) else (input_dim,)
-        window_size = branch_kwargs.get('window_size')
-        windows = window_size if isinstance(window_size, tuple) else (window_size,) * len(dims)
+        pairs = {name: branch_kwargs[name] for name in ('window_size', 'padding_value')
+                 if isinstance(branch_kwargs.get(name), tuple)}
         self.branches = nn.ModuleList(
-            branch_cls(dim, **(branch_kwargs if window is None else dict(branch_kwargs, window_size=window)))
-            for dim, window in zip(dims, windows))
+            branch_cls(dim, **{**branch_kwargs, **{name: pair[i] for name, pair in pairs.items()}})
+            for i, dim in enumerate(dims))
         self.head = MLP(len(dims) * embedding_dim, embedding_dim, embedding_dim, 1, **(head or {}))
 
     @property

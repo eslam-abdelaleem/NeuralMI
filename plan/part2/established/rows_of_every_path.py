@@ -311,7 +311,7 @@ def check(a, b, window, step=None):
     wrong = {}
     first_wrong = None
     for key, sig in (('x', a), ('y', b)):
-        data = np.asarray(rows.stream(key).data)
+        data = np.asarray(rows.signal(key).data)
         bad = 0
         for r in range(kept):
             got = sig.read(data[r])
@@ -334,7 +334,7 @@ def check(a, b, window, step=None):
             start = starts[0] + k * distance
             full = True
             for key, sig in (('x', a), ('y', b)):
-                width = np.asarray(rows.stream(key).data).shape[-1]
+                width = np.asarray(rows.signal(key).data).shape[-1]
                 n_slots = width // sig.n_labels if sig.kind == 'categorical' else width
                 want = sig.expected(start, window, n_slots)
                 if want is None or (sig.kind == 'spike' and len(np.atleast_1d(want)) == 0) or (sig.kind == 'spike' and sig.bin_size and want.sum() == 0):
@@ -424,8 +424,8 @@ def labels_of_the_samples(stamps_x, stamps_labels, window):
         rows = nmi.data.create_dataset(nmi.Continuous(x, timestamps=stamps_x),
                                        nmi.Categorical(np.arange(N) % K, timestamps=stamps_labels, encoding_method='full_trajectory'),
                                        window_size=window)
-    samples = np.rint(np.asarray(rows.stream('x').data)[:, 0, :]).astype(int)
-    slots = np.asarray(rows.stream('y').data)[:, 0, :].reshape(len(samples), -1, K)
+    samples = np.rint(np.asarray(rows.signal('x').data)[:, 0, :]).astype(int)
+    slots = np.asarray(rows.signal('y').data)[:, 0, :].reshape(len(samples), -1, K)
     labels = np.where(slots.sum(2) > 0, slots.argmax(2), -1)
     return (f"{rows.n_windows_retained} of {rows.n_windows_built} windows kept, {int((labels == samples % K).all(1).sum())} rows hold the labels of "
             f"the samples of X, {int((labels < 0).any(1).sum())} rows have an empty slot")
@@ -454,9 +454,9 @@ def other_labels(stamps, window):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         rows = nmi.data.create_dataset(nmi.Continuous(frames, timestamps=stamps), nmi.Categorical(classes, timestamps=stamps), window_size=window)
-    x_rows = np.asarray(rows.stream('x').data)
+    x_rows = np.asarray(rows.signal('x').data)
     first, width = np.rint(x_rows[:, 0, 0]).astype(int), x_rows.shape[2]
-    y_rows = np.asarray(rows.stream('y').data)[:, 0, :]
+    y_rows = np.asarray(rows.signal('y').data)[:, 0, :]
     label = np.where(y_rows.sum(1) > 0, y_rows.argmax(1), -1)
     right = np.array([np.bincount(classes[f:f + width], minlength=4).argmax() for f in first])
     return f"{rows.n_windows_retained} of {rows.n_windows_built} windows kept, {int((label != right).sum())} rows hold another label than most of their frames"

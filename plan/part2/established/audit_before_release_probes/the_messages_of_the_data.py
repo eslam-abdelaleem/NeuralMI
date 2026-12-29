@@ -599,7 +599,7 @@ def value(outcome) -> str:
     if isinstance(outcome, tuple):
         parts = [part.numpy() for part in outcome if part is not None]
     else:
-        parts = [np.asarray(outcome.stream(name).data) for name in outcome.stream_names]
+        parts = [np.asarray(outcome.signal(name).data) for name in outcome.signal_names]
     digest = hashlib.sha256(b''.join(part.tobytes() for part in parts)).hexdigest()[:12]
     return f"returns rows of the shapes {', '.join(str(part.shape) for part in parts)}, digest {digest}"
 

@@ -468,8 +468,9 @@ print("  plot_embeddings(<2 columns>): x label", outcome(
 print("  this machine has ffmpeg:", matplotlib.animation.writers.is_available('ffmpeg'))
 folder = tempfile.mkdtemp()
 for name in ('training.gif', 'training.mp4', 'training'):
-    said = outcome(lambda: tracked.animate(show=False, panels=['mi'], output_path=os.path.join(folder, name)) and None)
-    print(f"  animate(output_path='{name}'):", said.replace(folder + os.sep, ''), "| files written:", sorted(os.listdir(folder)))
+    said = outcome(lambda: tracked.animate(show=False, panels=['mi'], path=os.path.join(folder, name)) and None)
+    print(f"  animate(path='{name}'):", said.replace(folder + os.sep, ''),
+          "| files written:", sorted(os.listdir(folder)))
     for written in os.listdir(folder):
         os.remove(os.path.join(folder, written))
 os.rmdir(folder)

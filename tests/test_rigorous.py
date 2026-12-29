@@ -68,7 +68,8 @@ class TestTheFit:
 
 class TestInACall:
     def test_the_chunks_divide_the_rows(self):
-        r = quietly(nmi.mi, *noisy_copy(n=1200), rigorous=nmi.Rigorous(n_chunks=[1, 2, 3, 4]), **KSG)
+        """A number of chunks that is written twice counts once."""
+        r = quietly(nmi.mi, *noisy_copy(n=1200), rigorous=nmi.Rigorous(n_chunks=[1, 2, 2, 3, 4]), **KSG)
         rows = r.details[0]['trainings'].groupby('n_chunks')['train_eval_rows']
         assert rows.size().to_dict() == {1: 1, 2: 2, 3: 3, 4: 4} and set(rows.sum()) == {1200}
 

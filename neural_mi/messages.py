@@ -11,6 +11,7 @@ A message is written for a person who uses the library for the first time. It sa
 what the library needs, in the names of the library.
 """
 import concurrent.futures
+import contextlib
 import importlib.util
 import logging
 import multiprocessing
@@ -21,7 +22,8 @@ from collections import OrderedDict
 from contextlib import contextmanager as _contextmanager
 from typing import Dict, Optional, Union
 
-import numpy as np
+from neural_mi.places import listed_as, plain, wrong_value
+
 
 def setup_logger(level: int = logging.INFO) -> logging.Logger:
     """Sets up and configures a logger instance.
@@ -90,6 +92,12 @@ def signal_name(stream: str) -> str:
     return f"`{SIGNAL_WORDS.get(stream, stream)}`"
 
 
+def words_of(streams) -> str:
+    """The word of rows that contain the values of ``streams``, for :func:`signal_words`: the words of the call for
+    these streams, joined so that :func:`signal_name` writes each of them as a name."""
+    return '` and `'.join(dict.fromkeys(SIGNAL_WORDS.get(stream, stream) for stream in streams))
+
+
 def streams_of_each_signal(streams) -> 'OrderedDict[str, list]':
     """The streams ``streams`` by the signal that a message names: the first stream of each signal with every stream
     that reads this signal, in their order. Two streams read one signal when one argument of the call took the signal
@@ -119,9 +127,10 @@ logger = setup_logger(level=logging.WARNING)
 
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
 # torch calls back into the library (a network's forward runs under
-# torch.nn.Module.__call__), so its frames are passed through as well.
+# torch.nn.Module.__call__), so its frames are passed through as well. So are those of
+# contextlib, which runs a function of the library under a context, as the figures do.
 _TORCH_DIR = os.path.abspath(importlib.util.find_spec('torch').submodule_search_locations[0]) + os.sep
-PASS_THROUGH = (_PACKAGE_DIR, _TORCH_DIR)
+PASS_THROUGH = (_PACKAGE_DIR, _TORCH_DIR, os.path.abspath(contextlib.__file__))
 # The standard-library code that runs a task inside a worker process.
 _WORKER_RUNNERS = tuple(os.path.dirname(os.path.abspath(m.__file__)) + os.sep
                         for m in (multiprocessing, concurrent.futures))
@@ -182,17 +191,16 @@ def set_verbosity(level: Union[int, str]):
 
     Raises
     ------
-    ValueError
-        If `level` is not a recognised verbosity level.
+    ValueError or TypeError
+        If ``level`` is none of these levels.
     """
-    key = level.lower() if isinstance(level, str) else level
+    key = level.lower() if isinstance(level, str) else plain(level)
     # A bool is no level. True equals the number 1, so the table of the levels would read it as 'error'.
-    if isinstance(key, (bool, np.bool_)) or key not in _VALID_VERBOSITY_LEVELS:
-        raise ValueError(
-            f"Invalid verbosity level: {level!r}. "
-            f"Expected an integer from 0 to 4 or one of "
-            f"{list(k for k in _VALID_VERBOSITY_LEVELS if isinstance(k, str))}."
-        )
+    word_or_number = isinstance(key, (str, int, float)) and not isinstance(key, bool)
+    if not word_or_number or key not in _VALID_VERBOSITY_LEVELS:
+        words = listed_as([repr(word) for word in _VALID_VERBOSITY_LEVELS if isinstance(word, str)], 'or')
+        raise (ValueError if word_or_number else TypeError)(wrong_value(
+            'set_verbosity(level=...)', level, f"{words}, or a whole number from 0 to 4"))
     log_level = _VALID_VERBOSITY_LEVELS[key]
     logger.setLevel(log_level)
     for handler in logger.handlers:

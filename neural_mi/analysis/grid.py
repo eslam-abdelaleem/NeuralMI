@@ -6,7 +6,8 @@ than ``repeat_id`` is one configuration, and its position is its ``config_id``. 
 import itertools
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from neural_mi.defaults import PREPARATION_SETTINGS
+from neural_mi.defaults import BASE_PARAMS_SCHEMA, PREPARATION_SETTINGS
+from neural_mi.models.io import Numbered, label_text
 from neural_mi.places import is_list
 
 
@@ -51,6 +52,19 @@ def value_places(grid: Optional[Dict[str, Sequence]], place: int) -> Dict[str, i
     return places
 
 
+def network_labels(grid: Optional[Dict[str, Sequence]], place: int) -> Dict[str, Any]:
+    """The labels of every network of the configuration at ``place`` of ``grid`` (:func:`split_grid`), for
+    :func:`neural_mi.models.io.with_model_labels`: its value of each key other than ``repeat_id``. A value whose text
+    an earlier value of the key has is numbered (:class:`neural_mi.models.io.Numbered`), so that the networks of the
+    two are saved to files of their own."""
+    places, labels = value_places(grid, place), {}
+    for key in [k for k in (grid or {}) if k in places]:
+        *earlier, value = grid[key][:places[key] + 1]
+        number = sum(label_text(other) == label_text(value) for other in earlier)
+        labels[key] = Numbered(value, number) if number else value
+    return labels
+
+
 def placed_points(grid: Optional[Dict[str, Sequence]]) -> List[Tuple[int, Dict[str, Any]]]:
     """Every point of ``grid`` in the order of :func:`product`, with the place of its configuration among the
     configurations of :func:`split_grid`. Two equal values of a key are two configurations."""
@@ -64,14 +78,15 @@ def placed_points(grid: Optional[Dict[str, Sequence]]) -> List[Tuple[int, Dict[s
 
 def written_twice(grid: Optional[Dict[str, Sequence]]) -> List[Tuple[str, Any, int]]:
     """Each value that a key of ``grid`` other than ``repeat_id`` holds more than once, as ``(key, value, count)``,
-    in the order of the keys and of the values."""
+    in the order of the keys and of the values. A setting of several kinds reads True, the count 1 and the share 1.0
+    as three requests, although Python takes them as equal."""
     found = []
     for key, values in (grid or {}).items():
         if key == 'repeat_id':
             continue
-        counts = {}
+        counts, several = {}, 'kinds' in BASE_PARAMS_SCHEMA.get(key, {})
         for value in values:
-            entry = counts.setdefault(hashable(value), [value, 0])
+            entry = counts.setdefault((type(value) if several else None, hashable(value)), [value, 0])
             entry[1] += 1
         found.extend((key, value, count) for value, count in counts.values() if count > 1)
     return found

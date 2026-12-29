@@ -23,9 +23,9 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 import numpy as np
 import torch
 
-from neural_mi.analysis.assemble import convert_record, embedding_values, network_estimate, network_values
+from neural_mi.analysis.assemble import convert_record, embedding_values, network_values
 from neural_mi.analysis.estimate import produced, grid_tasks, pair_plan
-from neural_mi.analysis.grid import grid_settings, merge_grid_values, split_grid
+from neural_mi.analysis.grid import grid_settings, merge_grid_values, network_labels, split_grid
 from neural_mi.units import units_of
 from neural_mi.defaults import setting
 from neural_mi.estimators import has_log_n_ceiling
@@ -39,7 +39,7 @@ from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import encoder_class
 from neural_mi.models.factory import (SECOND_ENCODER_SETTINGS, accepts_kwarg, image_decoders, library_encoders,
                                       second_encoder_settings, side_encoders)
-from neural_mi.training.epochs import held_out_falls_short
+from neural_mi.training.epochs import EVAL_ROWS_KEY, held_out_falls_short, more_rows_advice
 from neural_mi.units import mi_report_units
 from neural_mi.data.plan import RowPlan, Stream, TermRows
 from neural_mi.data.rows import PAIR, Roles, row_geometry
@@ -48,11 +48,13 @@ from neural_mi.results import next_smaller_fitted
 from neural_mi.visualize.plot import reported_dimension
 
 # How the function chooses the sizes that it fits when the call leaves embedding_dims and reference_dim to it
-# (reference/THEORY.md). The default grid ends at GRID_REACH times the participation ratio of the reference fit,
-# because the ratio can fall below the true dimension. It holds every size up to GRID_SMALL when it ends there,
-# every size up to GRID_MEDIUM when it ends there, and else GRID_POINTS sizes on a log scale. The extension of a
-# grid has GRID_POINTS sizes on a log scale as well. When the default grid would end at REFERENCE_FILL of the size
-# of the reference or above, the reference is fitted again at REFIT_REACH times the participation ratio.
+# (reference/THEORY.md). The reference has REFERENCE_DIM dimensions. The default grid ends at GRID_REACH times the
+# participation ratio of the reference fit, because the ratio can fall below the true dimension. It holds every size
+# up to GRID_SMALL when it ends there, every size up to GRID_MEDIUM when it ends there, and else GRID_POINTS sizes on
+# a log scale. The extension of a grid has GRID_POINTS sizes on a log scale as well. When the default grid would end
+# at REFERENCE_FILL of the size of the reference or above, the reference is fitted again at REFIT_REACH times the
+# participation ratio.
+REFERENCE_DIM = 64
 GRID_REACH = 2.0
 GRID_SMALL = 10
 GRID_MEDIUM = 20
@@ -80,29 +82,25 @@ def _warn_if_near_ceiling(fits: List[Dict[str, Any]], warn_ceiling_fraction_abov
     """Warn when the reference fits' held-out MI is close to its evaluation ceiling. The threshold is
     ``Evaluation(warn_ceiling_fraction_above=...)``.
 
-    The ceiling is the trainer's: the log of the held-out rows in one block of the evaluation, which is
-    smaller than the log of all the held-out rows when they are scored in several blocks. An estimator that can
-    exceed it gets no warning.
+    The ceiling is the trainer's (``test_mi_ceiling``): the log of the held-out rows in one block of the evaluation,
+    which is smaller than the log of all the held-out rows when they are scored in several blocks. An estimator that
+    can exceed it gets no warning.
     """
     if not has_log_n_ceiling(setting(settings or {}, 'estimator')):
         return
-    pairs = []
-    for f in fits:
-        if f.get('test_mi') is None or not f.get('test_eval_rows'):
-            continue
-        block = -(-int(f['test_eval_rows']) // int(f.get('n_test_eval_blocks') or 1))
-        if block >= 2:
-            pairs.append((f['test_mi'], math.log(block)))
-    if not pairs:
+    fits = [f for f in fits if f.get('test_mi_ceiling') is not None]
+    if not fits:
         return
-    test_mi = float(np.mean([p[0] for p in pairs]))
-    ceiling = float(np.mean([p[1] for p in pairs]))
-    if test_mi >= warn_ceiling_fraction_above * ceiling:
-        scale, units = mi_report_units(settings)
+    scale, units = mi_report_units(settings)
+    test_mi = float(np.mean([f['test_mi'] for f in fits])) * scale
+    ceiling = float(np.mean([f['test_mi_ceiling'] for f in fits]))
+    if test_mi > warn_ceiling_fraction_above * ceiling:
+        rows = fits[0][EVAL_ROWS_KEY]
         warnings.warn(
-            f"Dimensionality: the reference fits' MI ({test_mi * scale:.3f} {units}) is near its "
-            f"evaluation ceiling ({ceiling * scale:.3f} {units}, the log of the held-out rows that one "
-            f"evaluation scores). The ceiling may have set the plateau. Raise Evaluation(max_eval_rows=...).",
+            f"Dimensionality: the reference fits' MI ({test_mi:.3f} {units}) is near its "
+            f"evaluation ceiling ({ceiling:.3f} {units}, the log of the held-out rows that one "
+            f"evaluation scores). The ceiling may have set the plateau. "
+            f"{more_rows_advice(rows.test_block_size, rows.n_held_out)}",
             UserWarning, stacklevel=user_stacklevel(),
         )
 
@@ -352,8 +350,8 @@ def _log_grid(low: int, high: int, n: int) -> List[int]:
 
 def _default_grid(pr: float) -> List[int]:
     """The first grid of k, reaching GRID_REACH times the reference fit's participation ratio: every k up to
-    GRID_SMALL or GRID_MEDIUM, or GRID_POINTS values on a log scale beyond that, with a message when it goes past
-    GRID_SMALL. The ratio can fall below the true dimension, and the reach leaves room for that."""
+    GRID_SMALL or GRID_MEDIUM, or at most GRID_POINTS values on a log scale beyond that, with a message when it goes
+    past GRID_SMALL. The ratio can fall below the true dimension, and the reach leaves room for that."""
     reach = GRID_REACH * pr
     if reach <= GRID_SMALL:
         return list(range(1, GRID_SMALL + 1))
@@ -444,7 +442,7 @@ def _run_grid(views, grid: List[int], n_restarts: int, ratio: float, fits: List[
               confirm_steps: int):
     """Fit the grid from small k upward, ``confirm_steps`` values at a time, and return the new fits with
     the values that each split fitted. With ``early_stop``, a split stops once ``confirm_steps``
-    consecutive values reach the threshold, so its fits are the ones a call with that split alone makes."""
+    consecutive values reach the threshold, so its fits do not depend on where another split stops."""
     if not early_stop:
         return (yield from _fit(views, grid, n_restarts)), {v[0]: list(grid) for v in views}
     new, done, stops, active = [], {v[0]: [] for v in views}, {}, list(views)
@@ -486,6 +484,9 @@ def _run_grid(views, grid: List[int], n_restarts: int, ratio: float, fits: List[
 
 # The critic of dimensionality() when the caller names none. Its entry of ANALYSES reads it (Analysis.critic).
 CRITIC = 'hybrid'
+# How long a fit of dimensionality() trains when the caller sets neither number. A fit that stops early gives a curve
+# that falls short of its plateau.
+MAX_EPOCHS, PATIENCE = 500, 50
 
 
 def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dict[str, Any]:
@@ -501,9 +502,9 @@ def analysis_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dic
         # the same way.
         out['norm_layer'] = 'layer'
     if 'max_epochs' not in user_set:
-        out['max_epochs'] = 500
+        out['max_epochs'] = MAX_EPOCHS
     if 'patience' not in user_set:
-        out['patience'] = 50
+        out['patience'] = PATIENCE
     if 'use_shared_encoder' not in user_set:
         # Two halves of one recording share an encoder unless a setting asks for a second one. X and Y share none.
         out['use_shared_encoder'] = not has_y and not second_encoder_settings(params)
@@ -628,6 +629,10 @@ def dimensionality_steps(
     # The lag belongs to the lagged split. Another split does not read it, and the call says so.
     if not has_y and 'temporal_lag' in user_set and channel_split_method != 'lagged':
         warn_ignored_settings("dimensionality(temporal_lag=...) (dimensionality(channel_split_method='lagged') only)")
+    if not has_y and first_side_channels is not None and channel_split_method == 'random' \
+            and 'channel_split_method' in user_set:
+        warn_ignored_settings("dimensionality(channel_split_method='random') (dimensionality(first_side_channels=...) "
+                              "gives the one division of the channels)")
     if first_side_channels is not None and channel_split_method != 'random':
         raise ValueError(
             f"dimensionality(first_side_channels=...) gives one division of the channels of `x`. "
@@ -663,7 +668,7 @@ def dimensionality_steps(
 
     # 1. The reference fit: its participation ratio chooses the grid.
     reference_given = not _is_auto(reference_dim)
-    reference_dim = int(reference_dim) if reference_given else 64
+    reference_dim = int(reference_dim) if reference_given else REFERENCE_DIM
     if not _is_auto(embedding_dims) and max(int(k) for k in embedding_dims) >= reference_dim:
         raise ValueError(
             f"dimensionality(embedding_dims=...) reaches {max(int(k) for k in embedding_dims)}, "
@@ -695,7 +700,7 @@ def dimensionality_steps(
     planned = {s: list(grid) for s in split_ids}
 
     # 3. A default grid whose curve never reached the threshold is extended once, only for the splits
-    # whose curve did not reach it. The fits of every other split stay those of a call with that split alone.
+    # whose curve did not reach it. Every other split keeps the fits that it has.
     unsaturated = [s for s in split_ids
                    if _reading(_best(fits, s), plateau_fraction)[0] == reference_dim]
     if unsaturated and _is_auto(embedding_dims) and grid and grid[-1] + 1 < reference_dim:
@@ -838,9 +843,12 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
         )
     # Reference networks whose held-out MI lies well below their training MI: too few samples for the
     # information per dimension, and the reported dimension may be too high. The two medians
-    # describe the same networks.
+    # describe the same networks. Where no reference curve resolved, both are noise around 0 and the message of each
+    # curve says so.
     for s in plateaus:
         reference = [f for f in reference_fits if f['channel_split_id'] == s]
+        if all(f.get('curve_diagnosis') == 'not_resolved' for f in reference):
+            continue
         held_out = _median([f.get('test_mi') for f in reference])
         trained = _median([f.get('train_mi') for f in reference])
         if held_out_falls_short(trained, held_out, warn_reference_held_out_shortfall_above):
@@ -898,7 +906,7 @@ def produce_dimensionality(plan, settings, grid, *, ctx, to_bits):
     scale, _ = units_of(to_bits)
     rows, details = [], {}
     for cid, cfg in enumerate(configs):
-        params = merge_grid_values(settings, cfg)
+        params = with_model_labels(merge_grid_values(settings, cfg), **network_labels(grid, cid))
         fits, info = yield from dimensionality_steps(plan, params, has_y=ctx['has_y'],
                                                      user_set_keys=user_set | set(cfg), **dim_kwargs)
         best = {s: _best(fits, s) for s in {f['channel_split_id'] for f in fits}}
@@ -910,7 +918,7 @@ def produce_dimensionality(plan, settings, grid, *, ctx, to_bits):
             values = convert_record(network_values(f), to_bits)
             rows.append({'config_id': cid, **{c: cfg.get(c) for c in config_keys},
                          'channel_split_id': s, 'embedding_dim': k, 'repeat_id': r,
-                         'estimate': network_estimate(f, values), **values,
+                         'estimate': values.get('train_mi'), **values,
                          # A k whose restarts all failed to train has no value on the curve.
                          'best_restart_mi': best[s].get(k, math.nan) * scale,
                          'mi_running_max': curves[s].get(k, math.nan) * scale})
@@ -944,7 +952,7 @@ def networks_per_estimate(settings: Mapping[str, Any], has_y: bool, n_channels: 
     dims = settings['embedding_dims']
     # 'auto' leaves the grid to the reference fit.
     dims = None if dims is None or isinstance(dims, str) else dims
-    count = (settings['n_restarts'] * (1 + (len(dims) if dims is not None else 0))
+    count = (settings['n_restarts'] * (1 + (len({int(k) for k in dims}) if dims is not None else 0))
              * n_splits(settings, has_y, n_channels))
     return count, dims is not None and not _is_auto(settings['reference_dim'])
 

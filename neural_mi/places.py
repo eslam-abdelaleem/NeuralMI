@@ -21,6 +21,7 @@ The module also holds the one check of a value (:func:`check_value`). It reads t
 :mod:`neural_mi.defaults`: the type, the bounds, the words, the choices and the items of a list. A refusal names the
 setting at its place with the one form of :func:`wrong_value`.
 """
+import datetime
 import difflib
 import math
 import os
@@ -38,6 +39,8 @@ FUNCTIONS: Dict[str, Tuple[str, ...]] = {}
 OWN: Dict[str, Tuple[str, ...]] = {}
 # The reason of each argument of every other function that a function does not take (register_function).
 REFUSED: Dict[str, Dict[str, str]] = {}
+# The settings that a function sets itself, so that its grid cannot vary them.
+SETS_ITSELF: Dict[str, Tuple[str, ...]] = {}
 # The settings of each group, step and record of a signal, and the argument of a call that takes an object of it
 # (None for a record, which a call takes as a signal).
 CLASSES: Dict[str, Tuple[Tuple[str, ...], str]] = {}
@@ -52,13 +55,15 @@ GRID_NAMES = {'name': 'estimator'}
 
 
 def register_function(name: str, parameters: Sequence[str], own: Sequence[str],
-                      refused: Optional[Mapping[str, str]] = None) -> None:
+                      refused: Optional[Mapping[str, str]] = None, sets_itself: Sequence[str] = ()) -> None:
     """Register the named function ``name`` with its arguments and with ``own``, the arguments of its quantity:
     its windows, its stride and its flags. ``refused`` gives the reason for each argument of every other function
-    that ``name`` does not take, as the table of the analyses gives it."""
+    that ``name`` does not take, as the table of the analyses gives it. ``sets_itself`` names the settings that the
+    function sets itself."""
     FUNCTIONS[name] = tuple(parameters)
     OWN[name] = tuple(own)
     REFUSED[name] = dict(refused or {})
+    SETS_ITSELF[name] = tuple(sets_itself)
 
 
 def register_class(name: str, settings: Sequence[str], keyword: str) -> None:
@@ -179,22 +184,64 @@ def wrong_value(place: str, value: Any, what: str) -> str:
 
 # How a message names each type that a setting takes, in the singular and in the plural.
 _KINDS = {int: ('a whole number', 'whole numbers'), float: ('a number', 'numbers'), str: ('a string', 'strings'),
-          bool: ('True or False', 'True or False'), list: ('a list', 'lists'), tuple: ('a tuple', 'tuples'),
-          dict: ('a dictionary', 'dictionaries'), range: ('a range', 'ranges'), type: ('a class', 'classes'),
-          type(None): ('None', 'None'), os.PathLike: ('a path', 'paths'), Callable: ('a function', 'functions')}
-_SEQUENCES = (list, tuple, range)
+          bool: ('True or False', 'True or False'), list: ('a list', 'lists'),
+          dict: ('a dictionary', 'dictionaries'), type: ('a class', 'classes'), type(None): ('None', 'None'),
+          os.PathLike: ('a path', 'paths'), Callable: ('a function', 'functions')}
 
 
 def is_list(value: Any) -> bool:
     """Whether ``value`` is a list of values: a list, a tuple, a range or an array with at least one axis. An array
     without an axis, as ``np.load`` returns for a saved number, is one value, and the check of the value reads it."""
-    return isinstance(value, _SEQUENCES) or (isinstance(value, np.ndarray) and value.ndim > 0)
+    return isinstance(value, (list, tuple, range)) or (isinstance(value, np.ndarray) and value.ndim > 0)
 
 
 # The errors of torch.load and pickle.load for a file that they cannot read, such as a text file, an empty file or a
 # file that is cut in half. A class of the file that cannot be imported raises another error. That error stays as it
 # is.
 UNREADABLE = (pickle.UnpicklingError, EOFError, RuntimeError, ValueError, OverflowError)
+
+
+# What a call writes to, as a message says it.
+WRITABLE = "a path that this process can write to"
+
+
+def names_a_folder(path: str) -> bool:
+    """Whether ``path`` is a folder for a call that writes a file: an existing folder, or a path that ends in a
+    separator."""
+    return path.endswith(('/', os.sep)) or os.path.isdir(path)
+
+
+def file_to_write(place: str, value: Any, name: str, extension: str) -> str:
+    """The path of the file that a call writes for the path ``value`` at ``place``. A file name gets ``extension`` when
+    it has none. In a folder (:func:`names_a_folder`) the file is named ``neuralmi_<name>_<timestamp>``, where ``name``
+    is the name of the function of the call. An empty text names no file and is refused, and so is anything that is no
+    path."""
+    if not isinstance(value, (str, os.PathLike)):
+        raise TypeError(wrong_value(place, value, f"{WRITABLE}, as a string or an os.PathLike"))
+    path = os.fspath(value)
+    if not path:
+        raise ValueError(f"{wrong_value(place, path, WRITABLE)} An empty text names no file.")
+    if names_a_folder(path):
+        return os.path.join(path, f"neuralmi_{name}_{datetime.datetime.now():%Y%m%d_%H%M%S}{extension}")
+    root, given = os.path.splitext(path)
+    return path if given else root + extension
+
+
+def refuse_unwritable(place: str, given: Any, folder: str, file: Optional[str] = None) -> None:
+    """Refuse a path ``given`` at ``place`` that a call could not write to: an existing ``file`` that this process may
+    not write, or a ``folder`` whose nearest existing part is no folder or one that this process may not write to. The
+    call creates the parts of the folder that do not exist."""
+    refused = wrong_value(place, given, WRITABLE)
+    if file is not None and os.path.exists(file) and not (os.path.isfile(file) and os.access(file, os.W_OK)):
+        raise ValueError(f"{refused} The file exists and this process may not write to it.")
+    existing = os.path.abspath(folder)
+    while not os.path.exists(existing):
+        existing = os.path.dirname(existing)
+    if not os.path.isdir(existing):
+        raise ValueError(f"{refused} The part {existing} of the path is a file and not a folder.")
+    if not os.access(existing, os.W_OK):
+        raise ValueError(f"{refused} The nearest folder of the path that exists, {existing}, does not let this process "
+                         f"write to it.")
 
 
 def saved_file(place: str, value: Any, writer: str) -> str:
@@ -240,7 +287,6 @@ def describe(entry: Mapping[str, Any], choices: Optional[Sequence[Any]] = None, 
         taken = [c for c in choices if c is not None or _takes(entry, None, choices) is None]
         parts.append(f"one of {listed_as([repr(c) for c in taken], 'or')}")
         allowed = tuple(t for t in allowed if t in (type, Callable))
-    sequences = [t for t in allowed if t in _SEQUENCES]
     for t in allowed:
         if t is int and float in allowed:
             continue
@@ -251,13 +297,11 @@ def describe(entry: Mapping[str, Any], choices: Optional[Sequence[Any]] = None, 
             parts.append(f"{name}{_bounds(entry)}")
         elif t is str and 'words' in entry:
             parts += [repr(word) for word in entry['words']]
-        elif t in _SEQUENCES and 'items' in entry:
-            if t is sequences[0]:
-                least, different = entry.get('min_items'), entry.get('min_different')
-                many = 'one or more ' if least == 1 else f"at least {least} " if least else ''
-                holds = f" that holds at least {different} different values" if different else ''
-                parts.append(f"{listed_as([_KINDS[s][0] for s in sequences], 'or')} of {many}"
-                             f"{describe(entry['items'], plural=True)}{holds}")
+        elif t is list and 'items' in entry:
+            least, different = entry.get('min_items'), entry.get('min_different')
+            many = 'one or more ' if least == 1 else f"at least {least} " if least else ''
+            holds = f" that holds at least {different} different values" if different else ''
+            parts.append(f"a list of {many}{describe(entry['items'], plural=True)}{holds}")
         else:
             parts.append(_KINDS.get(t, (f"a {t.__name__}", f"{t.__name__}s"))[1 if plural else 0])
     return listed_as(parts, 'or')
@@ -266,6 +310,11 @@ def describe(entry: Mapping[str, Any], choices: Optional[Sequence[Any]] = None, 
 def _is_number(value: Any) -> bool:
     """Whether ``value`` is a number of Python. A bool is no number."""
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def values_text(values: Mapping[str, Any]) -> str:
+    """How a message names one configuration, one pair or one network: its values, as in ``embedding_dim=8, lag=2``."""
+    return ', '.join(f"{name}={value!r}" for name, value in values.items())
 
 
 def plain(value: Any) -> Any:
@@ -291,14 +340,24 @@ def _whole(value: Any) -> bool:
     return isinstance(value, float) and math.isfinite(value) and value.is_integer()
 
 
+def _items(value: Any) -> list:
+    """The values of a list of values (:func:`is_list`), each as a value of Python."""
+    return value.tolist() if isinstance(value, np.ndarray) else plain(list(value))
+
+
 def read_as(entry: Optional[Mapping[str, Any]], value: Any) -> Any:
     """``value`` as a call reads it after the one check (:func:`check_value`): a value of Python (:func:`plain`),
-    and a float with a whole value as the whole number where ``entry`` counts, also inside a list."""
+    every kind of list of values (:func:`is_list`) as a list where ``entry`` takes one, and a float with a whole value
+    as the whole number where ``entry`` counts, also inside a list. Of an entry with kinds, the kind that takes the
+    value decides. A share comes before a count, so 1.0 stays the share of every row and 100.0 is the count 100."""
     value = plain(value)
+    if entry and 'kinds' in entry:
+        taken = [kind for kind in entry['kinds'] if _takes(kind, value, None) is None]
+        entry = next((kind for kind in taken if not _counts(kind)), taken[0] if taken else None)
     if _counts(entry) and _whole(value):
         return int(value)
-    if entry and isinstance(value, (list, tuple)) and 'items' in entry:
-        return type(value)(read_as(entry['items'], item) for item in value)
+    if entry and list in _types(entry) and is_list(value):
+        return [read_as(entry.get('items'), item) for item in _items(value)]
     return value
 
 
@@ -324,7 +383,8 @@ def _takes(entry: Mapping[str, Any], value: Any, choices: Optional[Sequence[Any]
         return None if type(None) in allowed or ('default' in entry and entry['default'] is None) else TypeError
     if isinstance(value, bool) and bool not in allowed and not (choices is not None and _in(value, choices)):
         return TypeError
-    if not (isinstance(value, allowed) or (float in allowed and _is_number(value))):
+    if not (isinstance(value, allowed) or (float in allowed and _is_number(value))
+            or (list in allowed and is_list(value))):
         return TypeError
     if choices is not None and not callable(value) and not _in(value, choices):
         return ValueError
@@ -337,13 +397,13 @@ def _takes(entry: Mapping[str, Any], value: Any, choices: Optional[Sequence[Any]
                             ('max', lambda v, b: v <= b), ('below', lambda v, b: v < b)):
             if key in entry and not inside(value, entry[key]):
                 return ValueError
-    if isinstance(value, _SEQUENCES) and 'items' in entry:
-        items = list(value)
+    if 'items' in entry and is_list(value):
+        items = _items(value)
         if len(items) < entry.get('min_items', 0):
             return ValueError
-        if len({repr(item) for item in items}) < entry.get('min_different', 0):
-            return ValueError
         if any(_takes(entry['items'], item, None) is not None for item in items):
+            return ValueError
+        if len({read_as(entry['items'], item) for item in items}) < entry.get('min_different', 0):
             return ValueError
     return None
 
@@ -353,7 +413,8 @@ def check_value(place: str, entry: Mapping[str, Any], value: Any, choices: Optio
 
     An entry of :mod:`neural_mi.defaults` gives the types of a setting (``'type'``) and the bounds of a number.
     ``'min'`` and ``'max'`` take their bound, and ``'above'`` and ``'below'`` do not. An entry of whole numbers, a count,
-    also takes a float with a whole value, such as 2.0 (:func:`read_as`). ``'words'`` lists the words that a
+    also takes a float with a whole value, such as 2.0 (:func:`read_as`). An entry of a list takes every kind of list
+    of values (:func:`is_list`). ``'words'`` lists the words that a
     setting of numbers also takes, and ``'choices'`` the values that a setting of choices takes. ``'items'`` is the
     entry of each item of a list, ``'min_items'`` the fewest items and ``'min_different'`` the fewest different items.
     An entry with ``'kinds'`` takes a value that one of its kinds takes. ``'reason'`` says why a bound is where it is,
@@ -387,8 +448,15 @@ def _near_word(entry: Mapping[str, Any], value: Any, choices: Optional[Sequence[
     if not isinstance(value, str) or not words:
         return ''
     same = [word for word in words if word.lower() == value.lower()]
-    close = same or difflib.get_close_matches(value, words, n=1, cutoff=0.75)
-    return f" Did you mean {close[0]!r}?" if close else ''
+    close = same[0] if same else near_name(value, words)
+    return f" Did you mean {close!r}?" if close else ''
+
+
+def near_name(name: Any, names: Sequence[str], cutoff: float = 0.75) -> Optional[str]:
+    """The one of ``names`` that a message names as "Did you mean", or None: the name most like ``name``, when the share
+    of the letters that they have in common (``difflib``) is at least ``cutoff``. A value that is no word has none."""
+    close = difflib.get_close_matches(name, names, n=1, cutoff=cutoff) if isinstance(name, str) else []
+    return close[0] if close else None
 
 
 def where(name: str, function: Optional[str] = None) -> str:
@@ -440,11 +508,15 @@ def where(name: str, function: Optional[str] = None) -> str:
 class Place:
     """A place where a call writes names. ``start`` is the first sentence of the message, with ``{name}`` for the
     name. ``has`` are the names of the place, and ``listed_by`` says where a user reads them. ``function`` is the
-    function of a place that is a function."""
+    function of a place that is a function. ``sets_itself`` are the keys of a grid that its function sets itself.
+    ``shares_names`` says that other places outside the names of the library have a name that this one lacks, as the
+    figures do, so a message does not say that no other part has it."""
     start: str
     has: Tuple[str, ...]
     listed_by: str
     function: Optional[str] = None
+    sets_itself: Tuple[str, ...] = ()
+    shares_names: bool = False
 
 
 def function_place(function: str) -> Place:
@@ -469,7 +541,8 @@ def grid_place(function: str) -> Place:
     """The keys of a sweep grid of ``function``. An argument of the function itself is a key of its grid, so no
     function is left out of the functions that take a name."""
     return Place(f"sweep_grid of {function}() takes no key `{{name}}`.", grid_keys(function),
-                 "reference/PARAMETERS.md lists the settings that a grid can vary.")
+                 "reference/PARAMETERS.md lists the settings that a grid can vary.",
+                 sets_itself=SETS_ITSELF.get(function, ()))
 
 
 def name_error(place: Place, name: str) -> TypeError:
@@ -487,18 +560,18 @@ def name_error(place: Place, name: str) -> TypeError:
     # when it differs in a letter or two, as `embedding_dim` from `embedding_dims`. A name that no place has comes
     # near when it differs in a few letters, or when one of its words is the name, as `x` in `x_data`. The name itself
     # is no hint. A grid refuses `pairwise` although it is an argument of the function that the grid belongs to.
-    def near(names: Sequence[str], cutoff: float) -> list:
-        return difflib.get_close_matches(name, [own for own in names if own != name], n=1, cutoff=cutoff)
-
-    words = set(name.split('_'))
-    same = (near(place.has, 0.9) if told else
-            near(place.has, 0.7) or [own for own in place.has if own in words and own != name][:1])
+    # A name that another place has is not replaced by a key that the function sets itself, as `embedding_dims` by
+    # `embedding_dim` in a grid of dimensionality().
+    words, others = set(name.split('_')), [own for own in place.has if own != name]
+    same = near_name(name, [own for own in others if own not in place.sets_itself], 0.9) if told else (
+        near_name(name, others, 0.7) or next((own for own in others if own in words), None))
     if same and not reason:
-        return TypeError(f"{start} Did you mean `{same[0]}`?" + (f" {told}" if told else ''))
+        return TypeError(f"{start} Did you mean `{same}`?" + (f" {told}" if told else ''))
     if told:
         return TypeError(f"{start} {told}")
-    close = near(all_names(), 0.75)
+    close = near_name(name, [own for own in all_names() if own != name])
     if close:
-        elsewhere = '' if close[0] in place.has else f" {where(close[0], place.function)}"
-        return TypeError(f"{start} Did you mean `{close[0]}`?{elsewhere}")
-    return TypeError(f"{start} No other part of the library has it. {place.listed_by}")
+        elsewhere = '' if close in place.has else f" {where(close, place.function)}"
+        return TypeError(f"{start} Did you mean `{close}`?{elsewhere}")
+    alone = '' if place.shares_names else ' No other part of the library has it.'
+    return TypeError(f"{start}{alone} {place.listed_by}")

@@ -28,10 +28,10 @@ signals change places (:data:`DIRECTED`). Their functions take the two signals b
 ``target``, so that the order of the arrays cannot be mixed up. The engine reads the source as X and the target
 as Y. A third signal that a quantity is conditioned on is ``given``.
 
-Every function takes the same other arguments: the two checks of an estimate (``rigorous`` and ``permutation``),
+Every function takes the same other arguments: the two steps ``rigorous`` and ``permutation``,
 the groups of settings and the settings of the run. They are written once (:data:`SHARED`), and each signature
 lists them, so that ``help()`` and an editor show them. The two measurements take every one of them but the two
-checks (:data:`MEASUREMENTS`). One check reads every call before the engine sees it
+steps (:data:`MEASUREMENTS`). One check reads every call before the engine sees it
 (:func:`_named`). A keyword that the function does not take stops the call with the message of the rule on a name
 that a place does not have (:mod:`neural_mi.places`). A group or a step that is not written in its one form stops
 the call as well (:func:`neural_mi.config.check_form`).
@@ -49,14 +49,14 @@ import pandas as pd
 import torch
 
 from neural_mi.analysis.analyses import ANALYSES, refusal
-from neural_mi.analysis.quantity import Quantity
+from neural_mi.analysis.quantity import QUANTITIES, Quantity
 from neural_mi.config import (GROUPS, STEPS, Categorical, Continuous, Estimator, Evaluation, Model, Output,
                               Permutation, Preprocessing, Rigorous, Spikes, Split, Training, check_form)
 from neural_mi.data.offsets import signals_by_name
 from neural_mi.defaults import ARGUMENTS, default_of
 from neural_mi.engine import run
 from neural_mi.places import (ARGUMENTS_OF_THE_CALL, function_place, grid_keys, grid_place, listed_as, name_error,
-                              register_function)
+                              plain, register_function)
 from neural_mi.results import Results
 
 # A signal as a function takes it: an array or a tensor of samples or of rows built already, a list, a tuple or a table
@@ -78,20 +78,18 @@ DIRECTED = ('transfer_entropy', 'conditional_transfer_entropy', 'directed_inform
 SIGNAL_ARGUMENTS = ('x', 'y', 'w', 'data', 'source', 'target', 'given')
 
 # The functions of the two measurements that are no MI value: a number of dimensions and a scale. Each runs the
-# analysis of its name (analysis/analyses.py, ANALYSES). Their analyses refuse the two checks of an estimate, so they do not
-# list them. Their own arguments are the settings of their analysis, and none of them is a key of a grid.
+# analysis of its name (analysis/analyses.py, ANALYSES). Their analyses refuse the two steps `rigorous` and
+# `permutation`, so they do not list them. Their own arguments are the settings of their analysis, and none of them is
+# a key of a grid.
 MEASUREMENTS = tuple(spec.function for spec in ANALYSES.values() if spec.function is not None)
-
-# The two checks of an estimate.
-CHECKS = ('rigorous', 'permutation')
 
 
 def _shared(name: str, default: Any, annotation: Any) -> inspect.Parameter:
     return inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=default, annotation=annotation)
 
 
-# The two checks of an estimate, the groups of settings and the settings of the run. Every function takes them in this
-# order after its own arguments. The functions of MEASUREMENTS take all of them but the two checks.
+# The two steps `rigorous` and `permutation`, the groups of settings and the settings of the run. Every function takes
+# them in this order after its own arguments. The functions of MEASUREMENTS take all of them but the two steps.
 SHARED = (
     _shared('rigorous', False, Union[bool, Rigorous]),
     _shared('permutation', False, Union[bool, Permutation]),
@@ -110,12 +108,12 @@ SHARED = (
 )
 
 # The description of the shared arguments. The docstring of every function ends with it. A measurement leaves out
-# the two checks.
+# the two steps.
 _HEADING = """
     Other Parameters
     ----------------
 """
-_CHECKS_DOC = """    rigorous : bool or Rigorous, default=False
+_STEPS_DOC = """    rigorous : bool or Rigorous, default=False
         Extrapolates each repeat to infinite data (the rigorous correction). ``True`` takes the defaults of the
         fit, and ``Rigorous(...)`` sets them.
     permutation : bool or Permutation, default=False
@@ -126,13 +124,13 @@ _CHECKS_DOC = """    rigorous : bool or Rigorous, default=False
 """
 _SETTINGS_DOC = """    preprocessing, model, training, evaluation, split, estimator, output : objects of their classes, optional
         The groups of settings: the transforms of the signals, the networks, their training, how an estimate is
-        read from a training run and checked, the split of the rows, the estimator and the output. Each is an object of its class, as in
-        ``model=Model(embedding_dim=16)``. A group that is left out has its defaults. ``reference/PARAMETERS.md``
-        describes each group.
+        read from a training run and checked, the split of the rows, the estimator and the output. Each is an object
+        of its class, as in ``model=Model(embedding_dim=16)``. A group that is left out has its defaults.
+        ``reference/PARAMETERS.md`` describes each group.
     sweep_grid : dict, optional
         Setting names mapped to the values to run. Every combination of values is one configuration.
     n_repeats : int, default=1
-        How many times each configuration runs. Each repeat trains its networks from seeds of its own.
+        {repeats}
     equalize_rows : bool, default=False
         Every point of a grid that changes the number of rows, such as a list of lags or of window sizes, keeps as
         many rows as the point with the fewest rows has: its first ones. The pairs of channels and the two directions
@@ -145,24 +143,56 @@ _SETTINGS_DOC = """    preprocessing, model, training, evaluation, split, estima
     seed : int, optional
         The random seed. Without one, the call draws a seed and records it in ``Results.settings['seed']``.
     device : str, optional
-        The compute device, ``'cpu'``, ``'cuda'`` or ``'mps'``. None detects it.
+        The compute device, ``'cpu'``, ``'cuda'`` or ``'mps'``. None trains on the CPU unless a GPU, timed on the
+        first network of the call, is clearly faster.
     verbose : bool, optional
         True shows the informational log lines of the call, and False hides them. None keeps the level set by
         ``nmi.set_verbosity()``.
     show_progress : bool, default=True
         Progress bars.
 """
-_SHARED_DOC = _HEADING + _CHECKS_DOC + _SETTINGS_DOC
+
+
+def _shared_doc(name: str) -> str:
+    """The description of the shared arguments of the function ``name``. A measurement has no two steps and refuses
+    repeats, and the table of the analyses gives the reason."""
+    if name in MEASUREMENTS:
+        return _HEADING + _SETTINGS_DOC.format(repeats=f"Takes 1 only, because {refusal(name, 'repeats')}.")
+    return _HEADING + _STEPS_DOC + _SETTINGS_DOC.format(
+        repeats="How many times each configuration runs. Each repeat trains its networks from seeds of its own.")
+
+
+def _with_direction(function: str, signature: inspect.Signature) -> str:
+    """The sentence that writes a call of a function with a direction, with every argument that it needs."""
+    required = [p.name for p in signature.parameters.values()
+                if p.kind is p.KEYWORD_ONLY and p.default is p.empty and p.name not in ('source', 'target')]
+    return f"Write {function}(source=..., target=..., {', '.join(f'{name}=...' for name in required)})."
+
+
+def _refuse_keyword(function: str, signature: inspect.Signature, keyword: str) -> None:
+    """Refuse a keyword that ``function`` does not take. A signal that the function takes in another form gets that
+    form. Every other keyword gets the message of the rule on a name that a place does not have."""
+    start = f"{function}() takes no `{keyword}`."
+    if function in DIRECTED and keyword in ('x', 'y'):
+        raise TypeError(f"{start} Its two signals are `source` and `target`, because its value depends on their order. "
+                        f"{_with_direction(function, signature)}")
+    if 'data' in signature.parameters and keyword in SIGNAL_ARGUMENTS:
+        raise TypeError(f"{start} It takes its signals as one dict by name, as in "
+                        f"{function}({{'x': x, 'y': y}}, spec).")
+    third = {'given': 'w', 'w': 'given'}.get(keyword)
+    if third in signature.parameters:
+        raise TypeError(f"{start} Its third signal is `{third}`, as in {function}(..., {third}=...).")
+    raise name_error(function_place(function), keyword)
 
 
 def _check_direction(function: str, signature: inspect.Signature, args: tuple, kwargs: dict) -> None:
     """Refuse a call of a function with a direction that does not name its two signals as ``source`` and
     ``target``."""
-    required = [p.name for p in signature.parameters.values()
-                if p.kind is p.KEYWORD_ONLY and p.default is p.empty and p.name not in ('source', 'target')]
-    written = f"Write {function}(source=..., target=..., {', '.join(f'{name}=...' for name in required)})."
+    written = _with_direction(function, signature)
     named = [role for role in ('source', 'target') if kwargs.get(role) is not None]
     args = args or ((kwargs['x'],) if kwargs.get('x') is not None else ())
+    if len(args) == 1 and args[0] is None:
+        _refuse_missing(function, 'x')
     if len(args) >= 2:
         raise TypeError(f"{function}() takes its two signals by name, because its value depends on their order. "
                         f"{written}")
@@ -179,13 +209,18 @@ def _check_direction(function: str, signature: inspect.Signature, args: tuple, k
         raise TypeError(f"{function}() needs `source` and `target`. It got {got}.")
 
 
+def _without_given(function: str) -> str:
+    """The key in ``QUANTITIES`` of the quantity of ``function``: the name of the function, or without an entry of that
+    name the name of the function of the same quantity without its third signal."""
+    return function if function in QUANTITIES else function.replace('conditional_', '')
+
+
 def _refuse_missing(function: str, signal: str) -> None:
     """Refuse a signal that a call of ``function`` passes as None. The signal that a quantity is conditioned on
     names the function of the same quantity without it."""
     if signal == 'given':
-        plain = function.replace('conditional_', '')
-        raise TypeError(f"{function}() needs `given`, the signal that it is conditioned on. nmi.{plain}() is the "
-                        f"same quantity without it.")
+        raise TypeError(f"{function}() needs `given`, the signal that it is conditioned on. "
+                        f"nmi.{function.replace('conditional_', '')}() is the same quantity without it.")
     raise TypeError(f"{function}() needs the signal `{signal}`, and it got None.")
 
 
@@ -220,19 +255,20 @@ def _named(function):
     """
     name = function.__name__
     own = [p for p in inspect.signature(function).parameters.values() if p.kind is not p.VAR_KEYWORD]
-    # The arguments of a measurement are the settings of its analysis. Their defaults live in its entry of ANALYSES,
-    # and the signature reads them. A required setting is a required argument.
-    declared = ANALYSES[name].settings if name in ANALYSES else {}
+    # The arguments of a measurement are the settings of its analysis, and those of a quantity over time are the
+    # parameters of its kind. Their defaults live in the entry of ANALYSES or of QUANTITIES, and the signature reads
+    # them. A required setting is a required argument.
+    declared = ANALYSES[name].settings if name in ANALYSES else QUANTITIES[_without_given(name)].parameters
     own = [p.replace(default=p.empty if declared[p.name].get('required') else declared[p.name].get('default'))
            if p.name in declared else p for p in own]
-    shared = [p for p in SHARED if not (name in MEASUREMENTS and p.name in CHECKS)]
+    shared = [p for p in SHARED if not (name in MEASUREMENTS and p.name in STEPS)]
     signature = inspect.signature(function).replace(parameters=own + shared)
     accepted = set(signature.parameters)
     # The signals that the function needs. A function with a direction checks its two signals by name.
     required = [p.name for p in own if p.name in SIGNAL_ARGUMENTS and p.default is p.empty
                 and not (name in DIRECTED and p.name in ('source', 'target'))]
 
-    # The shared arguments that the function does not take, the two checks of a measurement, reach the engine with
+    # The shared arguments that the function does not take, the two steps of a measurement, reach the engine with
     # their defaults (SHARED).
     fixed = {p.name: p.default for p in SHARED if p.name not in signature.parameters}
 
@@ -240,7 +276,12 @@ def _named(function):
     def checked(*args, **kwargs):
         for keyword in kwargs:
             if keyword not in accepted:
-                raise name_error(function_place(name), keyword)
+                _refuse_keyword(name, signature, keyword)
+        # An argument given as None is an argument that the call does not give, so its default applies. A signal given
+        # as None stays, and the checks below name it. A switch of NumPy counts as the one of Python. The other
+        # arguments are read where the engine checks them.
+        kwargs = {keyword: plain(value) if isinstance(value, np.bool_) else value for keyword, value in kwargs.items()
+                  if value is not None or keyword in SIGNAL_ARGUMENTS}
         if name in DIRECTED:
             _check_direction(name, signature, args, kwargs)
         try:
@@ -277,13 +318,13 @@ def _named(function):
         return function(*bound.args, **bound.kwargs, **fixed, _function=name, _written=frozenset(kwargs))
 
     checked.__signature__ = signature
-    checked.__doc__ = (function.__doc__ or '').rstrip() + '\n' + (
-        _HEADING + _SETTINGS_DOC if name in MEASUREMENTS else _SHARED_DOC)
-    # A function of a measurement does not take the two checks, and the table of the analyses gives the reason.
+    checked.__doc__ = f"{inspect.cleandoc(function.__doc__)}\n\n{inspect.cleandoc(_shared_doc(name))}\n"
+    # A function of a measurement does not take the two steps, and the table of the analyses gives the reason.
     register_function(name, tuple(signature.parameters),
                       own=() if name in MEASUREMENTS else tuple(p.name for p in own if p.name not in SIGNAL_ARGUMENTS),
-                      refused={check: refusal(name, check) for check in CHECKS
-                               if name in MEASUREMENTS and refusal(name, check) is not None})
+                      refused={step: refusal(name, step) for step in STEPS
+                               if name in MEASUREMENTS and refusal(name, step) is not None},
+                      sets_itself=tuple(ANALYSES[name].sets_itself) if name in ANALYSES else ())
     return checked
 
 
@@ -383,8 +424,8 @@ def conditional_mi(x: Signal, y: Optional[Signal] = None, *, given: Signal, wind
 # ---------------------------------------------------------------------------
 
 @_named
-def active_information_storage(x: Signal, *, history_window: Union[int, list], future_window: Union[int, list] = 1,
-                               stride: int = 1, **call) -> Results:
+def active_information_storage(x: Signal, *, history_window: Union[int, list], future_window: Union[int, list],
+                               stride: int, **call) -> Results:
     r"""Active information storage :math:`I(X_{past}; X_0)`.
 
     How much a window of X's own past predicts its present: the ``history_window`` steps of X before the present
@@ -420,7 +461,7 @@ def active_information_storage(x: Signal, *, history_window: Union[int, list], f
 
 @_named
 def predictive_information(x: Signal, *, history_window: Union[int, list],
-                           future_window: Optional[Union[int, list]] = None, stride: int = 1, **call) -> Results:
+                           future_window: Optional[Union[int, list]], stride: int, **call) -> Results:
     r"""Predictive information :math:`I(X_{past}; X_{fut})`.
 
     How much a window of a process's own past tells about a window of its future. Without ``future_window`` the two
@@ -451,7 +492,7 @@ def predictive_information(x: Signal, *, history_window: Union[int, list],
 
 @_named
 def cross_predictive_information(*, source: Signal, target: Signal, history_window: Union[int, list],
-                                 future_window: Optional[Union[int, list]] = None, stride: int = 1,
+                                 future_window: Optional[Union[int, list]], stride: int,
                                  **call) -> Results:
     r"""Cross-predictive information :math:`I(X_{past}; Y_{fut})` from the source X to the target Y.
 
@@ -489,8 +530,8 @@ def cross_predictive_information(*, source: Signal, target: Signal, history_wind
 
 @_named
 def transfer_entropy(x: Optional[Signal] = None, *, source: Optional[Signal] = None, target: Optional[Signal] = None,
-                     history_window: Union[int, list], future_window: Union[int, list] = 1,
-                     both_directions: bool = False, stride: int = 1, lag: Lag = 0, pairwise: Pairs = False,
+                     history_window: Union[int, list], future_window: Union[int, list],
+                     both_directions: bool, stride: int, lag: Lag = 0, pairwise: Pairs = False,
                      **call) -> Results:
     r"""Transfer entropy :math:`\text{TE}_{X\to Y} = I(Y_0; X_{past} \mid Y_{past})` from the source X to the
     target Y.
@@ -523,7 +564,7 @@ def transfer_entropy(x: Optional[Signal] = None, *, source: Optional[Signal] = N
         The length of the history of the source and of the target. See :func:`active_information_storage` for a
         list.
     future_window : int or list of int, default=1
-        The number of the next rows of the target that form its future. A list runs every value, as for
+        The number of the next steps of the target that form its future. A list runs every value, as for
         ``history_window``.
     both_directions : bool, default=False
         Also estimate the transfer entropy from the target to the source, and the directionality index. With
@@ -553,7 +594,7 @@ def transfer_entropy(x: Optional[Signal] = None, *, source: Optional[Signal] = N
 @_named
 def conditional_transfer_entropy(x: Optional[Signal] = None, *, source: Optional[Signal] = None,
                                  target: Optional[Signal] = None, given: Signal, history_window: Union[int, list],
-                                 future_window: Union[int, list] = 1, both_directions: bool = False, stride: int = 1,
+                                 future_window: Union[int, list], both_directions: bool, stride: int,
                                  lag: Lag = 0, pairwise: Pairs = False, **call) -> Results:
     r"""Conditional transfer entropy :math:`\text{TE}_{X\to Y}(W) = I(Y_0; X_{past} \mid Y_{past}, W_{past})` from
     the source X to the target Y, given a third signal W.
@@ -580,7 +621,7 @@ def conditional_transfer_entropy(x: Optional[Signal] = None, *, source: Optional
         The length of the history of the source, the target and W. See :func:`active_information_storage` for a
         list.
     future_window : int or list of int, default=1
-        The number of the next rows of the target that form its future. A list runs every value, as for
+        The number of the next steps of the target that form its future. A list runs every value, as for
         ``history_window``.
     both_directions : bool, default=False
         Also estimate the reverse direction, conditioned on W as well. With ``rigorous=True`` the correction
@@ -640,7 +681,7 @@ def interaction_information(x: Signal, y: Signal, w: Signal, *, window_size: Win
 # own length, as for every difference.
 
 @_named
-def mi_rate(x: Signal, y: Signal, *, history_window: Union[int, list], half_window_x: Union[int, list], stride: int = 1,
+def mi_rate(x: Signal, y: Signal, *, history_window: Union[int, list], half_window_x: Union[int, list], stride: int,
             **call) -> Results:
     r"""MI rate :math:`I(X_{all}; Y_0 \mid Y_{past})`, the two-sided, per-sample information rate as the history
     of Y grows.
@@ -679,14 +720,14 @@ def mi_rate(x: Signal, y: Signal, *, history_window: Union[int, list], half_wind
 
 
 @_named
-def instantaneous_exchange(x: Signal, y: Signal, *, history_window: Union[int, list], stride: int = 1,
+def instantaneous_exchange(x: Signal, y: Signal, *, history_window: Union[int, list], stride: int,
                            **call) -> Results:
     r"""Instantaneous exchange :math:`I(X_0; Y_0 \mid X_{past}, Y_{past})`.
 
     How much X and Y share at the same instant, beyond what their shared past already predicts.
     :math:`A=X_0` (window length 1) and :math:`C=[X_{past} \Vert Y_{past}]` (window length ``history_window``)
     differ in length whenever ``history_window > 0``, and the joint term reads them as a pair. At
-    ``history_window=0`` there is no conditioning, and one network estimates the quantity.
+    ``history_window=0`` there is no conditioning, and the quantity is one estimate.
 
     Parameters
     ----------
@@ -694,8 +735,8 @@ def instantaneous_exchange(x: Signal, y: Signal, *, history_window: Union[int, l
         Raw time series with the same leading dimension.
     history_window : int or list of int
         The conditioning history of both X and Y, in steps. See :func:`active_information_storage` for a list. At
-        ``history_window=0`` there is no past to condition on. The call then computes the MI of
-        ``mi(x, y, window_size=1)`` with one network and warns.
+        ``history_window=0`` there is no past to condition on. The call then computes :math:`I(X_0; Y_0)`, the MI
+        within one time step, as one estimate and warns.
     stride : int, default=1
         See :func:`active_information_storage`.
 
@@ -708,7 +749,7 @@ def instantaneous_exchange(x: Signal, y: Signal, *, history_window: Union[int, l
 
 
 @_named
-def directed_information_rate(*, source: Signal, target: Signal, history_window: Union[int, list], stride: int = 1,
+def directed_information_rate(*, source: Signal, target: Signal, history_window: Union[int, list], stride: int,
                               **call) -> Results:
     r"""Directed information rate :math:`I(X_{past}, X_0; Y_0 \mid Y_{past})` from the source X to the
     target Y.
@@ -729,8 +770,8 @@ def directed_information_rate(*, source: Signal, target: Signal, history_window:
         Raw time series with the same leading dimension. The value depends on their order, so the call names them.
     history_window : int or list of int
         The history of both the source and the target, in steps. See :func:`active_information_storage` for a
-        list. At ``history_window=0`` there is no past to condition on. The call then computes the MI of
-        ``mi(source, target, window_size=1)`` with one network and warns.
+        list. At ``history_window=0`` there is no past to condition on. The call then computes
+        :math:`I(X_0; Y_0)`, the MI within one time step, as one estimate and warns.
     stride : int, default=1
         See :func:`active_information_storage`.
 
@@ -747,7 +788,7 @@ def directed_information_rate(*, source: Signal, target: Signal, history_window:
 # ---------------------------------------------------------------------------
 
 @_named
-def custom_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int = 1, **call) -> Results:
+def custom_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int, **call) -> Results:
     r"""The quantity that a spec of time offsets defines, :math:`I(A; B \mid C)`, for one without a function of its
     own.
 
@@ -793,11 +834,11 @@ def dimensionality(x: Signal, y: Optional[Signal] = None, *, window_size: Window
     r"""The number of embedding dimensions that carry what two views share.
 
     The function estimates the MI at a series of embedding sizes with the hybrid critic. At each size the best of
-    ``n_restarts`` networks counts, and the curve is the running maximum over the sizes. The reading is the
+    ``n_restarts`` networks counts, and the curve is the running maximum over the sizes. The reported dimension is the
     smallest size whose curve reaches ``plateau_fraction`` of its plateau. It bounds from above the number of
     dimensions that carry that fraction of the shared information (``reference/THEORY.md``). With ``y`` the two
     views are X and Y. Without ``y`` they are two parts of X. ``result.get('dimension_at_most')`` gives the
-    reading.
+    reported dimension.
 
     Parameters
     ----------
@@ -812,7 +853,8 @@ def dimensionality(x: Signal, y: Optional[Signal] = None, *, window_size: Window
     n_restarts : int, default=4
         The networks trained at each size of each split. The best one counts.
     plateau_fraction : float, default=0.95
-        The fraction of the plateau that the curve must reach. The reading is the smallest size that reaches it.
+        The fraction of the plateau that the curve must reach. The reported dimension is the smallest size that
+        reaches it.
     reference_dim : int or 'auto', default='auto'
         The embedding size of the large reference fit that runs first. ``'auto'`` fits 64 and fits the reference
         again at a larger size when its participation ratio comes close to 64.
@@ -834,9 +876,9 @@ def dimensionality(x: Signal, y: Optional[Signal] = None, *, window_size: Window
         its number and is in neither view.
     confirm_steps : int, default=3
         The sizes in a row that must reach the threshold. They stop the default grid of a split, and the call warns
-        when fewer of them confirm a reading.
+        when fewer of them confirm a dimension.
     warn_restart_spread_above : float, default=0.1
-        The call warns when the restarts at a size below the reading differ by more than this share of the
+        The call warns when the restarts at a size below the reported dimension differ by more than this share of the
         plateau.
     warn_reference_held_out_shortfall_above : float, default=0.1
         The call warns when the held-out MI of the reference networks falls short of their training MI by more

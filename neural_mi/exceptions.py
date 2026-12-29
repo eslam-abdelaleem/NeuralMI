@@ -50,7 +50,7 @@ class DifferenceWarning(UserWarning):
     """A quantity combined from several MI estimates cannot be read as it stands.
 
     Raised for a conditional MI or transfer entropy that came out negative, for
-    interaction information whose components are in an impossible order, for a
+    interaction information whose terms are in an impossible order, for a
     combined value with a large error-amplification factor, for repeats that are
     left out because a term has no value and for a term that learned
     nothing and enters as 0. Filter it with

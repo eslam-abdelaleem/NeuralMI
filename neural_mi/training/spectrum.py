@@ -72,8 +72,9 @@ def cross_covariance_svd(
     zy_c = zy_c - zy_c.mean(axis=0, keepdims=True)
     n = zx_c.shape[0]
     if n <= 1:
+        d_x, d_y = zx_c.shape[1], zy_c.shape[1]
         return {'zx_centered': zx_c, 'zy_centered': zy_c, 'singular_values': np.array([]),
-                'rotation_x': np.eye(zx_c.shape[1]), 'rotation_y': np.eye(zy_c.shape[1])}
+                'rotation_x': np.eye(d_x, min(d_x, d_y)), 'rotation_y': np.eye(d_y, min(d_x, d_y))}
     cov_xy = (_whiten(zx_c, embedding_whitening_method).T @ _whiten(zy_c, embedding_whitening_method)) / (n - 1)
     u, s, vt = np.linalg.svd(cov_xy, full_matrices=False)
     return {'zx_centered': zx_c, 'zy_centered': zy_c, 'singular_values': s,
@@ -105,7 +106,7 @@ def compute_cross_covariance_rotation(
     dict
         ``'zx_rotated'`` and ``'zy_rotated'`` (``(N, min(d_x, d_y))``),
         ``'singular_values'``, ``'rotation_x'`` and ``'rotation_y'``. Apply a
-        rotation to new data as ``zx_new @ rotation_x``.
+        rotation to new data as ``(zx_new - zx.mean(0)) @ rotation_x``.
     """
     svd = cross_covariance_svd(zx, zy, embedding_whitening_method)
     return {

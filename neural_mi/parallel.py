@@ -9,17 +9,21 @@ logging level, and with its share of the CPU threads.
 import ast
 import importlib
 import inspect
+import io
 import logging
 import os
+import pickle
 import sys
 import threading
 import warnings as _warnings
 
+import numpy as np
 import torch
 import torch.multiprocessing as mp
 from tqdm import tqdm
 
 from neural_mi.messages import PASS_THROUGH, SIGNAL_WORDS, file, worker_log_init, enter_worker, in_worker, logger
+from neural_mi.places import belongs, setting_place
 
 
 def threads_per_worker(n_processes: int) -> int:
@@ -29,13 +33,16 @@ def threads_per_worker(n_processes: int) -> int:
     that each start such a pool oversubscribe the cores, and small networks then
     train more slowly in parallel than they would with one thread each. A worker
     therefore gets an equal share of the cores, or the ``OMP_NUM_THREADS`` a user
-    set. The count is set in each worker explicitly: how PyTorch reads
+    set. A list such as ``4,2`` gives the threads of nested teams, and the first
+    number counts here. A value without a positive whole number sets nothing. The
+    count is set in each worker explicitly: how PyTorch reads
     ``OMP_NUM_THREADS`` on its own differs between platforms. The last digits of a
     sum depend on the number of threads, so an estimate can change with the number
     of workers unless ``OMP_NUM_THREADS`` is set.
     """
-    if 'OMP_NUM_THREADS' in os.environ:
-        return int(os.environ['OMP_NUM_THREADS'])
+    own = os.environ.get('OMP_NUM_THREADS', '').split(',')[0].strip()
+    if own.isdecimal() and int(own) > 0:
+        return int(own)
     return max(1, (os.cpu_count() or 1) // n_processes)
 
 
@@ -136,7 +143,8 @@ def refuse_a_script_without_the_guard(n_processes: int) -> None:
     if line is None:
         return
     try:
-        with open(path) as script:
+        # The bytes of the file, so that the parser reads the encoding that the script declares, as Python does.
+        with open(path, 'rb') as script:
             tree = ast.parse(script.read())
     except (OSError, SyntaxError, ValueError):
         return
@@ -147,6 +155,68 @@ def refuse_a_script_without_the_guard(n_processes: int) -> None:
         f"the script calls the library outside an `if __name__ == '__main__':` block, so every worker would run that "
         f"call again and the call would never return. Put the call inside such a block, as in:\n\n"
         f"if __name__ == '__main__':\n    result = nmi.mi(x, y, n_workers={n_processes})")
+
+
+class _NamesToImport(pickle.Pickler):
+    """Goes through the tasks of a pool in the way in which pickle sends them, without their data, and collects the
+    classes and the functions of the caller that a worker has to import (``found``), each with the last setting named
+    before it."""
+
+    def __init__(self):
+        super().__init__(io.BytesIO())
+        self.found, self._setting = {}, None
+
+    def persistent_id(self, value):
+        """The hook that pickle calls for each value. A value with an id is not written."""
+        if isinstance(value, (torch.Tensor, np.ndarray)):
+            return 'data'
+        if isinstance(value, str) and belongs(value)['classes']:
+            self._setting = value
+        elif (inspect.isclass(value) or inspect.isfunction(value)) and value.__module__.split('.')[0] != 'neural_mi':
+            self.found.setdefault(value, self._setting)
+        return None
+
+
+def _first_not_found(pickled) -> int:
+    """In a worker, the place of the first name of ``pickled`` that this process cannot import, or -1."""
+    for place, name in enumerate(pickled):
+        try:
+            pickle.loads(name)
+        except Exception:
+            return place
+    return -1
+
+
+def refuse_what_no_worker_can_import(pool, tasks) -> None:
+    """Refuse, before the first task, a class or a function of the caller in ``tasks`` that a worker cannot import. A
+    task goes to a worker as a pickle, which contains a class or a function by its name. A worker that does not find
+    the name ends without an answer, and the pool starts another one in its place, so the call would never return.
+    One worker of ``pool`` therefore looks for every such name first."""
+    names = _NamesToImport()
+    try:
+        names.dump(tasks)
+    except Exception:
+        # pickle stops at a function without a name and at a class that a function defines, which come last in
+        # ``found``. It reports every other value that it cannot send when the pool sends the task.
+        pass
+    found, pickled = list(names.found), []
+    for value in found:
+        try:
+            pickled.append(pickle.dumps(value))
+        except Exception:
+            break
+    missing = pool.apply(_first_not_found, (pickled,)) if pickled else -1
+    if missing < 0 and len(pickled) == len(found):
+        return
+    value = found[missing if missing >= 0 else len(pickled)]
+    setting = names.found[value]
+    raise RuntimeError(
+        f"n_workers above 1 starts new processes, and none of them can import the "
+        f"{'class' if inspect.isclass(value) else 'function'} {value.__qualname__}"
+        f"{f' of {setting_place(setting)}' if setting else ''}. A worker imports a class or a function by its name. It "
+        f"does not find one that a notebook, an interactive session or another function defines, or that stands in the "
+        f"`if __name__ == '__main__':` block of a script. Define it in a module, a .py file that this session "
+        f"imports, or pass n_workers=1.")
 
 
 # ---------------------------------------------------------------------------

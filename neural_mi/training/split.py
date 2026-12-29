@@ -12,6 +12,7 @@ from typing import Any, Mapping, Optional, Tuple
 import numpy as np
 
 from neural_mi.data.arrays import as_array
+from neural_mi.data.grid import ROUNDING
 from neural_mi.data.rows import RowGeometry
 from neural_mi.defaults import default_of, setting
 from neural_mi.exceptions import InsufficientDataError
@@ -31,7 +32,7 @@ def held_out_rows(n_rows: int, train_fraction: float) -> int:
     that reads the count. The small tolerance keeps a fraction such as 0.9 from
     losing a row to floating point (300 * 0.9 is 270, not 269.99...).
     """
-    return int(n_rows) - int(np.floor(n_rows * train_fraction + 1e-9))
+    return int(n_rows) - int(np.floor(n_rows * train_fraction + ROUNDING))
 
 
 def block_layout(n_rows: int, train_fraction: float, n_test_blocks: int,
@@ -168,7 +169,7 @@ def create_blocked_split(n: int, train_fraction: float, n_test_blocks: int, rng=
         raise ValueError(
             f"Split(split_gap_fraction={split_gap_fraction:g}) leaves a gap of {gap_size} rows on each side of each of "
             f"the {k} held-out blocks of {block} rows. The gaps and the blocks cover all {n} rows, so no row is left "
-            f"to train on. A smaller Split(split_gap_fraction=...) or Split(n_test_blocks=...) leaves training rows."
+            f"to train on. A smaller Split(split_gap_fraction=...) leaves training rows."
         )
 
     return train_idx, test_idx
@@ -257,17 +258,10 @@ def select_eval_indices(idx: np.ndarray, target_size: int, contiguous: bool, rng
     seg_ends = np.concatenate([breaks + 1, [len(sorted_idx)]])  # exclusive
     seg_lens = seg_ends - seg_starts
 
-    raw_alloc = seg_lens / seg_lens.sum() * target_size
-    alloc = np.floor(raw_alloc).astype(int)
-    remainder = target_size - int(alloc.sum())
-    if remainder > 0:
-        # Give the extra samples to the segments with the largest
-        # fractional remainder first, so the total matches target_size
-        # exactly without a per-segment allocation bias.
-        order = np.argsort(-(raw_alloc - alloc))
-        for i in order[:remainder]:
-            alloc[i] += 1
-    alloc = np.minimum(alloc, seg_lens)
+    # The share of a segment is seldom a whole number of rows. The shares are therefore added up along the recording
+    # and rounded down there, so that every stretch of the recording gets its share within one row, also where most
+    # segments have a share of less than one row.
+    alloc = np.diff(np.cumsum(seg_lens) * target_size // len(sorted_idx), prepend=0)
 
     chosen = []
     for start, end, n_take in zip(seg_starts, seg_ends, alloc):
@@ -362,6 +356,13 @@ def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None
                                 warn_below=setting(settings, 'warn_retained_window_fraction_below'), **leak)
 
 
+def _warn_one_row(place: str, value: str) -> None:
+    """Warn that the setting at ``place`` evaluates ``value`` on one training row."""
+    warnings.warn(f"{place} evaluates {value} on one training row. Every estimator compares a row with other rows, so "
+                  f"{value} then says nothing about the data. Pass 2 rows or more.",
+                  UserWarning, stacklevel=user_stacklevel())
+
+
 def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mapping[str, Any], rows=None,
                    rng=np.random) -> Tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]:
     """The rows that the trainer evaluates, drawn once right after the split, so that every epoch scores the same
@@ -413,6 +414,8 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
             UserWarning,
             stacklevel=user_stacklevel(),
         )
+    if train_eval_rows == 1 < len(train_idx):
+        _warn_one_row("Evaluation(train_eval_rows=1)", "the estimate")
     # Clamp to available training samples to avoid ValueError from np.random.choice
     n_train = min(n_train, len(train_idx))
     train_rows = select_eval_indices(train_idx, n_train, contiguous, rng)
@@ -421,6 +424,8 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
     # capped by max_eval_rows, so the curve can be read against the reported estimate instead of sitting
     # below it on a smaller set with a lower InfoNCE ceiling.
     n_curve = subset_rows(setting(settings, 'track_train_mi'), len(train_idx), min(len(train_idx), max_eval_rows))
+    if n_curve == 1 < len(train_idx):
+        _warn_one_row("Output(track_train_mi=1)", "the training curve")
     curve_rows = (select_eval_indices(train_idx, n_curve, contiguous, rng)
                   if n_curve > 0 and len(train_idx) > 0 else None)
     return test_rows, train_rows, curve_rows
@@ -459,8 +464,7 @@ def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float, span: fl
     if gap_size >= needed:
         return False
     separation = (gap_size + 1) * step
-    asked = (np.format_float_positional(needed / block, precision=6, unique=False, fractional=False, trim='-')
-             if block > 0 else 'inf')
+    asked = np.format_float_positional(needed / block, precision=6, unique=False, fractional=False, trim='-')
     warnings.warn(
         f"Split(split_method='blocked') may let a training row and a held-out row share samples. Consecutive rows "
         f"start {step:.3g} apart and cover {span:.3g} each, {ROW_UNITS}.{_moved_reach(shift, reach)} With a gap of "

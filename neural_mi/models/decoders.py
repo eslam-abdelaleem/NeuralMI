@@ -39,7 +39,7 @@ from typing import Optional, Tuple
 from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
 from neural_mi.models.embeddings import resolve_activation, xavier, check_heads
-from neural_mi.models.embeddings import LRUBlock, SameConv1d, SameConv2d
+from neural_mi.models.embeddings import TCN, LRUBlock, SameConv1d, SameConv2d
 
 
 # build_decoder reads the encoder of a class of the caller as this prefix followed by the name of the class.
@@ -93,8 +93,8 @@ class BaseDecoder(nn.Module):
 
 
 def _base_size(size: int, n_layers: int, least: int) -> int:
-    """The size of the small feature map that an upsampling decoder starts from: ``size`` halved for each layer
-    after the first, and at least ``least``."""
+    """The size of the small feature map that an upsampling decoder starts from: ``size`` halved once for one or two
+    layers and once more for each further layer, and at least ``least``."""
     return max(least, size // (2 ** max(1, n_layers - 1)))
 
 
@@ -117,7 +117,7 @@ def _feature_map(expand: nn.Module, z: torch.Tensor, base: Tuple[int, ...], size
 
 
 def _conv_stack(conv: type, hidden_dim: int, n_channels: int, n_layers: int, kernel_size: int,
-                act: type) -> nn.ModuleList:
+                act: type) -> nn.Sequential:
     """``n_layers`` convolutions of the kind ``conv``, :class:`~neural_mi.models.embeddings.SameConv1d` or
     :class:`~neural_mi.models.embeddings.SameConv2d`, and the activation between two of them. The last one maps to
     ``n_channels`` channels and every other one keeps ``hidden_dim`` channels."""
@@ -126,7 +126,7 @@ def _conv_stack(conv: type, hidden_dim: int, n_channels: int, n_layers: int, ker
         blocks.append(conv(hidden_dim, hidden_dim if i < n_layers - 1 else n_channels, kernel_size))
         if i < n_layers - 1:
             blocks.append(act())
-    return nn.ModuleList(blocks)
+    return nn.Sequential(*blocks)
 
 
 class _SequenceDecoder(BaseDecoder):
@@ -217,9 +217,7 @@ class CNN1DDecoder(BaseDecoder):
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
         h = _feature_map(self.expand_linear, z, (self._base_len,), (self.window_size,))   # (B, hidden, W)
-        for layer in self.conv_layers:
-            h = layer(h)
-        return self._act(h)
+        return self._act(self.conv_layers(h))
 
 
 class _RecurrentDecoder(_SequenceDecoder):
@@ -292,15 +290,12 @@ class LRUDecoder(_SequenceDecoder):
         super().__init__(n_channels, window_size, output_activation)
 
         self.input_proj = nn.Linear(embedding_dim, hidden_dim)
-        self.blocks = nn.ModuleList([LRUBlock(hidden_dim, dropout) for _ in range(max(1, n_layers))])
+        self.blocks = nn.Sequential(*[LRUBlock(hidden_dim, dropout) for _ in range(max(1, n_layers))])
         self.output_proj = nn.Linear(hidden_dim, n_channels)
         self._init_weights()
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
-        h = self._repeated(z)
-        for block in self.blocks:
-            h = block(h)                                    # (B, W, hidden)
-        return self._output(h)
+        return self._output(self.blocks(self._repeated(z)))   # every block keeps (B, W, hidden)
 
 
 class TCNDecoder(BaseDecoder):
@@ -336,37 +331,16 @@ class TCNDecoder(BaseDecoder):
             padding = (kernel_size - 1) * dilation
             in_ch = hidden_dim
             out_ch = hidden_dim if i < n_layers - 1 else n_channels
-            blocks.append(nn.Conv1d(
-                in_ch, out_ch, kernel_size,
-                dilation=dilation, padding=padding,
-            ))
+            # Without the causal padding at its end, the output has the length of the window.
+            blocks += [nn.Conv1d(in_ch, out_ch, kernel_size, dilation=dilation, padding=padding), TCN.Chomp1d(padding)]
             if i < n_layers - 1:
                 blocks.append(act())
-        self.conv_blocks = nn.ModuleList(blocks)
+        self.conv_blocks = nn.Sequential(*blocks)
         self._init_weights()
-
-    def _chomp(self, x: torch.Tensor, padding: int) -> torch.Tensor:
-        """Remove causal padding from the right."""
-        if padding > 0:
-            return x[:, :, :-padding].contiguous()
-        return x
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
         h = _feature_map(self.expand_linear, z, (self._base_len,), (self.window_size,))
-
-        # Apply dilated conv blocks (remove causal padding so output length = window_size)
-        n_layers = sum(1 for m in self.conv_blocks if isinstance(m, nn.Conv1d))
-        conv_idx = 0
-        for layer in self.conv_blocks:
-            if isinstance(layer, nn.Conv1d):
-                dil = 2 ** (n_layers - 1 - conv_idx)
-                pad = (layer.kernel_size[0] - 1) * dil
-                h = layer(h)
-                h = self._chomp(h, pad)
-                conv_idx += 1
-            else:
-                h = layer(h)
-        return self._act(h)
+        return self._act(self.conv_blocks(h))
 
 
 class TransformerDecoder(BaseDecoder):
@@ -394,8 +368,8 @@ class TransformerDecoder(BaseDecoder):
         check_heads(hidden_dim, n_heads)
 
         self.memory_proj = nn.Linear(embedding_dim, hidden_dim)
-        # Learned position queries (one per time step)
-        self.pos_queries = nn.Parameter(torch.randn(1, window_size, hidden_dim) * 0.02)
+        # Learned position queries (one per time step). _init_weights draws their start.
+        self.pos_queries = nn.Parameter(torch.randn(1, window_size, hidden_dim))
         # Model(dropout), as the transformer encoder reads it.
         decoder_layer = nn.TransformerDecoderLayer(
             d_model=hidden_dim, nhead=n_heads, dropout=dropout, activation=resolve_activation(activation)(),
@@ -453,9 +427,7 @@ class CNN2DDecoder(BaseDecoder):
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
         h = _feature_map(self.expand_linear, z, (self._base_h, self._base_w), (self.height, self.width))
-        for layer in self.conv_layers:
-            h = layer(h)
-        return self._act(h)
+        return self._act(self.conv_layers(h))
 
 
 # ---------------------------------------------------------------------------

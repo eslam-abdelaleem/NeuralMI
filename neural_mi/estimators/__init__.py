@@ -28,8 +28,10 @@ class EstimatorSpec:
     ``trains_network`` is true for a bound on the scores of a trained critic and false for an estimator that
     reads the rows directly. ``conditional_fn`` is the conditional form that the joint term of a difference
     uses, for an estimator that has one. ``log_n_ceiling`` is true for a bound that cannot exceed the log of
-    the number of rows that it scores. ``reads_covariance`` is true for an estimator that reads the covariance of
-    the rows, which has no meaning for padded spike times. ``scales_columns`` is true for an estimator that brings each
+    the number of rows that it scores. ``is_lower_bound`` is true for a bound whose value on new rows is, on average, at
+    most the information. A value of SMILE can lie above it, because the clip lowers the normalising term.
+    ``reads_covariance`` is true for an estimator that reads the covariance of the rows, which does not give the
+    information of padded spike times and of labels. ``scales_columns`` is true for an estimator that brings each
     column of the rows to unit scale itself, so that every channel has the same weight.
     """
     name: str
@@ -37,15 +39,16 @@ class EstimatorSpec:
     trains_network: bool
     conditional_fn: Optional[Callable] = None
     log_n_ceiling: bool = False
+    is_lower_bound: bool = False
     reads_covariance: bool = False
     scales_columns: bool = False
 
 
 ESTIMATORS = {spec.name: spec for spec in (
-    EstimatorSpec('infonce', infonce_lower_bound, trains_network=True, log_n_ceiling=True),
+    EstimatorSpec('infonce', infonce_lower_bound, trains_network=True, log_n_ceiling=True, is_lower_bound=True),
     EstimatorSpec('smile', smile_lower_bound, trains_network=True),
-    EstimatorSpec('tuba', tuba_lower_bound, trains_network=True),
-    EstimatorSpec('nwj', nwj_lower_bound, trains_network=True),
+    EstimatorSpec('tuba', tuba_lower_bound, trains_network=True, is_lower_bound=True),
+    EstimatorSpec('nwj', nwj_lower_bound, trains_network=True, is_lower_bound=True),
     EstimatorSpec('ksg', ksg_mi, trains_network=False, conditional_fn=ksg_cmi, scales_columns=True),
     EstimatorSpec('gaussian', gaussian_mi, trains_network=False, conditional_fn=gaussian_cmi, reads_covariance=True),
 )}

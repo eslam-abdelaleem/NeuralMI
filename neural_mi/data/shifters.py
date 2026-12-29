@@ -103,8 +103,9 @@ class WindowShifter:
             moved = (f" at every shift from 0 to {max_shift} samples. Training(use_random_window_offset=True) draws "
                      f"such a shift within one step" if max_shift else "")
             raise InsufficientDataError(
-                f"The {raw.shape[0]} samples of {signal} hold no window of {window_size} samples with a step of "
-                f"{step_size} samples{moved}. A shorter window_size or step_size gives windows."
+                f"{signal[0].upper() + signal[1:]} has {raw.shape[0]} {'sample' if raw.shape[0] == 1 else 'samples'}. "
+                f"No window of {window_size} {'sample' if window_size == 1 else 'samples'} with a step of {step_size} "
+                f"fits into it{moved}. A shorter window_size or step_size gives windows."
             )
 
     def windows_at(self, shift: int) -> torch.Tensor:

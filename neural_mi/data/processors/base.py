@@ -6,8 +6,8 @@ from typing import Optional, Tuple
 
 import numpy as np
 
-from neural_mi.data.grid import (fitted_clock, samples_in, samples_moved, stretches, time_tolerance,
-                                 times_that_read)
+from neural_mi.data.grid import (fitted_clock, samples_in, samples_moved, stretch_of_samples, stretches,
+                                 time_tolerance, times_that_read)
 
 
 class TemporalWindowDataset(ABC):
@@ -73,12 +73,13 @@ class TemporalWindowDataset(ABC):
 
 
 class SampledStream:
-    """A stream sampled on a regular clock (continuous, categorical): its samples cover a stretch of
-    time, one period each. A window starts with the sample that its start reads
-    (:func:`neural_mi.data.grid.nearest_samples`) and ends inside the stretch (``window_starts`` of each dataset). The
-    row plan's unfold route (data.shifters.safe_n_windows) cuts the same windows, so every route cuts the same rows
-    from the same samples. A hole inside the stretch drops a window of a continuous stream, and
-    min_coverage_fraction judges it for a categorical stream."""
+    """A stream sampled on a regular clock (continuous, categorical): its samples cover a stretch of time, one period
+    each. A window starts with the sample that its start reads (:func:`neural_mi.data.grid.nearest_samples`) and ends
+    inside the stretch (``window_starts`` of each dataset). The row plan's unfold route
+    (data.shifters.safe_n_windows) cuts the same windows, so every route cuts the same rows from the same samples. A
+    plan whose rows move can have one more row there, because that route leaves one step less one sample at the end of
+    each stream and the grid in time leaves one step. A hole inside the stretch drops a window of a continuous stream,
+    and min_coverage_fraction judges it for a categorical stream."""
 
     def _set_clock(self, stream, gap_factor: float) -> None:
         """Set the stretch of each sample (:func:`neural_mi.data.grid.stretches`, with holes longer than
@@ -97,9 +98,8 @@ class SampledStream:
         self.max_samples_per_window = samples_in(self.window_manager.window_size, self.period)
 
     def get_temporal_extent(self):
-        """From the first sample to the end of the last one's period, where a window that starts on the
-        last sample still has it."""
-        return self.timestamps[0], self.timestamps[-1] + self.period
+        """The stretch of time that the samples cover (:func:`neural_mi.data.grid.stretch_of_samples`)."""
+        return stretch_of_samples(self.timestamps, self.period)
 
     def samples_moved(self, starts, lag: float) -> Optional[int]:
         """The number of samples by which ``lag`` moves each window that starts at one of ``starts``

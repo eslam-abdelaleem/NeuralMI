@@ -41,8 +41,9 @@ import torch.nn.functional as F
 from typing import Any, Dict
 
 from neural_mi.defaults import AUGMENTATION_DEFAULTS, AUGMENTATION_SETTINGS
-from neural_mi.messages import user_stacklevel
-from neural_mi.places import (Place, check_value, listed_as, name_error, register_augmentation, setting_place,
+from neural_mi.data.arrays import form_of
+from neural_mi.messages import as_written, user_stacklevel
+from neural_mi.places import (Place, check_value, listed_as, name_error, read_as, register_augmentation, setting_place,
                               wrong_value)
 
 # All keys that require 4-D input
@@ -118,12 +119,15 @@ def _place(where: str, key: str, name: str) -> str:
 
 
 def _settings(name: str, given) -> Dict[str, Any]:
-    """The settings of augmentation ``name``: those given as a dict, and the defaults of the schema for the rest
-    (``AUGMENTATION_DEFAULTS``). An augmentation given as True takes every default."""
-    return {**AUGMENTATION_DEFAULTS[name], **(given if isinstance(given, dict) else {})}
+    """The settings of augmentation ``name``: those given as a dict, as a call reads them (``places.read_as``), and the
+    defaults of the schema for the rest (``AUGMENTATION_DEFAULTS``). An augmentation given as True takes every
+    default."""
+    given = given if isinstance(given, dict) else {}
+    return {**AUGMENTATION_DEFAULTS[name], **{key: read_as(AUGMENTATION_SETTINGS[name][key], value)
+                                              for key, value in given.items()}}
 
 
-def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Tensor:
+def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any], side: str = 'x') -> torch.Tensor:
     """Apply augmentations defined in *aug_params* to batch tensor *x*.
 
     Parameters
@@ -136,6 +140,8 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
     aug_params : dict
         Augmentation specification.  See module docstring for valid keys.
         A call refuses an unknown key before any work (:func:`check_augmentations`).
+    side : str
+        The side of the network that reads the rows, ``'x'`` or ``'y'``. The messages name it.
 
     Returns
     -------
@@ -150,14 +156,14 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
         scale_cfg = params.pop('intensity_scale', None)
         # The custom augmentations come last, after the scale that the two parts share.
         custom = params.pop('custom', None) if scale_cfg is not None else None
-        parts = tuple(apply_augmentations(part, params) if params else part for part in x)
+        parts = tuple(apply_augmentations(part, params, side) if params else part for part in x)
         if scale_cfg is not None:
             s = _settings('intensity_scale', scale_cfg)
             lo, hi = s['lo'], s['hi']
             scale = torch.empty(parts[0].shape[0], device=parts[0].device, dtype=parts[0].dtype).uniform_(lo, hi)
             parts = tuple(part * scale.view(-1, *([1] * (part.ndim - 1))) for part in parts)
         if custom is not None:
-            parts = tuple(apply_augmentations(part, {'custom': custom}) for part in parts)
+            parts = tuple(apply_augmentations(part, {'custom': custom}, side) for part in parts)
         return parts
 
     is_4d = (x.ndim == 4)
@@ -167,7 +173,9 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
     if requested_spatial and not is_4d:
         warnings.warn(
             f"The spatial augmentations {listed_as([repr(key) for key in sorted(requested_spatial)])} need rows of "
-            f"shape (N, C, H, W). The rows have {x.ndim} axes, so the spatial augmentations are skipped.",
+            f"shape (N, C, H, W). The rows of {side.upper()} have {x.ndim} axes, so the training skips the spatial "
+            f"augmentations of {side.upper()}. Training(augmentation_params_{side}=...) sets the augmentations of "
+            f"{side.upper()} alone.",
             UserWarning, stacklevel=user_stacklevel(),
         )
 
@@ -192,11 +200,11 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
 
         if 'time_mask' in aug_params:
             max_width = _settings('time_mask', aug_params['time_mask'])['max_width']
-            x = _time_mask(x, max_width if max_width is not None else max(1, x.shape[3] // 4))
+            x = _mask_band(x, max_width if max_width is not None else max(1, x.shape[3] // 4), axis=3)
 
         if 'freq_mask' in aug_params:
             max_height = _settings('freq_mask', aug_params['freq_mask'])['max_height']
-            x = _freq_mask(x, max_height if max_height is not None else max(1, x.shape[2] // 4))
+            x = _mask_band(x, max_height if max_height is not None else max(1, x.shape[2] // 4), axis=2)
 
         if 'gaussian_blur' in aug_params:
             s = _settings('gaussian_blur', aug_params['gaussian_blur'])
@@ -221,7 +229,12 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
     if 'custom' in aug_params:
         custom = aug_params['custom']
         for function in custom if isinstance(custom, (list, tuple)) else [custom]:
-            x = function(x)
+            augmented = function(x)
+            if not isinstance(augmented, torch.Tensor) or augmented.shape != x.shape:
+                raise ValueError(f"The custom augmentation {as_written(function)} of {side.upper()} must return a "
+                                 f"tensor of the shape of its batch. It received {form_of(x)} and returned "
+                                 f"{form_of(augmented)}.")
+            x = augmented.to(x)
 
     return x
 
@@ -230,7 +243,7 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
 # Private helpers
 # ---------------------------------------------------------------------------
 
-def _random_flip(x: torch.Tensor, dim: int, prob: float = 0.5) -> torch.Tensor:
+def _random_flip(x: torch.Tensor, dim: int, prob: float) -> torch.Tensor:
     """Flip each sample independently along *dim* with probability *prob*."""
     mask = torch.rand(x.shape[0], device=x.device) < prob
     if not mask.any():
@@ -276,7 +289,8 @@ def _random_crop(x: torch.Tensor, padding: int) -> torch.Tensor:
 
 
 def _random_erase(x: torch.Tensor, prob: float, scale: tuple) -> torch.Tensor:
-    """Zero a random rectangle in each sample with probability *prob*."""
+    """Zero a random rectangle in each sample with probability *prob*. A sample in which none of ten drawn rectangles
+    fits stays as it is, so narrow images are erased less often."""
     N, _, H, W = x.shape
     result = x.clone()
     min_area, max_area = scale[0] * H * W, scale[1] * H * W
@@ -296,27 +310,15 @@ def _random_erase(x: torch.Tensor, prob: float, scale: tuple) -> torch.Tensor:
     return result
 
 
-def _time_mask(x: torch.Tensor, max_width: int) -> torch.Tensor:
-    """Zero a random contiguous column band of width up to *max_width* per sample."""
-    N, _, _, W = x.shape
-    result = x.clone()
-    for i in range(N):
-        w = torch.randint(0, max_width + 1, (1,)).item()
-        if w > 0:
-            start = torch.randint(0, max(1, W - w + 1), (1,)).item()
-            result[i, :, :, start:start + w] = 0.0
-    return result
-
-
-def _freq_mask(x: torch.Tensor, max_height: int) -> torch.Tensor:
-    """Zero a random contiguous row band of height up to *max_height* per sample."""
-    N, _, H, _ = x.shape
-    result = x.clone()
-    for i in range(N):
-        h = torch.randint(0, max_height + 1, (1,)).item()
-        if h > 0:
-            start = torch.randint(0, max(1, H - h + 1), (1,)).item()
-            result[i, :, start:start + h, :] = 0.0
+def _mask_band(x: torch.Tensor, max_size: int, axis: int) -> torch.Tensor:
+    """Zero a random contiguous band of rows (``axis`` 2) or of columns (``axis`` 3), up to *max_size* of them, per
+    sample."""
+    result, size = x.clone(), x.shape[axis]
+    for sample in result:
+        band = torch.randint(0, max_size + 1, (1,)).item()
+        if band > 0:
+            start = torch.randint(0, max(1, size - band + 1), (1,)).item()
+            sample.narrow(axis - 1, start, min(band, size - start)).zero_()
     return result
 
 

@@ -146,13 +146,13 @@ def cat(stamps):
 
 
 def labels_of(rows, key='y'):
-    data = np.asarray(rows.stream(key).data)[:, 0, :]
+    data = np.asarray(rows.signal(key).data)[:, 0, :]
     slots = data.reshape(len(data), -1, K)
     return np.where(slots.sum(2) > 0, slots.argmax(2), -1)
 
 
 def samples_of(rows, key='x'):
-    return np.rint(np.asarray(rows.stream(key).data)[:, 0, :]).astype(int)
+    return np.rint(np.asarray(rows.signal(key).data)[:, 0, :]).astype(int)
 
 
 def off_one_line(stamps):

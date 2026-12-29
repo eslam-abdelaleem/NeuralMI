@@ -122,7 +122,7 @@ def part_2():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         rows = nmi.data.create_dataset(nmi.Continuous(x[:, None], timestamps=t), nmi.Continuous(x[:, None], timestamps=t), window_size=WINDOW)
-    starts, data = np.asarray(rows.window_times), np.asarray(rows.stream('x').data)
+    starts, data = np.asarray(rows.window_times), np.asarray(rows.signal('x').data)
     period = label_period(events)
     n_slots = int(np.ceil(WINDOW / period))
     windows = slots_of(events, starts, period, n_slots)
@@ -172,7 +172,7 @@ def part_3():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         rows = nmi.data.create_dataset(nmi.Continuous(np.arange(n, dtype=float)[:, None], timestamps=t), labels, window_size=WINDOW)
-    starts, data = np.asarray(rows.window_times), np.asarray(rows.stream('y').data)[:, 0, :]
+    starts, data = np.asarray(rows.window_times), np.asarray(rows.signal('y').data)[:, 0, :]
     period = label_period(stamps)
     n_slots = int(np.ceil(WINDOW / period))
     by_hand = np.zeros((len(starts), n_slots, n_classes), dtype=np.float32)

@@ -204,8 +204,8 @@ def part_1():
     for phase in (0.0, 0.25, 0.5):
         bundle = quiet(create_dataset, OrderedDict(x=continuous(x, t, slots / RATE),
                                                     y=continuous(y, t + phase / RATE, slots / RATE)))
-        wx = bundle.stream('x').data.numpy()[:, 0, :]
-        wy = bundle.stream('y').data.numpy()[:, 0, :]
+        wx = bundle.signal('x').data.numpy()[:, 0, :]
+        wy = bundle.signal('y').data.numpy()[:, 0, :]
         k = min(len(wx), n // slots - 1)
         samples = x[:k * slots, 0].reshape(k, slots)
         line = (1.0 - phase) * samples + phase * x[1:k * slots + 1, 0].reshape(k, slots)
@@ -399,7 +399,7 @@ def part_4(n=30000, slots=50):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             bundle = create_dataset(OrderedDict(x=continuous(rec, t, slots / RATE)))
-        w = bundle.stream('x').data.numpy()[:, 0, :]
+        w = bundle.signal('x').data.numpy()[:, 0, :]
         first = np.rint(bundle.window_manager.window_times * RATE).astype(int)
         index = first[:, None] + np.arange(slots)[None, :]
         # A value is created when it is not the sample that the complete recording has at its time.
@@ -447,7 +447,7 @@ def three_estimates(x, y, keep_x, keep_y, slots, step, settings):
     """The estimate from the windows of today, and from the windows without a missing sample."""
     t = np.arange(len(x), dtype=float)
     bundle, first = windows_of({'x': (x[keep_x], t[keep_x]), 'y': (y[keep_y], t[keep_y])}, slots, step)
-    wx, wy = bundle.stream('x').data, bundle.stream('y').data
+    wx, wy = bundle.signal('x').data, bundle.signal('y').data
     whole = torch.as_tensor(complete_windows(first, slots, keep_x & keep_y))
     return (estimate(quiet(nmi.run, wx, wy, **settings)), len(wx),
             estimate(quiet(nmi.run, wx[whole], wy[whole], **settings)), int(whole.sum()))

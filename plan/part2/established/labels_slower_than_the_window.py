@@ -193,7 +193,7 @@ def part_1():
             second = (nmi.Categorical(np.arange(100), timestamps=stamps, encoding_method='full_trajectory') if kind == 'labels'
                       else nmi.Continuous(np.arange(100, dtype=float)[:, None], timestamps=stamps))
             rows, said, lines = built(x, second)
-            data = np.asarray(rows.stream('y').data)[:, 0, :]
+            data = np.asarray(rows.signal('y').data)[:, 0, :]
             held = data.argmax(1) if kind == 'labels' else np.rint(data[:, 0]).astype(int)
             starts = np.asarray(rows.window_times)
             inside = int(sum(((stamps >= s) & (stamps < s + WINDOW)).any() for s in starts))
@@ -247,7 +247,7 @@ def part_2():
                 starts = np.asarray(rows.window_times)
                 nearest = np.argmin(np.abs(starts[None, :] - stamps[:, None]), axis=1)
                 keep = np.abs(starts[nearest] - stamps) <= 0.55 * WINDOW
-                windows = np.asarray(rows.stream('x').data)[nearest[keep]]
+                windows = np.asarray(rows.signal('x').data)[nearest[keep]]
                 one_hot = np.eye(2, dtype=np.float32)[labels[keep]]
                 own = nmi.mi(windows, one_hot, training=training, seed=0, show_progress=False, verbose=False)
             row = result.repeats.iloc[0]
@@ -270,7 +270,7 @@ def part_3():
         # 50 labels in turn. Two events with one label lie about 15 s apart, so a label names one event near a window.
         rows, _, _ = built(x, nmi.Categorical(numbers % 50, timestamps=events, encoding_method='full_trajectory'), window)
         starts = np.asarray(rows.window_times)
-        data = np.asarray(rows.stream('y').data)[:, 0, :]
+        data = np.asarray(rows.signal('y').data)[:, 0, :]
         slots = data.reshape(len(data), -1, 50)
         held = np.where(slots.sum(2) > 0, slots.argmax(2), -1)
         same = outside = missing = n_held = 0
@@ -308,7 +308,7 @@ def encodings(settings):
             # 50 labels in turn, as in part 3, so a label names one sample near a window.
             rows, said, lines = built(x, nmi.Categorical(numbers % 50, timestamps=stamps, encoding_method=encoding, **settings))
             starts = np.asarray(rows.window_times)
-            data = np.asarray(rows.stream('y').data)[:, 0, :]
+            data = np.asarray(rows.signal('y').data)[:, 0, :]
             if encoding == 'full_trajectory':
                 # every label with an entry in a slot, so a slot that holds two labels shows both
                 held = [sorted(np.flatnonzero(slots.sum(0) > 0).tolist()) for slots in data.reshape(len(data), -1, 50)]

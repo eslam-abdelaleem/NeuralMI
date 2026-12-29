@@ -36,7 +36,9 @@ from scipy.signal import lfilter
 from scipy.stats import norm
 
 from neural_mi.config import SIGNALS
+from neural_mi.data.arrays import as_array
 from neural_mi.data.processors import builds_its_rows
+from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import signal_name, user_stacklevel
 from neural_mi.places import check_value, listed_as, read_as, register_transform, wrong_value
 
@@ -53,14 +55,14 @@ RATE_QUANTITIES = ('mi_rate', 'transfer_entropy', 'conditional_transfer_entropy'
 # ---------------------------------------------------------------------------
 
 class Transform:
-    """A change to one stream, learned from that stream and applied to it.
+    """A change to one signal, learned from that signal and applied to it.
 
     ``domain`` is ``'channel'``, a transform across channels at each time
     point, or ``'time'``, a transform along each channel's time axis. ``fit``
     and ``transform`` take a 2-D array of shape ``(n, n_channels)``: a series,
-    or for a channel transform every time point of every row of a stream passed
-    in rows. The library fits a fresh copy on each stream. ``invertible`` says
-    whether the transform keeps the information a stream carries. The
+    or for a channel transform every time point of every row of a signal passed
+    in rows. The library fits a fresh copy on each signal. ``invertible`` says
+    whether the transform keeps the information that a signal carries. The
     transforms of the library set it. The library reads it on :class:`PCA`
     alone, to warn when a fit drops components. It does not read it on a
     transform of your own and warns about every such transform.
@@ -193,12 +195,12 @@ class PCA(Transform):
 class Copula(Transform):
     """Each channel mapped through its own empirical distribution to a standard normal (its ranks, mid-ranks
     for ties). The map is monotone in every channel, so it keeps the information and removes the scale and
-    the shape of each channel's distribution."""
+    the shape of each channel's distribution. A constant channel is 0 in every row."""
     invertible = True
     label = 'copula'
 
     def fit(self, data):
-        self.sorted_ = np.sort(data, axis=0)
+        self.sorted_, self.constant_ = np.sort(data, axis=0), constant_columns(data)
         return self
 
     def transform(self, data):
@@ -209,7 +211,7 @@ class Copula(Transform):
             through = np.searchsorted(self.sorted_[:, j], data[:, j], side='right')
             rank = below + (through - below + 1) / 2.0
             out[:, j] = norm.ppf(np.clip((rank - 0.5) / n, 0.5 / n, 1.0 - 0.5 / n))
-        return out
+        return out * ~self.constant_
 
 
 def _autocovariance(x: np.ndarray, max_lag: int) -> np.ndarray:
@@ -351,6 +353,28 @@ def describe(preprocessing) -> Optional[Dict[str, str]]:
     return {f'{domain}_transform': t.label for domain, t in transforms.items() if t is not None} or None
 
 
+def _transforms_of(array: np.ndarray, transforms: Dict[str, Optional[Transform]]) -> Dict[str, Transform]:
+    """The transforms of ``transforms`` (:func:`resolve`) that change the stream ``array`` of a record that builds no
+    rows, by domain. Rows that are built already, an array of more than two axes, have no series for a time
+    transform."""
+    return {domain: transform for domain, transform in transforms.items()
+            if transform is not None and (domain == 'channel' or array.ndim <= 2)}
+
+
+def transforms_of_each(streams: Dict[str, Any], processors: Dict[str, Optional[str]], preprocessing) -> Dict[str, str]:
+    """The transforms that :func:`apply_preprocessing` applies to each stream of a call, as a message writes them. A
+    stream that it leaves as it is has no entry."""
+    applied, transforms = {}, resolve(preprocessing)
+    for name, data in streams.items():
+        if data is None or builds_its_rows(processors.get(name)):
+            continue
+        own = [f'{domain}_transform={transform.label!r}'
+               for domain, transform in _transforms_of(_as_array(data), transforms).items()]
+        if own:
+            applied[name] = f"Preprocessing({', '.join(own)})"
+    return applied
+
+
 # ---------------------------------------------------------------------------
 # Applying them to the streams of a call
 # ---------------------------------------------------------------------------
@@ -385,6 +409,22 @@ def _channels_last(array: np.ndarray) -> Tuple[np.ndarray, Optional[tuple]]:
 def _restore(columns: np.ndarray, moved: Optional[tuple]) -> np.ndarray:
     """The transformed ``columns`` in the axes of the stream that :func:`_channels_last` read them from."""
     return columns if moved is None else np.moveaxis(columns.reshape(*moved[:-1], columns.shape[1]), -1, 1)
+
+
+def _applied(transform: Transform, columns: np.ndarray, rows: np.ndarray, name: str) -> Tuple[np.ndarray, Transform]:
+    """``columns``, the samples of the stream ``name``, transformed by a fresh copy of ``transform`` that learned from
+    ``rows``, and that copy. A transform of the caller can return any array. Each sample has to keep its row, because
+    the row is what aligns the signals of a call."""
+    fresh = copy.deepcopy(transform)
+    learned = fresh.fit(rows)
+    fitted = learned if isinstance(learned, Transform) else fresh
+    result = as_array(fitted.transform(columns), float)
+    if result.ndim != 2 or len(result) != len(columns) or not result.shape[1]:
+        raise DataShapeError(
+            f"Preprocessing({transform.domain}_transform={transform.label}) of {signal_name(name)} returned an array "
+            f"of shape {result.shape}. The call needs an array of two axes, with one row for each of the "
+            f"{len(columns)} rows that the transform received and one column for each channel.")
+    return result, fitted
 
 
 def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[str]], preprocessing, *,
@@ -441,7 +481,8 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
                 UserWarning, stacklevel=user_stacklevel())
             continue
         array = _as_array(data)
-        if array.ndim > 2 and transforms['time'] is not None:
+        own = _transforms_of(array, transforms)
+        if transforms['time'] is not None and 'time' not in own:
             warnings.warn(
                 f"Preprocessing(time_transform=...) leaves {signal_name(name)} as it is in time: it arrived as rows "
                 f"built already, {tuple(array.shape)}, and has no single series to filter. Pass the series, so "
@@ -453,17 +494,17 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
             # No row is left to fit a transform on. The rows of the quantity give the reason, because every one of them
             # reads a missing row (neural_mi.data.offsets).
             continue
-        if array.ndim <= 2 and transforms['time'] is not None:
+        if 'time' in own:
             recorded = np.isfinite(columns).all(axis=1)
-            columns = copy.deepcopy(transforms['time']).fit(columns).transform(columns)
+            columns, _ = _applied(own['time'], columns, columns, name)
             if marks is not None:
                 # A row whose filter reads a missing row has no value of its own either.
                 marks = marks | (recorded & ~np.isfinite(columns).all(axis=1))
-        channel = transforms['channel']
+        channel = own.get('channel')
         # A time transform can leave no row either, when each row that it computes reads a missing one.
         if channel is not None and (marks is None or not marks.all()):
-            fitted = copy.deepcopy(channel).fit(columns if marks is None else columns[~marks])
             n_channels = columns.shape[1]
+            transformed, fitted = _applied(channel, columns, columns if marks is None else columns[~marks], name)
             if isinstance(fitted, PCA) and (fitted.n_components or 0) > n_channels:
                 warnings.warn(
                     f"PCA(n_components={fitted.n_components}) exceeds the {n_channels} "
@@ -472,12 +513,12 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
                     UserWarning, stacklevel=user_stacklevel())
             if isinstance(fitted, PCA) and not fitted.invertible:
                 warnings.warn(
-                    f"PCA keeps {fitted.components_.shape[1]} of the {columns.shape[1]} components of "
+                    f"PCA keeps {fitted.components_.shape[1]} of the {n_channels} components of "
                     f"{signal_name(name)}, those of largest variance. The information need not lie in them: a signal "
                     f"shared under larger private ones is cut first. n_components=None keeps every "
                     f"component and leaves every quantity unchanged.",
                     UserWarning, stacklevel=user_stacklevel())
-            columns = fitted.transform(columns)
+            columns = transformed
         if marks is not None:
             columns = np.array(columns, dtype=float)
             columns[marks] = np.nan

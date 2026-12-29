@@ -65,6 +65,336 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### The final check of the whole library (F-140 to F-170)
+
+- The owner asked on 28 Dec 2026 for a last check of the library before the push. 16 agents read the package and its pages. 13 agents tested the repaired library, six of them against answers of their own. Two agents reviewed the repairs of the second round. They reported 374 findings.
+- The steps F-140 to F-170 repair the findings that a written rule settles. Each step has an entry below. The entries call the round of the 16 agents "the first round" and the round of the 13 agents "the second round".
+- The part "The final check of 28 Dec 2026" of `plan/part2/7_audit_before_release.md` is the record of the check. It has the findings, the eight questions that wait for the owner, and the checks that ran after the steps.
+
+### Fixed: An encoder of two signals scales each of them by itself (F-170)
+
+- A quantity over time can give one encoder two signals. `nmi.conditional_transfer_entropy(source=x, target=y, given=w)` gives it the past of the target and the past of W. With a continuous target and spike counts as W, the encoder left both as they were, so the estimate depended on the unit of the target. A target in volts has values near 0, and the network did not see it. The exact value of the example is 1.161 bits. With the target multiplied by 100,000 the network gave 0.000 bits and no message.
+- The plan of the rows names the kind and the number of channels of each signal in a group of several signals (`data/offsets.plan_by_offsets`).
+- `ChannelScaling` takes the statistics of each signal from its own channels. A group with one signal is scaled as before.
+- The kind `'mixed'` is gone from `SCALING_OF_KIND`, and so is a branch of `side_scaling` that no call reached.
+- The session ran 116 calls on the code before and after the step, with eight kinds of networks, such as `critic='hybrid'` and `encoder='deepsets'`. The 12 calls with one signal in each group and the 7 calls with `Model(use_input_scaling=False)` give the same numbers. So do 24 of the 27 other calls that join two continuous signals. The three others use `encoder='deepsets'`. This encoder divides a signal by one number, so two signals have two numbers after the step. The estimates of the calls with spike counts beside another signal change. The largest change of an estimate with the unit of a signal was 0.47 bits before the step and is 0.0001 bits after it. In the example above the network gave 1.125, 0.998 and 0.000 bits for the target multiplied by 1, 1000 and 100,000. It gives 1.123 bits for each of them.
+
+### Fixed: The log counts the networks that are saved, and a path behind a file is refused with the reason (F-169)
+
+- The log said that a call saves every network when the grid of `save_best_model_path` gives None for one of them. `result.save('file/x')` stopped with a `FileExistsError` of Python where `file` is a file and no folder.
+- The line of the log counts the networks that have a path. It leaves out the trials of a permutation test. A call that saves one network does not write the line.
+- `places.refuse_unwritable` checks the folder of `result.save`, of `to_json`, of `animate` and of `save_best_model_path`. A path that is no text and no path of Python is refused as well.
+- No estimate changes.
+
+### Fixed: Five messages give the right reason (F-168)
+
+- Five messages gave a wrong reason or a claim that is not always true. A window that the last pause of a recording cuts was counted among the windows that reach outside the recording, so the message did not name the interpolation that keeps it. A call on a GPU said that `warn_sequential_networks_above` has no effect and then warned because of it. A held-out curve that fell after its first epoch was called still rising when a smoothing of 0 leaves no noise to compare with. The message about a concat critic without a hidden layer said that the estimate is 0 for any data. SMILE with a small `clip` gave 0.011 bits. The refusal of a smoothing function printed a Series of pandas over several lines.
+- A window reaches outside the recording when its time does, or when it starts after the last pause and the recording ends before the window is full. Every other window that lacks a sample meets a pause.
+- The check of the settings without an effect knows the device that the call uses.
+- A curve still rises only when its last value lies above the value with which it is compared.
+- The message says that an estimate of 0 of such a critic says nothing about the data.
+- The refusal of a smoothing function gives the returned values as a list.
+- No estimate changes. In 1,560 calls of `create_dataset`, 104 messages changed. All of them count windows that the last pause of a signal cuts.
+
+### Fixed: A message names the signal, the setting and the function that the user wrote (F-167)
+
+- The messages of five places named something else than the user wrote. For the reverse direction of a transfer entropy, KSG warned about ties in `source` when the values of `target` tie. `extract_embeddings()` named the wrong signals of a training with a transform when the quantity reads its signals over time. The refusal of a function that no worker can import named `gap_factor` in place of `interpolation_method`. Two generators refused a wrong value in the name of `LatentGaussian`. A function over time advised the user to pass both signals as rows, but it reads only series.
+- A plan of rows knows the signals that each part of a row comes from (`RowPlan.signals`). The warning of KSG, the record of a saved network and the message of `extract_embeddings()` read the names from it.
+- The record of what a signal loses has the setting under its name, `interpolation_method`.
+- A generator that uses `LatentGaussian` refuses a value in its own name.
+- A function over time that gets rows says that it builds its rows from series.
+- `transforms.py` says in one function which signals a transform changes.
+- No estimate changes.
+
+### Fixed: A figure keeps the layout of the user and finds every known value (F-166)
+
+- `result.plot()` of a heatmap or of a matrix of pairs stopped with a `RuntimeError` when the user had switched on `figure.constrained_layout.use` in matplotlib. The library then fitted a figure that has a layout of its own. A repair of the second round had caused this for `show=False`. `compare(true_value=...)` drew the line of the known value and also warned that it draws none, because each curve searched only its own values. `plot(true_value=[8, 4])` found no place on an axis of lists of widths, because the table contains tuples.
+- `visualize.plot.fit_layout` fits a figure only when the figure has no layout of its own. Every figure of the library calls it.
+- A known value is searched among the values of all curves on the axis. `compare()` draws its line once.
+- A list and a tuple with the same values are one value of an axis.
+- No estimate changes. The content of 268 figures is the same before and after the step.
+
+### Fixed: A custom critic trains as its author wrote it, and a missing embedding has one explanation (F-165)
+
+- The library asks a custom critic for its embeddings before the training, because it records their spectrum afterwards. PyTorch gives a layer without a fixed input size its first weights when it first reads data. A critic with such layers therefore drew its weights in this look. Its estimate changed from 1.5704 to 1.5773 bits with one seed. A critic whose encoders return no vector for each row stopped after its whole training. `extract_embeddings()` named the form of the rows, or stopped with an `AttributeError`, for a saved critic that gives no embeddings.
+- The look before the training reads a copy of a critic whose layers have no weights yet.
+- A critic whose encoders cannot read the rows, or return no vector for each row, trains without embeddings. The log says why.
+- A call that needs the embeddings and `extract_embeddings()` refuse such a critic with one text that gives the reason.
+- The critic with such layers gives 1.5704 bits with one seed and 1.5487 bits with a second, as it did before the look existed.
+
+### Fixed: The first row of `coding_precision()` is the reported estimate (F-164)
+
+- The row of the level 0 had the raw training MI of the network in place of the reported estimate. For two independent signals the table and the figure showed 0.005 bits at the level 0 beside a baseline of 0 bits. A repair of the second round had caused this. The warning about a negative MI had two smaller faults. It gave a shallow fall as "0.0 times the MI on the clean data". It also spoke of a lower bound for SMILE.
+- The row of the level 0 reports the estimate of the network. Its `estimate_raw` is the measured value only where this value lies below 0, as at every other level.
+- The warning gives the depth of the fall with two digits, such as 0.046. It says that the value of the estimator has no lower limit on inputs that the critic was not trained for.
+- In 24 calls with rounding and with noise, three rows of the level 0 changed. They were 0.0051 bits, 0.0051 bits and 0.0036 nats before the step and are 0 after it. No other number of these calls changed.
+
+### Fixed: An estimator of the covariance warns about labels, and three small points of the last user (F-163)
+
+- The Gaussian estimator read labels without a message. Two copies of three equally frequent labels share 1.58 bits. In 3000 samples the estimator gave 39.4 bits for them. A copy that keeps 90 % of the labels and draws the others at random gave 2.50 bits in place of 1.16. The estimator already warned about padded spike times. They are the other kind of rows whose covariance does not give the information. KSG warned about the ties of the same labels. Three smaller points came from the user who worked through the pages and the notebooks.
+- `report.warn_covariance_rows` takes the place of `warn_padded_times`. It warns about padded spike times in any signal and about labels as X or as Y. Labels as the condition of a conditional quantity give no warning, because the estimator then compares the rows within each label.
+- `animate(path=...)` creates the folder of its file, as `save`, `to_json` and `save_best_model_path` do.
+- `dimensionality()` compares the held-out MI of its reference networks with their training MI only for a split that has a resolved reference curve. The check of every other network leaves out an unresolved curve in the same way.
+- A percentage of 100 is written as 100%. It was written as 1e+02%.
+- The notebook `02_Your_First_Number.ipynb` called each value of $\gamma$ a rung. It says that the estimate on one chunk is a rung, and `reference/USING.md` says so where the word first comes.
+- No estimate changes.
+
+### Fixed: The figures over a grid and the summary follow the names and the lines of the rest of the library (F-162)
+
+- Two points had been noted as open during this check. The first are the arguments `param_col`, `param_x`, `param_y` and `param_cols` of the three figures over a grid. The second is the summary. It prints what `rigorous=True` gives, but it printed nothing of `permutation=True`. Two users of this check noted its absence.
+- The four arguments are `setting_col`, `setting_x`, `setting_y` and `setting_cols`.
+- `result.summary()` names `permutation=True` beside the function of the call. It prints the p-value, or the smallest and the largest p-value of several rows.
+- The page says that `train_minus_held_out` compares two epochs when `peak_fraction` is below 1.
+- `reference/THEORY.md` and `reference/USING.md` say what one encoder for both halves means for the dimension that `dimensionality(x)` reports.
+- Three texts of the package say "settings" in place of "hyperparameters".
+- In a test with 8 channels that read one, two or three factors with random weights, the reported dimension was the number of factors in 4 of 6 recordings with one encoder and one more in the other 2. With an encoder for each half it was the number of factors in all 6. No number of the library changed.
+
+### Fixed: Three results of a network come with their reason (F-161)
+
+- Two warnings and two pages called every held-out value a lower bound on the information. A value of SMILE can lie above the information. A concat critic without a hidden layer gives 0 for any data, but the call said that more data may help. A training of two epochs that still rose had no message.
+- The record of an estimator says whether its value on new rows is a lower bound (`EstimatorSpec.is_lower_bound`). The warning about a held-out value that falls short of the estimate reads it.
+- The pages say that a value of SMILE can lie above the information. They give the numbers of a test.
+- A concat critic without a hidden layer warns and says why its estimate is 0.
+- A training of two epochs whose second value lies above the first is diagnosed `'still_rising'`. The message says that two epochs do not show the noise of the curve.
+- On 200 samples of 600 rows with 20 channels, the exact scores give 7.61 bits with SMILE for 7 bits and 11.37 bits for 10 bits. InfoNCE gives 6.26 and 7.86 bits. TUBA and NWJ give 7.01 and 10.03 bits. No estimate changed.
+
+### Fixed: The pages say what a fit, a block shuffle and a default give (F-160)
+
+- Some sentences of the pages claimed more or less than the code does. Two of them concern numbers that a user would trust. The interval of the rigorous correction describes the fitted line and not the scatter of the estimate. A block shuffle removes the slow structure of X across its blocks.
+- `reference/THEORY.md` says how often the interval contained the exact value in a test, and why.
+- It says what a block shuffle keeps and removes and gives the numbers of a test.
+- `reference/USING.md` says that `result.best` averages over the repeats that produced a value.
+- `reference/PARAMETERS.md` says that the best restart stops the grid of `dimensionality()`.
+- The other sentences name the Gaussian estimator beside KSG and the three values of each number of chunks.
+- The session measured the interval on 720 recordings with an exact value. The 68% interval contained it in 41, 53 and 41 of 100 recordings of three cases. The prediction interval did so in 68, 73 and 70 of them.
+
+### Fixed: A rounding of the computer decides no p-value and no bin (F-159)
+
+- Two results depended on the last digits of a number. A trial of a permutation test that equals the observed value counted as smaller when its sums were added in another order. A spike time in whole milliseconds that lies on the edge of a bin of `coding_precision()` went to the bin below, because the rows have 32 bits.
+- A trial counts when it lies at or above the observed value or equals it up to the share `ROUNDING`. The library compares two numbers with this share everywhere (`grid.same_number`).
+- The bins of `coding_precision()` allow the distance to an edge that the bins of spike counts allow.
+- A spike whose bin has its centre at the value of an empty slot is stored next to it.
+- The call warns when a transform of `Preprocessing` changed the units of its levels.
+- The p-value of 60 pairs of rare events with the Gaussian estimator was too small in 33 pairs before the step, by up to 0.70, and equals the exact one in all of them after it. A recording in whole milliseconds gave a coding precision of 0.002 s in seconds and of 8 ms in milliseconds. It gives 8 ms in both units after the step. Of 200,000 values that are spread evenly none changed its bin.
+
+### Fixed: A call with workers stops when no worker can import a class of the caller (F-158)
+
+- `n_workers` above 1 with a class or a function that a notebook defines made the call hang. Each worker failed to find the name, ended and was replaced by a new one. A class inside a function stopped the same call with an error of Python that named no setting.
+- `parallel.refuse_what_no_worker_can_import` asks one worker for every class and every function of the caller in the tasks, before the first task runs. The call stops when the worker does not find one. The message names it, its setting and the two remedies.
+- A call without a class of the caller does the same as before. A call that hung stops after about 3 s.
+
+### Fixed: The names and the paths of the files of a call have one home (F-157)
+
+- A call wrote its files by two rules. A network got a new name when its path was a folder, and a result did not get the extension that its loader needs. A grid over the rows of a split made a file name that is longer than the system allows, so the call stopped after its first training. The log named files that do not exist when a grid gives several paths.
+- `places.file_to_write` forms the path of every file that a call writes.
+- A list whose text is longer than 40 characters stands in a file name as the number of its values, as in `300-values`.
+- The log names the paths of the grid when they are the names of the files, and the names with labels otherwise.
+- A path that a grid gives twice gets a number at its second place.
+- No estimate changes.
+
+### Fixed: Images, labels beside them, classes of the caller and saved networks work as the pages say (F-156)
+
+- Users who followed the pages met calls that stopped or gave wrong values. Labels beside images were refused. A saved network with a class of a script could not be loaded in another one. A custom critic with two encoders trained to its end and then stopped. `extract_embeddings()` gave wrong embeddings without a message for a network that a transform of `Preprocessing` had preceded.
+- A record of labels can stand beside images. Each label then belongs to one image.
+- A saved network keeps the name of a class of the caller. `extract_embeddings(..., model=nmi.Model(custom_encoder=...))` gives the class where Python cannot import it.
+- A custom critic whose encoders do not read the rows as they are counts as one without embeddings. The library finds this out on two rows before the training.
+- A custom augmentation that changes the form of its rows stops with the two forms.
+- A saved network keeps the transforms of its signals, and `extract_embeddings()` warns about them and names the remedy.
+- `build_critic` takes the class of the encoder from the settings alone.
+- With each of the five transforms the embeddings differed by up to 4.9 from those of the call. With the remedy they differ by 0.
+
+### Fixed: A message names the signal, the argument and the unit that the caller knows (F-155)
+
+- Some messages were wrong in one detail or could not be understood by a first user. Some named `x` where the caller wrote `source`. Some gave a time of a recording in Unix seconds as 1.7e+09, so two different times read alike. Two messages with a long common beginning counted as one, so the second one was never shown.
+- A window, a step or a lag that is no whole number of samples always warns, also when it is a part of one sample. The message says how a signal without a clock is counted.
+- `transfer_entropy(x=...)` names `source`, and `conditional_mi(w=...)` names `given`. The other functions do the same for their arguments.
+- KSG names the signals of the call in its warning about equal values.
+- A signal of one value and a neuron without a spike give a warning.
+- Two interpolations that keep the windows together are named together.
+- A time has as many digits as the step of the windows needs (`grid.time_text`).
+- Two messages count as one kind when their whole first sentences agree.
+- `Training(warn_sequential_networks_above=...)` is named as unread when the data lie on the CPU.
+- The checks of `custom_smoothing_fn`, of `hidden_dim=[]` with a network of torchvision and of two generators say what is true for the call.
+- The warning about a negative MI of `coding_precision()` lists the levels and gives the depth with one decimal.
+- No estimate changes.
+
+### Fixed: A figure shows each row of its table and names its rows, its values and its line of code (F-154)
+
+- Six cases of the figures did not show the table behind them. Two rows with one label became one bar. A setting with one value beside a swept one turned a curve into a heatmap. Long labels were cut at the edge. A known value on an axis of names stood at a wrong place. A warning of `animate()` named a line of Python and not the line of the caller.
+- Each row of a bar plot has a position of its own.
+- Only the settings with several values choose between a curve, a heatmap and bars.
+- Every figure that the library makes is laid out so that its labels lie inside it.
+- A known or an estimated value stands at the place of its value on an axis of names. A value that the axis does not have gives a warning and no line.
+- `compare()` says which curve a keyword would overlay.
+- The refusal of a keyword of a figure does not claim that no other part of the library has the name.
+- A warning of a figure names the line of the caller.
+- The labels of the bars of one example reached 143 pixels beyond the figure and lie 15 pixels inside it after the step. No table changed.
+
+### Fixed: A result says what both directions and each repeat gave (F-153)
+
+- A result left out four things that the pages promise or that its other direction has. The summary of a transfer entropy in both directions had no reliability of the reverse fit. A repeat of a quantity of several terms did not say how many windows it kept. The levels of `coding_precision()` had no measured value at the level 0. A mean over repeats that all found nothing had a spread of 0.
+- The summary prints the error amplification, the half-width, the spread and the reliability of the reverse direction. `dataframe` has `n_reliable_repeats_reverse`, `estimate_reverse_raw_mean` and `estimate_reverse_std`.
+- The rungs of a rigorous call have the window counts of the recording, and each repeat of a quantity of several terms has its own.
+- A rigorous result with several rows prints how many of its fits are reliable.
+- `row_step` and `row_span` of a quantity over time count time steps, as the page says of its settings.
+- The baseline of `coding_precision()` keeps its measured value in `estimate_raw`.
+- `estimate_std` is empty when no repeat of a network produced a value.
+- The rungs of a rigorous call reported a share of 1.0 and no counts before the step. After it they report 0.118, 993 and 117 for the same recording. `estimate_raw` at the level 0 was 0 and is -0.000622, the value that `mi()` reports for the same network. No estimate changed.
+
+### Fixed: The rows of a lag, of three signals and of a pause near the end follow the page (F-152)
+
+- Three kinds of calls did not read the rows that the page gives them. A transfer entropy with a negative `lag` and a `stride` above 1 had rows in other places than the call without a lag. A call of three signals took its first window from the third signal when the first one has no clock. A pause among the last samples of a recording took windows away or left them out of the count.
+- The rows of a quantity over time start where they start at lag 0. A lag leaves out the ones that it moves off a signal.
+- `conditional_mi()` and `interaction_information()` read their signals in the order of the call: x, y and the third one.
+- The windows of a stretch behind a pause near the end of a recording are counted, and an interpolation keeps the windows whose slots all have a value.
+- Three sentences on the cut by sample number say when it applies.
+- With `stride=4` and `lag=-1` a transfer entropy with the exact value 0.0009 bits gave 1.1660 bits before the step and gives 0.0009 after it. With `stride=1` it has one row less, 23,997 in place of 23,998. The rows of a call at lag 0 or at a positive lag did not change. Of 156 random calls of three signals 18 had other rows than `create_dataset` before the step and none after it. A pause of 4 s that ends 4.9 s before the end of a recording leaves 1039 windows with `interpolation_method='linear'` in place of 999. A recording that ends 0.98 s after a pause of 600 s reports 699 built and 100 kept windows in place of 99 of 99.
+
+### Fixed: The page about the internals has a place for each concept and the pages say what the code does (F-151)
+
+- `reference/INTERNALS.md` has a table of the places of the concepts. It lacked many of them and named one table as the place of every default. A reader could not find the place of a list of values, of the checks of a custom split or of the labels of a network.
+- The table of homes has 43 rows. It names a place for each concept that the first round looked for.
+- The part on the defaults names every table of defaults.
+- The path of a call names `_estimate` for a call with one preparation.
+- `reference/ANATOMY.md` compares its loop with a call that has the same network, with `n_layers=1` and `activation='relu'`.
+- `reference/PARAMETERS.md` describes the schedules `cosine_warmup` and `step`. `reference/USING.md` says which rectangle `random_erase` takes.
+- No estimate changes.
+
+### Fixed: Each network of a call has its own file (F-150)
+
+- `nmi.dimensionality(x, y, embedding_dims=[1, 2], sweep_grid={...}, output=nmi.Output(save_best_model_path=...))` trained twelve networks and kept six files. The names of the files lacked the value of the grid, so the networks of the second value replaced those of the first. Two classes of one name in a grid shared a file as well.
+- `analysis/grid.network_labels` gives the labels of a configuration to every analysis.
+- Two values with the same text get a number at the end of the second name.
+- The line of the log about the saved networks counts the files of the call and follows `verbose`.
+- No estimate changes.
+
+### Fixed: The device, the memory and two thresholds follow the call (F-149)
+
+- A grid whose first configuration uses KSG trained every later network on the CPU without timing the GPU, although the page promises the timing. A warning about the memory of an accelerator came when the data were on the CPU. Two warnings had their threshold as a number in the code.
+- The device comes from the first configuration that trains a network. The timing run keeps its warnings to itself.
+- The memory warning comes only for networks whose data are on an accelerator.
+- `nmi.Training(warn_sequential_networks_above=20)` and `nmi.Continuous(warn_clock_deviation_above=0.1)` are settings.
+- `OMP_NUM_THREADS` can be a list of numbers or empty. The check of the `__main__` guard reads a script in any encoding.
+- No estimate changes on the CPU. A grid that begins with KSG can choose the GPU.
+
+### Fixed: The generators return the information of the data that they draw (F-148)
+
+- The exact value of a generator has to fit its data. `LatentGaussian` kept the arrays of the caller, so a later change of them changed the exact value and not the data. An information given as a number of 32 bits gave data of another information from about 12 bits for each channel.
+- The model copies its matrices and its noise.
+- An information is read as a number of Python.
+- `phi` between -1 and 1 is accepted. A latent with a negative `phi` is stationary.
+- The refusals have the one form of the library.
+- The docstrings say how many windows a call builds, that a silent window counts in the exact value and that `high` of `count_range` is excluded.
+- Every generator takes the size first, then `n_channels`, and `seed` last. Three generators had `n_channels` later, and two functions had `seed` before their last argument.
+- The data of a call with an information in 32 bits change by about 1e-7, and by up to 0.043 where two channels share one information. A call by position with `n_channels` as its second or third argument means something else after the step. The data of every other call are the same to the last bit.
+
+### Fixed: The figures, `best` and `compare()` show the values of the table (F-147)
+
+- Two figures and one table showed something else than the result. `compare()` over a swept setting whose values are names drew points under the name of another value. `best` took the error of a pair from the held-out rows of all pairs. The third is the band of the correction over a grid. Its label said "±1 Std Dev", although it is the half-width of a confidence interval.
+- `plot.curve_axes` forms one axis from the values of every curve.
+- `best` reads the held-out rows of the configuration and of its pair, lag or window.
+- The label of a band says what the band is. The bars of a rigorous result have the half-widths as well.
+- The figures and the animation say "Held-out MI" and "Training MI", name the quantity of the call and write a missing value as "(none)".
+- `plot()`, `compare()` and `animate()` give one reason when there is nothing to draw. They suggest a name for a misspelt argument in the same way.
+- `animate()` warns about settings of the embeddings that it does not read. It draws a configuration that has no spectrum.
+- `plot_embeddings(embedding_labels=...)` has the name that `animate()` uses. It was `color`.
+- Every plot function takes `figsize`, and a call that stops leaves no empty figure open.
+- `compare()` draws the correction of a difference quantity. The figure of `coding_precision()` says why it is empty after a failed training.
+- `best` lists other rows where the pairs have different numbers of held-out rows. No estimate changes.
+
+### Fixed: Networks of torchvision, of the caller and of spike times train as the pages say (F-146)
+
+- Four kinds of networks did not read their input as the pages say. The empty slots of a third signal were read with the padding value of X. The networks of the Swin family of torchvision passed 7 numbers of each image to their last layers in place of 768. An LRU started with a parameter of minus infinity in 99 of 4000 starts. A custom encoder whose last layer is not linear stopped the default critic with an error of Python.
+- Each signal has its own padding value, also where X and W are one input. A record with `bin_size` has none.
+- The scale of spike times leaves out every empty slot, for each padding value.
+- The pool of a torchvision network is over the two axes of the image.
+- The LRU starts with finite parameters.
+- A custom encoder can have any last layer. The critic then keeps its start.
+- One check for a custom encoder and one for a custom critic say what the class returned and what the call needs.
+- `extract_embeddings` builds a saved network without downloading its pretrained weights, reads flat rows of windows and takes the pair of X and W in the order that the page gives.
+- Every setting that a call does not read is named in the warning and refused in a grid. The new cases are `hidden_dim` with `n_layers=0`, `use_zero_start` with a shared encoder, `embedding_whitening_method` with `critic='concat'`, the two settings of a fast fall beside `custom_smoothing_fn`, `reconstruction_weight` and `augmentation_params` when each side has its own, `min_shift_fraction` with a block shuffle and `warn_chunk_rows_below` without a network.
+- The estimate of `conditional_mi()` with DeepSets on spike times was 0.5673 bits when the padding values of X, Y and W were 0. It was 0.8668 with -1 for W alone and 0.3435 with -1 for X and Y. It is 0.567 in every case after the step. DeepSets on counts gave 0.2950, 0.3848 and 0.1263 bits for three padding values that the call did not read, and gives 0.2950 for all of them. In 228 other calls of networks no number differs.
+
+### Fixed: The evaluated rows cover the whole recording and leave the training alone (F-145)
+
+- An evaluation reads at most `max_eval_rows` rows. The library takes them in stretches. The stretches with the largest rounding got the extra rows, and with many short stretches these lie in one part of the recording. For 40,000 rows of which every second one trains, all 5,000 evaluated rows came from five of its tenths. The input scaling read the same evaluated rows, so `train_eval_rows` changed the training.
+- The shares of the stretches are added up along the recording and rounded there (`training/split.py`).
+- The input scaling takes its statistics from every training row. It reads the rows in parts, so a call needs as much memory as before the step (2.26 GB for 100,000 rows of 20 channels and 40 samples).
+- An epoch whose held-out value is no number does not stop the call.
+- `custom_smoothing_fn` is checked on one, two and three values before any work.
+- `too_fast_fall_epochs=N` looks N epochs past the top.
+- One function gives the advice on the number of evaluated rows to the trainer, to `dimensionality()` and to the correction. It advises a larger `max_eval_rows` only where the split has more held-out rows.
+- KSG and the Gaussian estimator report 0 held-out rows.
+- The keys of the rotation of the tracked embeddings start with `embedding_history_rotation_`.
+- An estimate changes when an evaluation reads a part of the rows. The table has the estimates in bits for the seeds 0, 1 and 2.
+
+| Call | Before | After |
+|---|---|---|
+| 8000 rows, the default settings | 0.4152, 0.4418, 0.4264 | 0.4156, 0.4409, 0.4248 |
+| 8000 rows, `train_eval_rows=200` | 0.4082, 0.4715, 0.4702 | 0.3937, 0.4812, 0.4716 |
+| every second row for training, `max_eval_rows=1000` | 0.5899, 0.6035, 0.5682 | 0.4370, 0.4407, 0.4372 |
+| conditional MI, 8000 rows | 0.0213, 0.1434, 0.2002 | 0.0216, 0.1490, 0.2115 |
+| the correction, 8000 rows | 0.5355, 0.4981, 0.4317 | 0.5354, 0.4989, 0.4329 |
+
+A call that evaluates every row keeps its number.
+
+### Fixed: `coding_precision()` gives no precision when its network found nothing (F-144)
+
+- For two independent signals the network of `coding_precision()` can learn nothing. The baseline is then 0 bits. The function reported a precision of 1000, the largest level of the call, and a value of "infx the baseline".
+- A baseline of 0 gives the precision `None` and a warning of its own.
+- The value at the level 0 is the reported estimate.
+- The message about the first level below the threshold appears only where it is true.
+- The column of the draws is `noise_draw_id`. The title of the figure fits values as well as spike times.
+- `reference/USING.md` says that `n_repeats` and `estimate_std` of its table are over the draws of the noise.
+- The precision of a call whose baseline is 0 changes from a number to `None`. No MI changes.
+
+### Fixed: A result names what it measured and keeps what the call gave (F-143)
+
+- A user reads a result by its labels, its columns and its settings. Two of them were wrong. `pairwise=[(0, 1), (1, 0)]` on one recording put the value of the later pair into both cells of the matrix. The summary of `conditional_transfer_entropy()` gave its terms the formulas of `transfer_entropy()`. These formulas leave out the third signal.
+- The matrix of the pairs keeps the value of each listed order. A pair that the call lists in one order fills both cells for a symmetric quantity.
+- The labels name W where a term reads it. `custom_quantity()` without a group C has the symbol $I(A;B)$.
+- `settings['pairwise']` and `settings['lag']` are what the call gave. The key `pairs` is gone. The table of the pairs has no column `test_eval_rows`.
+- `result.details[config_id]['n_rows']` is there for the pairs of a transfer entropy as well.
+- A repeat of interaction information that measured exactly 0 counts in the mean. This quantity can have either sign, so 0 is a value like any other.
+- A part of a difference is a "term" in every name, figure, message and page. The keys of the correction say `n_chunks` and `ceiling`: `per_n_chunks_train_mi_spread`, `per_n_chunks_train_mi_ceiling`, `per_n_chunks_train_ceiling_fraction` and `n_chunks_near_ceiling`.
+- A refusal of a wrong value has the form of `places.wrong_value` in the verbosity, the grid, the spec of a custom quantity and `Results.load`.
+- `create_dataset(...).signal(name)` gives the rows of a signal. The method was called `stream`.
+- `ksg_mi` and `ksg_cmi` take `seed` last, as the Gaussian functions do. `nmi.Categorical` takes `sample_rate` third, as `nmi.Continuous` does.
+- The random numbers of the session are after a call what they were before it (`seeds.generators_kept`).
+- The matrix of a list with both orders of a pair and the mean of interaction information with a repeat of exactly 0 change. No other number changes.
+
+### Fixed: The signals and their rows follow the rules of the page in seven more cases (F-142)
+
+- Three faults changed an estimate or a p-value without a message. A copula transform kept the rounding of a constant channel, and KSG then read 0.93 bits from it. A transform of the caller that lost one sample moved the two signals against each other. A permutation trial read the spikes after `nmi.Spikes(duration=...)`, although no estimate reads them.
+- `Copula` sets a constant channel to 0, as the other transforms do (`transforms.constant_columns`).
+- The call checks what a transform of the caller returns and names the transform when the number of rows is another one.
+- The number of slots of a window of spike times is counted with the tolerance for two times. The count can be one larger than before.
+- One function says what a number is (`arrays.refuse_values_that_are_no_numbers`), for a call, for `create_dataset` and for the direct estimators.
+- `spikes.trains_until` gives the spikes up to `duration` to the slots, to the search for neurons that burst and to the permutation trials.
+- A block shuffle stops when the recording has room for one block. A circular shift stops in the same case since the step F-106.
+- The counts of unread samples and spikes, the warning on the first interval and four refusals say what the call read.
+- The estimates of the cases above change. A reader of the first round measured p = 0.04 in place of 0.09 for a recording with spikes after `duration`. A window of spike times can have one more empty slot.
+
+### Fixed: A value means the same alone, in a list and in a grid (F-141)
+
+- A setting can be given alone, as a list or as a key of `sweep_grid`. A check that read only the value given alone let a wrong call run. `nmi.mi(x, y, window_size=[1, 2], split=nmi.Split(train_indices=..., test_indices=...))` trained the second configuration on rows that the indices do not name, while `window_size=2` alone was refused.
+- `check_custom_split`, `check_requests` and the checks of `custom_smoothing_fn`, `custom_critic` and `save_best_model_path` read every configuration of the call.
+- `places.read_as` reads a value in every place. `None` in a grid is the default of the setting. A count takes 2.0 as 2. A value written as `1` is not taken for the switch `True`.
+- One function (`places.is_list`) says what a list of values is. A list, a tuple, a range and an array are one, for the grid, `lag`, the windows, `n_chunks`, `corruption_levels`, `threshold_fraction` and `embedding_dims`.
+- `None` for any argument of a function is an argument that the call does not give (`quantities._named`). A signal is the exception.
+- A value that `n_chunks` has twice counts once.
+- A grid of `custom_quantity()` over a setting of a record reaches signals of every name.
+- The tables name a function or a class of a grid by its text. The column of a swept `test_eval_rows` or `train_eval_rows` has the values that the caller wrote.
+- A call that ran with a wrong split, a `None` in its grid or a double value in `n_chunks` returns another number. No other number changes. For `n_chunks=[1, 2, 2, 3, 4]` a reader of the first round had measured that a double value lowers the error of the fit from 0.0786 to 0.0343.
+
+### Fixed: Each rule and each number of the code stands in one place (F-140)
+
+- The owner asked for a library in which "everything is having one home". The readers of the first round found rules, numbers and texts that stood in two or more places. Two of them had drifted apart already. The figures and the animation gave the classes of the embeddings different colours, and `dimensionality()` compared the held-out ceiling with `>=` where the trainer and the correction use `>`.
+- The table of homes in `reference/INTERNALS.md` names the place that each thing has after the step.
+- Code that nothing runs is gone. Examples are the class `DataValidator` that checked each signal a second time, a table that `run_precision_analysis` built and nobody read, the argument `set_by` of `build_offset_arrays` and branches for calls that the library refuses before.
+- Some small parts follow a sister. `animate(path=...)` has the name that `save` and `to_json` use for a file. `report.report_checked_rows` has a name of its own beside `plan.report_rows`. The two masks of an augmentation are one function. Every comparison that allows a rounding of 1e-9 reads `ROUNDING` of `data/grid.py`. `data/offsets.OFFSET` is the one description of an offset.
+- No estimate changes.
+
 ### Changed: The test suite is shorter and checks the same rules
 
 - The owner asked for this step on 28 Dec 2026. The library does not change.

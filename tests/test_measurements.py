@@ -119,6 +119,14 @@ class TestCodingPrecision:
         by_threshold = r.details[0]['coding_precision_by_threshold']
         assert by_threshold[0.9]['coding_precision'] < by_threshold[0.5]['coding_precision']
 
+    def test_a_network_that_found_nothing_has_no_precision(self):
+        """The signals are independent, and the network fits its training rows. The table begins with the estimate."""
+        x, y = np.random.default_rng(0).standard_normal((2, 200, 6))
+        training = nmi.Training(max_epochs=30, learning_rate=0.03)
+        r = quietly(nmi.coding_precision, x, y, corruption_levels=[0.5, 1.0], **{**FAST, 'training': training})
+        assert r.details[0]['baseline_mi'] == 0 and r.details[0]['coding_precision'] is None
+        assert r.dataframe['estimate_mean'][0] == r.repeats['estimate'][0] == 0
+
     def test_the_two_ways_to_corrupt_a_signal(self):
         """A value of 0 gets noise as well."""
         x = torch.randn(500, 1, 1, generator=torch.Generator().manual_seed(0))
@@ -127,10 +135,17 @@ class TestCodingPrecision:
         torch.testing.assert_close(rounded, 0.5 * (torch.floor(x / 0.5) + 0.5))
         assert 0.2 < (noisy - x).abs().max() <= 0.25 + 1e-6 and len(noisy.unique()) == 500
 
+    def test_a_value_on_the_edge_of_a_bin_belongs_to_the_bin_that_starts_there(self):
+        """Times in whole milliseconds, in seconds and with 32 bits."""
+        steps = torch.arange(1000)
+        out = corrupt((steps * 0.001).float() + 0.05, 0.004, 'rounding', offset=0.05) - 0.05
+        torch.testing.assert_close(out, ((steps // 4 + 0.5) * 0.004).float(), atol=1e-6, rtol=0)
+
     @pytest.mark.parametrize('method', ['rounding', 'noise'])
-    def test_an_unused_slot_of_a_window_of_spike_times_stays_unused(self, method):
-        out = corrupt(torch.tensor([[[0.2, 0.7, 0.0, 0.0]]]), 0.5, method, empty_value=0.0)
-        assert (out != 0).tolist() == [[[True, True, False, False]]]
+    @pytest.mark.parametrize('empty', [0.0, 0.25], ids=['zero', 'the centre of a bin'])
+    def test_an_unused_slot_of_a_window_of_spike_times_stays_unused(self, method, empty):
+        out = corrupt(torch.tensor([[[0.2, 0.7, empty, empty]]]), 0.5, method, empty_value=empty)
+        assert (out != empty).tolist() == [[[True, True, False, False]]]
 
     def test_it_needs_a_network(self):
         with pytest.raises((TypeError, ValueError), match='ksg'):

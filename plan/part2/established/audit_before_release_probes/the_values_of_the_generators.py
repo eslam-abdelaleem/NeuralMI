@@ -69,7 +69,7 @@ PART 2. The information between a process and itself (R100)
 PART 3. The values of the arguments (R101)
   generate_correlated_gaussians(10, 2, -1.0)                                      LinAlgError: SVD did not converge
       warns: invalid value encountered in sqrt
-  generate_nonlinear_from_latent(5, 2, 3, 1.0, seed=None)                         TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+  generate_nonlinear_from_latent(5, 3, 2, 1.0, seed=None)                         TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
   LatentGaussian(..., Q=diag(1, 0)).sample(3)                                     LinAlgError: Matrix is not positive definite
   generate_spike_pair(10, burst_sd=9, count_range=(100, 101))                     exact 1.15241532 bits
   the next draw on MPS after generate_nonlinear_from_latent(seed=7)               is the one without the call: NO
@@ -122,7 +122,7 @@ PART 4. The arguments that a docstring does not describe (R102)
 
 PART 5. Values that the tests, the tutorials and the pages use
   generate_correlated_gaussians(200, 2, 1.0)                                      exact 1 bits, data 7fb3ba58a92c
-  generate_nonlinear_from_latent(200, 2, 4, 1.0)                                  exact 1 bits, data cefbb30e1e12
+  generate_nonlinear_from_latent(200, 4, 2, 1.0)                                  exact 1 bits, data cefbb30e1e12
   generate_windowed_oscillatory(50)                                               exact 0.9962575927 bits, data a74c85e9f7c5
   generate_windowed_multichannel(50)                                              exact 3.987085831 bits, data 7fd92f3c4a5a
   generate_windowed_multichannel(10, n_channels=1, f_min_hz=4.0, f_max_hz=4.0)    exact 0.4983193395 bits, data 3faf2ee981c8
@@ -178,7 +178,7 @@ PART 2. The information between a process and itself (R100)
 
 PART 3. The values of the arguments (R101)
   generate_correlated_gaussians(10, 2, -1.0)                                      ValueError: generate_correlated_gaussians(mi=...) must be a number of at least 0.0. It is -1.0.
-  generate_nonlinear_from_latent(5, 2, 3, 1.0, seed=None)                         two calls differ: yes
+  generate_nonlinear_from_latent(5, 3, 2, 1.0, seed=None)                         two calls differ: yes
   LatentGaussian(..., Q=diag(1, 0)).sample(3)                                     x (3, 2), y (3, 2)
   generate_spike_pair(10, burst_sd=9, count_range=(100, 101))                     exact 1.15241532 bits
       warns: These settings have no effect in this call and are ignored: generate_spike_pair(count_range=...) and generate_spike_pair(burst_sd=...) (generate_spike_pair(coding='timing') only).
@@ -233,7 +233,7 @@ PART 4. The arguments that a docstring does not describe (R102)
 
 PART 5. Values that the tests, the tutorials and the pages use
   generate_correlated_gaussians(200, 2, 1.0)                                      exact 1 bits, data 7fb3ba58a92c
-  generate_nonlinear_from_latent(200, 2, 4, 1.0)                                  exact 1 bits, data cefbb30e1e12
+  generate_nonlinear_from_latent(200, 4, 2, 1.0)                                  exact 1 bits, data cefbb30e1e12
   generate_windowed_oscillatory(50)                                               exact 0.9962575927 bits, data a74c85e9f7c5
   generate_windowed_multichannel(50)                                              exact 3.987085831 bits, data 7fd92f3c4a5a
   generate_windowed_multichannel(10, n_channels=1, f_min_hz=4.0, f_max_hz=4.0)    exact 0.4983193395 bits, data 3faf2ee981c8
@@ -388,8 +388,8 @@ def part_3():
         return ', '.join(f"{name} {side.shape}" for name, side in sample.items())
 
     run("generate_correlated_gaussians(10, 2, -1.0)", lambda: generate_correlated_gaussians(10, 2, -1.0))
-    run("generate_nonlinear_from_latent(5, 2, 3, 1.0, seed=None)",
-        lambda: differ(lambda: generate_nonlinear_from_latent(5, 2, 3, 1.0, seed=None)), str)
+    run("generate_nonlinear_from_latent(5, 3, 2, 1.0, seed=None)",
+        lambda: differ(lambda: generate_nonlinear_from_latent(5, 3, 2, 1.0, seed=None)), str)
     run("LatentGaussian(..., Q=diag(1, 0)).sample(3)", lambda: oracle(Q=np.diag([1.0, 0.0])).sample(3), shapes)
     run("generate_spike_pair(10, burst_sd=9, count_range=(100, 101))",
         lambda: generate_spike_pair(10, burst_sd=9, count_range=(100, 101)))
@@ -399,7 +399,7 @@ def part_3():
             call()
             return torch.randn(3, device='mps').tolist()
         run("the next draw on MPS after generate_nonlinear_from_latent(seed=7)",
-            lambda: next_draw(lambda: generate_nonlinear_from_latent(5, 2, 3, 1.0, seed=7)) == next_draw(lambda: None),
+            lambda: next_draw(lambda: generate_nonlinear_from_latent(5, 3, 2, 1.0, seed=7)) == next_draw(lambda: None),
             lambda same: f"is the one without the call: {'yes' if same else 'NO'}")
     print("  values that need a check or another formula")
     run("generate_windowed_oscillatory(3, snr=0)", lambda: generate_windowed_oscillatory(3, snr=0))
@@ -471,7 +471,7 @@ def part_5():
     print("PART 5. Values that the tests, the tutorials and the pages use")
     for label, call in {
         "generate_correlated_gaussians(200, 2, 1.0)": lambda: generate_correlated_gaussians(200, 2, 1.0),
-        "generate_nonlinear_from_latent(200, 2, 4, 1.0)": lambda: generate_nonlinear_from_latent(200, 2, 4, 1.0),
+        "generate_nonlinear_from_latent(200, 4, 2, 1.0)": lambda: generate_nonlinear_from_latent(200, 4, 2, 1.0),
         "generate_windowed_oscillatory(50)": lambda: generate_windowed_oscillatory(50),
         "generate_windowed_multichannel(50)": lambda: generate_windowed_multichannel(50),
         "generate_windowed_multichannel(10, n_channels=1, f_min_hz=4.0, f_max_hz=4.0)":

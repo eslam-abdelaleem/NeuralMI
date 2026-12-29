@@ -33,9 +33,10 @@ MI_HISTORY_KEYS: Tuple[str, ...] = ('test_mi_history', 'train_mi_history')
 # training values at each gamma is converted where it is formed (analysis/estimate.py). An analysis computes the others
 # from converted values.
 MI_DERIVED_KEYS: Tuple[str, ...] = (
-    'test_mi_ceiling', 'train_mi_ceiling', 'per_gamma_ceiling_mi', 'per_gamma_ceiling_mi_reverse',
-    'per_gamma_train_mi_spread', 'per_gamma_train_mi_spread_reverse', 'null_distribution', 'null_distribution_raw',
-    'estimate_matrix', 'baseline_mi', 'threshold_mi', 'best_restart_mi', 'mi_running_max', 'plateau_mi',
+    'test_mi_ceiling', 'train_mi_ceiling', 'per_n_chunks_train_mi_ceiling', 'per_n_chunks_train_mi_ceiling_reverse',
+    'per_n_chunks_train_mi_spread', 'per_n_chunks_train_mi_spread_reverse', 'null_distribution',
+    'null_distribution_raw', 'estimate_matrix', 'baseline_mi', 'threshold_mi', 'best_restart_mi', 'mi_running_max',
+    'plateau_mi',
 )
 
 

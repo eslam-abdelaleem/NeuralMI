@@ -963,7 +963,7 @@ def labels(check):
                 warnings.simplefilter('ignore')
                 try:
                     built = nmi.data.create_dataset(x, nmi.Categorical(values, timestamps=at, encoding_method=encoding), window_size=0.5)
-                    data = np.asarray(built.stream('y').data)
+                    data = np.asarray(built.signal('y').data)
                     said = f"{built.n_windows_retained} of {built.n_windows_built} windows, sum of the rows {float(data.sum()):.1f}, weighted sum {float((data.reshape(len(data), -1) * np.arange(1, data[0].size + 1)).sum()):.1f}"
                 except Exception as e:                                        # a refusal is a line of the record
                     said = f"{type(e).__name__}: {' '.join(str(e).split())[:90]}"
@@ -973,7 +973,7 @@ def labels(check):
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             built = nmi.data.create_dataset(nmi.Spikes(spikes, bin_size=bin_size), nmi.Spikes(trains(2), bin_size=bin_size), window_size=0.5)
-        data = np.asarray(built.stream('x').data)
+        data = np.asarray(built.signal('x').data)
         check.record[f"create_dataset | spikes on the edges of bins | bin_size={bin_size}"] = (
             f"{built.n_windows_retained} windows, counts of the first window {data[0].ravel().astype(int).tolist()}")
 

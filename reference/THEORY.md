@@ -48,7 +48,7 @@ $$
 \hat{I}_{\text{SMILE}} = \mathbb{E}\left[ f(x,y) \right] - \log \mathbb{E}\left[ e^{\text{clip}(f(x,y'), \tau)} \right].
 $$
 
-SMILE has a lower variance than MINE because clipping prevents a few large scores from dominating the normalising term. Unlike InfoNCE, SMILE has no $\log N$ ceiling, so its bias at large MI is lower, but its variance is higher. A clip below the default $\tau = 5$ lowers the variance but can raise the bias.
+SMILE has a lower variance than MINE because clipping prevents a few large scores from dominating the normalising term. Unlike InfoNCE, SMILE has no $\log N$ ceiling, so its bias at large MI is lower, but its variance is higher. The clip lowers the normalising term, so SMILE is no lower bound. Its value can lie above the information at large MI, also with the best critic and on new rows. In a test with the exact scores of 20 pairs of Gaussian channels and 600 rows, SMILE gave 7.6 bits for 7 bits and 11.4 bits for 10 bits. InfoNCE gave 6.3 and 7.9 bits. A clip below the default $\tau = 5$ lowers the variance but can raise the bias.
 
 :::{admonition} Choosing
 :class: tip
@@ -87,7 +87,7 @@ $$
 \hat I(X;Y \mid Z) = \psi(k) - \left\langle \psi(n_{xz} + 1) + \psi(n_{yz} + 1) - \psi(n_z + 1) \right\rangle,
 $$
 
-so the terms share one length scale and their biases cancel inside the estimate. Conditional MI, transfer entropy and the quantities built on them use this estimate. The joint term is $\hat I(Z;Y) + \hat I(X;Y \mid Z)$ and the conditioning term is $\hat I(Z;Y)$ on the same rows. Their difference is therefore the conditional estimate itself, so the [amplification](#amplification) of separately trained terms does not apply. Interaction information becomes the difference of two estimates, $\hat I(W;Y \mid X) - \hat I(W;Y)$.
+so the terms share one length scale and their biases cancel inside the estimate. Conditional MI, transfer entropy and the quantities built on them use this estimate. The joint term is $\hat I(Z;Y) + \hat I(X;Y \mid Z)$ and the conditioning term is $\hat I(Z;Y)$ on the same rows. Their difference is therefore the conditional estimate itself, so the [amplification](#amplification) of separately trained terms does not apply. The Gaussian estimator builds the two terms in the same way, from the covariance of the rows. Interaction information becomes the difference of two estimates, $\hat I(W;Y \mid X) - \hat I(W;Y)$.
 
 ### Preparing the rows
 
@@ -99,7 +99,7 @@ Rows that are close in time resemble each other. The nearest neighbours of a row
 
 ### Spread and bias
 
-KSG is deterministic on rows without equal values in a column, so repeats of one call on such rows return the same value. Each repeat orders equal values with noise of its own, so repeats on rows with equal values can differ. `rigorous=True` estimates on $\gamma$ disjoint subsets of the rows and extrapolates in $1/N$. This gives both the spread and the bias correction. Holmes and Nemenman (2019) use such subsets to obtain error bars for KSG. The permutation test works as for the critic estimators.
+With the default `gaussianize=True`, KSG is deterministic on rows without equal values in a column, so repeats of one call on such rows return the same value. Each repeat orders equal values with noise of its own, so repeats on rows with equal values can differ. With `gaussianize=False` every value gets noise, so repeats can differ on any rows. `rigorous=True` estimates on $\gamma$ disjoint subsets of the rows and extrapolates in $1/N$. This gives both the spread and the bias correction. Holmes and Nemenman (2019) use such subsets to obtain error bars for KSG. The permutation test works as for the critic estimators.
 
 :::{admonition} Choosing
 :class: tip
@@ -123,7 +123,7 @@ KSG suits variables of up to about ten dimensions, where it is also a useful che
 
 ## The reported number
 
-A training run splits the samples into a training set and a held-out set. It evaluates the MI on the held-out set at every epoch, smooths this curve and picks the earliest epoch at the top of the curve. The critic's weights at that epoch are then evaluated on the training samples to give `estimate`. The held-out value at the same epoch is `test_mi` in `repeats`.
+A training run splits the samples into a training set and a held-out set. It evaluates the MI on the held-out set at every epoch, smooths this curve and picks the earliest epoch at the top of the curve. The critic's weights at that epoch are then evaluated on the training samples to give `estimate`. The held-out value at the same epoch is `test_mi` in `repeats`. With `Evaluation(peak_fraction=...)` below 1 the estimate can come from an earlier epoch. `test_mi` stays the value at the epoch picked here.
 
 The library picks the earliest epoch at the top of the curve rather than the maximum, because the held-out curve is noisy. On a curve that rises and falls, the two agree. On a plateau, the maximum is the epoch at which the noise happens to be largest. This epoch often lies many epochs into a stretch in which the network no longer improves on the held-out data and only fits its training rows further. This further fitting raises the training value. The library measures the noise of the curve from the curve itself, as the size of its changes between epochs once smooth trends are removed. It uses only the raw curve up to the maximum of the smoothed curve, together with the later epochs that enter the smoothed value at the maximum. The smoothing settings set how many these are. Past its top, a curve falls as the network fits its training rows and grows noisier as it falls. Counting this fall as noise would move the picked epoch earlier, by an amount that grows with the length of training. The level of the top is the median of the smoothed values within twice the noise of the maximum. The library picks the first epoch whose smoothed value comes within half the noise of this level (`epoch_selection_method='plateau_start'`). With `'peak'`, it picks the maximum instead. `curve_diagnosis` reports when the curve cannot support this choice: a top that does not stand clearly above the noise, a curve that is still rising when training ends, or a top reached so early that the smoothing window at the top still covers the first epoch. These thresholds were set on simulated curves of known shape. The noise that a top must clear also includes the sampling error of the held-out rows, counted as 3 standard errors ($\sqrt{2I/N}$ for $I$ nats on $N$ rows). Every epoch scores the same rows, so this error moves the whole curve together and never shows in the changes from epoch to epoch. A network that learned nothing can therefore give a flat curve a little above zero. The epochs whose smoothed held-out value lies within `band_within_se` standard errors of the maximum form the top of the curve (the *band* in the code). On the held-out rows these epochs are indistinguishable, so the band shows how precisely those rows determine the estimate. The library evaluates the training value at the first and the last epoch of the band on the same rows. `band_train_mi_low` and `band_train_mi_high` keep the lower and the higher of these two values. The curve is diagnosed `'flat_top'` when they differ by more than `flat_top_change_fraction` of the estimate. `band_within_se` and `flat_top_change_fraction` are settings of `Evaluation(...)`.
 
@@ -159,7 +159,7 @@ The fit leaves out a rung reported as 0, that is, a chunk whose networks learned
 
 A fit is reliable when it used at least `min_fit_points` values of $\gamma$, found a linear region and does not move by more than `warn_leverage_above` when the $\gamma = 1$ points are left out. It must also use no $\gamma$ whose estimates are at the ceiling of the estimator. For a difference, the estimates of the joint term count. The leave-one-out check tests whether the extrapolation depends on the full-data anchor, independently of the scale of the estimates. $R^2$ and the largest studentised residual are reported beside the fit but do not enter the test of reliability. $R^2$ depends on that scale. With many samples, the estimates at different values of $\gamma$ lie close together. The total variance is then small, so $R^2 = 1 - SS_\text{res}/SS_\text{tot}$ becomes small as well. The largest studentised residual depends on the number of the rungs, because a fit has one residual for each rung that it uses, up to 55 for the default range of $\gamma$. The largest of so many residuals often lies above `warn_residual_above` even when the fit is valid.
 
-The extrapolation removes the part of the bias that changes with the sample size. Bias that is the same at every chunk size stays in the intercept. A flat slope shows that the estimate is stable over a range of $N$, but not that it is unbiased. Likewise, `estimate_error` shows how well the line is determined. A reliable fit with a small `estimate_error` has removed the part of the bias that depends on $N$, but it gives no bound on how far the intercept lies from the true value.
+The extrapolation removes the part of the bias that changes with the sample size. Bias that is the same at every chunk size stays in the intercept. A flat slope shows that the estimate is stable over a range of $N$, but not that it is unbiased. Likewise, `estimate_error` shows how well the line is determined. A reliable fit with a small `estimate_error` has removed the part of the bias that depends on $N$, but it gives no bound on how far the intercept lies from the true value. The interval is also narrower than the spread of the estimate over new recordings. The chunks of every $\gamma$ are cut from the same rows, so their values share most of the error of this one recording, and the fit treats them as independent. In a test with Gaussian data (one and three pairs of channels, 800 and 1300 rows, the default `n_chunks`), the 68% interval contained the exact value in 41 to 53 of 100 recordings. The prediction interval of the fit (`estimate_prediction_error`) contained it in 68 to 73 of them.
 
 ### The spread over repeats
 
@@ -169,7 +169,7 @@ The spread is the most direct test of whether a value is resolved at all. A quan
 
 ### The permutation null
 
-A permutation test checks whether the observed value could arise with no dependence between X and Y. Each null trial reruns the whole call with X moved in time and everything else in place. A circular shift moves X by one random offset with wrap-around. The offset lies at least 10% of the length of the recording away from zero in either direction, so no trial leaves X nearly aligned with Y. A block shuffle cuts X into blocks as long as the span of one row and reorders the blocks, so rows that share samples move together. Either way, X, Y and W keep their temporal structure apart from the seams in X. Only the alignment between X and the other variables is removed. A spike population moves as a whole, so the structure among its neurons is kept.
+A permutation test checks whether the observed value could arise with no dependence between X and Y. Each null trial reruns the whole call with X moved in time and everything else in place. A circular shift moves X by one random offset with wrap-around. The offset lies at least 10% of the length of the recording away from zero in either direction, so no trial leaves X nearly aligned with Y. A block shuffle cuts X into blocks as long as the span of one row and reorders the blocks, so rows that share samples move together. Y and W keep their temporal structure. X keeps all of its structure under a circular shift, apart from the one seam. Under a block shuffle it keeps the structure within a block and loses the structure across the blocks. A block should therefore be longer than the time over which X resembles itself. Two unrelated slow signals whose rows are single samples give blocks of one sample. In 250 such pairs (autoregressive signals with the coefficient 0.95 and 900 samples) the block shuffle gave a p-value of at most 0.05 in 67% of the pairs, and the circular shift did so in 10% of them. A spike population moves as a whole, so the structure among its neurons is kept.
 
 The p-value of an observed value against $n$ null trials is
 
@@ -199,13 +199,13 @@ $$
 \text{amp} = \frac{\sum_i |t_i|}{|\text{result}|},
 $$
 
-For two terms, it is $(|t_1| + |t_2|) / |t_1 - t_2|$. If the errors of the components are independent, a relative error $\epsilon$ on each component becomes roughly $\text{amp}\,\epsilon$ on the result. The library trains the terms of a difference on the same rows, so part of their errors is shared and cancels in the subtraction. The error of the result is then smaller than $\text{amp}\,\epsilon$.
+For two terms, it is $(|t_1| + |t_2|) / |t_1 - t_2|$. If the errors of the terms are independent, a relative error $\epsilon$ on each term becomes roughly $\text{amp}\,\epsilon$ on the result. The library trains the terms of a difference on the same rows, so part of their errors is shared and cancels in the subtraction. The error of the result is then smaller than $\text{amp}\,\epsilon$.
 
 | factor | meaning |
 |---|---|
-| about 1 | little cancels, so the errors of the components pass through at their own size |
-| 2 to 10 | ordinary. Report the components beside the result. |
-| 10 or more | the result is a small residual of large, similar numbers, so an error of 1% in a component becomes 10% or more. The library warns. |
+| about 1 | little cancels, so the errors of the terms pass through at their own size |
+| 2 to 10 | ordinary. Report the terms beside the result. |
+| 10 or more | the result is a small residual of large, similar numbers, so an error of 1% in a term becomes 10% or more. The library warns. |
 | infinite | the result is exactly zero |
 
 The factor grows without bound as the result approaches zero. It is therefore largest when W explains X away, yet a conditional analysis is usually run to support exactly this conclusion:
@@ -217,9 +217,9 @@ The factor grows without bound as the result approaches zero. It is therefore la
 | 0.767 | 0.700 | 0.067 | 21.8 |
 | 0.767 | 0.760 | 0.007 | 206.4 |
 
-A negative estimate of a quantity that cannot be negative is usually explained by a large factor. At a factor of 300, the components would need an accuracy better than 0.3% to fix the sign, so a true value near zero is the more likely explanation. A negative estimate at a factor near 1 means that the joint term came out below the term that it contains by more than noise explains. One of the two networks then learned too little, most often the joint network because its input is larger. Either way, the value is reported as 0 ([the reported number](#the-reported-number)).
+A negative estimate of a quantity that cannot be negative is usually explained by a large factor. At a factor of 300, the terms would need an accuracy better than 0.3% to fix the sign, so a true value near zero is the more likely explanation. A negative estimate at a factor near 1 means that the joint term came out below the term that it contains by more than noise explains. One of the two networks then learned too little, most often the joint network because its input is larger. Either way, the value is reported as 0 ([the reported number](#the-reported-number)).
 
-The estimate $\text{amp}\,\epsilon$ assumes that the errors of the components are independent or aligned. The components come from the same estimator on the same data with the same architecture, so part of their bias is shared and cancels. The factor is therefore a bound on the damage more than a prediction of it. One effect works in the other direction. The joint term is the largest component and reaches the InfoNCE ceiling first. A saturated joint term biases the difference toward zero, so any small value should be reported together with `test_ceiling_fraction` of the joint network (in `details[config_id]['trainings']`). The factor shows how fragile the arithmetic is. Whether the result is distinguishable from zero is settled by the spread over repeats or by a permutation test.
+The estimate $\text{amp}\,\epsilon$ assumes that the errors of the terms are independent or aligned. The terms come from the same estimator on the same data with the same architecture, so part of their bias is shared and cancels. The factor is therefore a bound on the damage more than a prediction of it. One effect works in the other direction. The joint term is the largest term and reaches the InfoNCE ceiling first. A saturated joint term biases the difference toward zero, so any small value should be reported together with `test_ceiling_fraction` of the joint network (in `details[config_id]['trainings']`). The factor shows how fragile the arithmetic is. Whether the result is distinguishable from zero is settled by the spread over repeats or by a permutation test.
 
 ### The encoder of a difference
 
@@ -411,7 +411,7 @@ Interaction information is a net measure in which synergy and redundancy enter w
 
 Papers differ in the sign convention of this quantity and in the order of its subtraction. Interaction information goes back to [McGill (1954)](https://doi.org/10.1007/BF02289159). For three variables, the co-information of [Bell (2003)](https://www.kecl.ntt.co.jp/icl/signal/ica2003/cdrom/data/0187.pdf) has the opposite sign to the convention above. Under that convention, positive means net synergy and negative means net redundancy. Comparing a value from the literature therefore requires its formula as well as its name.
 
-Interaction information combines three estimates and is usually small compared with them, so its [amplification](#amplification) is often large. Any report should therefore give the three components beside it.
+Interaction information combines three estimates and is usually small compared with them, so its [amplification](#amplification) is often large. Any report should therefore give the three terms beside it.
 
 :::{admonition} References
 :class: note
@@ -456,6 +456,8 @@ When every restart at the true dimension stalls, $k^\ast$ moves up to the next s
 
 A direction that the encoder constructs from the true factors is a function of them. By the data-processing inequality, it carries no information about the other view beyond what the factors carry, so it cannot raise the curve. An embedding large enough to represent the true factors already reaches the plateau. The reported dimension is therefore an upper bound on the number of dimensions that an embedding needs to carry the fraction $\rho$ of the shared information.
 
+Without `y`, one encoder reads both halves of the channels by default. The same network then has to find the factors in either half. When the two halves mix the factors with different weights, its embedding can need more dimensions than there are factors, so the bound is less tight. In a test, 8 channels read one, two or three factors with random weights. With one encoder the reported dimension was the number of factors in 4 of 6 recordings and one more in the other 2. With an encoder for each half (`Model(use_shared_encoder=False)`) it was the number of factors in all 6.
+
 A factor that carries less than $1 - \rho$ of the information can fall below the threshold and go uncounted. The bound also requires that the fits converge and that the plateau comes from the data rather than from a ceiling. When the ceiling $\log N$ ([InfoNCE](#infonce)) caps the plateau, small embeddings reach the threshold early, so the reported dimension can fall below the true one. An encoder could in principle pack two factors into one dimension with a space-filling map. The reported dimension would then be lower, but it would still bound the number of dimensions that the network needed.
 
 ### Choosing the grid
@@ -470,7 +472,7 @@ where $\sigma_i$ are the singular values of the cross-covariance matrix of its t
 
 The default grid ends at twice $\mathrm{PR}_{\text{singular}}$. When this end is at least 75% of the reference's embedding size, the reference is first fitted again once at 4 times $\mathrm{PR}_{\text{singular}}$, unless you set `reference_dim`. The new reference is larger than the first one, because 4 times 0.75 is more than 2. It replaces the first one and its fits. Its ratio then sets the grid. When the grid ends at 10 or below, it is every value from 1 to 10. When it ends above 10 and at 20 or below, it is every value from 1 to 20. When it ends above 20, it is at most 10 values on a log scale from 1 to its end.
 
-The grid is fitted `confirm_steps` values at a time. Each split stops once that many values in a row reach the threshold, so its fits are the ones that a call with that split alone would make. When the curve of a split is still short of the threshold at the end of the grid, the grid of that split is extended once, by at most 10 values on a log scale between the last grid value and the reference. The extension stops early in the same way. With `embedding_dims`, the function fits every value given instead of the grid. Each value must lie below the reference's embedding size. The reference fit still runs first. [PARAMETERS.md](PARAMETERS.md#dimensionality) gives the default of each setting.
+The grid is fitted `confirm_steps` values at a time. Each split stops once that many values in a row reach the threshold. Where one split stops does not change the fits of another one. When the curve of a split is still short of the threshold at the end of the grid, the grid of that split is extended once, by at most 10 values on a log scale between the last grid value and the reference. The extension stops early in the same way. With `embedding_dims`, the function fits every value given instead of the grid. Each value must lie below the reference's embedding size. The reference fit still runs first. [PARAMETERS.md](PARAMETERS.md#dimensionality) gives the default of each setting.
 
 ### Splits and their spread
 
@@ -497,7 +499,7 @@ $$
 
 and needs one evaluation per level. Noise adds a draw from $U(-\tau/2, \tau/2)$ and is averaged over `n_noise_draws` draws. Both set the timing resolution to $\tau$.
 
-The corruption changes only entries that hold a measurement. A spike window stores its spike times in a fixed number of slots. The unused slots carry an empty value (zero by default). A used slot holds the time of its spike since the start of the window, plus a pad of `start_pad_fraction` of the window when the signal sets one. The corruption degrades the time without the pad. Jittering those slots would give the frozen critic spikes that never happened. Rounding to bin centres never moves a spike onto an empty value of zero either, so under both methods the number of spikes stays fixed and only their timing degrades.
+The corruption changes only entries that hold a measurement. A spike window stores its spike times in a fixed number of slots. The unused slots carry an empty value (zero by default). A used slot holds the time of its spike since the start of the window, plus a pad of `start_pad_fraction` of the window when the signal sets one. The corruption degrades the time without the pad. Jittering those slots would give the frozen critic spikes that never happened. Rounding to bin centres never moves a spike onto an empty value of zero either. A spike whose bin has its centre at another empty value is stored next to it. Under both methods the number of spikes therefore stays fixed and only their timing degrades.
 
 The coding precision is the smallest $\tau$ at which the corrupted MI falls below a fraction $\rho$ of the baseline:
 
@@ -507,7 +509,7 @@ $$
 
 With the default $\rho = 0.9$, $\tau^*$ is the finest corruption that has already cost more than 10% of the information. Several ratios at once, such as `threshold_fraction=[0.9, 0.75, 0.5]`, trace the whole profile from the onset of the loss to its collapse.
 
-The frozen critic was trained on clean inputs. On inputs unlike its training data, a lower bound can fall arbitrarily far below zero, so past the threshold the curve measures how badly the bound has broken down. The reported precision is the crossing of the threshold. Points below zero are reported as 0 and keep their measured values in `estimate_raw`.
+The frozen critic was trained on clean inputs. On inputs unlike its training data, the value of the estimator can fall arbitrarily far below zero, so past the threshold the curve measures how badly the estimate has broken. The reported precision is the crossing of the threshold. Points below zero are reported as 0 and keep their measured values in `estimate_raw`.
 
 :::{admonition} References
 :class: note

@@ -322,8 +322,8 @@ def part_2():
                     warnings.simplefilter('always')
                     rows = nmi.data.create_dataset(x, y, window_size=window)
                 said = warned(caught)
-                samples = np.rint(np.asarray(rows.stream('x').data)[:, 0, :]).astype(int)
-                data = np.asarray(rows.stream('y').data)[:, 0, :]
+                samples = np.rint(np.asarray(rows.signal('x').data)[:, 0, :]).astype(int)
+                data = np.asarray(rows.signal('y').data)[:, 0, :]
                 slots = data.reshape(len(data), -1, K)
                 right = (slots == np.eye(K, dtype=np.float32)[samples[:, :slots.shape[1]] % K]).all(axis=(1, 2))
                 line += (f" | {reading}: {int(right.sum())} of {len(right)} rows, "
@@ -380,7 +380,7 @@ def part_3():
                     rows = nmi.data.create_dataset(signal, nmi.Categorical(np.arange(len(stamps)), timestamps=stamps, encoding_method='full_trajectory',
                                                                              reading_method=reading), window_size=window)
                 said = warned(caught)
-                held = np.asarray(rows.stream('y').data)[:, 0, :].argmax(1)
+                held = np.asarray(rows.signal('y').data)[:, 0, :].argmax(1)
                 away = stamps[held] - np.asarray(rows.window_times)
                 wide = int(((away < -(0.55 * window + 0.25 * period)) | (away > 0.45 * window + 0.25 * period)).sum())
                 with warnings.catch_warnings():

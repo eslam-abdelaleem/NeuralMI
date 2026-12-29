@@ -7,6 +7,7 @@ import subprocess
 import sys
 import warnings
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
@@ -33,8 +34,13 @@ def caught(call):
     return found
 
 
-def test_a_warning_points_at_the_line_of_the_caller():
-    found = caught(lambda: nmi.mi(TIED, Y, **KSG))
+@pytest.mark.parametrize('call', [
+    lambda: nmi.mi(TIED, Y, **KSG),
+    lambda: nmi.visualize.plot_embeddings(X, ax=plt.figure().gca(), figsize=(3, 3), reduction_method='pca',
+                                          show=False)],
+    ids=['an estimate', 'a figure'])
+def test_a_warning_points_at_the_line_of_the_caller(call):
+    found = caught(call)
     assert found and all(warning.filename == __file__ for warning in found)
 
 
@@ -79,7 +85,7 @@ def test_the_level_of_the_log(level, caplog, call_level, verbose, spoken):
 
 
 def test_an_unknown_level_is_refused_with_the_levels():
-    with pytest.raises(ValueError, match="'warning', 'info', 'debug'"):
+    with pytest.raises(ValueError, match="'warning', 'info' or 'debug'"):
         nmi.set_verbosity('loud')
 
 
@@ -97,3 +103,13 @@ def test_a_script_with_several_workers_needs_the_guard(tmp_path):
                     "nmi.mi(x, x, n_repeats=2, n_workers=2, estimator=nmi.Estimator('ksg'), show_progress=False)\n")
     done = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, timeout=300)
     assert done.returncode != 0 and "if __name__ == '__main__':" in done.stderr
+
+
+def test_a_worker_that_cannot_find_a_function_of_the_caller_stops_the_call():
+    """An interactive session has no script from which a worker could import the function."""
+    session = ("import numpy as np, neural_mi as nmi\ndef smooth(curve): return curve\n"
+               "x = np.random.default_rng(0).normal(size=(200, 2))\n"
+               "nmi.mi(x, x, n_repeats=2, n_workers=2, training=nmi.Training(max_epochs=1), device='cpu',\n"
+               "       evaluation=nmi.Evaluation(custom_smoothing_fn=smooth), show_progress=False)\n")
+    done = subprocess.run([sys.executable, '-c', session], capture_output=True, text=True, timeout=300)
+    assert done.returncode != 0 and 'none of them can import the function smooth' in done.stderr

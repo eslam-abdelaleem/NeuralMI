@@ -22,7 +22,7 @@ def flat(data):
 
 @pytest.mark.parametrize('draw', [
     lambda s: G.generate_correlated_gaussians(200, 2, 1.0, seed=s),
-    lambda s: G.generate_nonlinear_from_latent(200, 2, 4, 1.0, seed=s),
+    lambda s: G.generate_nonlinear_from_latent(200, 4, 2, 1.0, seed=s),
     lambda s: G.generate_xor_pair(200, seed=s), lambda s: G.generate_lagged_pair(200, lag=3, seed=s),
     lambda s: G.generate_categorical_pair(200, seed=s), lambda s: G.generate_spike_pair(100, seed=s),
     lambda s: G.generate_windowed_oscillatory(50, seed=s), lambda s: G.generate_windowed_multichannel(50, seed=s),
@@ -35,13 +35,14 @@ def test_the_seed_sets_the_data(draw):
 
 
 class TestTheInformationThatAGeneratorStates:
-    def test_correlated_gaussians(self):
-        x, y, mi = G.generate_correlated_gaussians(20000, 3, 2.0, seed=0)
-        assert mi == 2.0 and nmi.mi(x, y, **GAUSSIAN).estimate == pytest.approx(2.0, rel=0.03)
+    @pytest.mark.parametrize('n_channels, asked', [(3, 2.0), (1, np.float32(13.0))], ids=['float', 'float32'])
+    def test_correlated_gaussians(self, n_channels, asked):
+        x, y, mi = G.generate_correlated_gaussians(20000, n_channels, asked, seed=0)
+        assert mi == asked and nmi.mi(x, y, **GAUSSIAN).estimate == pytest.approx(mi, rel=0.03)
 
     def test_latents_behind_a_network(self):
         """The channels are functions of the latents, so they have the information of the latents."""
-        x, y, mi, latents_x, latents_y = G.generate_nonlinear_from_latent(20000, 2, 8, 1.5, return_latents=True, seed=0)
+        x, y, mi, latents_x, latents_y = G.generate_nonlinear_from_latent(20000, 8, 2, 1.5, return_latents=True, seed=0)
         assert x.shape == (20000, 8)
         assert nmi.mi(latents_x, latents_y, **GAUSSIAN).estimate == pytest.approx(mi, rel=0.03)
 
@@ -78,8 +79,14 @@ class TestTheModelOfSharedLatents:
         return self.MODEL.exact(list(a), list(b), list(c))
 
     def test_two_readouts_of_one_latent_have_the_information_of_their_correlation(self):
-        model = G.LatentGaussian(Phi=[[0.0]], proj={'x': np.ones((1, 1)), 'y': np.ones((1, 1))}, noise=0.5)
+        """The model keeps its own copy of each array, so a later change of an array does not reach it."""
+        phi, readout, noise = np.zeros((1, 1)), np.ones((1, 1)), np.array([0.5])
+        model = G.LatentGaussian(Phi=phi, proj={'x': readout, 'y': readout}, noise={'x': noise, 'y': noise})
+        first = model.sample(5)['x']
+        for array in (phi, readout, noise):
+            array += 0.5
         assert model.exact([('x', 0)], [('y', 0)]) == pytest.approx(-0.5 * np.log2(1 - 0.8 ** 2))
+        np.testing.assert_array_equal(model.sample(5)['x'], first)
 
     def test_the_chain_rule(self):
         x, y, w = [('x', 0)], [('y', 0)], [('w', 0)]
@@ -107,12 +114,12 @@ class TestTheModelOfSharedLatents:
                 == pytest.approx(self.exact([('x', 0)], [('y', 0)]), rel=0.05))
 
     @pytest.mark.parametrize('call, words', [
-        (lambda m: m.exact([('z', 0)], [('y', 0)]), "Unknown process 'z'"),
-        (lambda m: m.exact([], [('y', 0)]), 'A and B must each contain at least one'),
-        (lambda m: G.LatentGaussian.shared(phi=1.0), 'phi must lie in')],
+        (lambda m: m.exact([('z', 0)], [('y', 0)]), "It is 'z'"),
+        (lambda m: m.exact([], [('y', 0)]), 'at least one'),
+        (lambda m: G.LatentGaussian.shared(phi=1.0), 'phi=')],
         ids=['an unknown signal', 'an empty group', 'no decay'])
     def test_what_it_refuses(self, call, words):
-        with pytest.raises((KeyError, ValueError), match=words):
+        with pytest.raises(ValueError, match=words):
             call(self.MODEL)
 
 

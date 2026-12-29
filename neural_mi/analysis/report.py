@@ -2,12 +2,12 @@
 """The report on the rows of a call: how many reach the estimator, how many each configuration holds out, and the
 warnings when they are few. It reads the grid, the split and the estimator of the call.
 
-:func:`warn_small_sample` gives the line of the log and the warning about a small dataset. :func:`report_rows` is the
-part of the data check that needs the rows. :func:`scaled_inputs` says which streams the encoders scale, for that
-report and for the data check of the streams. :func:`direct_reading` says for the data check of the streams what the
-estimators of a call without a network do with the rows. :func:`warn_padded_times` warns when an estimator of the call
-reads the covariance of padded spike times. :func:`warn_if_shift_windows_dead` warns when a call asks for moved windows
-and its rows cannot move.
+:func:`warn_small_sample` gives the line of the log and the warning about a small dataset.
+:func:`report_checked_rows` is the part of the data check that needs the rows. :func:`scaled_inputs` says which
+streams the encoders scale, for that report and for the data check of the streams. :func:`direct_reading` says for the
+data check of the streams what the estimators of a call without a network do with the rows.
+:func:`warn_covariance_rows` warns when an estimator of the call reads the covariance of padded spike times or of
+labels. :func:`warn_if_shift_windows_dead` warns when a call asks for moved windows and its rows cannot move.
 """
 import warnings
 from typing import Dict, Optional, Tuple
@@ -57,16 +57,29 @@ def covariance_reader(settings: dict, sweep_grid: Optional[dict] = None) -> Opti
     return next((spec.name for spec in specs if spec is not None and spec.reads_covariance), None)
 
 
-def warn_padded_times(settings: dict, sweep_grid: Optional[dict], times) -> None:
-    """Warn when an estimator of the call, or of a configuration of ``sweep_grid``, reads the covariance of rows of
-    padded spike times, which has no meaning. ``times`` gives the streams of the call with such rows."""
+def warn_covariance_rows(settings: dict, sweep_grid: Optional[dict], kinds: Dict[str, str]) -> None:
+    """Warn when an estimator of the call, or of a configuration of ``sweep_grid``, reads the covariance of rows whose
+    covariance does not give the information: the rows of padded spike times, and labels as X or as Y. Labels as the
+    condition W only remove the mean of each group of rows. ``kinds`` gives the kind of the rows of each stream of the
+    call (:func:`neural_mi.data.processors.stream_kind_of`)."""
     reader = covariance_reader(settings, sweep_grid)
-    if reader is not None and times:
+    if reader is None:
+        return
+    times, labels = ([signal_name(name) for name in streams_of_each_signal(
+        [stream for stream, kind in kinds.items() if kind == wanted and stream in streams])]
+        for wanted, streams in (('spike_times', ('x', 'y', 'w')), ('categorical', ('x', 'y'))))
+    if times:
         warnings.warn(
-            f"nmi.Estimator('{reader}') reads the covariance of the rows. The rows of "
-            f"{listed_as([signal_name(name) for name in streams_of_each_signal(times)])} hold spike times padded to "
-            f"a common length, so their covariance has no meaning. Give the spikes a bin_size, as in "
+            f"nmi.Estimator('{reader}') reads the covariance of the rows. The rows of {listed_as(times)} hold spike "
+            f"times padded to a common length, so their covariance has no meaning. Give the spikes a bin_size, as in "
             f"nmi.Spikes(data, bin_size=...), so that the rows hold counts.",
+            UserWarning, stacklevel=user_stacklevel())
+    if labels:
+        warnings.warn(
+            f"nmi.Estimator('{reader}') gives the information of Gaussian variables with the covariance of the rows. "
+            f"The rows of {listed_as(labels)} hold labels, with one column for each label, so the value can be larger "
+            f"than the information of the labels. An estimator that trains a network reads labels, as "
+            f"nmi.Estimator('infonce') does.",
             UserWarning, stacklevel=user_stacklevel())
 
 
@@ -116,7 +129,7 @@ def _scale_of(rows) -> Optional[float]:
     return 0.0 if constant.all() else float(values.std())
 
 
-def report_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
+def report_checked_rows(n_samples: int, unit: str, settings: dict, rows: Optional[dict],
                 streams: Optional[dict], sweep_grid: Optional[dict] = None,
                 encoder_scales: Optional[Dict[str, bool]] = None, of_pair: Optional[Tuple[int, int]] = None) -> None:
     """The part of the data check that needs the rows: how many reach the estimator, how many are held out,
@@ -201,7 +214,7 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
                       of_pair: Optional[Tuple[int, int]] = None, *, advise_rigorous: bool) -> None:
     """The warning for a small dataset, whether the caller passed arrays or the
     library windowed the data (``unit`` is 'windows' or 'rows'): too few rows
-    in all. The rows' part of the data check (:func:`report_rows`) is reported
+    in all. The rows' part of the data check (:func:`report_checked_rows`) is reported
     here, where their count is known. It says when fewer rows are held out than
     one training batch, which is not a warning of its own: it costs the curve
     only where the curve then cannot be read, and every warning about the curve
@@ -212,8 +225,8 @@ def warn_small_sample(n_samples: int, unit: str, settings: dict, rows: Optional[
     ``advise_rigorous`` says that the call can still turn the correction on
     (``engine.Call.can_add_rigorous``), as it names only the regularisation
     that the call does not use yet. ``of_pair`` names the pair of channels whose
-    rows ``n_samples`` counts (:func:`report_rows`)."""
-    report_rows(n_samples, unit, settings, rows, streams, sweep_grid, encoder_scales, of_pair)
+    rows ``n_samples`` counts (:func:`report_checked_rows`)."""
+    report_checked_rows(n_samples, unit, settings, rows, streams, sweep_grid, encoder_scales, of_pair)
     warn_rows_below = setting(settings, 'warn_rows_below')
     if not 0 < n_samples < warn_rows_below:
         return
@@ -260,9 +273,9 @@ def say_offsets(plan, user_set_keys, trains: bool) -> None:
             drawn = (f"by a time drawn inside one step of {step:g}" if offsets is None else
                      f"by one of {len(offsets)} offsets, the whole multiples of {offsets[1]:g} inside one step of "
                      f"{step:g}")
-            logger.info(f"The windows of the training rows move at each epoch {drawn}. Every signal moves by a whole "
-                        f"number of its periods, so the rows stay paired. Training(use_random_window_offset=False) "
-                        f"keeps them in place.")
+            by = 'the same time' if offsets is None else 'a whole number of its periods'
+            logger.info(f"The windows of the training rows move at each epoch {drawn}. Every signal moves by {by}, so "
+                        f"the rows stay paired. Training(use_random_window_offset=False) keeps them in place.")
         return
     still = (f"No time inside one step of {step:g} but 0 is a whole number of the periods of every signal that the "
              f"call reads by its samples, so the rows do not move.")

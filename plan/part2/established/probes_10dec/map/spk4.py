@@ -7,7 +7,7 @@ def tot(label,a,b,w,s):
     with warnings.catch_warnings(record=True) as W:
         warnings.simplefilter('always')
         r=nmi.data.create_dataset(a,b,window_size=w,step_size=s,device='cpu')
-    d=np.asarray(r.stream('x').data)
+    d=np.asarray(r.signal('x').data)
     if d.ndim==3 and d.shape[2]>0:
         # counts representation: sum; times representation: count non-padding (>0 or == times)
         print(f"{label:34s} w={w} s={s} rows={d.shape[0]} sum_ch0={d[:,0].sum():.1f} sum_ch1={d[:,1].sum():.1f} warns={[str(x.message)[:70] for x in W]}")

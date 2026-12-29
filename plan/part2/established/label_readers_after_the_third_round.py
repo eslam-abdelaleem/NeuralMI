@@ -119,7 +119,7 @@ def line(name, x_stamps, label_stamps, window, step=None):
     if rows is None:
         print(f"{name} | the call stops: {said[:95]}")
         return
-    data = np.asarray(rows.stream('y').data)[:, 0, :]
+    data = np.asarray(rows.signal('y').data)[:, 0, :]
     held = data.argmax(1)
     away = (label_stamps[held] - np.asarray(rows.window_times)) / window
     twice = int((np.bincount(held) > 1).sum())
@@ -146,7 +146,7 @@ def part_1():
     except ValueError as error:
         print(f"labels with sample_rate=0.5 and no time stamps, X stamped from 0.9 s | the call stops: {str(error)[:95]}")
     else:
-        away = (np.asarray(rows.stream('y').data)[:, 0, :].argmax(1) * 2.0 - np.asarray(rows.window_times)) / 0.5
+        away = (np.asarray(rows.signal('y').data)[:, 0, :].argmax(1) * 2.0 - np.asarray(rows.window_times)) / 0.5
         print(f"labels with sample_rate=0.5 and no time stamps, X stamped from 0.9 s | route {rows.plan.route} | {rows.n_windows_retained} of "
               f"{rows.n_windows_built} windows kept | a held label is stamped {away.min():+.2f} to {away.max():+.2f} windows after the start of its window")
     training = nmi.Training(max_epochs=40, patience=10, use_random_window_offset=False)

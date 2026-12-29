@@ -7,8 +7,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from neural_mi.data.grid import (LABEL_GAP, sample_clock, samples_in, shorter_than_a_period, slotted_samples,
-                                 stamped_samples, whole_at_least)
+from neural_mi.data.grid import (EARLIER_UP_TO, LABEL_GAP, LATER_BELOW, OFF_THE_CLOCK_FROM, sample_clock, samples_in,
+                                 shorter_than_a_period, slotted_samples, stamped_samples, whole_at_least)
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import logger, user_stacklevel
 
@@ -93,9 +93,10 @@ def encode_categories(labels: torch.Tensor, n_categories: int, encoding: str) ->
     return winner * (total > 0)
 
 
-# A label is far from its slot when it is stamped more than FAR_BEFORE_SLOT slots before the time of the slot or more
-# than FAR_AFTER_SLOT slots after it (CategoricalWindowDataset.far_labels).
-FAR_BEFORE_SLOT, FAR_AFTER_SLOT = 0.8, 0.7
+# On a clock a slot reads a label from EARLIER_UP_TO slots before its time to LATER_BELOW slots after it. The stamps of
+# a clock lie less than OFF_THE_CLOCK_FROM slots off it (data/grid.py). A label is far from its slot when it is stamped
+# more than the two together before or after the time of the slot (CategoricalWindowDataset.far_labels).
+FAR_BEFORE_SLOT, FAR_AFTER_SLOT = EARLIER_UP_TO + OFF_THE_CLOCK_FROM, LATER_BELOW + OFF_THE_CLOCK_FROM
 
 
 class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):

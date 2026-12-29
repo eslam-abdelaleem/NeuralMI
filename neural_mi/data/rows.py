@@ -26,7 +26,7 @@ The module also says which streams of a plan a term reads as X and as Y (:class:
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
-from neural_mi.data.grid import samples_in
+from neural_mi.data.grid import same_number, samples_in, time_text
 
 STEP_KEY = 'row_step'
 SPAN_KEY = 'row_span'
@@ -36,6 +36,7 @@ PHASES_KEY = '_row_phases'
 # The rows that every point of a grid, every pair of channels and each direction of a transfer entropy keep with
 # equalize_rows=True: the first ones, as many as the one with the fewest has (engine._equalized).
 ROWS_AT_MOST_KEY = '_rows_at_most'
+
 # A task's result carries the identity of its rows under this key.
 IDENTITY_KEY = '_row_identity'
 
@@ -92,29 +93,25 @@ def kept_rows(n_rows: int, params: Dict[str, Any]) -> int:
     return n_rows if phases <= 1 else max(0, (n_rows - phases) // phases + 1)
 
 
-def _close(a: float, b: float) -> bool:
-    return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
-
-
 def same_rows(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     """Whether the identities of two tasks (:meth:`neural_mi.data.plan.RowPlan.identity`) name the same rows: equal
     counts, and equal origins, steps, kept rows and windows of Y wherever both identities have them."""
     if a['count'] != b['count']:
         return False
     for key in ('origin', 'step'):
-        if a.get(key) is not None and b.get(key) is not None and not _close(a[key], b[key]):
+        if a.get(key) is not None and b.get(key) is not None and not same_number(a[key], b[key]):
             return False
     if a.get('kept') and b.get('kept') and a['kept'] != b['kept']:
         return False
     span_a, span_b = (a.get('spans') or {}).get('y'), (b.get('spans') or {}).get('y')
-    return span_a is None or span_b is None or _close(span_a, span_b)
+    return span_a is None or span_b is None or same_number(span_a, span_b)
 
 
 def describe_rows(identity: Dict[str, Any]) -> str:
     """The identity of the rows of a task (:meth:`neural_mi.data.plan.RowPlan.identity`) in words, for a message."""
     text = f"{identity['count']} rows"
     if identity.get('origin') is not None:
-        text += f" starting at {identity['origin']:.6g}"
+        text += f" starting at {time_text(identity['origin'], identity.get('step') or 0.0)}"
     if identity.get('step') is not None:
         text += f", one every {identity['step']:.6g}"
     span = (identity.get('spans') or {}).get('y')

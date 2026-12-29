@@ -65,12 +65,17 @@ class TestDataThatTheLibraryCannotRead:
     @pytest.mark.parametrize('data', [np.array([['a'], ['b']] * 100), X + 1j, 'x.npy', 3.0],
                              ids=['words', 'complex numbers', 'a path', 'one number'])
     def test_values_that_are_no_real_numbers(self, data):
-        with pytest.raises((TypeError, ValueError), match='`x`'):
-            nmi.mi(data, Y, **KSG)
+        for call in (lambda: nmi.mi(data, Y, **KSG), lambda: nmi.data.create_dataset(data, window_size=1)):
+            with pytest.raises((TypeError, ValueError), match='`x`'):
+                call()
 
     def test_a_record_without_a_window(self):
         with pytest.raises((TypeError, ValueError), match='window_size'):
             nmi.mi(nmi.Spikes(spike_trains()), nmi.Spikes(spike_trains(seed=1)), **KSG)
+        with pytest.raises((TypeError, ValueError), match='create_dataset'):
+            nmi.mi(np.zeros((200, 1, 8, 8)), nmi.Categorical(np.arange(200) % 3), **KSG)
+        with pytest.raises((TypeError, ValueError), match='series'):
+            nmi.transfer_entropy(source=np.zeros((200, 2, 3)), target=nmi.Continuous(Y), history_window=1, **KSG)
 
     def test_one_signal_where_the_quantity_needs_two(self):
         with pytest.raises((TypeError, ValueError), match='`y`'):

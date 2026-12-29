@@ -12,6 +12,7 @@ import torch
 
 import neural_mi as nmi
 from neural_mi.data import build_offset_arrays, create_dataset
+from neural_mi.estimators import gaussian_cmi
 from neural_mi.exceptions import DataShapeError, InsufficientDataError
 from tests.helpers import FAST, GAUSSIAN, KSG, quietly, spike_trains, with_warnings
 
@@ -23,7 +24,7 @@ def ramp(n, step=1.0):
 def rows_of(*signals, **window):
     """The rows of each signal as arrays, and the object that ``create_dataset`` returns."""
     built = quietly(create_dataset, *signals, **window)
-    return *(np.asarray(built.stream(name).data) for name in built.stream_names), built
+    return *(np.asarray(built.signal(name).data) for name in built.signal_names), built
 
 
 class TestContinuousSignals:
@@ -84,6 +85,15 @@ class TestContinuousSignals:
         _, y, _ = rows_of(nmi.Continuous(ramp(200), timestamps=t + 0.6),
                           nmi.Continuous(ramp(200), timestamps=t, interpolation_method=method), window_size=5)
         assert y[2, 0, 0] == pytest.approx(expected)
+
+    @pytest.mark.parametrize('settings, built, kept', [
+        ({}, 146, 91), ({'interpolation_method': 'linear', 'gap_factor': 60}, 145, 145)], ids=['default', 'linear'])
+    def test_a_pause_near_the_end_of_a_recording(self, settings, built, kept):
+        """The last stretch is shorter than a window. The windows from 0 s to 145 s end inside the recording. Windows of
+        an interpolation can move, so the grid leaves one step at its end."""
+        t = np.r_[np.arange(100.0), np.arange(150.0, 155.0)]
+        *_, rows = rows_of(nmi.Continuous(t[:, None], timestamps=t, **settings), window_size=10, step_size=1)
+        assert (rows.n_windows_built, rows.n_windows_retained) == (built, kept)
 
     def test_an_interpolation_reads_up_to_the_edges_of_a_pause(self):
         """The samples of X lie in the middle between two samples of Y."""
@@ -176,6 +186,9 @@ class TestSpikes:
         spikes = nmi.Spikes(self.TIMES, bin_size=0.5, drop_empty_windows=False, duration=20.0)
         long, _ = rows_of(spikes, window_size=1.0)
         assert len(long) == 19 and not long[6:].any()
+        short, _ = rows_of(nmi.Spikes(self.TIMES, bin_size=0.5, drop_empty_windows=False, duration=4.0),
+                           window_size=1.0)
+        np.testing.assert_array_equal(short, long[:3])
 
     def test_a_neuron_without_a_spike_has_an_empty_row(self):
         for record in (nmi.Spikes([*self.TIMES, np.array([])]), nmi.Spikes([*self.TIMES, []], bin_size=0.5)):
@@ -291,8 +304,9 @@ class TestRowsOverTime:
         """Each of the two stretches of 100 samples gives 97 rows with three steps of history."""
         t = np.r_[np.arange(100.0), np.arange(150.0, 250.0)]
         x = nmi.Continuous(np.random.default_rng(0).standard_normal((200, 1)), timestamps=t)
-        r = quietly(nmi.active_information_storage, x, history_window=3, **FAST)
-        assert r.repeats['n_windows_retained'][0] == 194
+        for r in (quietly(nmi.active_information_storage, x, history_window=3, **FAST),
+                  quietly(nmi.transfer_entropy, source=x, target=x, history_window=3, **GAUSSIAN)):
+            assert r.repeats['n_windows_retained'][0] == 194
 
     def test_an_interpolation_gives_a_slow_signal_a_value_at_each_step(self):
         """Y has half the rate of X and repeats the X of four steps earlier."""
@@ -312,7 +326,25 @@ class TestRowsOverTime:
             build_offset_arrays({'x': ramp(2), 'y': ramp(2)}, self.SPEC)
 
 
+def test_an_estimate_reads_the_rows_of_create_dataset():
+    """The windows start on a sample of Y, the first signal with a clock. The third signal has another clock."""
+    rng = np.random.default_rng(0)
+    y, w = (nmi.Continuous(rng.standard_normal((400, 1)), timestamps=start + np.arange(400) / 2)
+            for start in (0.2, 0.45))
+    x = nmi.Spikes(spike_trains(), bin_size=0.5)
+    *rows, _ = rows_of({'x': x, 'y': y, 'w': w}, window_size=1.0)
+    r = quietly(nmi.conditional_mi, x, y, given=w, window_size=1.0, **GAUSSIAN)
+    assert r.repeats['estimate_raw'][0] * np.log(2) == pytest.approx(quietly(gaussian_cmi, *rows), abs=1e-6)
+
+
 class TestLags:
+    def test_a_quantity_over_time_keeps_the_rows_of_lag_0(self):
+        """Y repeats X of one step before at the third step of each trial. The call reads one row of each trial."""
+        x, y = np.random.default_rng(0).standard_normal((2, 8000, 1))
+        y[2::4] = x[1::4] + 0.5 * y[2::4]
+        r = quietly(nmi.transfer_entropy, source=x, target=y, history_window=2, stride=4, lag=[-1, 0], **GAUSSIAN)
+        assert r.dataframe['estimate_mean'][0] < 0.01 and r.dataframe['estimate_mean'][1] > 1
+
     @pytest.mark.parametrize('rate_y', [100.0, 50.0])
     def test_a_lag_is_a_time_for_signals_with_a_clock(self, rate_y):
         """Y repeats X 0.06 s later, on its own clock."""
@@ -362,22 +394,24 @@ class TestWhatACallLeavesOut:
     @pytest.mark.parametrize('signals, words', [
         ([nmi.Continuous(ramp(200), sample_rate=10.0), nmi.Continuous(ramp(200))], '`x` has a clock.*`y` has none'),
         ([nmi.Continuous(ramp(200), sample_rate=2.7)], 'window_size=1 is 2.7. Each window takes 3 samples'),
+        ([nmi.Continuous(ramp(200), sample_rate=0.005)], 'window_size=1 is 0.005. Each window takes 1 sample'),
         ([nmi.Spikes(spike_trains(), bin_size=0.3)], 'Each window takes 4 bins of 0.25')],
-        ids=['one clock', 'samples', 'bins'])
+        ids=['one clock', 'samples', 'a part of a sample', 'bins'])
     def test_it_warns_when_the_window_does_not_fit_the_clocks(self, signals, words):
         _, texts = with_warnings(create_dataset, *signals, window_size=1.0)
         assert any(re.search(words, text) for text in texts), texts
 
     def test_two_recordings_of_different_times_stop(self):
-        t = np.arange(100.0)
-        with pytest.raises(InsufficientDataError, match='share no stretch of time'):
+        """The message tells the two times apart in Unix seconds as well."""
+        t = 1.7e9 + np.arange(100.0)
+        with pytest.raises(InsufficientDataError, match='share no stretch of time.*1700000500.*1700000100'):
             create_dataset(nmi.Continuous(ramp(100), timestamps=t), nmi.Continuous(ramp(100), timestamps=t + 500),
                            window_size=5)
 
     def test_a_recording_shorter_than_its_window_stops(self):
-        with pytest.raises(InsufficientDataError, match='no window of 10 samples'):
+        with pytest.raises(InsufficientDataError, match='No window of 10 samples'):
             create_dataset(ramp(5), window_size=10)
-        with pytest.raises(InsufficientDataError, match='no window of 80 samples'):
+        with pytest.raises(InsufficientDataError, match='No window of 80 samples'):
             create_dataset(*(nmi.Continuous(ramp(5 * rate), sample_rate=rate) for rate in (10, 25)), window_size=8.0)
 
     def test_it_warns_about_two_recordings_of_different_length(self):

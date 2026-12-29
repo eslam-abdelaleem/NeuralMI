@@ -49,7 +49,7 @@ from scipy.special import digamma
 from neural_mi.data.arrays import rows_of_a_direct_call
 from neural_mi.defaults import default_of
 from neural_mi.exceptions import InsufficientDataError
-from neural_mi.messages import user_stacklevel
+from neural_mi.messages import signal_name, user_stacklevel
 from neural_mi.parallel import in_worker, process_threads
 from neural_mi.places import check_options
 from neural_mi.seeds import generator
@@ -73,22 +73,24 @@ def tied_share(a: np.ndarray) -> np.ndarray:
     return tied.mean(axis=0)
 
 
-def prepare(a, gaussianize: bool, rng: np.random.Generator, name: str = 'a variable',
+def prepare(a, gaussianize: bool, rng: np.random.Generator, name: str,
             warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> np.ndarray:
     """Rows of ``a`` flattened to columns, each mapped through its ranks to a standard normal with ``gaussianize``
     and scaled to unit variance with tie-breaking noise without it, by the transforms ``Preprocessing`` applies to
     streams (:mod:`neural_mi.transforms`). The noise of ``rng`` sets the order of the ranks of equal values. The values
     of a constant column (:func:`neural_mi.transforms.constant_columns`) count as equal. A column whose values mostly
-    tie warns, naming the variable as ``name``, when more than ``warn_tied_fraction_above`` of its rows tie."""
+    tie warns when more than ``warn_tied_fraction_above`` of its rows tie. The message names the rows ``name`` as the
+    call does (:func:`neural_mi.messages.signal_name`)."""
     a = np.asarray(a, dtype=float).reshape(len(a), -1)
     a = np.where(constant_columns(a), 0.0, a)
     share = tied_share(a) if len(a) > 1 else np.zeros(a.shape[1])
     if share.size and share.max() > warn_tied_fraction_above:
         column = f" in column {int(np.argmax(share))}" if a.shape[1] > 1 else ""
         warnings.warn(
-            f"KSG assumes continuous values, and {share.max():.0%} of {name}'s values{column} tie with another "
-            f"row's. That share is above nmi.Estimator('ksg', warn_tied_fraction_above={warn_tied_fraction_above:g}). KSG breaks ties with noise that it "
-            f"draws separately for each variable, so a variable and an exact copy of it no longer look alike. "
+            f"KSG assumes continuous values, and {share.max():.0%} of the values of {signal_name(name)}{column} tie "
+            f"with another row's. That share is above "
+            f"nmi.Estimator('ksg', warn_tied_fraction_above={warn_tied_fraction_above:g}). KSG breaks ties with noise "
+            f"that it draws separately for each variable, so a variable and an exact copy of it no longer look alike. "
             f"An estimate conditioned on that copy then comes out different from zero where the true value is "
             f"0. Use the trained estimators on spike windows, counts and other values that tie.",
             UserWarning, stacklevel=user_stacklevel())
@@ -222,8 +224,9 @@ def _noise_generator(seed: Optional[int]) -> np.random.Generator:
 
 
 def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool = default_of('gaussianize'),
-           exclusion_window: Union[int, str] = default_of('exclusion_window'), seed: Optional[int] = None,
-           warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> float:
+           exclusion_window: Union[int, str] = default_of('exclusion_window'),
+           warn_tied_fraction_above: float = default_of('warn_tied_fraction_above'),
+           seed: Optional[int] = None) -> float:
     """KSG estimate of ``I(X; Y)`` in nats, one row per observation.
 
     ``I = psi(k) + <psi(M + 1)> - <psi(n_x + 1) + psi(n_y + 1)>``, where ``k`` is ``n_neighbors``, ``n_x``
@@ -238,15 +241,16 @@ def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool
     rng = _noise_generator(seed)
     w = _resolve_exclude(exclusion_window, (x, y))
     _check_rows(len(x), n_neighbors, w)
-    x, y = prepare(x, gaussianize, rng, 'X', warn_tied_fraction_above), prepare(y, gaussianize, rng, 'Y', warn_tied_fraction_above)
+    x, y = (prepare(a, gaussianize, rng, name, warn_tied_fraction_above) for a, name in ((x, 'x'), (y, 'y')))
     _, (n_x, n_y) = _neighbours([x, y], [(0,), (1,)], n_neighbors, w)
     return float(digamma(n_neighbors) + digamma(_candidates(len(x), w) + 1).mean()
                  - (digamma(n_x + 1) + digamma(n_y + 1)).mean())
 
 
 def ksg_cmi(x, y, z, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool = default_of('gaussianize'),
-            exclusion_window: Union[int, str] = default_of('exclusion_window'), seed: Optional[int] = None,
-            warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> float:
+            exclusion_window: Union[int, str] = default_of('exclusion_window'),
+            warn_tied_fraction_above: float = default_of('warn_tied_fraction_above'),
+            seed: Optional[int] = None) -> float:
     """Frenzel-Pompe estimate of ``I(X; Y | Z)`` in nats, one row per observation.
 
     ``I = psi(k) - <psi(n_xz + 1) + psi(n_yz + 1) - psi(n_z + 1)>``, where ``k`` is ``n_neighbors``, with
@@ -259,6 +263,7 @@ def ksg_cmi(x, y, z, n_neighbors: int = default_of('n_neighbors'), gaussianize: 
     rng = _noise_generator(seed)
     w = _resolve_exclude(exclusion_window, (x, y, z))
     _check_rows(len(x), n_neighbors, w)
-    x, y, z = (prepare(a, gaussianize, rng, name, warn_tied_fraction_above) for a, name in ((x, 'X'), (y, 'Y'), (z, 'Z')))
+    x, y, z = (prepare(a, gaussianize, rng, name, warn_tied_fraction_above)
+               for a, name in ((x, 'x'), (y, 'y'), (z, 'z')))
     _, (n_xz, n_yz, n_z) = _neighbours([x, y, z], [(0, 2), (1, 2), (2,)], n_neighbors, w)
     return float(digamma(n_neighbors) - (digamma(n_xz + 1) + digamma(n_yz + 1) - digamma(n_z + 1)).mean())

@@ -18,6 +18,15 @@ class TestThePValue:
              .dataframe['p_value'][0] for s in range(12)]
         assert 0.25 < np.mean(p) < 0.75
 
+    def test_a_trial_that_equals_the_observed_value_counts(self):
+        """The events of the two signals never meet, so no trial lies below the observed value. The sums of the rows
+        of a trial differ from its sums in the last digits."""
+        x, y = np.zeros((2, 200, 1))
+        at = np.random.default_rng(3).choice(200, 12, replace=False)
+        x[at[:6]], y[at[6:]] = 1, 1
+        r = quietly(nmi.mi, x, y, permutation=nmi.Permutation(n_permutations=40), **GAUSSIAN)
+        assert r.dataframe['p_value'][0] == 1
+
     def test_two_slow_signals_that_do_not(self):
         """Slow signals look alike by chance. The null keeps the time course of each signal, so it does as well."""
         p = []

@@ -7,15 +7,13 @@ Every analysis fills the same fields: ``repeats`` holds one row per repeat,
 full configuration the call ran with, and ``details`` the structured
 diagnostics of each configuration.
 """
-import difflib
 import math
 import os
 import warnings
-import datetime
 import pickle
 import json
 from dataclasses import dataclass, field, replace
-from typing import Optional, Any, Dict, List, Union
+from typing import Optional, Any, Dict, List, Tuple, Union
 import numpy as np
 from types import SimpleNamespace
 
@@ -23,14 +21,15 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, setting
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.places import UNREADABLE, Place, check_value, name_error, saved_file
+from neural_mi.places import (UNREADABLE, Place, check_value, file_to_write, name_error, near_name,
+                              refuse_unwritable, saved_file)
 from neural_mi.estimators import trains_network
 from neural_mi.training.epochs import band_floor
-from neural_mi.units import LN2, UNITS, is_information, mi_report_units
+from neural_mi.units import UNITS, is_information, mi_report_units
 from neural_mi.visualize.animate import animate_training
-from neural_mi.visualize.figures import (FIGURES, OVERLAYS, cells_without_estimate, finite, fit_errors, scalar,
-                                         unreliable_reasons)
-from neural_mi.visualize.plot import (closed_on_error, n_values, plot_sweep_bar, plot_sweep_curve,
+from neural_mi.visualize.figures import (FIGURES, OVERLAY_WORDS, OVERLAYS, cells_without_estimate, finite, fit_errors,
+                                         quantity_name, scalar, unreliable_reasons)
+from neural_mi.visualize.plot import (closed_on_error, fit_layout, n_values, plot_sweep_bar, plot_sweep_curve,
                                       plot_sweep_heatmap, read_figsize, reported_dimension, value_text)
 
 # The figures over the swept keys that plot(kind=...) takes.
@@ -72,9 +71,14 @@ def _fit_lines(fit: Dict[str, Any], units: str) -> List[str]:
 # ---------------------------------------------------------------------------
 
 
+def _shown(value, form: str = '.4f', unit: str = '') -> str:
+    """A value as summary() writes it, or "(none)" where the result does not have it."""
+    return f"{value:{form}}{unit}" if finite(value) else '(none)'
+
+
 def next_smaller_fitted(reading, fitted) -> Optional[int]:
-    """The largest ``embedding_dim`` below the reading of dimensionality() that was fitted, when the grid skipped
-    values between it and the reading, or None. ``fitted`` holds every value that the call fitted."""
+    """The largest ``embedding_dim`` below the reported dimension of dimensionality() that was fitted, when the grid
+    skipped values between the two, or None. ``fitted`` contains every value that the call fitted."""
     if reading is None or not fitted:
         return None
     below = [int(k) for k in fitted if k < reading]
@@ -96,7 +100,7 @@ def _summary_dimensionality(result: 'Results', units: str, n_cfg: int) -> List[s
         if below is not None:
             lines.append(f"  The next smaller embedding_dim that was fitted is {below}.")
         lines.append(f"  Participation ratio at embedding_dim={entry.get('reference_dim')}: "
-                     f"{entry.get('participation_ratio_singular', float('nan')):.1f}")
+                     f"{_shown(entry.get('participation_ratio_singular'), '.1f')}")
     return lines
 
 
@@ -111,9 +115,7 @@ def _summary_precision(result: 'Results', units: str, n_cfg: int) -> List[str]:
         for key, label, unit in (('baseline_mi', 'Baseline MI', f" {units}"),
                                  ('coding_precision', 'Coding precision τ', ""),
                                  ('threshold_mi', 'Threshold MI', f" {units}")):
-            value = entry.get(key)
-            text = '(none)' if value is None else f"{value:.4g}{unit}"
-            lines.append(f"  {label:<12}: {text}{named}")
+            lines.append(f"  {label:<12}: {_shown(entry.get(key), '.4g', unit)}{named}")
     return lines
 
 
@@ -158,7 +160,8 @@ def _summary_matrix(result: 'Results', units: str, n_cfg: int) -> List[str]:
         written = ~cells_without_estimate(matrix, entry, frame, *result._view_of(cid)['axis'])
         values = matrix[written & np.isfinite(matrix)]
         if len(values):
-            lines.append(f"  MI matrix   : {matrix.shape[0]} × {matrix.shape[1]}, range "
+            table = f"{quantity_name(result._view_of(cid))} matrix"
+            lines.append(f"  {table:<12}: {matrix.shape[0]} × {matrix.shape[1]}, range "
                          f"{values.min():.4f} to {values.max():.4f} {units}"
                          + (f"  (configuration {cid})" if n_cfg > 1 else ""))
     return lines
@@ -166,7 +169,33 @@ def _summary_matrix(result: 'Results', units: str, n_cfg: int) -> List[str]:
 
 def _term_lines(row: pd.Series, terms, units: str) -> List[str]:
     """The summary lines of the terms ``(key, label)`` of a quantity that the row ``row`` of the dataframe holds."""
-    return [f"  {label:<12}: {row[f'{key}_mean']:.4f} {units}" for key, label in terms if f'{key}_mean' in row.index]
+    return [f"  {label:<12}: {_shown(row[f'{key}_mean'], unit=f' {units}')}"
+            for key, label in terms if f'{key}_mean' in row.index]
+
+
+def _spread(row: pd.Series, column: str, n_used: int) -> str:
+    """The spread over the repeats behind a value of a summary, from the column ``column`` of the row ``row`` of
+    ``dataframe``. ``n_used`` of the repeats have a value."""
+    n_repeats = int(row.get('n_repeats', 1))
+    over = f"{n_used} repeats" if n_used == n_repeats else f"{n_used} of {n_repeats} repeats"
+    return f" ± {row[column]:.4f} (spread over {over})" if finite(row.get(column)) else ""
+
+
+def _reliable_fits(df: pd.DataFrame, column: str = 'n_reliable_repeats') -> List[str]:
+    """The summary line about the fits of the rigorous correction that are reliable, over the rows of ``df``. A result
+    without the correction has none."""
+    return ([f"  Reliable fits : {int(df[column].sum())} of {int(df['n_repeats'].sum())}"] if column in df.columns
+            else [])
+
+
+def _p_values(df: pd.DataFrame) -> List[str]:
+    """The summary line about the permutation test of the rows of ``df``: the p-value, or the smallest and the largest
+    one of several rows. A result without the test has none."""
+    if 'p_value' not in df.columns:
+        return []
+    p = pd.to_numeric(df['p_value']).dropna()
+    text = '(none)' if p.empty else f'{p.min():.3g}' if len(df) == 1 else f'{p.min():.3g} to {p.max():.3g}'
+    return [f"  {'p-value' if len(df) == 1 else 'p-values':<12}: {text}"]
 
 
 def _summary_directions(result: 'Results', units: str, n_cfg: int) -> List[str]:
@@ -176,10 +205,18 @@ def _summary_directions(result: 'Results', units: str, n_cfg: int) -> List[str]:
     if df is None or len(df) != 1 or 'estimate_reverse_mean' not in df.columns:
         return []
     row = df.iloc[0]
-    lines = [f"  TE(target→source): {row['estimate_reverse_mean']:.4f} {units}"]
+    n_used = int(row['n_repeats']) - int(row.get('n_failed_repeats_reverse', 0))
+    lines = [f"  TE(target→source): {_shown(row['estimate_reverse_mean'], unit=f' {units}')}"
+             f"{_spread(row, 'estimate_reverse_std', n_used)}"]
     lines += _term_lines(row, result.view.get('reverse_terms') or (), units)
+    if finite(row.get('error_amplification_reverse')):
+        lines.append(f"  Error amplification : {row['error_amplification_reverse']:.1f}x")
+    if finite(row.get('estimate_reverse_error')):
+        lines.append(f"  CI half-width : {row['estimate_reverse_error']:.4f} {units}  "
+                     f"[confidence interval on the fitted mean]")
+    lines += _reliable_fits(df, 'n_reliable_repeats_reverse')
     if 'directionality_index_mean' in df.columns:
-        lines.append(f"  Directionality index : {row['directionality_index_mean']:.4f}"
+        lines.append(f"  Directionality index : {_shown(row['directionality_index_mean'])}"
                      f"  (+1 = source→target, -1 = target→source, 0 = symmetric)")
     return lines
 
@@ -192,6 +229,15 @@ SUMMARIES = {
     'dimensionality': _summary_dimensionality,
     'directions': _summary_directions,
 }
+
+
+def estimate_of(dataframe: pd.DataFrame) -> Optional[float]:
+    """``Results.estimate`` of a result with this ``dataframe``: the ``estimate_mean`` of its one row, or None where it
+    has several rows or that value is NaN."""
+    if len(dataframe) != 1:
+        return None
+    value = float(dataframe['estimate_mean'].iloc[0])
+    return None if math.isnan(value) else value
 
 
 @dataclass
@@ -224,7 +270,7 @@ class Results:
         How the result draws and summarises itself: the names of its figure,
         its summary and its overlay, its quantity's name, symbol and title, the
         keys and labels of the terms that its summary and the figure of the
-        components show, those of the reverse direction of a transfer entropy,
+        terms show, those of the reverse direction of a transfer entropy,
         the keys of its axis and the flags of its figure. The call writes it, so a
         result loaded from a file draws and summarises itself without the
         modules that computed it. A configuration of a list that estimated
@@ -327,15 +373,15 @@ class Results:
             if len(runs) == 1:
                 return scalar(runs[key].iloc[0])
             raise ValueError(
-                f"'{key}' has {len(runs)} values, one per repeat. Read "
+                f"'{key}' has {len(runs)} values, one per row of result.repeats. Read "
                 f"result.repeats['{key}'] instead."
             )
         # A key that no table holds can be a misspelt key, so the call says which key comes near it.
         held = self._all_keys()
-        near = difflib.get_close_matches(key, held, n=1, cutoff=0.75) if isinstance(key, str) else []
+        near = near_name(key, held)
         if near and key not in held:
             warnings.warn(f"result.get() finds `{key}` in no table of this result and returns {default!r}. Did you "
-                          f"mean `{near[0]}`?", UserWarning, stacklevel=user_stacklevel())
+                          f"mean `{near}`?", UserWarning, stacklevel=user_stacklevel())
         return default
 
     def _all_keys(self) -> List[str]:
@@ -387,7 +433,7 @@ class Results:
         """The best configuration of a result, and the configurations that its held-out rows cannot tell
         apart from it.
 
-        The first row is the configuration with the highest held-out MI, averaged over its repeats
+        The first row is the configuration with the highest held-out MI, averaged over its repeats that produced a value
         (``test_mi_mean``). The rows after it are the other configurations whose held-out MI lies within
         ``Evaluation(band_within_se=...)`` standard errors of that value, highest first. The standard error is that of
         the best value on its held-out rows, as for the band at the top of one curve
@@ -407,16 +453,29 @@ class Results:
             raise ValueError(f"best ranks the configurations by their held-out MI. {self._no_held_out_mi()}")
         df = df[df['test_mi_mean'].notna()]
         top = df.loc[df['test_mi_mean'].idxmax()]
-        to_nats = LN2 if setting(self.settings, 'units') == 'bits' else 1.0
-        rows = self.repeats.loc[self.repeats['config_id'] == top['config_id'], 'test_eval_rows'].dropna()
-        floor = band_floor(top['test_mi_mean'] * to_nats, int(rows.mean()) if len(rows) else None,
-                           _top_se(self, top)) / to_nats
+        # The held-out rows of the best value are those of its repeats: the repeats of its configuration and, in an
+        # analysis with an axis, of its value of the axis.
+        runs = self.repeats[self.repeats['config_id'] == top['config_id']]
+        for key in self.settings.get('axis_keys') or []:
+            if key in runs.columns and key in df.columns:
+                runs = runs[runs[key] == top[key]]
+        rows = runs['test_eval_rows'].dropna()
+        # The band is formed in nats, in which the MI was measured. The best value is then never below the band.
+        scale = mi_report_units(self.settings)[0]
+        floor = band_floor(top['test_mi_mean'] / scale, int(rows.mean()) if len(rows) else None, _top_se(self, top))
         # The columns that say which row of dataframe a row is, in the order of dataframe (analysis.assemble).
         keys = [k for k in self.settings.get('config_keys') or [] if k in df.columns]
         keys += [k for k in self.settings.get('axis_keys') or [] if k in df.columns and k not in keys]
-        near = df[df['test_mi_mean'] >= floor].sort_values('test_mi_mean', ascending=False, kind='stable')
+        near = df[df['test_mi_mean'] / scale >= floor].sort_values('test_mi_mean', ascending=False, kind='stable')
         near = near.assign(train_minus_held_out=near['estimate_mean'] - near['test_mi_mean'])
         return near[['config_id', *keys, 'test_mi_mean', 'estimate_mean', 'train_minus_held_out']].reset_index(drop=True)
+
+    def _estimator_without_network(self, config_id: int) -> Optional[str]:
+        """The estimator of the configuration ``config_id`` when it trains no network, or else None."""
+        name = self.settings.get('estimator')
+        if self.dataframe is not None and 'estimator' in self.dataframe.columns:
+            name = self.dataframe.loc[self.dataframe['config_id'] == config_id, 'estimator'].iloc[0]
+        return name if isinstance(name, str) and not trains_network(name) else None
 
     def _no_held_out_mi(self) -> str:
         """Why ``dataframe`` has no held-out MI for :attr:`best` to rank, in the sentences of its refusal."""
@@ -528,34 +587,36 @@ class Results:
         units = setting(self.settings, 'units')
         df = self.dataframe
         print(sep)
-        # A result of the rigorous correction says so beside the function of its call, as the call asked for it.
-        print(f"  NeuralMI Results  |  {self._origin()}" + (", rigorous=True" if self._is_rigorous() else ""))
+        # A result of the rigorous correction or of a permutation test says so beside the function of its call.
+        steps = [self._is_rigorous() and "rigorous=True",
+                 df is not None and 'p_value' in df.columns and "permutation=True"]
+        print(', '.join([f"  NeuralMI Results  |  {self._origin()}", *filter(None, steps)]))
         print(sep)
         n_cfg = len(self.config_ids)
         n_rows = 0 if df is None else len(df)
         if n_rows == 1:
             row = df.iloc[0]
-            n_repeats = int(row.get('n_repeats', 1))
-            n_used = _repeats_used(row)
-            std = row.get('estimate_std')
-            over = f"{n_used} repeats" if n_used == n_repeats else f"{n_used} of {n_repeats} repeats"
-            spread = (f" ± {std:.4f} (spread over {over})"
-                      if std is not None and not pd.isna(std) else "")
+            spread = _spread(row, 'estimate_std', _repeats_used(row))
             label = (self.view.get('quantity') or {}).get('symbol') or 'MI estimate'
             print(f"  {label:<12}: {self.estimate:.4f} {units}{spread}"
                   if self.estimate is not None else f"  {label:<12}: (none)")
             for line in _term_lines(row, self.view.get('terms') or (), units):
                 print(line)
             if 'error_amplification' in df.columns and not pd.isna(row['error_amplification']):
-                print(f"  Amplification factor : {row['error_amplification']:.1f}x")
+                print(f"  Error amplification : {row['error_amplification']:.1f}x")
             if self._is_rigorous() and self.repeats is not None and len(self.repeats) == 1:
                 fit = {k: scalar(v) for k, v in self.repeats.iloc[0].items()}
                 for line in _fit_lines(fit, units):
                     print(line)
-            elif 'n_reliable_repeats' in df.columns:
-                print(f"  Reliable fits : {int(row['n_reliable_repeats'])} of {n_repeats}")
+            else:
+                for line in _reliable_fits(df):
+                    print(line)
         else:
             print(f"  {n_rows} rows over {n_cfg} configuration(s); see result.dataframe")
+            for line in _reliable_fits(df):
+                print(line)
+        for line in _p_values(df) if n_rows else ():
+            print(line)
         summary = SUMMARIES.get(self.view.get('summary'))
         for line in (summary(self, units, n_cfg) if summary is not None else ()):
             print(line)
@@ -573,8 +634,8 @@ class Results:
         keys = list(self.settings.get('config_keys') or [])
         return [k for k in keys if self.dataframe is not None and k in self.dataframe.columns]
 
-    def _keys_of_a_curve(self) -> List[str]:
-        """The swept keys that a curve over this result has to show. They are the keys with several values, or the
+    def _swept_keys(self) -> List[str]:
+        """The keys of the grid that a figure over this result shows. They are the keys with several values, or the
         first key when each key has one value. A curve has one axis, so it draws a result with exactly one such
         key."""
         keys = self._grouped_keys()
@@ -583,18 +644,19 @@ class Results:
     def plot(self, ax: Optional[plt.Axes] = None, config_id: Optional[int] = None, **kwargs) -> plt.Axes:
         """Draw the result.
 
-        A result over several configurations is drawn as MI against the swept
-        keys: a line for one key, a heatmap for two, bars for more (override
-        with ``kind='line'|'heatmap'|'bar'``). A line needs exactly one key
-        with several values. A heatmap needs exactly two keys and one row for
-        each pair of their values. Bars draw every row.
+        A result over several configurations is drawn against the swept
+        settings: a line for one setting, a heatmap for two, bars for more
+        (override with ``kind='line'|'heatmap'|'bar'``). A line needs exactly
+        one setting with several values. A heatmap needs exactly two settings
+        and one row for each pair of their values. Bars draw every row.
 
         A single configuration gets the figure of its analysis: the training
         curve for estimate (one bar with the estimate when no network was
         trained, as with ``nmi.Estimator('ksg')``),
-        the extrapolation for rigorous, the components for the difference
-        quantities, the MI against tau for precision, the matrix for pairwise
-        and the curve over embedding dimensions for dimensionality.
+        the extrapolation for rigorous, one bar for each estimated direction
+        for transfer entropy, the terms beside the difference for the other
+        difference quantities, the MI against tau for precision, the matrix for
+        pairwise and the curve over embedding dimensions for dimensionality.
         ``config_id`` picks one configuration out of several for those
         per-configuration figures. A configuration is drawn as what it
         estimated. ``history_window=0`` in a list of ``mi_rate()`` estimates
@@ -617,20 +679,18 @@ class Results:
             that dominates when the directionality index lies more than this
             from zero. ``figsize`` is the size of a new figure, so a call with
             ``ax`` does not read it. ``kind`` chooses the figure over the swept
-            keys, so the figure of one configuration does not read it.
-            ``direction_band`` belongs to the figure of the two directions, so
-            no other figure reads it. The call warns about a keyword that its
-            figure does not read. The matrix of the pairs and the figures over
-            the swept keys give every other keyword to matplotlib. Every other
-            figure stops at a keyword that it does not read.
+            settings, so the figure of one configuration does not read it.
+            ``direction_band`` belongs to the title that the figure of the two
+            directions writes, so no other figure reads it. A call with
+            ``title=`` replaces that title and does not read the band. The call
+            warns about a keyword that its figure does not read. The matrix of
+            the pairs and the figures over the swept settings give every other
+            keyword to matplotlib. Every other figure stops at a keyword that it
+            does not read.
         """
         show = kwargs.pop('show', True)
         units = self._units_of_a_figure(kwargs, 'plot()')
-        # Every other keyword goes to the figure. A keyword near an argument of plot() is a misspelt argument.
-        for keyword in kwargs:
-            near = difflib.get_close_matches(keyword, ['config_id', 'ax', 'show', 'units'], n=1, cutoff=0.75)
-            if near:
-                raise TypeError(f"plot() takes no `{keyword}`. Did you mean `{near[0]}`?")
+        self._refuse_misspelt(kwargs, ['config_id', 'ax', 'show', 'units'], 'plot()')
         figsize = read_figsize(ax, kwargs, 'plot()')
         if not any(self._view_of(cid).get('figure') in FIGURES for cid in self.config_ids):
             raise ValueError("This result has no figure to draw, because its view names none. A result that a function "
@@ -645,13 +705,28 @@ class Results:
                         and n_cfg > 1)
 
         own_figure = bool(self.view.get('own_figure')) and not draw_grouped
+        made = ax is None
         with closed_on_error():
-            if ax is None and not own_figure:
+            if made and not own_figure:
                 _, ax = plt.subplots(1, 1, figsize=figsize or (10, 6))
             elif figsize is not None:
                 # A figure that makes its own axes takes the size.
                 kwargs['figsize'] = figsize
-            return self._in_units(units)._draw(ax, config_id, grouped if draw_grouped else [], units, show, kwargs)
+            ax, shown = self._in_units(units)._draw(ax, config_id, grouped if draw_grouped else [], units, show, kwargs)
+            if made and not shown:
+                fit_layout(ax.figure)
+        if show and not shown:
+            plt.show()
+        return ax
+
+    @staticmethod
+    def _refuse_misspelt(kwargs: Dict[str, Any], arguments: List[str], call: str) -> None:
+        """Stop at a keyword of ``call`` that is near one of its ``arguments``. Such a keyword is a misspelt argument.
+        Every other keyword goes to the figure."""
+        for keyword in kwargs:
+            near = near_name(keyword, arguments)
+            if near:
+                raise TypeError(f"{call} takes no `{keyword}`. Did you mean `{near}`?")
 
     def _units_of_a_figure(self, kwargs: Dict[str, Any], call: str) -> str:
         """Take ``units`` out of ``kwargs``, the keywords of ``call``. A call that leaves it unset draws the units of
@@ -689,61 +764,62 @@ class Results:
                        details=converted(self.details))
 
     def _draw(self, ax: Optional[plt.Axes], config_id: Optional[int], grouped: List[str], units: str, show: bool,
-              kwargs: Dict[str, Any]) -> plt.Axes:
-        """Draw the figure of :meth:`plot` into ``ax``: the MI over the swept keys ``grouped``, or the figure of
-        one configuration when ``grouped`` is empty. ``kwargs`` are the keywords of the call that its figure reads."""
+              kwargs: Dict[str, Any]) -> Tuple[plt.Axes, bool]:
+        """Draw the figure of :meth:`plot` into ``ax``: the MI over the keys ``grouped`` of the grid, or the figure of
+        one configuration when ``grouped`` is empty. ``kwargs`` are the keywords of the call that its figure reads.
+        Returns the axes and whether the figure was shown already."""
         if grouped:
             # The figure of one transfer configuration reads direction_band. A curve over configurations does not.
-            self._warn_unread(kwargs, 'direction_band', "the figure over the swept keys")
+            self._warn_unread(kwargs, 'direction_band', "the figure over the swept settings")
             kind = kwargs.pop('kind', None)
             title = kwargs.pop('title', None)
+            # A setting with one value is fixed, as a lag that the call gives as a number.
+            swept = self._swept_keys()
             if kind is None:
-                kind = 'line' if len(grouped) <= 1 else ('heatmap' if len(grouped) == 2 else 'bar')
+                kind = {1: 'line', 2: 'heatmap'}.get(len(swept), 'bar')
             check_value("plot(kind=...)", _KIND, kind)
+            name = quantity_name(self.view)
+            # With the rigorous correction the error bars are the half-widths of the fits.
+            errors = {'std_col': 'estimate_error'} if fit_errors(self, self.dataframe) else {}
             if kind == 'line':
-                keys = self._keys_of_a_curve()
-                if len(keys) != 1:
-                    others = "kind='heatmap' or kind='bar'" if len(grouped) == 2 else "kind='bar'"
-                    raise ValueError(f"kind='line' needs exactly 1 swept key with several values, found "
-                                     f"{len(keys)}: {keys}. Use {others}.")
-                # With the rigorous correction the error bars are the half-widths of the fits.
-                errors = {'std_col': 'estimate_error'} if fit_errors(self, self.dataframe) else {}
-                plot_sweep_curve(self.dataframe, param_col=keys[0], units=units,
-                                 ax=ax, show=False, **errors, **kwargs)
+                if len(swept) != 1:
+                    others = "kind='heatmap' or kind='bar'" if len(swept) == 2 else "kind='bar'"
+                    raise ValueError(f"kind='line' needs exactly 1 swept setting with several values, found "
+                                     f"{len(swept)}: {swept}. Use {others}.")
+                plot_sweep_curve(self.dataframe, setting_col=swept[0], units=units,
+                                 ax=ax, show=False, _quantity=name, **errors, **kwargs)
             elif kind == 'heatmap':
-                if len(grouped) != 2:
+                # A call for a heatmap over two keys gets it also when one of them has one value.
+                pair = swept if len(grouped) != 2 else grouped
+                if len(pair) != 2:
                     raise ValueError(
-                        f"kind='heatmap' needs exactly 2 swept keys, found {len(grouped)}: "
-                        f"{grouped}. Use kind='bar' for 3 or more."
+                        f"kind='heatmap' needs exactly 2 swept settings, found {len(pair)}: "
+                        f"{pair}. Use kind='bar' for 3 or more."
                     )
-                plot_sweep_heatmap(self.dataframe, param_x=grouped[0], param_y=grouped[1],
-                                   units=units, ax=ax, show=False, **kwargs)
+                plot_sweep_heatmap(self.dataframe, setting_x=pair[0], setting_y=pair[1],
+                                   units=units, ax=ax, show=False, _quantity=name, **kwargs)
             else:
-                plot_sweep_bar(self.dataframe, param_cols=grouped, units=units,
-                               ax=ax, show=False, **kwargs)
-            # The figure names its swept keys in its title unless the call gives one.
+                plot_sweep_bar(self.dataframe, setting_cols=swept, units=units,
+                               ax=ax, show=False, _quantity=name, **errors, **kwargs)
+            # The figure names its swept settings in its title unless the call gives one.
             if title is not None:
                 ax.set_title(title)
-            if show:
-                plt.show()
-            return ax
+            return ax, False
 
         # The figure of one configuration is the figure of the quantity that the configuration estimated.
         cid = self._one_config(config_id, "Results.plot()")
         view = self._view_of(cid)
         self._warn_unread(kwargs, 'kind', "the figure of one configuration")
-        if view.get('figure') != 'directions':
-            self._warn_unread(kwargs, 'direction_band', "this figure")
         row = self.dataframe[self.dataframe['config_id'] == cid] if self.dataframe is not None else None
+        # The band chooses the words of the title of the two directions, about the directionality index.
+        if view.get('figure') != 'directions' or 'directionality_index_mean' not in row.columns:
+            self._warn_unread(kwargs, 'direction_band', "this figure")
+        elif 'title' in kwargs:
+            self._warn_unread(kwargs, 'direction_band', "a figure with title=")
         runs = self.repeats[self.repeats['config_id'] == cid] if self.repeats is not None else None
         panel = SimpleNamespace(cid=cid, view=view, row=row, repeats=runs, entry=self.details.get(cid, {}),
-                                colours=[p['color'] for p in plt.rcParams['axes.prop_cycle']],
                                 units=units, show=show, kwargs=kwargs)
-        ax, shown = FIGURES[view.get('figure')](self, ax, panel)
-        if show and not shown:
-            plt.tight_layout()
-            plt.show()
-        return ax
+        return FIGURES[view.get('figure')](self, ax, panel)
 
     @staticmethod
     def _warn_unread(kwargs: Dict[str, Any], keyword: str, figure: str) -> None:
@@ -751,9 +827,10 @@ class Results:
         among its own, and only some of its figures read it."""
         if keyword in kwargs:
             value = kwargs.pop(keyword)
-            reader = ("It chooses the figure of a result of several configurations over its swept keys."
+            reader = ("It chooses the figure of a result of several configurations over its swept settings."
                       if keyword == 'kind' else
-                      "Only the figure of a transfer entropy estimated in both directions reads it.")
+                      "It chooses the words of the title that the figure of a transfer entropy estimated in both "
+                      "directions writes.")
             warnings.warn(f"plot() does not read {keyword}={value!r} for {figure}. {reader}",
                           UserWarning, stacklevel=user_stacklevel())
 
@@ -763,8 +840,8 @@ class Results:
         """Overlay several results of the same analysis on one axis.
 
         Results of an estimate overlay their training curves. Results over the
-        same key, such as grids of one key or lists of lags, overlay their
-        curves. Rigorous results overlay their extrapolations. Every result must
+        same setting, such as grids of one setting or lists of lags, overlay
+        their curves. Rigorous results overlay their extrapolations. Every result must
         hold one configuration for the curve and extrapolation overlays.
 
         Parameters
@@ -781,7 +858,7 @@ class Results:
             result is drawn in this unit. A call without ``units`` takes the
             units of the first result. ``figsize`` is the size of a new
             figure, so a call with ``ax`` does not read it and warns. The
-            overlay of curves over a swept key gives its other keywords to
+            overlay of curves over a swept setting gives its other keywords to
             matplotlib. The overlays of training curves and of extrapolations
             stop at a keyword that they do not read. The overlay of
             extrapolations reads ``title``.
@@ -793,8 +870,8 @@ class Results:
         # A result whose view names no overlay draws one curve over its one swept key.
         overlays = [r.view.get('overlay') or 'curves' for r in results_list]
         if len(set(overlays)) > 1:
-            raise ValueError(f"compare() overlays results that draw the same figure. These results draw "
-                             f"{', '.join(sorted(set(overlays)))}.")
+            drawn = ' '.join(f"Result {i} draws {OVERLAY_WORDS[overlay]}." for i, overlay in enumerate(overlays))
+            raise ValueError(f"compare() overlays results that draw the same figure. {drawn}")
         if labels is None:
             labels = [f"Result {i}" for i in range(len(results_list))]
         if len(labels) != len(results_list):
@@ -803,16 +880,16 @@ class Results:
             )
 
         show = kwargs.pop('show', True)
-        figsize = read_figsize(ax, kwargs, 'compare()')
         units = results_list[0]._units_of_a_figure(kwargs, 'compare()')
-        colours = [p['color'] for p in plt.rcParams['axes.prop_cycle']]
+        Results._refuse_misspelt(kwargs, ['labels', 'ax', 'show', 'units'], 'compare()')
+        figsize, made = read_figsize(ax, kwargs, 'compare()'), ax is None
         with closed_on_error():
-            if ax is None:
+            if made:
                 _, ax = plt.subplots(1, 1, figsize=figsize or (10, 6))
-            OVERLAYS[overlays[0]]([r._in_units(units) for r in results_list], labels, ax, colours, units, kwargs)
-
+            OVERLAYS[overlays[0]]([r._in_units(units) for r in results_list], labels, ax, units, kwargs)
+            if made:
+                fit_layout(ax.figure)
         if show:
-            plt.tight_layout()
             plt.show()
         return ax
 
@@ -832,48 +909,52 @@ class Results:
     # Persistence
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _free_path(path: Optional[str], stem: str, ext: str) -> str:
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        base_name = f"neuralmi_{stem}_{timestamp}{ext}"
-        if path is None:
-            filepath = os.path.join(os.getcwd(), base_name)
-        elif os.path.isdir(path):
-            filepath = os.path.join(path, base_name)
-        else:
-            filepath = path
-        if os.path.exists(filepath):
-            root, suffix = os.path.splitext(filepath)
-            counter = 1
-            while os.path.exists(f"{root}_{counter}{suffix}"):
-                counter += 1
-            filepath = f"{root}_{counter}{suffix}"
-        return filepath
+    def _free_path(self, method: str, path: Optional[str], extension: str) -> str:
+        """The absolute path of the file that ``method`` writes for ``path`` (:func:`neural_mi.places.file_to_write`).
+        Its folder exists after the call. The name of an existing file gets a number at its end."""
+        place, path = f"Results.{method}(path=...)", os.getcwd() if path is None else path
+        file = os.path.abspath(file_to_write(place, path, self._stem(), extension))
+        refuse_unwritable(place, path, os.path.dirname(file))
+        os.makedirs(os.path.dirname(file), exist_ok=True)
+        (root, suffix), number = os.path.splitext(file), 0
+        while os.path.exists(file):
+            number += 1
+            file = f"{root}_{number}{suffix}"
+        return file
 
     def save(self, path: Optional[str] = None) -> str:
         """Pickle this result and return the absolute path written.
 
         With no `path`, or a directory, the file is named
         ``neuralmi_{function}_{YYYYMMDD_HHMMSS}.pkl`` after the function of the
-        call. A numeric suffix is appended to avoid overwriting an existing file.
+        call. A path that ends in a separator is a directory. The directory of
+        the file is created when it does not exist. A file name without an
+        extension gets ``.pkl``. A numeric suffix is appended to avoid
+        overwriting an existing file.
         """
-        filepath = self._free_path(path, self._stem(), '.pkl')
+        filepath = self._free_path('save', path, '.pkl')
         with open(filepath, 'wb') as f:
             pickle.dump(self, f)
         logger.info(f"Results saved to {filepath}")
-        return os.path.abspath(filepath)
+        return filepath
 
     @classmethod
     def load(cls, path: Union[str, os.PathLike]) -> 'Results':
         """Load a result written by :meth:`save`. A file that pickle cannot read raises ``ValueError``."""
         path = saved_file("Results.load(path=...)", path, "Results.save")
         with open(path, 'rb') as f:
+            # A file that save() writes starts with the byte pickle.PROTO. pickle can raise any error on another file,
+            # such as ModuleNotFoundError on a table of text.
+            saved = f.peek(1)[:1] == pickle.PROTO
             try:
                 obj = pickle.load(f)
-            except UNREADABLE as error:
+            except Exception as error:
+                if saved and not isinstance(error, UNREADABLE):
+                    raise
                 raise ValueError(f"'{path}' is not a result saved by `Results.save`. pickle cannot read it.") from error
         if not isinstance(obj, cls):
-            raise TypeError(f"Expected a Results object in '{path}', got {type(obj).__name__}.")
+            raise TypeError(f"'{path}' is not a result saved by `Results.save`. It contains an object of the type "
+                            f"{type(obj).__name__!r}.")
         return obj
 
     def to_dict(self) -> dict:
@@ -913,12 +994,13 @@ class Results:
     def to_json(self, path: Optional[str] = None) -> str:
         """Write :meth:`to_dict` as JSON and return the absolute path written.
 
-        Arrays are written in full as nested lists. For an exact round trip use
+        Arrays are written in full as nested lists. `path` is read as in
+        :meth:`save`, with the extension ``.json``. For an exact round trip use
         :meth:`save` and :meth:`load`.
         """
         payload = self.to_dict()
-        filepath = self._free_path(path, self._stem(), '.json')
+        filepath = self._free_path('to_json', path, '.json')
         with open(filepath, 'w') as f:
             json.dump(payload, f, indent=2)
         logger.info(f"Results exported to {filepath}")
-        return os.path.abspath(filepath)
+        return filepath

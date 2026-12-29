@@ -6,8 +6,8 @@ import pytest
 import neural_mi as nmi
 from neural_mi.exceptions import InsufficientDataError
 from neural_mi.training.split import (create_blocked_split, create_random_split, held_out_rows,
-                                      rows_to_fill_a_batch)
-from tests.helpers import FAST, noisy_copy, quietly, with_warnings
+                                      rows_to_fill_a_batch, select_eval_indices)
+from tests.helpers import FAST, KSG, noisy_copy, quietly, with_warnings
 
 
 def blocks(indices):
@@ -34,6 +34,18 @@ def test_the_random_split_divides_all_rows():
     assert len(held_out) == 200 and sorted([*train, *held_out]) == list(range(1000))
 
 
+@pytest.mark.parametrize('rows', [
+    np.arange(0, 20000, 2), np.r_[np.arange(0, 10000, 2), np.arange(10000, 20000)],
+    create_blocked_split(20000, 0.9, 5, np.random.default_rng(0), 0.5)[0]],
+    ids=['every second row', 'single rows and one long stretch', 'the training rows of a blocked split'])
+def test_the_evaluated_rows_cover_the_whole_recording(rows):
+    """Up to the end of each stretch of rows, an evaluation of 1000 rows reads the share of the rows up to there."""
+    chosen = np.sort(select_eval_indices(rows, 1000, True, np.random.RandomState(0)))
+    ends = np.array([stretch[-1] for stretch in blocks(rows)])
+    read, share = (np.searchsorted(part, ends, side='right') / len(part) for part in (chosen, rows))
+    assert len(set(chosen)) == 1000 and set(chosen) <= set(rows) and np.abs(read - share).max() <= 1 / 1000
+
+
 def test_the_number_of_rows_whose_held_out_part_fills_a_batch():
     n = rows_to_fill_a_batch(64, 0.9)
     assert held_out_rows(n, 0.9) == 64 > held_out_rows(n - 1, 0.9)
@@ -51,9 +63,10 @@ class TestInACall:
 
     def test_rows_that_are_in_both_parts_give_a_warning(self):
         x, y = noisy_copy(n=300)
-        split = nmi.Split(train_indices=np.arange(200), test_indices=np.arange(150, 300))
-        _, texts = with_warnings(nmi.mi, x, y, split=split, **FAST)
-        assert any('share 50 rows' in text for text in texts)
+        for form, grid in ((np.asarray, None), (list, {'embedding_dim': [2, 4]})):
+            split = nmi.Split(train_indices=form(range(200)), test_indices=form(range(150, 300)))
+            _, texts = with_warnings(nmi.mi, x, y, split=split, sweep_grid=grid, **FAST)
+            assert any('share 50 rows' in text for text in texts)
 
     def test_a_random_split_of_windows_that_overlap_gives_a_warning(self):
         x, y = noisy_copy(n=600)
@@ -68,6 +81,10 @@ class TestInACall:
         assert any('split_gap_fraction' in text for text in texts)
         _, texts = with_warnings(nmi.mi, x, y, split=nmi.Split(split_gap_fraction=1.0), **call)
         assert not any('split_gap_fraction' in text for text in texts)
+
+    def test_an_estimator_without_a_network_holds_out_no_rows(self):
+        row = nmi.mi(*noisy_copy(n=300), **KSG).repeats.iloc[0]
+        assert row['test_eval_rows'] == 0 and row['train_eval_rows'] == 300
 
     def test_a_split_without_a_row_to_train_on_stops(self):
         with pytest.raises((InsufficientDataError, ValueError), match='train_fraction'):

@@ -40,9 +40,9 @@ from neural_mi.defaults import setting
 from neural_mi.exceptions import InsufficientDataError
 from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.grid import hashable
-from neural_mi.data.processors.spikes import spike_population_extent
+from neural_mi.data.processors.spikes import spike_population_extent, trains_until
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
-from neural_mi.data.grid import sample_clock, samples_in
+from neural_mi.data.grid import same_number, sample_clock, samples_in, whole_at_least
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import network_seed
@@ -58,8 +58,8 @@ def circular_room(length: int, min_shift_fraction: float) -> Tuple[int, int]:
     """The smallest and the largest whole shift that a circular shuffle of ``length`` samples draws: from the share
     ``min_shift_fraction`` of the samples to one minus it, at least 1 and at most ``length - 1``. The range is empty
     when the first is larger than the second."""
-    lo, hi = min_shift_fraction * length, (1.0 - min_shift_fraction) * length
-    return max(1, int(math.ceil(lo))), min(int(length) - 1, int(math.floor(hi)))
+    least = whole_at_least(min_shift_fraction * length)
+    return max(1, least), min(int(length) - 1, int(length) - least)
 
 
 def tested_signals(pairs_of_one_signal: bool, pair: Optional[Tuple[int, int]] = None) -> Tuple[str, str]:
@@ -72,17 +72,23 @@ def tested_signals(pairs_of_one_signal: bool, pair: Optional[Tuple[int, int]] = 
     return signal_name('x') + in_pair, signal_name('y') + in_pair
 
 
-def check_circular_room(plan: RowPlan, min_shift_fraction: float, moved: str, unit: str = 'samples',
-                        count: Optional[int] = None) -> None:
-    """Refuse a circular shuffle whose X leaves no whole shift between its two bounds (:func:`circular_room`). Every
-    trial would then run the observed call again. A spike population moves by a time. A time always lies between
-    the bounds, so a spike population has room. ``plan`` is the plan whose X a trial moves: the plan of the call, or
-    the plan of a pair of a quantity that builds the rows of its pairs by offset. ``moved`` names in the messages the
-    signal that a trial moves (:func:`tested_signals`). ``unit`` names what a trial moves of it: its samples, its
-    windows where they stay at every epoch, or its rows in a quantity over time. ``count`` is the number of the windows
-    that stay. Where the pairs of channels keep different windows, it is the number of the pair with the fewest."""
+def check_room(plan: RowPlan, settings: Dict[str, Any], shuffle_method: str, min_shift_fraction: float, moved: str,
+               unit: str = 'samples', count: Optional[int] = None) -> None:
+    """Refuse a shuffle that cannot move X. Every trial would then run the observed call again. A circular shuffle
+    cannot when X leaves no whole shift between its two bounds (:func:`circular_room`). A spike population moves by a
+    time. A time always lies between the bounds, so a spike population has room. A block shuffle cannot when one block
+    contains the whole of X (:func:`_window_rows`). ``plan`` is the plan whose X a trial moves: the plan of the call, or
+    the plan of a pair of a quantity that builds the rows of its pairs by offset. ``settings`` are the settings of the
+    call. ``moved`` names in the messages the signal that a trial moves (:func:`tested_signals`). ``unit`` names what a
+    trial moves of it: its samples, its windows where they stay at every epoch, or its rows in a quantity over time.
+    ``count`` is the number of the windows that stay. Where the pairs of channels keep different windows, it is the
+    number of the pair with the fewest."""
     stream = plan.streams['x']
-    if count is None and stream.processor == 'spike':
+    spikes = count is None and stream.processor == 'spike'
+    if shuffle_method == 'block':
+        _check_blocks(plan, settings, moved, unit, count, spikes)
+        return
+    if spikes:
         return
     n = len(stream.data) if count is None else count
     lo, hi = circular_room(n, min_shift_fraction)
@@ -99,10 +105,30 @@ def check_circular_room(plan: RowPlan, min_shift_fraction: float, moved: str, un
             f"Permutation(min_shift_fraction=...) leaves room for a shift.")
 
 
+def _check_blocks(plan: RowPlan, settings: Dict[str, Any], moved: str, unit: str, count: Optional[int],
+                  spikes: bool) -> None:
+    """Refuse a block shuffle with one block, which has nothing to reorder (:func:`check_room`)."""
+    stream = plan.streams['x']
+    if spikes:
+        t_start, t_end = spike_population_extent(stream.data, stream.params.get('duration'))
+        window = stream.params['window_size']
+        one = t_start is not None and _blocks_of_time(t_start, t_end, window) == 1
+        blocks = f"A block is one window of {window:g} long" if one else ''
+    else:
+        n, rows = len(stream.data) if count is None else count, _window_rows(plan, settings)
+        one = n <= rows
+        blocks = f"A block is as long as one row, here {rows} {unit}, and {moved} has {n}" if one else ''
+    if one:
+        raise InsufficientDataError(
+            f"Permutation(shuffle_method='block') cannot move {moved}. {blocks}, so there is one block and nothing to "
+            f"reorder. Permutation(shuffle_method='circular') shifts the signal by a random offset. More data or a "
+            f"shorter window gives more blocks.")
+
+
 def _circular_offset(length: float, integer: bool, min_shift_fraction: float) -> float:
     """A random offset in ``[m, length - m]``, with ``m`` the share ``min_shift_fraction`` of `length`
     (``Permutation(min_shift_fraction=...)``): offsets closer to zero, in either direction, are excluded. A whole offset
-    comes from :func:`circular_room`. The call checks the room before any work (:func:`check_circular_room`)."""
+    comes from :func:`circular_room`. The call checks the room before any work (:func:`check_room`)."""
     if integer:
         lo, hi = circular_room(int(length), min_shift_fraction)
         return int(np.random.randint(lo, hi + 1))
@@ -129,16 +155,20 @@ def _circular_shift_spike_population(spikes: list, t_start: float, t_end: float,
     return shifted
 
 
+def _blocks_of_time(t_start: float, t_end: float, block_size: float) -> int:
+    """How many blocks a block shuffle cuts a spike population into: blocks of one length, close to ``block_size``."""
+    return max(1, int(round((t_end - t_start) / block_size)))
+
+
 def _block_shuffle_spike_population(spikes: list, t_start: float, t_end: float,
                                     block_size: float) -> list:
-    """Cut the recording into contiguous blocks of `block_size` and reorder them.
+    """Cut the recording into contiguous blocks of `block_size` and reorder them (:func:`_blocks_of_time`).
 
     Every spike keeps its position within its block. The blocks are
     reassembled into a spike list of the same duration, so the result goes
     through the same raw pipeline as the unshuffled data.
     """
-    duration = t_end - t_start
-    n_blocks = max(1, int(round(duration / block_size)))
+    n_blocks = _blocks_of_time(t_start, t_end, block_size)
     edges = np.linspace(t_start, t_end, n_blocks + 1)
     order = np.random.permutation(n_blocks)
     shifted = []
@@ -225,9 +255,9 @@ def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_s
         if t_start is None:
             # A population without a spike has nothing to move.
             return data
+        data = trains_until(data, t_end)
         if shuffle_method == 'block':
-            block = settings.get('window_size') or (t_end - t_start) / 10.0
-            return _block_shuffle_spike_population(data, t_start, t_end, block)
+            return _block_shuffle_spike_population(data, t_start, t_end, settings['window_size'])
         return _circular_shift_spike_population(data, t_start, t_end, min_shift_fraction)
     n = len(data)
     if shuffle_method == 'block':
@@ -256,7 +286,8 @@ def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
     one, and of a single network's training-side value otherwise."""
     keys = ['config_id', *produced['axis_keys']]
     runs = pd.DataFrame(produced['rows'])
-    frame = aggregate(runs, [k for k in keys if k in runs.columns], mean_cols=['train_mi_raw'])
+    frame = aggregate(runs, [k for k in keys if k in runs.columns], mean_cols=['train_mi_raw'],
+                      signed=produced['signed'])
     return {tuple(hashable(row.get(k)) for k in keys):
             (row['estimate_mean'], row.get('estimate_raw_mean', row.get('train_mi_raw_mean', row['estimate_mean'])))
             for row in frame.to_dict(orient='records')}
@@ -375,18 +406,22 @@ def attach_nulls(result, trials, axis_keys) -> None:
         without |= {i for i, t in enumerate(trials) if t is not None and key in t and math.isnan(t[key][0])}
         observed = row['estimate_mean']
         if valid and observed is not None and not math.isnan(observed):
-            p_values.append((1 + sum(v >= observed for v in valid)) / (1 + len(valid)))
+            # A trial whose rows give the observed value in another order can miss it by the rounding of a sum.
+            p_values.append((1 + sum(v >= observed or same_number(v, observed) for v in valid)) / (1 + len(valid)))
         else:
             p_values.append(math.nan)
     frame['p_value'] = p_values
     if without:
         # A trial's networks train with their warnings off (_trial), so a network of a trial that failed to train,
-        # or a term of a difference that failed, says nothing there. Its value is NaN, and the p_value of its row
-        # leaves it out.
+        # a term of a difference that failed, or a ladder without a resolved rung says nothing there. Its value is
+        # NaN, and the p_value of its row leaves it out.
+        correction = (" With rigorous, a trial also gives no value when none of its chunks resolves a dependence, "
+                      "which is usual where the moved signals have none. The permutation test of the call without "
+                      "rigorous gives such a trial a value." if result.settings.get('rigorous') else "")
         warnings.warn(
             f"Permutation test: {len(without)} of the {sum(t is not None for t in trials)} trials gave no value "
-            f"for at least one row of the result, so the p_value of such a row uses the other trials. A trial "
-            f"gives no value when a network of it failed to train or a term of a difference failed. The null "
-            f"distribution in details keeps such a trial as NaN.",
+            f"for at least one row of the result. The p_value of such a row uses the trials with a value and is NaN "
+            f"where no trial has one. A trial gives no value when a network of it failed to train or a term of a "
+            f"difference failed.{correction} The null distribution in details keeps such a trial as NaN.",
             UserWarning, stacklevel=user_stacklevel(),
         )

@@ -138,6 +138,25 @@ class TestTheFormOfTheData:
         assert (quietly(nmi.mi, unit * X, Y, **settings).estimate
                 == pytest.approx(quietly(nmi.mi, X, Y, **settings).estimate, abs=0.01))
 
+    def test_the_unit_of_a_signal_that_shares_an_encoder(self):
+        """The encoder of two signals scales each one by itself. The units differ by a power of 2, so the scaled values
+        agree in every digit."""
+        def value(y, **unit_of_w):
+            data = {'x': nmi.Continuous(X, sample_rate=8.0), 'y': nmi.Continuous(y, sample_rate=8.0),
+                    'w': nmi.Spikes(spike_trains(duration=75.0), bin_size=0.125, **unit_of_w)}
+            return estimate(nmi.custom_quantity, data, {'A': [('y', 0), ('w', 0)], 'B': [('x', 0)]})
+        assert value(Y) == value(1024 * Y) == value(Y, convert_counts_to_rates=True) > 0
+
+
+def test_a_call_leaves_the_random_numbers_of_the_session_as_they_were():
+    def next_numbers(call=None):
+        np.random.seed(1)
+        torch.manual_seed(1)
+        if call:
+            quietly(call, X, Y, **FAST)
+        return [*np.random.rand(2), *torch.rand(2).tolist()]
+    assert next_numbers(nmi.mi) == next_numbers()
+
 
 def test_one_worker_and_two_workers_give_the_same_numbers():
     """The numbers agree up to the rounding of the processor."""

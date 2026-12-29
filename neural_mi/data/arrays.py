@@ -7,6 +7,7 @@ float32. Data in double precision stay so where the caller of a helper keeps the
 """
 import warnings
 from itertools import chain
+from numbers import Number
 from typing import List, Optional, Tuple
 
 import numpy as np
@@ -143,15 +144,17 @@ def _runs(read) -> bool:
     return True
 
 
-def refuse_values_that_are_no_numbers(named: str, data, spike_times: bool = False) -> None:
-    """Stop when ``data`` holds complex numbers, dates, durations, or objects or text that do not read as numbers.
-    ``named`` is the argument as the message writes it, as in '`x`'. A complex number is refused, because one value of
-    a signal is one real number. A date is refused, because the number that numpy makes of it depends on the unit in
-    which numpy keeps it. An array of spike times is refused also when it holds text that spells numbers, because numpy
-    does not compare such text with a time. The labels of a categorical signal can be any of these
+def refuse_values_that_are_no_numbers(named: str, data, spike_times: bool = False, text: bool = False) -> None:
+    """Stop when ``data`` holds complex numbers, dates, durations, text or objects that are no numbers. ``named`` is
+    the argument as the message writes it, as in '`x`'. A complex number is refused, because one value of a signal is
+    one real number. A date is refused, because the number that numpy makes of it depends on the unit in which numpy
+    keeps it. Text is no number, also where it spells one, as in ``'10'``. ``None`` among objects reads as NaN. Two
+    kinds of data can hold text that spells numbers: time stamps, for which ``text`` is True, and a list of the spike
+    times of one neuron. The labels of a categorical signal can be any of these
     (:func:`refuse_labels_without_an_order`)."""
     data = plain_numbers(data)
     for part in data if spike_times else [data]:
+        spelled = text or (spike_times and not (isinstance(part, np.ndarray) and part.size))
         for values in _arrays_in(part):
             if _holds_complex(values):
                 advice = ("A spike time is one real number." if spike_times else
@@ -161,10 +164,11 @@ def refuse_values_that_are_no_numbers(named: str, data, spike_times: bool = Fals
                                 f"{advice}")
             if torch.is_tensor(values):
                 continue
-            text = spike_times and isinstance(part, np.ndarray) and part.size and _holds(values, 'SUV', (str, bytes))
+            plain = values.dtype.kind in 'biuf'
+            numbers_only = plain or spelled or (values.dtype == object and all(
+                issubclass(kind, (Number, np.bool_, type(None))) for kind in set(map(type, values.flat))))
             date = _holds(values, 'mM', (np.datetime64, np.timedelta64))
-            reads = values.dtype.kind not in 'OSU' or _runs(lambda: values.astype(float))
-            if text or date or not reads:
+            if date or not numbers_only or not (plain or _runs(lambda: values.astype(float))):
                 raise TypeError(f"{named} must contain numeric data and holds type {values.dtype}.")
 
 
@@ -387,6 +391,16 @@ def float_tensor(data, in_single_precision: bool = True) -> torch.Tensor:
     if torch.is_tensor(data):
         return data.double()
     return torch.from_numpy(np.asarray(data).astype(np.float64))
+
+
+def form_of(value) -> str:
+    """What a network or a function of the caller took or returned, as a message names it: the shape of a tensor, or
+    the type."""
+    if isinstance(value, torch.Tensor):
+        return f"a tensor of shape {tuple(value.shape)}"
+    if isinstance(value, (tuple, list)):
+        return f"a {type(value).__name__} ({', '.join(form_of(item) for item in value)})"
+    return f"an object of the type {type(value).__name__!r}"
 
 
 def with_window_axis(t: torch.Tensor) -> torch.Tensor:

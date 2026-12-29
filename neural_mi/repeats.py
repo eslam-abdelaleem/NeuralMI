@@ -19,7 +19,8 @@ from contextlib import contextmanager as _contextmanager
 from neural_mi.messages import in_worker, logger
 
 
-_NUMBER = _re.compile(r'[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?')
+# A name in backticks, or a number. A digit of a name, such as the one of the signal `V1`, is no number.
+_NAME_OR_NUMBER = _re.compile(r'`[^`]*`|(?<![\w.])[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?')
 
 
 _repeats = None          # the counts of the call in progress, or None
@@ -29,14 +30,15 @@ _session = None          # counts shared by the calls of a cell or a block, or N
 
 
 def _kind(source: str, text: str, each_shown: bool = False) -> tuple:
-    """A message's kind: its first sentence with the numbers taken out, as its count line quotes it. Two
+    """A message's kind: its first sentence with the numbers taken out. Two
     messages that differ only further on, such as a curve warning with and without the note on its
-    held-out rows, are one kind, so no two count lines quote the same words. A warning of a category that
+    held-out rows, are one kind. A warning of a category that
     shows each of its warnings (``each_shown``, as :class:`neural_mi.exceptions.TrainingFailedWarning` does)
     is its own kind: it names one network, and two networks can differ only in the numbers of their labels."""
     if each_shown:
         return source, text
-    return source, _snippet(_NUMBER.sub('#', text))
+    return source, _NAME_OR_NUMBER.sub(lambda found: found[0] if found[0].startswith('`') else '#',
+                                       _first_sentence(text))
 
 
 class _Repeats:
@@ -82,8 +84,12 @@ def _pass_on(previous, message, category, filename, lineno, file=None, line=None
         previous(message, category, filename, lineno, file, line)
 
 
+def _first_sentence(text: str) -> str:
+    return text.split('. ')[0].strip()
+
+
 def _snippet(text: str, width: int = 90) -> str:
-    head = text.split('. ')[0].strip()
+    head = _first_sentence(text)
     return head if len(head) <= width else head[:width].rstrip() + '...'
 
 
@@ -93,9 +99,12 @@ def _summarise(repeats: _Repeats, scope: str) -> None:
     same level. A warning's count names the line its first occurrence named. At the end of a
     notebook cell no line of the caller's is running any more, and the count would otherwise name
     IPython's own file."""
-    for count, text, channel, where in repeats.seen.values():
+    quotes = [_snippet(text) for _, text, _, _ in repeats.seen.values()]
+    for quote, (count, text, channel, where) in zip(quotes, repeats.seen.values()):
         if count > 1:
-            line = f"'{_snippet(text)}' was raised {count} times in this {scope} and shown once."
+            # Two kinds can begin with the same words. The line then quotes the whole sentence.
+            quote = quote if quotes.count(quote) == 1 else _first_sentence(text)
+            line = f"'{quote}' was raised {count} times in this {scope} and shown once."
             if isinstance(channel, type):
                 _warnings.warn_explicit(line, channel, *where)
             else:

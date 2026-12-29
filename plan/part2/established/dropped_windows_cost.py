@@ -103,7 +103,7 @@ def windows_of_a_recording(slots, step, windows, var_noise, rng):
     t = np.arange(n, dtype=float)
     x, y = smooth_pair(n, var_noise, rng)
     bundle, _ = windows_of({'x': (x, t), 'y': (y, t)}, slots, step)
-    return bundle.stream('x').data, bundle.stream('y').data
+    return bundle.signal('x').data, bundle.signal('y').data
 
 
 def a_share(wx, wy, share, rng):

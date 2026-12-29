@@ -9,16 +9,16 @@ from typing import Any, Dict, Mapping, Optional
 
 import torch
 
-# The kinds of value that a setting of the form of track_train_mi takes: True or False, None, a count of rows, a
-# share of the rows or 'full' (training.split.subset_rows).
-_TRACKED = ({'type': bool}, {'type': type(None)}, {'type': int, 'min': 0}, {'type': float, 'min': 0.0, 'max': 1.0},
-            {'words': ('full',)})
+# The kinds of value that a setting of the form of track_train_mi takes: True or False, a count of rows, a share of the
+# rows or 'full' (training.split.subset_rows).
+_TRACKED = ({'type': bool}, {'type': int, 'min': 0}, {'type': float, 'min': 0.0, 'max': 1.0}, {'words': ('full',)})
 
 # Every setting of a call. Each entry is a dictionary with the type of the setting and its default. A number has
 # its bounds. 'min' and 'max' take their bound, and 'above' and 'below' do not. A setting of numbers that also takes
 # words lists them ('words'). A list gives the entry of each item ('items'). A limit that the code only compares with
 # a measured value also takes infinity ('infinite'). places.check_value reads an entry and takes a NumPy number as the
-# number of Python.
+# number of Python. A group reads None as a setting that is not set, so an entry takes None only where its default is
+# None.
 BASE_PARAMS_SCHEMA = {
     # Trainer parameters
     'max_epochs': {'type': int, 'min': 1, 'default': 300},
@@ -53,12 +53,12 @@ BASE_PARAMS_SCHEMA = {
     'return_embeddings': {'type': bool, 'default': False},
     # Normalization applied to the embeddings before the cross-covariance SVD
     # behind both the participation ratios and the rotated embeddings.
-    'embedding_whitening_method': {'type': (str, type(None)), 'default': 'std'},
+    'embedding_whitening_method': {'type': str, 'default': 'std'},
     'use_spectral_norm': {'type': bool, 'default': True},
     # An encoder's input with its units and offset removed by the training rows'
     # statistics, saved with the network: True scales each stream as its kind asks
     # (data.processors.stream_scaling), and False leaves every input as it is.
-    'use_input_scaling': {'type': (bool, type(None)), 'default': True},
+    'use_input_scaling': {'type': bool, 'default': True},
     # Every score of a critic the library builds starts at exactly zero
     # (BaseCritic.start_at_zero), so the start does not depend on the data's
     # dimension or on the spread of the first scores.
@@ -117,7 +117,7 @@ BASE_PARAMS_SCHEMA = {
     #   float (0, 1), that fraction of the training set.
     #   1.0 / 'full', the entire training set, uncapped.
     # An unrecognised value raises instead of silently disabling tracking.
-    'track_train_mi': {'type': (bool, float, int, str, type(None)), 'kinds': _TRACKED, 'default': False},
+    'track_train_mi': {'type': (bool, float, int, str), 'kinds': _TRACKED, 'default': False},
 
     # Per-epoch embedding tracking.
     # Controls whether embeddings are extracted and stored at every epoch.
@@ -129,7 +129,7 @@ BASE_PARAMS_SCHEMA = {
     #   'full', track all samples (emits a UserWarning about memory cost).
     # The tracked subset is always the *first* N samples so that user-supplied
     # labels (passed to result.animate()) align with the original data ordering.
-    'track_embeddings': {'type': (bool, float, int, str, type(None)), 'kinds': _TRACKED, 'default': False},
+    'track_embeddings': {'type': (bool, float, int, str), 'kinds': _TRACKED, 'default': False},
     'return_rotated_embeddings': {'type': bool, 'default': False},
     # False (default): one global rotation derived from the best epoch, applied to all
     # tracked epochs uniformly (consistent coordinate system across epochs).
@@ -166,12 +166,12 @@ BASE_PARAMS_SCHEMA = {
     # 'auto' is layer normalisation for the hybrid critic of dimensionality()
     # and none otherwise. Layer norm stops the fits of that analysis from stalling. It
     # also divides out each sample's overall scale and the information it carries.
-    'norm_layer': {'type': (str, type(None)), 'default': 'auto'},
+    'norm_layer': {'type': str, 'default': 'auto'},
     # Whether embedding layers carry bias terms. Without them the network is
     # positively homogeneous, so an all-zero input embeds to exactly zero.
     # A mean-centring `norm_layer` is served by an affine-free RMSNorm when
     # this is off, since centring would otherwise undo the property.
-    'use_bias': {'type': (bool, type(None)), 'default': True},
+    'use_bias': {'type': bool, 'default': True},
     # The weights of a network of torchvision, and an encoder that stays fixed while a head on top of it trains.
     # The switches of Y apply to a Y side with an encoder of its own. Unset, such a side has neither, and a
     # Y side without an encoder of its own follows X.
@@ -286,7 +286,9 @@ BASE_PARAMS_SCHEMA = {
     # 'cpu', store dataset tensors on CPU (default; safe for long sweeps).
     # 'auto', store on the compute device (faster repeated evaluation, e.g. coding_precision()).
     # Any explicit device string is also accepted.
-    'dataset_device': {'type': (str, type(None)), 'default': 'cpu'},
+    'dataset_device': {'type': str, 'default': 'cpu'},
+    # A call that trains more networks than this one after the other warns when their data lie on an accelerator.
+    'warn_sequential_networks_above': {'type': int, 'min': 0, 'default': 20},
 }
 
 # The arguments of every call that no group, step or record holds, with their entries and their defaults. The
@@ -328,8 +330,8 @@ AUGMENTATION_SETTINGS = {
     'random_rotation_90': {},
     'random_crop': {'padding': {'type': int, 'min': 0, 'default': 4}},
     'random_erase': {'prob': {**_PROBABILITY, 'default': 0.5},
-                     'scale': {'type': (tuple, list), 'items': {'type': float, 'min': 0.0, 'max': 1.0}, 'min_items': 2,
-                               'default': (0.02, 0.33)}},
+                     'scale': {'type': list, 'items': {'type': float, 'min': 0.0, 'max': 1.0}, 'min_items': 2,
+                               'default': [0.02, 0.33]}},
     'time_mask': {'max_width': {'type': (int, type(None)), 'min': 0, 'default': None}},
     'freq_mask': {'max_height': {'type': (int, type(None)), 'min': 0, 'default': None}},
     'gaussian_blur': {'kernel_size': {'type': int, 'min': 1, 'default': 3},
@@ -355,7 +357,8 @@ PROCESSOR_SETTINGS = {
                    'warn_period_deviation_above': {'type': float, 'min': 0.0, 'infinite': True, 'default': 0.05},
                    'gap_factor': {'type': float, 'min': 1.0, 'infinite': True, 'default': 1.5},
                    'warn_bridged_fraction_above': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.3},
-                   'interpolation_method': {'type': (str, Callable, type(None)), 'default': None}},
+                   'interpolation_method': {'type': (str, Callable, type(None)), 'default': None},
+                   'warn_clock_deviation_above': {'type': float, 'min': 0.0, 'infinite': True, 'default': 0.1}},
     'spike': {**_WINDOW, 'max_spikes_per_window': {'type': int, 'min': 1, 'default': None},
               'duration': {'type': float, 'default': None},
               'padding_value': {'type': float, 'default': 0.0}, 'bin_size': _POSITIVE,
@@ -389,7 +392,7 @@ CHUNK_METHODS = ('blocked', 'random')
 RIGOROUS_SETTINGS = {
     # At gamma the rows are cut into gamma chunks, and each chunk is estimated on its own. A line of the fit needs two
     # values of gamma (reference/MESSAGES.md).
-    'n_chunks': {'type': (type(None), range, list), 'items': {'type': int, 'min': 1}, 'min_different': 2,
+    'n_chunks': {'type': (list, type(None)), 'items': {'type': int, 'min': 1}, 'min_different': 2,
                  'default': range(1, 11)},
     # None: contiguous chunks for rows recorded in time order (neural_mi/data/rows.py), permuted otherwise.
     # 'blocked' or 'random' overrides that choice.

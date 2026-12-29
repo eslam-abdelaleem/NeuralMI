@@ -120,8 +120,8 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
             data has the shape ``(n_samples, n_channels)``. Its ``time`` has the time stamp of each sample.
             Without one, the stamps come from ``sample_rate`` or are the sample numbers. The windower reads
-            ``sample_rate``, ``gap_factor``, ``warn_bridged_fraction_above`` and ``interpolation_method``
-            (``reference/PARAMETERS.md``).
+            ``sample_rate``, ``gap_factor``, ``warn_bridged_fraction_above``, ``interpolation_method`` and
+            ``warn_clock_deviation_above`` (``reference/PARAMETERS.md``).
         """
         super().__init__()
         settings = stream.params
@@ -147,13 +147,14 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
             self.common_hole, self.longest_pause = float(lengths[np.argmax(counts)]), float(pauses.max())
         if self.interpolation_method == 'sinc' and len(self.timestamps) > 1:
             off = float(np.max(np.abs(self.timestamps - self.clock))) / self.period
-            if off > 0.1:
+            if off > settings['warn_clock_deviation_above']:
                 warnings.warn(
                     f"nmi.Continuous(interpolation_method='sinc') reads {self.signal} at time stamps that lie up to "
-                    f"{off:.2g} periods off a "
-                    f"regular clock. The kernel weighs the samples as samples of a regular clock. Up to a tenth of a "
-                    f"period off that clock it reads as on a regular clock. With stamps 0.25 periods off, the error "
-                    f"of a value is up to 1.5 times that of a recorded sample. "
+                    f"{off:.2g} periods off a regular clock, more than "
+                    f"nmi.Continuous(warn_clock_deviation_above={settings['warn_clock_deviation_above']:g}). The "
+                    f"kernel weighs the samples as samples of a regular clock. Up to a tenth of a period off that "
+                    f"clock it reads as on a regular clock. With stamps 0.25 periods off, the error of a value is up "
+                    f"to 1.5 times that of a recorded sample. "
                     f"nmi.Continuous(interpolation_method='linear') tolerates a clock with jitter.",
                     UserWarning, stacklevel=user_stacklevel())
         self._valid = self._first_sample = None
@@ -165,9 +166,19 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         """A window holds n samples, so its first sample is one of those from which the stream still holds a full
         window. The bounds are the same with an interpolation, so a call that asks for one builds the windows of the
         default reading. A window with a slot before the first sample or after the last one then reaches outside the
-        recording."""
-        n = samples_in(window_size, self.period)
-        return (-np.inf, -np.inf) if n > len(self.timestamps) else self._starts_up_to(len(self.timestamps) - n)
+        recording.
+
+        When the last n samples lie on both sides of a hole, no full window starts at the first of them. The last
+        window then starts n - 1 periods before the last sample, as a window of labels does. The windows of this last
+        hole are built and dropped, as those of every other hole are. An interpolation reads its slots in time, so
+        every pause longer than 1.5 periods counts as such a hole for it."""
+        n, size = samples_in(window_size, self.period), len(self.timestamps)
+        first = max(0, size - n)
+        gap_factor = self.gap_factor if self._kind is None else ONE_MISSING
+        if not longer_pauses(self.timestamps[first:], gap_factor, self.period).any():
+            return (-np.inf, -np.inf) if n > size else self._starts_up_to(first)
+        earliest, last = self._starts_up_to(size - 1)
+        return earliest, last - (n - 1) * self.period
 
     def _float_type(self) -> type:
         """The type of the values of the windows: floats of 32 bits, or the type that keeps every value of the
@@ -197,8 +208,13 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
         first_at = np.clip(first, 0, size - 1)
         last_at = np.clip(last, 0, size - 1)
         valid = inside & (self._stretch[last_at] == self._stretch[first_at])
-        self.outside = ~valid & ((last > size - 1)
-                                 | ~found & ((starts < self.timestamps[0]) | (starts > self.timestamps[-1])))
+        # A window reaches outside the recording when its time does, or when it starts in the last stretch and the
+        # samples of this stretch end too early for it. A window before the last hole lacks the samples of the hole.
+        tolerance = time_tolerance(self.period, self.timestamps[[0, -1]])
+        in_time = ((starts >= self.timestamps[0] - tolerance[0])
+                   & (starts + (n - 1) * self.period <= self.timestamps[-1] + tolerance[1]))
+        in_last = found & (self._stretch[first_at] == self._stretch[-1])
+        self.outside = ~valid & (~in_time | in_last & (last > size - 1))
         self._first_sample = np.clip(first, 0, max(size - n, 0))
         rows = np.clip(self._first_sample[:, None] + np.arange(n)[None, :], 0, size - 1)
         data = np.ascontiguousarray(self.data_orig[rows].transpose(0, 2, 1)).astype(self._float_type())

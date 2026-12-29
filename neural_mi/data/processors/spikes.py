@@ -13,8 +13,10 @@ from neural_mi.messages import logger, user_stacklevel
 
 def max_events_in_window(event_times: np.ndarray, window_size: float) -> int:
     """
-    Find the maximum number of events that can fit in a window of given size.
-    
+    Find the maximum number of events that can fit in a window of given size. Two events that lie one window apart up to
+    the rounding of their times count as one window apart (:func:`neural_mi.data.grid.time_tolerance`), so the number
+    does not depend on where the recording lies in time.
+
     Parameters
     ----------
     event_times : np.array
@@ -28,12 +30,13 @@ def max_events_in_window(event_times: np.ndarray, window_size: float) -> int:
         Maximum number of events that fit in any window of the given size. Returns 1 if
         no spikes are found to ensure a valid tensor shape.
     """
-    times = np.array(event_times)    
+    times = np.array(event_times)
+    longest = window_size + time_tolerance(window_size, times)
     max_count = 0
     left = 0
     for right in range(len(times)):
-        # Slide left pointer forward until window contains times[right] - window_size
-        while times[right] - times[left] > window_size:
+        # Move the left end forward until the window contains both events.
+        while times[right] - times[left] > longest[right]:
             left += 1
         # Update max_count if current window is larger
         max_count = max(max_count, right - left + 1)
@@ -52,6 +55,14 @@ def spike_population_extent(spikes, duration: Optional[float] = None) -> Tuple[O
     t_start = min((float(st.min()) for st in valid), default=None)
     t_end = float(duration) if duration is not None else max((float(st.max()) for st in valid), default=None)
     return t_start, t_end
+
+
+def trains_until(spikes, end: Optional[float]) -> list:
+    """The spikes of each neuron up to the time ``end``, the ``duration`` of the record, or all of them without one. The
+    windows of a call read no spike after ``duration`` (reference/PARAMETERS.md). What a call derives from the spikes
+    beside the windows, such as the slots of a window and a shuffled population, reads these spikes too."""
+    trains = [np.asarray(train, dtype=float) for train in spikes]
+    return trains if end is None else [train[train <= end] for train in trains]
 
 
 def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float, cap=None,
@@ -82,17 +93,18 @@ def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float
     return window, place, np.maximum(since_start, 0.0)
 
 
-def sorted_trains(spike_times, signal: str = 'the signal') -> list:
-    """One array of spike times for each neuron, in the order of time. A train that is not sorted is sorted, and the
-    log says so. ``signal`` is the signal in that line, as in "the signal `x`". Every reader of spike times searches the
+def is_sorted(train: np.ndarray) -> bool:
+    """Whether the spike times of one neuron are in the order of time."""
+    return len(train) < 2 or bool(np.all(train[:-1] <= train[1:]))
+
+
+def sorted_trains(spike_times) -> list:
+    """One array of spike times for each neuron, in the order of time. The log of the call names the neurons whose
+    times are not in this order (:func:`neural_mi.data.plan.resolve_streams`). Every reader of spike times searches the
     trains in this order: the two datasets of spike times (:class:`SpikeTrains`) and the cut of a plan
     (:func:`neural_mi.data.plan._cut_in_time`)."""
     trains = [np.array(train) for train in spike_times]
-    for i, train in enumerate(trains):
-        if len(train) > 1 and not np.all(train[:-1] <= train[1:]):
-            logger.debug(f"The spike times of neuron {i} of {signal} are not sorted. The library sorts them.")
-            trains[i] = np.sort(train)
-    return trains
+    return [train if is_sorted(train) else np.sort(train) for train in trains]
 
 
 class SpikeTrains:
@@ -104,7 +116,7 @@ class SpikeTrains:
         """One sorted array of spike times for each neuron of ``stream`` (:func:`sorted_trains`). ``signal`` is the
         signal of the stream in a message."""
         self.signal = stream.signal
-        self.data_orig = sorted_trains(stream.data, self.signal)
+        self.data_orig = sorted_trains(stream.data)
 
     def get_temporal_extent(self):
         """``(t_start, t_end)`` of the spikes (:func:`spike_population_extent`). With ``duration`` the extent ends
@@ -168,8 +180,8 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
             self.max_samples_per_window = self._given_width['slots']
             return
         per_neuron_max = np.array([
-            max_events_in_window(x, self.window_manager.window_size)
-            for x in self.data_orig
+            max_events_in_window(train, self.window_manager.window_size)
+            for train in trains_until(self.data_orig, self.duration)
         ])
         median_max = np.median(per_neuron_max)
 
@@ -182,8 +194,8 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
                     f"nmi.Spikes(drop_bursty_neurons=True) leaves out {len(bursty)} "
                     f"{'neuron' if len(bursty) == 1 else 'neurons'} of {self.signal} (indices {bursty.tolist()}). "
                     f"The fullest window of each holds more than nmi.Spikes(burst_factor={self.burst_factor:g}) times "
-                    f"the median of {median_max:.1f} spikes over the neurons. {len(self.data_orig) - len(bursty)} "
-                    f"neurons remain."
+                    f"the median of {median_max:.1f} spikes over the neurons. The signal keeps "
+                    f"{len(self.data_orig) - len(bursty)} of its {len(self.data_orig)} neurons."
                 )
                 # Filter data_orig in-place for this instance
                 self.data_orig = [st for i, st in enumerate(self.data_orig)

@@ -26,7 +26,9 @@ there is nothing in this package that fails to provide one.
   representation. Its value is the MI between windows that align with its own.
   An analysis must use the same ``window_size`` and must not move the windows
   (``use_random_window_offset=False``). Otherwise a window spans two independent
-  latent draws and can carry more.
+  latent draws and can carry more. A window can be silent with ``count_range=(0, high)`` or with a 0 in ``counts``.
+  The value counts such a window, so the analysis must also keep it (``drop_empty_windows=False`` in
+  ``nmi.Spikes``).
 - :func:`generate_categorical_pair` and :func:`generate_xor_pair` cover
   discrete and synergistic cases. XOR's individual terms ``I(x1; Y)`` and
   ``I(x2; Y)`` are exactly zero while the pair determines ``Y``.

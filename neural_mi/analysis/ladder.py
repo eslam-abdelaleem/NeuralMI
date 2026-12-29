@@ -15,18 +15,19 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 
-from neural_mi.analysis.grid import CONFIG_KEY, merge_grid_values, split_grid
+from neural_mi.analysis.grid import CONFIG_KEY, merge_grid_values, network_labels, split_grid
 from neural_mi.analysis.quantity import QuantityKind, rung_of
 from neural_mi.data.plan import RowPlan, TermRows
-from neural_mi.data.rows import Roles
-from neural_mi.data.rows import kept_rows, rows_in_time
+from neural_mi.data.rows import Roles, kept_rows, rows_in_time
 from neural_mi.defaults import default_of, setting
 from neural_mi.estimators import has_log_n_ceiling, trains_network
 from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import MODEL_LABELS, with_model_labels
+from neural_mi.places import values_text
 from neural_mi.analysis.task import REFUSAL_KEY, make_task
 from neural_mi.seeds import generator as seed_generator
+from neural_mi.training.epochs import EVAL_ROWS_KEY, more_rows_advice
 from neural_mi.training.split import rows_to_fill_a_batch
 
 
@@ -36,11 +37,12 @@ FIT_KEYS = (
     'has_enough_fit_points', 'curvature_coefficient', 'curvature_se', 'curvature_t',
     'curvature_slope', 'has_large_residual', 'has_high_leverage', 'r_squared',
     'max_residual', 'leverage', 'n_chunks_used', 'chunk_method',
-    'n_tasks', 'saturated_gammas', 'n_zero_chunks', 'n_unresolved_chunks',
+    'n_tasks', 'n_chunks_near_ceiling', 'n_zero_chunks', 'n_unresolved_chunks',
 )
 # The diagnostics of each value of gamma that a fit gives, which details[config_id] keeps for each repeat: the
 # spread of the chunks and the mean ceiling, in the reported units, and the mean saturation.
-PER_GAMMA_KEYS = ('per_gamma_train_mi_spread', 'per_gamma_ceiling_mi', 'per_gamma_saturation')
+PER_GAMMA_KEYS = ('per_n_chunks_train_mi_spread', 'per_n_chunks_train_mi_ceiling',
+                  'per_n_chunks_train_ceiling_fraction')
 # The curvature of a fit without a quadratic in gamma.
 _NO_CURVATURE = {'curvature_coefficient': float('nan'), 'curvature_se': float('nan'), 'curvature_t': float('nan'),
                  'curvature_slope': float('nan')}
@@ -49,6 +51,15 @@ _NO_CURVATURE = {'curvature_coefficient': float('nan'), 'curvature_se': float('n
 # ---------------------------------------------------------------------------
 # Internal bias-correction helpers
 # ---------------------------------------------------------------------------
+
+def _weighted_fit(rungs: pd.DataFrame, degree: int = 1):
+    """The least-squares fit of ``train_mi`` of ``rungs`` as a polynomial of ``degree`` in gamma. The rungs of one
+    value of gamma share the weight 1, so a value with many chunks counts as much as a value with few. The search for
+    the linear region, the extrapolation and the diagnostics of the fit all read this fit."""
+    gamma = rungs['gamma']
+    powers = pd.DataFrame({power: gamma ** power for power in range(1, degree + 1)})
+    return sm.WLS(rungs['train_mi'], sm.add_constant(powers), weights=1 / gamma.map(gamma.value_counts())).fit()
+
 
 def _find_linear_region(group: pd.DataFrame, max_fit_curvature_t: float,
                          min_fit_points: int) -> Tuple[List[int], bool, Dict[str, float]]:
@@ -94,15 +105,8 @@ def _find_linear_region(group: pd.DataFrame, max_fit_curvature_t: float,
         # A quadratic in gamma needs at least three distinct gamma values.
         if len(gammas_to_fit) < 3:
             break
-        subset = group[group['gamma'].isin(gammas_to_fit)].copy()
-        weights = 1 / subset['gamma'].map(subset['gamma'].value_counts())
-        X_quad = sm.add_constant(np.vstack([subset['gamma'], subset['gamma']**2]).T)
-        model_quad = sm.WLS(subset['train_mi'], X_quad, weights=weights).fit()
+        model_quad = _weighted_fit(group[group['gamma'].isin(gammas_to_fit)], degree=2)
         _, a1, a2 = model_quad.params
-        # bse is a pandas Series labelled ['const', 'x1', 'x2'] when endog is a
-        # Series, so bse[2] is a *label* lookup that only worked on pandas < 2.0
-        # via the positional fallback.  Go through numpy to index by position on
-        # every pandas version.
         se_a2 = float(np.asarray(model_quad.bse)[2])
         # Is the quadratic term large relative to its OWN uncertainty?  Not
         # relative to the slope, which vanishes on exactly the clean data this
@@ -122,12 +126,12 @@ def _find_linear_region(group: pd.DataFrame, max_fit_curvature_t: float,
     return gammas_to_fit, converged, fit_stats
 
 
-def _extrapolate_mi(group: pd.DataFrame, gammas_to_fit: List[int],
-                     confidence_level: float) -> tuple:
+def _extrapolate_mi(fit_linear, confidence_level: float) -> tuple:
     """Extrapolates MI to infinite data limit (gamma→0, i.e. 1/N→0).
 
     Theory: MI ≈ I_true + (a/N) * gamma, so MI is linear in gamma.
-    Fits ``train_mi = intercept + slope * gamma`` via WLS and returns
+    ``fit_linear`` is the weighted fit of ``train_mi = intercept + slope * gamma``
+    (:func:`_weighted_fit`). Returns
     ``(intercept, estimate_error, estimate_prediction_error, slope)``.
 
     The extrapolation point is gamma=0 (i.e. the infinite-data limit),
@@ -151,10 +155,6 @@ def _extrapolate_mi(group: pd.DataFrame, gammas_to_fit: List[int],
     The ``estimate_error`` (confidence interval half-width) is returned as the
     primary uncertainty measure; ``estimate_prediction_error`` is provided for completeness.
     """
-    final_subset = group[group['gamma'].isin(gammas_to_fit)].copy()
-    weights = 1 / final_subset['gamma'].map(final_subset['gamma'].value_counts())
-    X_linear = sm.add_constant(final_subset['gamma'])
-    fit_linear = sm.WLS(final_subset['train_mi'], X_linear, weights=weights).fit()
     intercept, slope = fit_linear.params
 
     # Predict at gamma=0 (infinite data → I_true)
@@ -174,7 +174,7 @@ def _extrapolate_mi(group: pd.DataFrame, gammas_to_fit: List[int],
 
 def _fit_target(param_dict: Dict[str, Any]) -> str:
     """What a message calls one fit's configuration and repeat: its values of the grid, or this call."""
-    return str(param_dict) if param_dict else "this call"
+    return values_text(param_dict) if param_dict else "this call"
 
 
 def _fit_label(param_dict: Dict[str, Any], direction: str = '') -> str:
@@ -318,14 +318,14 @@ def _largest_studentized_residual(fit) -> float:
     return float(np.max(np.abs(studentized))) if studentized.size else float('nan')
 
 
-def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
+def _compute_fit_diagnostics(group: pd.DataFrame, fit_linear,
                                warn_residual_above: float, warn_leverage_above: float) -> Dict[str, Any]:
     """Computes fit diagnostics for the WLS linear extrapolation.
 
     Performs two checks:
 
-    Check A, Residual quality: fits the WLS line on the final subset and
-    examines externally studentized residuals
+    Check A, Residual quality: examines the externally studentized residuals of the
+    fit that gives the estimate
     (:func:`_largest_studentized_residual`).  Flags if
     ``max(|r_i|) > warn_residual_above``.  R² is computed and returned for
     transparency but does **not** affect ``has_large_residual``: with large N
@@ -345,9 +345,10 @@ def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
     Parameters
     ----------
     group : pd.DataFrame
-        DataFrame with at least 'gamma' and 'train_mi' columns.
-    n_chunks_used : list of int
-        The gamma values retained after ``_find_linear_region``.
+        The rungs at the gamma values retained after ``_find_linear_region``, with at least 'gamma' and
+        'train_mi' columns.
+    fit_linear
+        The weighted line through these rungs (:func:`_weighted_fit`).
     warn_residual_above : float
         Maximum allowed absolute externally studentized residual.
     warn_leverage_above : float
@@ -367,13 +368,8 @@ def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
         'leverage': float('nan'),
     }
 
-    final_subset = group[group['gamma'].isin(n_chunks_used)].copy()
-    if len(final_subset) < 3:
+    if len(group) < 3:
         return _empty
-
-    weights = 1 / final_subset['gamma'].map(final_subset['gamma'].value_counts())
-    X_linear = sm.add_constant(final_subset['gamma'])
-    fit_linear = sm.WLS(final_subset['train_mi'], X_linear, weights=weights).fit()
 
     # ------------------------------------------------------------------
     # Check A: residual quality
@@ -392,13 +388,11 @@ def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
     has_high_leverage = False
     leverage = float('nan')
 
-    gamma1_mask = final_subset['gamma'] == 1
+    gamma1_mask = group['gamma'] == 1
     if gamma1_mask.any():
-        loo_subset = final_subset[~gamma1_mask].copy()
+        loo_subset = group[~gamma1_mask]
         if loo_subset['gamma'].nunique() >= 2:
-            loo_weights = 1 / loo_subset['gamma'].map(loo_subset['gamma'].value_counts())
-            X_loo = sm.add_constant(loo_subset['gamma'])
-            fit_loo = sm.WLS(loo_subset['train_mi'], X_loo, weights=loo_weights).fit()
+            fit_loo = _weighted_fit(loo_subset)
 
             I_full = fit_linear.params.iloc[0]   # intercept ('const')
             I_loo = fit_loo.params.iloc[0]
@@ -440,37 +434,40 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int]
     # A rung counts as saturated above the ceiling fraction of the call (Evaluation(warn_ceiling_fraction_above=...)).
     fraction = float(warn_ceiling_fraction_above)
     out: Dict[str, Any] = {
-        'per_gamma_train_mi_spread': {},
-        'per_gamma_ceiling_mi': {},
-        'per_gamma_saturation': {},
+        'per_n_chunks_train_mi_spread': {},
+        'per_n_chunks_train_mi_ceiling': {},
+        'per_n_chunks_train_ceiling_fraction': {},
     }
     has_ceiling_cols = 'train_mi_ceiling' in group.columns and 'train_ceiling_fraction' in group.columns
     saturated_gammas = []
     for gamma, sub in group.groupby('gamma'):
         g = int(gamma)
         vals = sub['train_mi'].dropna()
-        out['per_gamma_train_mi_spread'][g] = float(vals.std()) if len(vals) > 1 else 0.0
+        out['per_n_chunks_train_mi_spread'][g] = float(vals.std()) if len(vals) > 1 else 0.0
         if has_ceiling_cols:
             ceil_vals = sub['train_mi_ceiling'].dropna()
             sat_vals = sub['train_ceiling_fraction'].dropna()
             mean_ceil = float(ceil_vals.mean()) if len(ceil_vals) else float('nan')
             mean_sat = float(sat_vals.mean()) if len(sat_vals) else float('nan')
-            out['per_gamma_ceiling_mi'][g] = mean_ceil
-            out['per_gamma_saturation'][g] = mean_sat
+            out['per_n_chunks_train_mi_ceiling'][g] = mean_ceil
+            out['per_n_chunks_train_ceiling_fraction'][g] = mean_sat
             if log_n_ceiling and g in n_chunks_used and mean_sat == mean_sat and mean_sat > fraction:
                 saturated_gammas.append(g)
     if saturated_gammas:
+        # The largest of the chunks is the first that an evaluation leaves rows out of.
+        largest = min(saturated_gammas)
+        rows = group.loc[group['gamma'] == largest, EVAL_ROWS_KEY].iloc[0]
         warnings.warn(
             f"{where}the mean train_ceiling_fraction of the rungs at gamma={sorted(saturated_gammas)} lies above "
             f"Evaluation(warn_ceiling_fraction_above={fraction:g}) of their own ceiling. An extrapolation anchored on "
             f"saturated rungs cannot be trusted. The fitted slope reflects the ceiling "
-            f"as much as the true bias. Raise Evaluation(max_eval_rows=...) or narrow "
-            f"Rigorous(n_chunks=...) to leave these out.",
+            f"as much as the true bias. Narrow Rigorous(n_chunks=...) to leave these out. "
+            f"{more_rows_advice(rows.train_block_size, rows.n_training, 'training', f' at gamma={largest}')}",
             UserWarning, stacklevel=user_stacklevel()
         )
-        out['saturated_gammas'] = sorted(saturated_gammas)
+        out['n_chunks_near_ceiling'] = sorted(saturated_gammas)
     else:
-        out['saturated_gammas'] = []
+        out['n_chunks_near_ceiling'] = []
     return out
 
 
@@ -504,9 +501,10 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
     n_chunks_used, is_linear, curvature_stats = _find_linear_region(
         kept, settings['max_fit_curvature_t'], min_fit_points)
     n_chunks_used = [int(g) for g in n_chunks_used]
-    estimate, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(
-        kept, n_chunks_used, settings['confidence_level'])
-    diagnostics = _compute_fit_diagnostics(kept, n_chunks_used, settings['warn_residual_above'],
+    used = kept[kept['gamma'].isin(n_chunks_used)]
+    line = _weighted_fit(used)
+    estimate, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(line, settings['confidence_level'])
+    diagnostics = _compute_fit_diagnostics(used, line, settings['warn_residual_above'],
                                            settings['warn_leverage_above'])
     per_gamma = _compute_per_gamma_diagnostics(kept, n_chunks_used, warn_ceiling_fraction_above, where, log_n_ceiling)
 
@@ -536,9 +534,9 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
                      f"informational only.")
     # Saturation is smooth in gamma, the blind spot of the curvature check and of
     # has_high_leverage. A fit anchored on saturated rungs is unreliable.
-    if per_gamma['saturated_gammas']:
+    if per_gamma['n_chunks_near_ceiling']:
         is_reliable = False
-        warnings.warn(f"{where}the fit is unreliable: gamma={per_gamma['saturated_gammas']} used in the fit "
+        warnings.warn(f"{where}the fit is unreliable: gamma={per_gamma['n_chunks_near_ceiling']} used in the fit "
                       f"are ceiling-saturated.", UserWarning, stacklevel=user_stacklevel())
     return {'estimate': estimate, 'estimate_error': estimate_error, 'estimate_prediction_error': estimate_prediction_error, 'slope': slope,
             'is_reliable': is_reliable, 'is_linear': is_linear,
@@ -563,7 +561,7 @@ class _Chunker:
     task windows raw streams itself. Other rows are cut in a random order, so that each chunk represents the
     whole data when the rows are independent. ``chunk_method`` overrides the choice for rows that exist
     already. On a process that drifts, contiguous chunks at a high gamma sample different stretches of it. The
-    spread of the chunks at each gamma (``per_gamma_train_mi_spread``) shows this.
+    spread of the chunks at each gamma (``per_n_chunks_train_mi_spread``) shows this.
 
     A chunk is the plan of its rows (:meth:`~neural_mi.data.plan.RowPlan.cut`). Every term of its rung reads it.
     """
@@ -601,8 +599,8 @@ class _Chunker:
         return np.array_split(self.order, gamma)
 
     def cut(self, chunk: np.ndarray) -> RowPlan:
-        """The plan of the rows of one chunk."""
-        return self.plan.cut(chunk)
+        """The plan of the rows of one chunk, with the record of the windows of the recording."""
+        return self.plan.cut(chunk).with_windows_of(self.plan)
 
 
 def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid: Optional[Dict[str, List]],
@@ -634,7 +632,8 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
                     rungs.append((gamma, c, len(tasks)))
                     for term in kind.terms:
                         # Each saved network is named by its values of the grid, its rung and its term.
-                        labels = dict(values, n_chunks=gamma, chunk_id=c, **({'term': term.key} if several else {}))
+                        labels = {**values, **network_labels(grid, place), 'n_chunks': gamma, 'chunk_id': c,
+                                  **({'term': term.key} if several else {})}
                         tasks.append(make_task(TermRows(chunk_plan, Roles(x=term.x, y=term.y)),
                                                with_model_labels(rung, **labels), role=role, term=several))
             ladders.append((values, chunker.mode, rungs, place))
@@ -654,7 +653,9 @@ def ladder_tables(kind: QuantityKind, results: List[Dict[str, Any]], ladders: Li
             record = (rung_of(kind, {term.key: [result] for term, result in zip(kind.terms, trained)})
                       if len(kind.terms) > 1 else dict(trained[0]))
             refusals = [result[REFUSAL_KEY] for result in trained if REFUSAL_KEY in result]
-            records.append({**record, **({REFUSAL_KEY: refusals[0]} if refusals else {}), 'gamma': gamma, 'chunk': c})
+            # Every term of a rung reads the same rows, so the numbers of the rows are those of any term.
+            records.append({**record, **({REFUSAL_KEY: refusals[0]} if refusals else {}), 'gamma': gamma, 'chunk': c,
+                            EVAL_ROWS_KEY: trained[0].get(EVAL_ROWS_KEY)})
         tables.append(pd.DataFrame(records))
     return tables
 

@@ -8,6 +8,8 @@ from typing import Optional
 
 import torch
 
+from neural_mi.data.grid import PAUSE_TOLERANCE, ROUNDING_STEPS
+
 METHODS = ('rounding', 'noise')
 
 
@@ -16,14 +18,15 @@ def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: Optional[f
     """Degrade the entries of `data` that hold a value, at resolution `tau`.
 
     ``'rounding'`` moves every held value to the centre of its bin of width
-    `tau`, :math:`\\tau(\\lfloor v/\\tau \\rfloor + 1/2)`. ``'noise'`` adds an
+    `tau`, :math:`\\tau(\\lfloor v/\\tau \\rfloor + 1/2)`. A value on the edge between
+    two bins belongs to the bin that starts there (:func:`_bin_of`). ``'noise'`` adds an
     independent draw from :math:`U(-\\tau/2, \\tau/2)` to every held value.
 
     An entry equal to `empty_value` is read as no measurement. An unused
     spike-time slot and an empty bin have that value. Such an entry is left as
-    it is, so corruption never creates activity where none was recorded. Bin
-    centres lie :math:`\\tau/2` away from every multiple of :math:`\\tau`, so
-    rounding never moves a held value onto an empty value of zero either, and
+    it is, so corruption never creates activity where none was recorded. A held
+    value whose bin has its centre at `empty_value` goes to the number of its type
+    next to that centre, so it still counts as a measurement, and
     the number of spikes stays the same. A value of 0 of a continuous signal is a
     measurement like every other value, so such a signal has no `empty_value`.
 
@@ -57,10 +60,25 @@ def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: Optional[f
         return data
     measured = data - offset
     if method == 'rounding':
-        degraded = tau * (torch.floor(measured / tau) + 0.5)
+        degraded = tau * (_bin_of(measured, data, tau) + 0.5)
     else:
         draw = (torch.rand(data.shape, generator=generator).to(device=data.device, dtype=data.dtype)
                 if generator is not None else torch.rand_like(data))
         degraded = measured + (draw - 0.5) * tau
     degraded = degraded + offset
-    return degraded if empty_value is None else torch.where(data != empty_value, degraded, data)
+    if empty_value is None:
+        return degraded
+    # Two steps of the type of the rows above the empty value, or above 0 when that is the empty value.
+    beside = empty_value + 2 * torch.finfo(data.dtype).eps * (abs(empty_value) or tau)
+    degraded = torch.where(degraded == empty_value, torch.full_like(degraded, beside), degraded)
+    return torch.where(data != empty_value, degraded, data)
+
+
+def _bin_of(measured: torch.Tensor, stored: torch.Tensor, tau: float) -> torch.Tensor:
+    """The number of the bin of width ``tau`` that each value lies in. A value on the edge between two bins lies in the
+    bin that starts there. It may lie before the edge by the distance that :func:`neural_mi.data.grid.time_tolerance`
+    allows: a millionth of ``tau``, or ``ROUNDING_STEPS`` steps between two numbers of the type of the rows. The step is
+    that of ``stored``, the value with its pad. A time of 0.005 s that is stored in 32 bits and divided by 0.001 s gives
+    a number just below 5."""
+    step = torch.finfo(stored.dtype).eps * torch.maximum(stored.abs(), measured.abs())
+    return torch.floor((measured + torch.clamp(ROUNDING_STEPS * step, min=PAUSE_TOLERANCE * tau)) / tau)

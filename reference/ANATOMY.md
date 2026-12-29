@@ -106,7 +106,7 @@ test_idx, train_idx = order[:n_samples // 10], order[n_samples // 10:]
 
 ### Training while tracing both partitions
 
-Each epoch passes every minibatch of the training partition through the three components and takes one optimiser step on it. After every epoch, the MI is evaluated on each partition, with the whole partition in one score matrix. A library result has the held-out curve as `test_mi_history`. `Output(track_train_mi=True)` adds the training curve as `train_mi_history`.
+Each epoch passes every minibatch of the training partition through the encoders, the critic and the estimator and takes one optimiser step on it. After every epoch, the MI is evaluated on each partition, with the whole partition in one score matrix. A library result has the held-out curve as `test_mi_history`. `Output(track_train_mi=True)` adds the training curve as `train_mi_history`.
 
 ```python
 embedding_dim, batch_size, max_epochs = 32, 128, 200
@@ -162,11 +162,11 @@ smoothed_test = gaussian_filter1d(
     sigma=1.0, mode='nearest')
 best_epoch = int(np.argmax(smoothed_test))
 
-print(f"best epoch             : {best_epoch}")
-print(f"train MI at best epoch : {train_history[best_epoch]:.2f} bits  <- the estimate")
-print(f"test MI at best epoch  : {test_history[best_epoch]:.2f} bits")
-print(f"train MI at last epoch : {train_history[-1]:.2f} bits")
-print(f"exact                  : {true_mi_bits:.2f} bits")
+print(f"best epoch                : {best_epoch}")
+print(f"training MI at best epoch : {train_history[best_epoch]:.2f} bits  <- the estimate")
+print(f"held-out MI at best epoch : {test_history[best_epoch]:.2f} bits")
+print(f"training MI at last epoch : {train_history[-1]:.2f} bits")
+print(f"exact                     : {true_mi_bits:.2f} bits")
 ```
 
 ![The training and held-out MI over 200 epochs, the smoothed held-out curve and the epoch that its peak selects](../docs/source/_static/anatomy_curves.png)
@@ -180,7 +180,8 @@ The library picks the earliest epoch at the top of the smoothed curve rather tha
 ```python
 import neural_mi as nmi
 
-result = nmi.mi(x_data.numpy(), y_data.numpy(), model=nmi.Model(hidden_dim=256, embedding_dim=32),
+result = nmi.mi(x_data.numpy(), y_data.numpy(),
+                model=nmi.Model(hidden_dim=256, embedding_dim=32, n_layers=1, activation='relu'),
                 training=nmi.Training(max_epochs=200, batch_size=128, learning_rate=1e-3),
                 split=nmi.Split(split_method='random'), seed=0)
 print(f"library estimate       : {result.estimate:.2f} bits "

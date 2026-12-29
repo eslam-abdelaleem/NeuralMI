@@ -12,7 +12,6 @@ tasks train changes no number.
 :func:`prepare_offsets` builds the rows of a quantity defined by time offsets. :func:`report_combination` gives the
 log line and the warnings of a combined quantity.
 """
-import inspect
 import math
 import warnings
 from collections import OrderedDict
@@ -23,11 +22,12 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.analysis.assemble import convert_record, network_values, single_network_rows
-from neural_mi.analysis.grid import CONFIG_KEY, config_lookup, merge_grid_values, placed_points, split_grid
+from neural_mi.analysis.grid import (CONFIG_KEY, config_lookup, merge_grid_values, network_labels, placed_points,
+                                     split_grid)
 from neural_mi.analysis.ladder import (FIT_KEYS, PER_GAMMA_KEYS, fit_ladders, ladder_tables, ladder_tasks,
                                       refuse_valueless, rungs_left_out)
 from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, error_amplification, combine_results,
-                                         directionality_index, warn_combination)
+                                         directionality_index, warn_combination, warn_negative)
 from neural_mi.analysis import report
 from neural_mi.analysis.report import covariance_reader, direct_reading, scaled_inputs
 from neural_mi.analysis.runner import Batch
@@ -44,6 +44,7 @@ from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.places import listed_as
 from neural_mi.models.io import with_model_labels
+from neural_mi.transforms import describe
 from neural_mi.analysis.task import Task, make_task
 from neural_mi.units import mi_report_units, units_of
 
@@ -68,23 +69,19 @@ def _offset_parameters(parameters: Dict[str, Any]) -> Dict[str, Any]:
     return {name: value for name, value in parameters.items() if name not in ('stride', 'both_directions')}
 
 
-def offsets_of(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = False) -> Dict[str, Any]:
+def offsets_of(kind: QuantityKind, parameters: Dict[str, Any]) -> Dict[str, Any]:
     """The offsets of ``kind`` at the windows of ``parameters``, as a spec for
-    :func:`neural_mi.data.offsets.plan_by_offsets`. A kind whose offsets take a conditioning stream (transfer
-    entropy) conditions on W when ``with_w`` says that the call gives one."""
-    windows = _offset_parameters(parameters)
-    if 'conditioned_on_w' in inspect.signature(kind.offsets).parameters:
-        windows['conditioned_on_w'] = with_w
-    return kind.offsets(**windows)
+    :func:`neural_mi.data.offsets.plan_by_offsets`."""
+    return kind.offsets(**_offset_parameters(parameters))
 
 
-def estimated_kind(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = False) -> QuantityKind:
+def estimated_kind(kind: QuantityKind, parameters: Dict[str, Any]) -> QuantityKind:
     """The quantity that an estimate of ``kind`` computes at the windows of ``parameters``. A kind of several terms
-    whose offsets leave the conditioning group empty at these windows is one MI estimate of its two groups. Every
-    other kind is estimated as itself. A repeat of the estimate trains one network for each term of the quantity that
-    it computes. ``with_w`` says that the call gives a stream W (:func:`offsets_of`)."""
-    if len(kind.terms) > 1 and kind.offsets is not None and not offsets_of(kind, parameters, with_w).get('C'):
-        return QUANTITIES['mi']
+    whose offsets leave the conditioning group empty at these windows is one MI estimate of its two groups, under the
+    symbol of these groups. Every other kind is estimated as itself. A repeat of the estimate trains one network for
+    each term of the quantity that it computes."""
+    if len(kind.terms) > 1 and kind.offsets is not None and not offsets_of(kind, parameters).get('C'):
+        return replace(QUANTITIES['mi'], symbol=kind.unconditioned_symbol)
     return kind
 
 
@@ -134,11 +131,11 @@ def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[st
     stride = int(parameters.get('stride') or 1)
     params = dict(params)
     shift = bool(params.get('use_random_window_offset'))
-    unlagged = offsets_of(kind, parameters, 'w' in series)
+    unlagged = offsets_of(kind, parameters)
     spec = lagged_spec(unlagged, lags)
     set_by, remedy = _what_set_the_offsets(parameters, lags, unlagged, len(next(iter(series.values()))))
     plan = plan_by_offsets(series, spec, stride, shift, kinds, missing=missing, reach=reach,
-                           set_by=set_by, remedy=remedy)
+                           set_by=set_by, remedy=remedy, unlagged=unlagged if lags else None)
     record_rows(params, spec_geometry(spec, stride, reach))
     if stride > 1 and shift:
         params[PHASES_KEY] = stride
@@ -155,9 +152,8 @@ def grid_tasks(rows: TermRows, params: Dict[str, Any], grid: Optional[Dict[str, 
     """
     tasks = []
     for place, point in placed_points(grid or {}):
-        # Each network saved from a grid is named by its grid values. The task carries the place of its
-        # configuration, so that two equal values of a key stay two configurations.
-        task_params = with_model_labels(merge_grid_values(params, point), **point)
+        # The task carries the place of its configuration, so that two equal values of a key stay two configurations.
+        task_params = with_model_labels(merge_grid_values(params, point), **{**point, **network_labels(grid, place)})
         task_params[CONFIG_KEY] = place
         tasks.append(make_task(rows, task_params, term=term))
     logger.debug(f"Created {len(tasks)} tasks for the grid.")
@@ -170,7 +166,7 @@ def term_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any],
     tasks of each term.
 
     Each term reads its streams of the plan (``TermRows``). The network of a term of a quantity of several terms
-    is labelled with the term (``component``) and marked as such a term, so that a pair on its X side gets one
+    is labelled with the term (``term``) and marked as such a term, so that a pair on its X side gets one
     encoder for each part.
     """
     several = len(kind.terms) > 1
@@ -194,10 +190,10 @@ def results_by_term(kind: QuantityKind, results: List[Dict[str, Any]],
 
 
 def report_combination(kind: QuantityKind, combined: Dict[str, Any], params: Dict[str, Any],
-                       raw_key: str = 'estimate_raw') -> None:
+                       value_key: str = 'estimate') -> None:
     """Log the terms of a combined quantity (:func:`neural_mi.analysis.quantity.combine_terms`) and warn when the
-    combination cannot be read as it stands (:func:`warn_combination`). ``raw_key`` is where the caller keeps the
-    measured value."""
+    combination cannot be read as it stands (:func:`warn_combination`). ``value_key`` is the column of the combination
+    in ``repeats``."""
     means, value = combined['means'], combined['value']
     amp = error_amplification([means[term.key] for term in kind.terms], value)
     # The values are nats internally and the frame is converted downstream, so the message quotes them in the
@@ -209,7 +205,7 @@ def report_combination(kind: QuantityKind, combined: Dict[str, Any], params: Dic
         joint = kind.joint_term
         warn_combination(kind.label, value, (joint.label, means[joint.key], joint.key),
                          [(term.label, means[term.key], term.key) for term in kind.terms if term is not joint],
-                         params, signed=kind.signed, raw_key=raw_key)
+                         params, signed=kind.signed, value_key=value_key)
 
 
 # ---------------------------------------------------------------------------
@@ -229,13 +225,14 @@ def floor_at_zero(row: Dict[str, Any], key: str) -> bool:
 
 
 def produced(rows, details, config_keys, *, mean_cols=('test_mi',),
-              first_cols=(), row_scalars=None, counted=None) -> Dict[str, Any]:
+              first_cols=(), row_scalars=None, counted=None, signed=False) -> Dict[str, Any]:
     """A producer's rows and how to aggregate them. The axis they run along within each configuration is the
     axis of the analysis. ANALYSES declares it, and produce() adds it. ``counted`` names the columns whose repeats
-    without a value are counted under a key of their own (:func:`neural_mi.analysis.assemble.aggregate`)."""
+    without a value are counted under a key of their own, and ``signed`` says that the quantity can be negative
+    (:func:`neural_mi.analysis.assemble.aggregate`)."""
     return dict(rows=rows, details=details, config_keys=list(config_keys),
                 mean_cols=list(mean_cols), first_cols=list(first_cols),
-                row_scalars=row_scalars or {}, counted=dict(counted or {}))
+                row_scalars=row_scalars or {}, counted=dict(counted or {}), signed=signed)
 
 
 # The count of the repeats whose reverse direction of transfer entropy has no value. The name of a count names the
@@ -269,7 +266,7 @@ def estimate_steps(parts: List[Part], kind: QuantityKind, grid, ctx, *, to_bits)
     settings = ctx.get('rigorous')
     directions = [(kind, 'plan')]
     if ctx.get('both_directions'):
-        directions.append((QUANTITIES[kind.reverse], 'reverse'))
+        directions.append((kind.opposite, 'reverse'))
     jobs, tasks = [], []
     for part in parts:
         for direction, attribute in directions:
@@ -314,16 +311,10 @@ def _floor_plain_estimates(rows, part: Part, configs, kind, to_bits: bool) -> No
     _, units = units_of(to_bits)
     for row in rows:
         name = {**part.params, **configs[row['config_id']]}.get('estimator')
-        name = getattr(name, 'name', name)
         if trains_network(name):
             continue
         if floor_at_zero(row, 'estimate'):
-            warnings.warn(
-                f"{kind.label} estimate is negative ({row['estimate_raw']:.4f} {units}). The quantity cannot be "
-                f"negative. It is reported as 0 {units} and the measured value is kept as estimate_raw in "
-                f"result.repeats. With Estimator('{name}') no network is trained. A negative estimate is a value "
-                f"near zero that the estimator's bias and spread have moved below zero.",
-                UserWarning, stacklevel=user_stacklevel())
+            warn_negative(kind.label, row['estimate_raw'], units, name, UserWarning)
 
 
 def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
@@ -361,9 +352,9 @@ def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
         return produced(rows, details, config_keys)
     mean_cols = [term.key for term in kind.terms]
     if both:
-        mean_cols += [term.key for term in QUANTITIES[kind.reverse].terms] + ['estimate_reverse', 'directionality_index']
+        mean_cols += [term.key for term in kind.opposite.terms] + ['estimate_reverse', 'directionality_index']
     return produced(rows, details, config_keys, mean_cols=mean_cols, row_scalars=scalars,
-                     counted=_REVERSE_COUNT if both else None)
+                    counted=_REVERSE_COUNT if both else None, signed=kind.signed)
 
 
 def _retention_of(plan) -> Dict[str, Any]:
@@ -396,27 +387,27 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
             directions = [(fit, '', {'term': 'combined'} if several else {})]
             if len(fits) > 1:
                 back = fits[1][i]
-                row.update(_reverse_fit_row(back, to_bits, QUANTITIES[kind.reverse]))
+                row.update(_reverse_fit_row(back, to_bits, kind.opposite))
                 row['directionality_index'] = directionality_index(row['estimate'], row['estimate_reverse'])
                 directions.append((back, '_reverse', {'term': 'combined_reverse'}))
             rows.append(row)
-            for direction, suffix, component in directions:
+            for direction, suffix, label in directions:
                 for key, values in _per_gamma(direction, to_bits).items():
                     details[cid].setdefault(key + suffix, {})[_keyed(part, rid)] = values
                 # A rung that produced nothing or did not resolve is left out of every fit (left_out).
                 zero, unresolved = rungs_left_out(direction['rungs'])
                 for rung, left_out in zip(direction['rungs'].to_dict(orient='records'), zero | unresolved):
                     trainings[cid].append({**part.axis, 'repeat_id': rid, 'n_chunks': rung['gamma'], 'chunk_id': rung['chunk'],
-                                           **component, **convert_record(network_values(rung), to_bits),
+                                           **label, **convert_record(network_values(rung), to_bits),
                                            'left_out': bool(left_out)})
     for cid, records in trainings.items():
         details[cid]['trainings'] = pd.DataFrame(records)
     out = _rigorous_produced(rows, details, config_keys, axis_keys=tuple(parts[0].axis))
+    out['signed'] = kind.signed
     if len(by_part[0]) > 1:
         out['mean_cols'] = ['estimate_reverse', 'directionality_index']
         out['counted'] = dict(_REVERSE_COUNT)
     return out
-
 
 
 def _per_gamma(fit: Dict[str, Any], to_bits: bool) -> Dict[str, Dict[int, float]]:
@@ -424,7 +415,7 @@ def _per_gamma(fit: Dict[str, Any], to_bits: bool) -> Dict[str, Dict[int, float]
     values arrives in nats and is converted. The ceiling arrives in the units of the call, as every ceiling of a
     network does, and the saturation has no unit."""
     scale, _ = units_of(to_bits)
-    return {key: {int(g): float(v) * (scale if key == 'per_gamma_train_mi_spread' else 1.0)
+    return {key: {int(g): float(v) * (scale if key == 'per_n_chunks_train_mi_spread' else 1.0)
                   for g, v in (fit.get(key) or {}).items()}
             for key in PER_GAMMA_KEYS}
 
@@ -482,25 +473,27 @@ def _rigorous_produced(rows, details, config_keys, axis_keys=()):
         if any('estimate_reverse_error' in r for r in reps):
             scalars[key]['estimate_reverse_error'] = (reps[0].get('estimate_reverse_error') if len(reps) == 1
                                                       else math.nan)
+            scalars[key]['n_reliable_repeats_reverse'] = int(sum(bool(r.get('is_reliable_reverse')) for r in reps))
     return produced(rows, details, config_keys, mean_cols=(), row_scalars=scalars)
 
 
-def _combined(kind, raw, n_repeats, scale, report=None, raw_key='estimate_raw'):
+def _combined(kind, raw, n_repeats, scale, report=None, value_key='estimate'):
     """One direction of a difference quantity, combined by the rule every combined quantity follows
     (:func:`neural_mi.analysis.quantity.combine_results`), padded to ``n_repeats`` and in the reported units.
     ``raw`` holds the task results of each term under its ``raw`` key. ``report``, the parameters of the
     configuration, asks for the log line and the warnings of the combination (``report_combination``).
-    ``raw_key`` is where the row keeps the measured value."""
-    combined = combine_results(kind, {term.key: raw.get(term.raw) for term in kind.terms}, warn=report is not None)
+    ``value_key`` is the column of the combination in the row."""
+    combined = combine_results(kind, {term.key: raw.get(term.raw) for term in kind.terms}, warn=report is not None,
+                               value_key=value_key)
     if report is not None:
-        report_combination(kind, combined, report, raw_key=raw_key)
+        report_combination(kind, combined, report, value_key=value_key)
 
     def padded(values):
         return [v * scale for v in values] + [math.nan] * (n_repeats - len(values))
 
     failed = combined['failed'] + [[term.key for term in kind.terms]] * (n_repeats - len(combined['failed']))
     return (padded(combined['per_repeat']),
-            {term.key: padded(combined['components'][term.key]) for term in kind.terms}, failed)
+            {term.key: padded(combined['term_values'][term.key]) for term in kind.terms}, failed)
 
 
 def _difference_rows(kind, raw, cid, cfg, config_keys, repeat_ids, to_bits, both_directions,
@@ -516,26 +509,29 @@ def _difference_rows(kind, raw, cid, cfg, config_keys, repeat_ids, to_bits, both
     n = len(repeat_ids)
     values, components, failed = _combined(kind, raw, n, scale, report=report)
     if both_directions:
-        back_values, back_components, back_failed = _combined(QUANTITIES[kind.reverse], raw, n, scale,
-                                                              report=report, raw_key='estimate_reverse_raw')
+        back_values, back_components, back_failed = _combined(kind.opposite, raw, n, scale,
+                                                              report=report, value_key='estimate_reverse')
     rows, trainings = [], []
+    # Every term reads the same rows, so the windows behind them are those of any network.
+    trained = next((result for term in kind.terms for result in raw.get(term.raw) or ()), {})
+    windows = {key: trained[key] for key in retention_record(None) if key in trained}
     for i, rid in enumerate(repeat_ids):
         comp = {col: vals[i] for col, vals in components.items()}
         row = {'config_id': cid, **{k: cfg.get(k) for k in config_keys}, 'repeat_id': rid,
-               'estimate': values[i], **comp}
+               'estimate': values[i], **comp, **windows}
         if not kind.signed:
             floor_at_zero(row, 'estimate')
         failed_terms = list(failed[i])
         if both_directions:
             row.update({col: vals[i] for col, vals in back_components.items()})
             row['estimate_reverse'] = back_values[i]
-            if not QUANTITIES[kind.reverse].signed:
+            if not kind.opposite.signed:
                 floor_at_zero(row, 'estimate_reverse')
             failed_terms += back_failed[i]
             row['directionality_index'] = directionality_index(row['estimate'], row['estimate_reverse'])
         row['failed_term'] = ', '.join(failed_terms) if failed_terms else None
         rows.append(row)
-    for term in kind.terms + (QUANTITIES[kind.reverse].terms if both_directions else ()):
+    for term in kind.terms + (kind.opposite.terms if both_directions else ()):
         for i, result in enumerate(raw.get(term.raw) or []):
             rid = repeat_ids[i] if i < len(repeat_ids) else i
             trainings.append({'repeat_id': rid, 'term': term.key,
@@ -558,7 +554,7 @@ def _difference_scalars(kind, rows, both_directions) -> Dict[str, Any]:
     result = _mean_with_value([r.get('estimate_raw', r['estimate']) for r in rows])
     scalars = {'error_amplification': error_amplification(means, result)}
     if both_directions:
-        back = [_mean_with_value([r[term.key] for r in rows]) for term in QUANTITIES[kind.reverse].terms]
+        back = [_mean_with_value([r[term.key] for r in rows]) for term in kind.opposite.terms]
         estimate_reverse = _mean_with_value([r.get('estimate_reverse_raw', r['estimate_reverse']) for r in rows])
         scalars['error_amplification_reverse'] = error_amplification(back, estimate_reverse)
     return scalars
@@ -571,11 +567,25 @@ def produce_estimates(plan, settings, grid, *, ctx, to_bits):
     (:func:`prepare_offsets`)."""
     part = Part(plan, settings, {}, ctx.get('reverse'))
     produced = yield from estimate_steps([part], ctx['quantity'], grid, ctx, to_bits=to_bits)
+    record_n_rows(produced, part, ctx)
+    return produced
+
+
+def record_n_rows(produced: Dict[str, Any], part: Part, ctx: Dict[str, Any]) -> None:
+    """Write the rows that every term of a transfer entropy reads into ``details`` as ``n_rows``. Every pair of channels
+    builds its rows from the same series with the same offsets, so the rows of one ``part`` stand for each pair."""
     if ctx['quantity'].reports_n_rows and ctx.get('rigorous') is None:
-        # The histories that every term of transfer entropy trains on.
         for entry in produced['details'].values():
             entry['n_rows'] = kept_rows(len(part.plan), part.params)
-    return produced
+
+
+def _no_series(data, name: str, where: str) -> DataShapeError:
+    """The refusal of the stream ``name``, whose ``data`` are rows built already and no series."""
+    return DataShapeError(
+        f"{where} builds its rows from (n_samples, n_channels) series, and the signal {signal_name(name)} has "
+        f"shape {tuple(data.shape)}. Pass the series unwindowed, or put spike times and signals on separate clocks "
+        f"onto one grid with records of signals, as in nmi.Spikes(spike_times, bin_size=...). Rows built elsewhere go "
+        f"to nmi.mi().")
 
 
 def _series_of(data, name: str, where: str):
@@ -585,12 +595,7 @@ def _series_of(data, name: str, where: str):
     if tensor.ndim == 3 and tensor.shape[-1] == 1:
         tensor = tensor.reshape(tensor.shape[0], tensor.shape[1])
     if tensor.ndim != 2:
-        raise DataShapeError(
-            f"{where} builds its rows from (n_samples, n_channels) series, and the signal {signal_name(name)} has "
-            f"shape {tuple(tensor.shape)}. Pass the series unwindowed, or put spike times and "
-            f"signals on separate clocks onto one grid with records of signals, as in "
-            f"nmi.Spikes(spike_times, bin_size=...). Rows built elsewhere go to nmi.mi()."
-        )
+        raise _no_series(tensor, name, where)
     return tensor
 
 
@@ -614,25 +619,25 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     # A lag of a function over time counts the steps of its grid and moves the offsets of every stream but X.
     lags = {name: s.lag for name, s in call.streams.items() if s.lag}
     ctx = {'both_directions': bool(parameters.get('both_directions'))}
-    if 'pairs' in call.analysis_settings:
-        # A call of the pairs of channels (the setting `pairs`) builds the rows of each pair by offset from the two
-        # channels of the pair (analysis/pairwise.py). The plan contains the series. A permutation trial moves the
-        # rows of X that each pair builds (analysis/permutation.py, _trial).
+    if call.arguments.get('pairwise'):
+        # A call of the pairs of channels builds the rows of each pair by offset from the two channels of the pair
+        # (analysis/pairwise.py). The plan contains the series. A permutation trial moves the rows of X that each pair
+        # builds (analysis/permutation.py, _trial).
         ctx['offsets'] = (parameters, kinds, missing, reach, lags)
         logger.info(f"{kind.label}: the rows of each pair of channels are built from its own two channels.")
         return RowPlan(OrderedDict((name, Stream(values)) for name, values in series.items())), ctx
-    estimated = estimated_kind(kind, parameters, 'w' in series)
+    estimated = estimated_kind(kind, parameters)
     if estimated is not kind:
         # Nothing to condition on: one MI estimate of the two groups.
         if kind.unconditioned is not None:
             name, computes = kind.unconditioned
-            warnings.warn(f"At {name}=0, {kind.name}() has nothing to condition on and computes {computes}, with "
-                          f"one network instead of a difference of two.", UserWarning, stacklevel=user_stacklevel())
+            warnings.warn(f"At {name}=0, {kind.name}() has nothing to condition on. It computes {computes}, as one "
+                          f"estimate instead of a difference of two.", UserWarning, stacklevel=user_stacklevel())
         ctx['quantity'] = estimated
     plan, built = offsets_plan(series, kind, parameters, params, kinds, missing=missing, reach=reach, lags=lags)
     params.update(built)
     if ctx['both_directions']:
-        ctx['reverse'] = offsets_plan(series, QUANTITIES[kind.reverse], parameters, params, kinds,
+        ctx['reverse'] = offsets_plan(series, kind.opposite, parameters, params, kinds,
                                       missing=missing, reach=reach, lags=lags)[0]
     # Under equalize_rows each direction keeps its first rows, as many as engine._equalized found. The count, the data
     # check and the small-sample warning read the rows that are kept.
@@ -660,7 +665,7 @@ def report_offset_rows(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any]
     # The rows that read a row of the grid without a sample of its own are dropped, and the call says so once.
     report_dropped(rows, setting(params, 'warn_retained_window_fraction_below'), unit='rows', over_time=True)
     warn_filled(plan, unit='rows')
-    groups = offsets_of(kind, call.quantity_parameters, 'w' in series).values()
+    groups = offsets_of(kind, call.quantity_parameters).values()
     read = {name for pairs in groups for name, _ in pairs or ()}
     report.warn_small_sample(n_rows, 'rows', params, rows={name: series[name] for name in series if name in read},
                              streams=call.streams, sweep_grid=call.grid,
@@ -678,6 +683,11 @@ def _offset_series(call, where: str):
     processors = {name: stream.processor for name, stream in streams.items()}
     missing, reach = None, 0
     if any(processor is not None for processor in processors.values()):
+        # Beside a record the call reads an array of one or two axes as a signal, so an array without a processor has
+        # more axes.
+        for name, processor in processors.items():
+            if processor is None:
+                raise _no_series(streams[name].data, name, where)
         # The grid of one step reads every stream at its own time. The lag moves the offsets of the rows later.
         series, missing, reach = one_step_series(OrderedDict((name, replace(stream, lag=0.0))
                                                              for name, stream in streams.items()))
@@ -699,5 +709,6 @@ def _offset_series(call, where: str):
                        covariance_reader=covariance_reader(params, call.grid),
                        missing=None if missing is None else missing.rows)
     if missing is not None:
-        missing = missing.after_preprocessing(missing_after(series, prepared, missing.rows))
+        missing = missing.after_preprocessing(missing_after(series, prepared, missing.rows),
+                                              over_time='time_transform' in (describe(call.preprocessing) or {}))
     return prepared, kinds, missing, reach

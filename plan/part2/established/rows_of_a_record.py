@@ -64,7 +64,7 @@ def main():
     ]
     for label, window_size, pos, pos_t in calls:
         built, messages = rows(spike_times, pos, pos_t, window_size)
-        shape = tuple(built.stream('x').data.shape)
+        shape = tuple(built.signal('x').data.shape)
         print(f'{label}')
         print(f'    rows of the spike signal (windows, neurons, bins): {shape}')
         print(f'    windows built {built.n_windows_built}, kept {built.n_windows_retained}')

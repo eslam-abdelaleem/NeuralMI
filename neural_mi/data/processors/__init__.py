@@ -16,7 +16,7 @@ takes its settings from there, and the dataset classes read every setting from `
 the stream with its defaults resolved.
 """
 from dataclasses import dataclass
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple, Union
 
 from neural_mi.data.processors.binned import BinnedSpikeDataset
 from neural_mi.data.processors.categorical import CategoricalWindowDataset
@@ -35,7 +35,8 @@ class Form:
     """One way in which a processor builds the rows of a stream.
 
     ``dataset`` is the class that builds the rows from a stream with every setting of its processor.
-    ``settings`` names the settings that the class reads. ``kind`` is the kind of rows that the class gives.
+    ``settings`` names the settings that a call reads for rows of this form. ``kind`` is the kind of rows that the
+    class gives.
     ``scaling`` is how ``use_input_scaling=True`` scales these rows (``SCALING_OF_KIND``). ``chosen_by`` names
     the setting that chooses the form when the setting is set.
     """
@@ -96,7 +97,8 @@ class Processor:
 PROCESSORS = {processor.name: processor for processor in (
     Processor('continuous', PROCESSOR_DEFAULTS['continuous'], regular_clock=True,
               forms=(Form(ContinuousWindowDataset, ('sample_rate', 'warn_period_deviation_above', 'gap_factor',
-                                                    'warn_bridged_fraction_above', 'interpolation_method'),
+                                                    'warn_bridged_fraction_above', 'interpolation_method',
+                                                    'warn_clock_deviation_above'),
                           kind='continuous', scaling='channel'),)),
     Processor('spike', PROCESSOR_DEFAULTS['spike'], regular_clock=False,
               forms=(Form(BinnedSpikeDataset, ('duration', 'bin_size', 'convert_counts_to_rates', 'drop_empty_windows'),
@@ -119,10 +121,8 @@ PROCESSORS = {processor.name: processor for processor in (
 # centres each channel of spike counts and divides it by the spread of the whole stream. 'times' divides the
 # spike times by their root mean square and leaves the padding where it is. A categorical stream is encoded as
 # one-hot vectors, as probabilities or as the number of the labels of each category in each slot. Such an encoding
-# has no unit to remove, so its rows are left as they are. Rows that mix streams of different kinds ('mixed') are
-# left as they are too.
-SCALING_OF_KIND = {**{form.kind: form.scaling for processor in PROCESSORS.values() for form in processor.forms},
-                   'mixed': None}
+# has no unit to remove, so its rows are left as they are.
+SCALING_OF_KIND = {form.kind: form.scaling for processor in PROCESSORS.values() for form in processor.forms}
 
 
 def regular_clock(processor: Optional[str]) -> bool:
@@ -146,34 +146,35 @@ def builds_its_rows(processor: Optional[str]) -> bool:
     return stream_kind_of(processor) != 'continuous'
 
 
-def stream_scaling(use_input_scaling: Optional[bool], kind: Optional[str]) -> Optional[str]:
+def stream_scaling(use_input_scaling: Optional[bool], kind: Union[str, tuple, None]
+                   ) -> Union[str, tuple, None]:
     """How an encoder scales the rows of a stream of ``kind`` (:func:`stream_kind_of`): under
-    ``use_input_scaling=True`` as :data:`SCALING_OF_KIND` says, and under ``False`` not at all."""
+    ``use_input_scaling=True`` as :data:`SCALING_OF_KIND` says, and under ``False`` not at all. The kind of a stream
+    that several signals share has a pair ``(kind, number of channels)`` for each signal
+    (:func:`neural_mi.data.offsets.plan_by_offsets`). Its answer then has a pair ``(scaling, number of channels)`` for
+    each signal, or is None when no signal is scaled."""
     if not use_input_scaling:
         return None
+    if isinstance(kind, tuple):
+        of_each = tuple((SCALING_OF_KIND[own], width) for own, width in kind)
+        return of_each if any(scaling for scaling, _ in of_each) else None
     return SCALING_OF_KIND[kind or 'continuous']
 
 
-def scaled_streams(params: Dict[str, Any], kinds: Dict[str, Optional[str]]) -> Dict[str, Optional[str]]:
+def scaled_streams(params: Dict[str, Any], kinds: Dict[str, Any]) -> Dict[str, Any]:
     """How the encoders scale each stream of ``kinds``, a stream's name to its kind, under the
     ``use_input_scaling`` of ``params`` (:func:`stream_scaling`)."""
     mode = setting(params, 'use_input_scaling')
     return {name: stream_scaling(mode, kind) for name, kind in kinds.items()}
 
 
-def side_scaling(params: Dict[str, Any], x_streams=('x',), y_stream: str = 'y'
-                 ) -> Tuple[Tuple[Optional[str], ...], Optional[str]]:
+def side_scaling(params: Dict[str, Any], x_streams=('x',), y_stream: str = 'y') -> Tuple[tuple, Any]:
     """How a network scales each part of its X input, read from the streams ``x_streams``, and its Y
-    input, read from ``y_stream``: as the call decided for every stream from its record (``_scaled_streams``,
-    :func:`neural_mi.engine._estimate`). Settings without that decision scale no input."""
+    input, read from ``y_stream``: as the call or the task decided for every stream (``_scaled_streams``,
+    :func:`neural_mi.engine._prepare` and ``neural_mi.analysis.task``). Settings without that decision scale no
+    input."""
     decided = params.get('_scaled_streams') or {}
-
-    def scaling(names) -> Optional[str]:
-        # A part built from several streams (a conditioning past of Y and W) is scaled as they are when they
-        # agree, and left as it is when they do not.
-        modes = {decided.get(name, decided.get('x')) for name in ((names,) if isinstance(names, str) else names)}
-        return modes.pop() if len(modes) == 1 else None
-    return tuple(scaling(names) for names in x_streams), scaling(y_stream)
+    return tuple(decided.get(name, decided.get('x')) for name in x_streams), decided.get(y_stream, decided.get('x'))
 
 
 def create_single_dataset(stream):

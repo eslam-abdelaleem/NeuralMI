@@ -105,7 +105,7 @@ ANALYSES: Dict[str, Analysis] = {
     # the summary and their MI over the swept key in plot() and compare() (assemble.shown_as).
     'estimate': Analysis(produce_estimates, figure='training', overlay='training', summary='training'),
     'pairwise': Analysis(produce_pairwise, argument='pairwise',
-                     settings={'pairs': {'type': (list, type(None)), 'default': None}}, prepare=prepare_pairwise,
+                     prepare=prepare_pairwise,
                      figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,
                      axis_is_networks=True, pairs_of_channels=True),
     'dimensionality': Analysis(produce_dimensionality, function='dimensionality',
@@ -113,7 +113,7 @@ ANALYSES: Dict[str, Analysis] = {
                            settings={
                                # The embedding dimensions to fit. 'auto' (or None) chooses them from the
                                # reference fit (analysis/dimensionality.py, GRID_REACH and the constants after it).
-                               'embedding_dims': {'type': (list, tuple, range, str, type(None)), 'words': ('auto',),
+                               'embedding_dims': {'type': (list, str, type(None)), 'words': ('auto',),
                                                   'items': {'type': int, 'min': 1}, 'min_items': 1,
                                                   'default': 'auto'},
                                'n_restarts': {'type': int, 'min': 1, 'default': 4},
@@ -130,15 +130,16 @@ ANALYSES: Dict[str, Analysis] = {
                                'temporal_lag': {'type': int, 'min': 1, 'default': 1},
                                # The channels of the first side, which select the split. The second side is the
                                # rest.
-                               'first_side_channels': {'type': (list, tuple, type(None)), 'default': None},
+                               'first_side_channels': {'type': (list, type(None)), 'default': None},
                                # Each split's default grid stops after this many consecutive values at
                                # the threshold, and fewer values that confirm a dimension warn.
                                'confirm_steps': {'type': int, 'min': 1, 'default': 3},
                                # Warn when restarts below the reported dimension differ by more than
                                # this share of the plateau, and when the reference networks' held-out
                                # MI lies this share below their training MI.
-                               'warn_restart_spread_above': {'type': float, 'min': 0.0, 'default': 0.1},
-                               'warn_reference_held_out_shortfall_above': {'type': float, 'min': 0.0,
+                               'warn_restart_spread_above': {'type': float, 'min': 0.0, 'infinite': True,
+                                                             'default': 0.1},
+                               'warn_reference_held_out_shortfall_above': {'type': float, 'min': 0.0, 'infinite': True,
                                                                            'default': 0.1},
                            },
                            sets_itself={'embedding_dim': "dimensionality(embedding_dims=...)"},
@@ -160,7 +161,7 @@ ANALYSES: Dict[str, Analysis] = {
                                                              'default': 'rounding'},
                                        'n_noise_draws': {'type': int, 'min': 1, 'default': 50},
                                        # A fraction of the baseline, or a list of such fractions.
-                                       'threshold_fraction': {'type': (float, list, tuple), 'above': 0.0, 'max': 1.0,
+                                       'threshold_fraction': {'type': (float, list), 'above': 0.0, 'max': 1.0,
                                                               'items': {'type': float, 'above': 0.0, 'max': 1.0},
                                                               'min_items': 1, 'default': 0.9}},
                              reads_critic=True, prepare=prepare_precision, check=check_precision_settings,
@@ -185,7 +186,7 @@ def view_of(analysis: str, kind: Optional[QuantityKind] = None, rigorous: Option
 
     The view names the figure of one configuration, the summary and the overlay (``Analysis``). It gives the name,
     the symbol and the title of the quantity, the keys and labels of the terms that the summary and the figure of the
-    components show beside it, those of the reverse direction of a quantity that has one, the keys of the axis and
+    terms show beside it, those of the reverse direction of a quantity that has one, the keys of the axis and
     the flags of the figure. ``kind`` is the quantity that the call estimated (plain MI when it is None). An estimate
     of a quantity of several terms shows its terms, or its two directions, in place of a training curve
     (``QuantityKind.figure`` and ``QuantityKind.summary``). A call with ``rigorous`` extrapolates every value. The
@@ -199,15 +200,15 @@ def view_of(analysis: str, kind: Optional[QuantityKind] = None, rigorous: Option
     # An estimate without an axis shows the terms of its quantity.
     terms = not axis and len(kind.terms) > 1
     figure, summary = (kind.figure, kind.summary) if terms else (spec.figure, spec.summary)
-    overlay = None if terms else spec.overlay
+    overlay = spec.overlay if extrapolates or not terms else None
     return {
         'figure': 'extrapolation' if extrapolates and not axis else figure,
         'summary': summary,
         # Extrapolated estimates overlay their fits in place of their training curves.
         'overlay': 'extrapolations' if extrapolates and overlay == 'training' else overlay,
         'quantity': {'name': kind.name, 'symbol': kind.symbol, 'title': kind.title},
-        'terms': [[key, label] for key, label in kind.components],
-        'reverse_terms': [[key, label] for key, label in (QUANTITIES[kind.reverse].components if kind.reverse else ())],
+        'terms': [[key, label] for key, label in kind.shown_terms],
+        'reverse_terms': [[key, label] for key, label in (kind.opposite.shown_terms if kind.reverse else ())],
         'axis': axis,
         'extrapolates': extrapolates,
         'own_figure': spec.own_figure,
@@ -216,27 +217,21 @@ def view_of(analysis: str, kind: Optional[QuantityKind] = None, rigorous: Option
     }
 
 
-def refusal(analysis: str, request: str, *, several_terms: bool = False, rigorous: Optional[bool] = None,
-            by_offsets: Optional[bool] = None) -> Optional[str]:
+def refusal(analysis: str, request: str, *, several_terms: bool = False,
+            rigorous: Optional[bool] = None) -> Optional[str]:
     """The reason why ``analysis`` cannot give ``request``, or None when it can. ``request`` is a field of a request
-    of :class:`Analysis`, or ``'custom_split'`` for custom split indices.
+    of :class:`Analysis`.
 
-    The entry of the analysis in :data:`ANALYSES` decides first. Every analysis accepts custom split indices. A quantity
-    of several terms and the rigorous correction then refuse returned embeddings in every analysis, because no one
-    network describes the result. The rigorous correction and rows that the quantity builds by time offsets
-    (``by_offsets``) also refuse custom split indices, because the networks train on rows other than the ones passed.
+    The entry of the analysis in :data:`ANALYSES` decides first. A quantity of several terms and the rigorous
+    correction then refuse returned embeddings in every analysis, because no one network describes the result.
     """
-    reason = True if request == 'custom_split' else getattr(ANALYSES[analysis], request)
+    reason = getattr(ANALYSES[analysis], request)
     if reason is not True:
         return reason
     if request == 'embeddings' and several_terms:
         return _TERMS_HOLD_NO_EMBEDDINGS
     if request == 'embeddings' and rigorous:
         return 'every repeat trains a network on each chunk of the gamma ladder'
-    if request == 'custom_split' and rigorous:
-        return 'it trains on chunks of the data with the rigorous correction'
-    if request == 'custom_split' and by_offsets:
-        return 'it trains on rows built by time offsets from the data'
     return None
 
 
@@ -279,13 +274,13 @@ def networks_of(analysis: str, grid, settings: Mapping[str, Any], *, rigorous: O
 
 def named(analysis: str, function: Optional[str] = None) -> str:
     """How a message names ``analysis``: the function that runs it, as ``dimensionality()``, the argument that asks
-    for it, as ``pairwise=True``, or else ``function``, the public function that the call called, as
+    for it, as ``mi(pairwise=...)``, or else ``function``, the public function that the call called, as
     ``transfer_entropy()``. Without ``function`` the estimate is named by the functions of the quantities."""
     spec = ANALYSES[analysis]
     if spec.function is not None:
         return f"{spec.function}()"
     if spec.argument is not None:
-        return f"{spec.argument}=True"
+        return f"{function}({spec.argument}=...)" if function is not None else f"{spec.argument}=..."
     return f"{function}()" if function is not None else "the functions of a quantity, such as mi()"
 
 

@@ -1,7 +1,7 @@
 # neural_mi/data/offsets.py
 """The one path from streams to the rows of every quantity defined by time offsets.
 
-Every such quantity is :math:`I(A; B \\mid C)` for a choice of processes and
+Every such quantity is :math:`I(A; B \\mid C)` for a choice of signals and
 offsets in each group, a spec (:func:`build_offset_arrays`).
 Its streams reach the builder as ``(T, C)`` series in one of two ways. Series
 that are regularly sampled already come as given. Records of signals put every
@@ -28,7 +28,7 @@ from neural_mi.config import SIGNALS
 from neural_mi.data.arrays import float_tensor, refuse_not_finite, refuse_values_that_are_no_numbers
 from neural_mi.data.create import prepared_rows
 from neural_mi.data.grid import PAUSE_TOLERANCE, whole_at_least
-from neural_mi.data.plan import FilledRows, RowPlan, Stream, StreamDrop, read_signal, refuse_no_data
+from neural_mi.data.plan import FilledRows, RowPlan, Stream, StreamDrop, read_signal
 from neural_mi.data.rows import RowGeometry, offset_rows
 from neural_mi.exceptions import DataShapeError, InsufficientDataError
 from neural_mi.messages import signal_name, user_stacklevel
@@ -77,14 +77,15 @@ class MissingRows:
     approximate: frozenset = frozenset()
     parts: Dict[str, str] = dataclasses.field(default_factory=dict)
 
-    def after_preprocessing(self, rows: Dict[str, np.ndarray]) -> 'MissingRows':
+    def after_preprocessing(self, rows: Dict[str, np.ndarray], over_time: bool) -> 'MissingRows':
         """The same grid with the marks ``rows`` after a preprocessing
         (:func:`neural_mi.data.streams.missing_after`). A time transform marks the rows that its filter computes
         from a missing row, up to its order after each missing row. The rows that the remedy of such a stream
         keeps lose the same reach after each row that the remedy leaves missing. The filter that the remedy
-        would fit can have another order, so the count of the remedy becomes an estimate (``approximate``). The
-        rows that ``'linear'`` keeps for a slower stream lose the same reach."""
-        remedy, linear, approximate = dict(self.remedy), dict(self.linear), set(self.approximate)
+        would fit can have another order, so with a time transform (``over_time``) the count of the remedy is an
+        estimate (``approximate``). The rows that ``'linear'`` keeps for a slower stream lose the same reach."""
+        remedy, linear = dict(self.remedy), dict(self.linear)
+        approximate = frozenset({*remedy, *linear}) if over_time else self.approximate
         for name, after in rows.items():
             before = np.asarray(self.rows.get(name, np.zeros(len(after), dtype=bool)), dtype=bool)
             added = np.asarray(after, dtype=bool) & ~before
@@ -98,9 +99,7 @@ class MissingRows:
                 remedy[name] = (gap, _reached(kept, reach))
             if name in linear:
                 linear[name] = _reached(linear[name], reach)
-            approximate.add(name)
-        return dataclasses.replace(self, rows=rows, remedy=remedy, linear=linear,
-                                   approximate=frozenset(approximate))
+        return dataclasses.replace(self, rows=rows, remedy=remedy, linear=linear, approximate=approximate)
 
 
 def _reached(kept: np.ndarray, reach: int) -> np.ndarray:
@@ -130,8 +129,25 @@ def _reads(groups, parts: Optional[Dict[str, str]] = None) -> 'OrderedDict[str, 
     return read
 
 
+def _reference_positions(spec: Dict[str, Any], total: int, unlagged: Optional[Dict[str, Any]] = None,
+                         stride: int = 1) -> Tuple[int, int]:
+    """The first step at which the rows of ``spec`` stand in series of ``total`` steps, and the number of the steps from
+    it on at which every offset of a row exists. ``unlagged`` is the spec before a lag moved its offsets. A lag keeps
+    the rows of lag 0 and leaves out the rows that it pushes off the series. The first step is then the first of
+    those rows, ``stride`` steps apart, that is left."""
+    def ends(groups):
+        offsets = [offset for entries in groups.values() for _, offset in entries or ()]
+        return -min(offsets), total - max(offsets)
+
+    start, end = ends(spec)
+    if unlagged is not None:
+        first, last = ends(unlagged)
+        start, end = first + max(0, -((first - start) // stride)) * stride, min(end, last)
+    return start, end - start
+
+
 def _touches(read, marks: Dict[str, np.ndarray], start: int, n_positions: int) -> np.ndarray:
-    """Whether the row at each reference position reads a marked row of a process."""
+    """Whether the row at each reference position reads a marked row of a signal."""
     touches = np.zeros(n_positions, dtype=bool)
     for name, offsets in read.items():
         if name in marks:
@@ -180,20 +196,20 @@ def _filled_rows(name: str, missing: 'MissingRows', rows: np.ndarray, offsets, p
 
 
 def offset_drops(spec: Dict[str, Any], total_rows: int, missing: 'MissingRows', stride: int = 1,
-                 phases: int = 1) -> Tuple[Tuple[int, int, float], list]:
+                 phases: int = 1, unlagged: Optional[Dict[str, Any]] = None) -> Tuple[Tuple[int, int, float], list]:
     """The rows of a quantity over time that read a missing row (:class:`MissingRows`): their count as
     ``(built, kept, share)`` and the :class:`~neural_mi.data.plan.StreamDrop` of each stream, with the rows that
     ``'linear'`` keeps when it fills the most frequent hole of that stream and the values of the kept rows that an
-    interpolation read. ``total_rows`` is the length of the series."""
+    interpolation read. ``total_rows`` is the length of the series. ``unlagged`` is the spec before a lag
+    (:func:`_reference_positions`)."""
     groups = {g: list(spec.get(g) or []) for g in ('A', 'B', 'C')}
     read = _reads(groups, missing.parts)
-    offsets = [o for entries in groups.values() for _, o in entries]
-    start, n_positions = -min(offsets), total_rows - max(offsets) + min(offsets)
+    start, n_positions = _reference_positions(groups, total_rows, unlagged, stride * phases)
     marks = {name: rows for name, rows in missing.rows.items() if name in read}
     positions, built, kept = _rows_left(_touches(read, marks, start, n_positions), stride, phases)
-    drops = []
+    drops, all_filled = [], dict(marks)
     for name in read:
-        drop = StreamDrop(name, gap_factor=missing.gaps.get(name), interpolation=missing.methods.get(name),
+        drop = StreamDrop(name, gap_factor=missing.gaps.get(name), interpolation_method=missing.methods.get(name),
                           about=name in missing.approximate)
         if missing.created.get(name):
             drop.filled, drop.created = _filled_rows(name, missing, start + positions, read[name], phases)
@@ -215,11 +231,18 @@ def offset_drops(spec: Dict[str, Any], total_rows: int, missing: 'MissingRows', 
             drop.common, drop.longest = missing.pauses.get(name, (None, None))
             if name in missing.remedy and drop.hole:
                 gap, filled = missing.remedy[name]
-                fixed = dict(marks, **{name: ~np.asarray(filled, dtype=bool)})
+                all_filled[name] = ~np.asarray(filled, dtype=bool)
                 drop.gap = gap
-                drop.rescued = _rows_left(_touches(read, fixed, start, n_positions), stride, phases)[2]
+                drop.rescued = _rows_left(_touches(read, dict(marks, **{name: all_filled[name]}), start, n_positions),
+                                          stride, phases)[2]
         if drop.any:
             drops.append(drop)
+    # Two signals can have their holes at the same time. Then neither interpolation alone brings back a row.
+    rescued = [drop for drop in drops if drop.rescued is not None]
+    if len(rescued) > 1:
+        together = _rows_left(_touches(read, all_filled, start, n_positions), stride, phases)[2]
+        for drop in rescued:
+            drop.together, drop.about = together, any(other.about for other in rescued)
     return (built, kept, kept / built if built else 0.0), drops
 
 
@@ -283,7 +306,7 @@ def validate_window(value: Any, name: str, function: str = "the function", minim
 
 
 # An offset of a spec counts time steps of the series, with any sign.
-_OFFSET = {'type': int, 'reason': "An offset counts time steps."}
+OFFSET = {'type': int, 'reason': "An offset counts time steps."}
 
 
 def _pair(entry: Any) -> Optional[Tuple[Any, Any]]:
@@ -318,7 +341,7 @@ def check_spec(spec: Dict[str, Any]) -> Dict[str, list]:
     of another form than pairs is refused. An offset counts time steps, so it is a whole number with the one check of
     a count (:func:`neural_mi.places.check_value`). A float with a whole value, such as 2.0, counts."""
     if not isinstance(spec, dict) or 'A' not in spec or 'B' not in spec:
-        raise ValueError(f"spec needs both 'A' and 'B' keys, got {sorted(spec) if isinstance(spec, dict) else spec!r}.")
+        raise ValueError(wrong_value("The spec", spec, "a dict with the groups 'A' and 'B'"))
     others = [key for key in spec if key not in ('A', 'B', 'C')]
     if others:
         raise ValueError(f"A spec takes the groups 'A', 'B' and 'C'. This spec also has "
@@ -326,11 +349,11 @@ def check_spec(spec: Dict[str, Any]) -> Dict[str, list]:
                          f"{'it' if len(others) == 1 else 'them'} out.")
     groups = {group: _pairs(group, spec.get(group)) for group in ('A', 'B', 'C')}
     if not groups['A'] or not groups['B']:
-        raise ValueError("Groups 'A' and 'B' must each list at least one (process, offset) pair.")
+        raise ValueError("Groups 'A' and 'B' must each list at least one pair (name, offset).")
     for group, pairs in groups.items():
         for name, offset in pairs:
-            check_value(f"The offset of {signal_name(name)} in group {group!r}", _OFFSET, offset)
-    return {group: [(name, read_as(_OFFSET, offset)) for name, offset in pairs] for group, pairs in groups.items()}
+            check_value(f"The offset of {signal_name(name)} in group {group!r}", OFFSET, offset)
+    return {group: [(name, read_as(OFFSET, offset)) for name, offset in pairs] for group, pairs in groups.items()}
 
 
 def signals_by_name(function: str, data: Any) -> dict:
@@ -378,7 +401,6 @@ def _read_series(name: str, series: Any, missing: Optional[MissingRows]):
                         + " nmi.custom_quantity() puts the records of signals on one grid of rows and takes the same "
                           "spec.")
     series = read_signal(name, series)
-    refuse_no_data(signal_name(name), series)
     if missing is None:
         refuse_not_finite(signal_name(name), series)
     else:
@@ -388,17 +410,17 @@ def _read_series(name: str, series: Any, missing: Optional[MissingRows]):
 
 def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
                         stride: int = 1, missing: Optional[MissingRows] = None,
-                        phases: int = 1, set_by: Optional[str] = None) -> Tuple[Any, Any, Any]:
+                        phases: int = 1) -> Tuple[Any, Any, Any]:
     """Turn an offset specification into aligned, trainable arrays.
 
     Every quantity in the temporal taxonomy is ``I(A; B | C)`` under a
-    different choice of which processes and time offsets go into each group.
+    different choice of which signals and time offsets go into each group.
     This turns such a choice into the three arrays that a call trains on.
     Every quantity over time builds its rows in the same way. :func:`neural_mi.custom_quantity`
     runs any other spec the same way, with the geometry of the rows. Arrays
     passed to a function by hand do not carry that geometry.
 
-    Offsets are in time bins relative to a common reference: negative is past,
+    An offset counts time steps from a common reference: negative is past,
     zero is present, positive is future. All three groups are cut to the same
     valid range, the widest window over which every requested offset
     exists.
@@ -407,7 +429,7 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     instead of all of them. It applies to the shared reference, never to the
     offsets themselves, so every group stays aligned on the same time points.
 
-    ``missing`` marks the rows of each process that have no sample of their own
+    ``missing`` marks the rows of each signal that have no sample of their own
     (:class:`MissingRows`). A reference position whose row reads such a row at
     any of its offsets is dropped. With ``phases`` above one the positions come
     in groups of ``phases`` that follow each other, one for each phase of a row
@@ -418,16 +440,16 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     Parameters
     ----------
     data : dict of str to array-like
-        One entry per process, each of shape ``(n_samples, n_channels)``,
+        One entry per signal, each of shape ``(n_samples, n_channels)``,
         the samples-first convention used throughout the library. All
-        processes must share the same number of samples. A process that no
+        signals must share the same number of samples. A signal that no
         group of ``spec`` reads is left out with a warning. A signal with a
         value that is NaN, infinite or complex and a signal without data are
         refused with the message of a call. With ``missing`` a series may
         hold NaN.
     spec : dict
         Keys ``'A'`` and ``'B'`` are required, ``'C'`` is optional. Each maps
-        to a sequence of ``(process_name, offset)`` pairs.
+        to a sequence of ``(name, offset)`` pairs.
 
     Returns
     -------
@@ -439,8 +461,8 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     Raises
     ------
     ValueError
-        If a group mixes processes whose offset counts differ, since the
-        result would have no single window length. Give each process in that
+        If a group mixes signals whose offset counts differ, since the
+        result would have no single window length. Give each signal in that
         group the same number of offsets. Groups may differ from one another:
         the joint term reads A and C as a pair, each part with its own window
         length.
@@ -467,7 +489,7 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     groups = check_spec(spec)
     signals = signals_of_spec('build_offset_arrays', signals_by_name('build_offset_arrays', data), groups)
     data = {name: _read_series(name, series, missing) for name, series in signals.items()}
-    return _rows_by_offset(data, groups, stride, missing, phases, set_by)
+    return _rows_by_offset(data, groups, stride, missing, phases)
 
 
 def _names(names) -> str:
@@ -476,10 +498,11 @@ def _names(names) -> str:
 
 
 def _rows_by_offset(data: Dict[str, Any], groups: Dict[str, list], stride: int, missing: Optional[MissingRows],
-                    phases: int, set_by: Optional[str],
-                    remedy: Optional[str] = None) -> Tuple[Any, Any, Any]:
+                    phases: int, set_by: Optional[str] = None,
+                    remedy: Optional[str] = None, unlagged: Optional[Dict[str, Any]] = None) -> Tuple[Any, Any, Any]:
     """The arrays of :func:`build_offset_arrays` for the checked ``groups`` of a spec (:func:`check_spec`). A call
-    checked its signals before it made these series, so their values are read as they are."""
+    checked its signals before it made these series, so their values are read as they are. ``unlagged`` is the spec
+    before a lag (:func:`_reference_positions`)."""
     tensors = {}
     for name, arr in data.items():
         t = float_tensor(arr)
@@ -498,15 +521,13 @@ def _rows_by_offset(data: Dict[str, Any], groups: Dict[str, list], stride: int, 
         )
 
     stride = validate_stride(stride, 'build_offset_arrays')
-    offsets = [o for g in groups.values() for (_, o) in g]
-    lo, hi = min(offsets), max(offsets)
     total = lengths.pop()
-    start = -lo
-    n_positions = total - hi - start
+    start, n_positions = _reference_positions(groups, total, unlagged, stride * phases)
     if n_positions <= 0:
+        offsets = [offset for entries in groups.values() for _, offset in entries]
         raise InsufficientDataError(
-            f"The offsets{f' that {set_by} set' if set_by else ''} span {lo} to {hi} steps and leave no row in a "
-            f"series of {total} steps. {remedy or 'Shorter windows or a longer recording give rows.'}"
+            f"The offsets{f' that {set_by} set' if set_by else ''} span {min(offsets)} to {max(offsets)} steps and "
+            f"leave no row in a series of {total} steps. {remedy or 'Shorter windows or a longer recording give rows.'}"
         )
     # Reference positions are start, start+stride, ... within n_positions, so
     # the count is the number of strided steps that still fit.
@@ -524,11 +545,11 @@ def _rows_by_offset(data: Dict[str, Any], groups: Dict[str, list], stride: int, 
         if not entries:
             out[group_name] = None
             continue
-        by_process = OrderedDict()
+        by_signal = OrderedDict()
         for (v, o) in entries:
-            by_process.setdefault(v, []).append(o)
+            by_signal.setdefault(v, []).append(o)
         blocks = []
-        for v, offs in by_process.items():
+        for v, offs in by_signal.items():
             # Stride the shared reference, not each offset: every column is
             # the same n_valid reference positions, read at its own offset.
             cols = ([tensors[v][start + o::stride][:n_valid] for o in offs] if positions is None
@@ -536,10 +557,10 @@ def _rows_by_offset(data: Dict[str, Any], groups: Dict[str, list], stride: int, 
             blocks.append(torch.stack(cols, dim=-1))
         widths = {b.shape[-1] for b in blocks}
         if len(widths) > 1:
-            counts = listed_as([f"{signal_name(v)} has {len(o)}" for v, o in by_process.items()])
+            counts = listed_as([f"{signal_name(v)} has {len(o)}" for v, o in by_signal.items()])
             raise ValueError(
-                f"Group {group_name!r} gives different offset counts per process "
-                f"({counts}) and has no single window length. Give each process in the "
+                f"Group {group_name!r} gives different offset counts per signal "
+                f"({counts}) and has no single window length. Give each signal in the "
                 f"group the same number of offsets. Groups may differ from one another: "
                 f"the joint term reads A and C as a pair, each part with its own window length."
             )
@@ -558,36 +579,41 @@ def spec_geometry(spec: Dict[str, Any], stride: int = 1, reach: int = 0) -> RowG
 
 def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 1, shift: bool = False,
                     kinds: Optional[Dict[str, str]] = None, missing: Optional[MissingRows] = None,
-                    reach: int = 0, set_by: Optional[str] = None, remedy: Optional[str] = None) -> RowPlan:
+                    reach: int = 0, set_by: Optional[str] = None, remedy: Optional[str] = None,
+                    unlagged: Optional[Dict[str, Any]] = None) -> RowPlan:
     """The row plan of a quantity at chosen times: the rows of the groups A, B and C of ``spec``
     (:func:`build_offset_arrays`) as the streams ``x``, ``y`` and ``w`` of one plan.
 
     The plan carries the geometry of the rows. Rows that a stride thins and that shift are built at
     every step, and a term keeps one in every ``stride`` (the plan's ``phases``). ``kinds`` gives the
-    kind of the rows of each series. A group of series of one kind has that kind, and a group that
-    mixes kinds is ``'mixed'``. ``missing`` marks the rows of the series without a sample of their own, and
+    kind of the rows of each series. A group of one series has that kind. The kind of a group of several series has a
+    pair ``(kind, number of channels)`` for each of them, in the order of their channels in the rows, so that an
+    encoder scales each signal by itself. ``missing`` marks the rows of the series without a sample of their own, and
     a row that reads one of them is dropped (:func:`build_offset_arrays`). ``reach`` adds the steps that an
     interpolation reads beyond a row to its geometry. ``set_by`` names the settings that set the offsets, as in
     "history_window=5", for a message about offsets that reach beyond the series. ``remedy`` is the sentence of
-    that message that says what gives rows.
+    that message that says what gives rows. ``unlagged`` is the spec before a lag moved its offsets. The rows are
+    then the rows of lag 0 that the lag leaves in the series.
     """
     phases = stride if stride > 1 and shift else 1
-    a, b, c = _rows_by_offset(series, check_spec(spec), 1 if phases > 1 else stride, missing, phases, set_by, remedy)
+    a, b, c = _rows_by_offset(series, check_spec(spec), 1 if phases > 1 else stride, missing, phases, set_by, remedy,
+                              unlagged)
     drop = None
     if missing is not None:
         total = len(next(iter(series.values())))
-        drop = offset_drops(spec, total, missing, stride=1 if phases > 1 else stride, phases=phases)
+        drop = offset_drops(spec, total, missing, stride=1 if phases > 1 else stride, phases=phases, unlagged=unlagged)
     streams = OrderedDict(x=Stream(a), y=Stream(b))
     if c is not None:
         streams['w'] = Stream(c)
+    signals = {stream: tuple(dict.fromkeys(name for name, _ in spec[group]))
+               for stream, group in (('x', 'A'), ('y', 'B'), ('w', 'C')) if stream in streams}
     group_kinds = None
     if kinds is not None:
-        def kind_of(group):
-            found = {kinds.get(name, 'continuous') for name, _ in (spec.get(group) or [])}
-            return found.pop() if len(found) == 1 else 'mixed'
-        group_kinds = {name: kind_of(group) for name, group in (('x', 'A'), ('y', 'B'), ('w', 'C'))
-                       if name in streams}
-    plan = RowPlan(streams, row_geometry=spec_geometry(spec, stride, reach), phases=phases, kinds=group_kinds)
+        of_each = {stream: tuple((kinds.get(name, 'continuous'), series[name].shape[1]) for name in names)
+                   for stream, names in signals.items()}
+        group_kinds = {stream: group if len(group) > 1 else group[0][0] for stream, group in of_each.items()}
+    plan = RowPlan(streams, row_geometry=spec_geometry(spec, stride, reach), phases=phases, kinds=group_kinds,
+                   signals=signals)
     if drop is not None:
         plan.record_drops(*drop)
     return plan
@@ -632,7 +658,7 @@ def grid_rows(specs):
     # The series keep the precision of the caller. Preprocessing and the check of the signals read them before the
     # rows by offset are built as floats of 32 bits (build_offset_arrays).
     built = prepared_rows(specs, keep_every_window=True, in_single_precision=False, over_time=True)
-    rows = OrderedDict((name, built.stream(name).data) for name in built.stream_names)
+    rows = OrderedDict((name, built.signal(name).data) for name in built.signal_names)
     plan_rows = built.plan.rows()
     marks, created = plan_rows.get('missing') or {}, plan_rows.get('created') or {}
     missing = None

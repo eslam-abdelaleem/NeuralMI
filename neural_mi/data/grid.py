@@ -23,13 +23,23 @@ from neural_mi.places import listed_as
 # A duration within this share of a period of a whole number of periods counts as that number of periods.
 WHOLE_TOLERANCE = 1e-2
 
+# Two numbers that differ by no more than this share count as one number. A product or a quotient of floats can miss
+# the exact value by its rounding, as 0.07 * 100 is 7.000000000000001.
+ROUNDING = 1e-9
+
+
+def same_number(a: float, b: float) -> bool:
+    """Whether two numbers differ by no more than the share :data:`ROUNDING` of the larger one, or of 1 when both are
+    smaller, so that they count as one number."""
+    return abs(a - b) <= ROUNDING * max(1.0, abs(a), abs(b))
+
 
 def samples_in(duration: float, period: float) -> int:
     """The samples stamped inside a window of ``duration`` that starts on a sample, for one sample every
     ``period``. The result is at least 1.
 
     A duration that is not a whole number of periods rounds up, so 0.5 s at 25 Hz spans 12.5 samples and
-    holds 13. A ratio within a hundredth of a sample, or within a relative 1e-9, of a whole number counts as
+    holds 13. A ratio within a hundredth of a sample, or within the share ``ROUNDING``, of a whole number counts as
     that number, because a period is often measured. The period of real time stamps at 30 Hz is
     0.03333333333333144, so 1 s is 30.000000000001705 such periods and holds 30 samples. The relative part
     keeps the 108000 samples of an hour of such a recording. The hundredth of a sample keeps the count of a
@@ -66,20 +76,19 @@ def offsets_inside(unit: float, step: float) -> list:
 
 
 def whole_at_least(value: float) -> int:
-    """The least whole number at or above ``value``: the count that honours a fraction of a count. A value within a
-    relative 1e-9 of a whole number counts as that number, because a product of floats can miss it, as 0.07 * 100
-    is 7.000000000000001."""
+    """The least whole number at or above ``value``: the count that honours a fraction of a count. A value within the
+    share ``ROUNDING`` of a whole number counts as that number."""
     nearest = round(value)
-    if abs(value - nearest) <= 1e-9 * max(1.0, abs(nearest)):
+    if abs(value - nearest) <= ROUNDING * max(1.0, abs(nearest)):
         return int(nearest)
     return int(math.ceil(value))
 
 
 def whole_number(ratio: float) -> Optional[int]:
-    """The whole number that ``ratio`` periods count as, or None. A ratio within a hundredth, or within a relative
-    1e-9, of a whole number counts as that number (:func:`samples_in`)."""
+    """The whole number that ``ratio`` periods count as, or None. A ratio within a hundredth, or within the share
+    ``ROUNDING``, of a whole number counts as that number (:func:`samples_in`)."""
     nearest = round(ratio)
-    if abs(ratio - nearest) <= max(WHOLE_TOLERANCE, 1e-9 * abs(nearest)):
+    if abs(ratio - nearest) <= max(WHOLE_TOLERANCE, ROUNDING * abs(nearest)):
         return int(nearest)
     return None
 
@@ -104,6 +113,14 @@ def time_tolerance(scale: float, times) -> np.ndarray:
     depends on the time of the comparison, so a chunk of a plan reads each window with the tolerance of the whole
     plan."""
     return np.maximum(PAUSE_TOLERANCE * scale, ROUNDING_STEPS * np.spacing(np.abs(np.asarray(times, dtype=float))))
+
+
+def time_text(time: float, step: float) -> str:
+    """The text of a time of a recording in a message, with the digits that tell it from a time one hundredth of
+    ``step`` later. ``step`` is the step of the windows or of the grid. The text has at least six digits. A time in Unix
+    seconds needs more of them: 1700000000.25 and 1700000060.25 both read 1.7e+09 with six."""
+    digits = math.ceil(math.log10(max(abs(time), 1e-300) / step)) + 2 if step > 0 and math.isfinite(time) else 0
+    return f"{time:.{min(17, max(6, digits))}g}"
 
 
 # One missing sample makes a pause of two periods. A pause longer than this many periods holds a missing sample.
@@ -143,6 +160,12 @@ def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None)
     median = float(np.median(intervals))
     one = intervals[(intervals > 0.5 * median) & ~longer_pauses(stamps, ONE_MISSING, median)]
     return stamps, float(one.mean()) if len(one) else median
+
+
+def stretch_of_samples(stamps: np.ndarray, period: float) -> Tuple[float, float]:
+    """The stretch of time that the samples of a stream cover: from the first one to the end of the period of the last
+    one, where a window that starts on the last sample still has it."""
+    return float(stamps[0]), float(stamps[-1]) + period
 
 
 class WindowManager:
@@ -512,6 +535,14 @@ def stream_period(proc_params, timestamps):
     return period if np.all(np.abs(stamps - by_number) <= np.maximum(WHOLE_TOLERANCE * period, tolerance)) else None
 
 
+def as_rows_too(built, raw) -> str:
+    """The sentences that say how the raw signals ``raw`` join the signals ``built`` of a call, whose rows are built
+    already. Both are names of streams."""
+    raw, built = (listed_as([signal_name(name) for name in streams_of_each_signal(names)]) for names in (raw, built))
+    return (f"pass {raw} as rows as well, one for each row of {built}. nmi.data.create_dataset() builds the rows of "
+            f"raw signals on one grid, as in nmi.data.create_dataset(signal, window_size=...).x_data for one signal.")
+
+
 def refuse_mixed_streams(built, windowed) -> None:
     """Refuse streams given as rows built already beside streams a processor windows, the one rule for
     every stream of a call, of create_dataset and of the row plan."""
@@ -521,8 +552,7 @@ def refuse_mixed_streams(built, windowed) -> None:
             f"A signal given as rows built already cannot share a call with a signal that a window cuts. "
             f"{_the_signals(built)} built already. {_the_signals(windowed)} cut by a window. Rows built already "
             f"have no time axis to align windows against. Pass every signal so that the window of the call cuts "
-            f"it, or build the rows of every signal (create_dataset builds them on one grid) and pass them all as "
-            f"rows."
+            f"it, or {as_rows_too(built, windowed)}"
         )
 
 

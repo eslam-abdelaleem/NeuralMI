@@ -51,7 +51,7 @@ def unread_checks(preprocessing, kinds, rate: bool, scaled: bool, direct: Option
     ``kinds`` holds the kind of each signal: ``'continuous'``, ``'spike'`` or ``'categorical'``. ``rate`` says whether
     the call estimates a rate quantity and ``scaled`` whether its encoders scale their inputs. ``direct`` is None for a
     call that trains a network. The conditions are those under which :func:`check_streams` and
-    :func:`neural_mi.analysis.report.report_rows` read the settings of ``preprocessing``."""
+    :func:`neural_mi.analysis.report.report_checked_rows` read the settings of ``preprocessing``."""
     asked, continuous = describe(preprocessing) or {}, 'continuous' in kinds
     unread = {}
     if not (continuous and rate):
@@ -149,6 +149,22 @@ def refuse_values_that_are_not_finite(streams) -> None:
                           labels=stream.processor == 'categorical')
 
 
+def _without_variation(data) -> list:
+    """The channels without variation of a signal whose record builds its rows: the neurons without a spike in a list
+    of spike times, and the columns of one value in an array of labels or of binned counts."""
+    if isinstance(data, list):
+        return [neuron for neuron, train in enumerate(data) if not len(train)]
+    values = as_array(data)
+    return np.flatnonzero((values == values[:1]).all(axis=0)).tolist()
+
+
+def _warn_constant_channels(name: str, constant: list, more: str = '') -> None:
+    """Warn about the channels ``constant`` of the stream ``name``. ``more`` adds what else such a channel lacks."""
+    if constant:
+        warnings.warn(f"The signal {signal_name(name)} has constant channel(s) {constant}. They carry no "
+                      f"information{more}. Drop them before the call.", UserWarning, stacklevel=user_stacklevel())
+
+
 def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]], *, quantity: str,
                   rate: bool, preprocessing=None, encoder_scales: Optional[Dict[str, bool]] = None,
                   direct: Optional[DirectReading] = None, covariance_reader: Optional[str] = None,
@@ -163,7 +179,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     its first stream, and the warnings below read that stream. A value that is
     NaN or infinite in any stream stops
     the call, because the signals hold none and a transform made it. The check
-    warns about constant channels, about channels far from unit scale or zero
+    warns about constant channels, also in labels and in spike times, about channels far from unit scale or zero
     when the encoder leaves them as they are, about channel scales that spread
     widely, about means so far from zero that single precision resolves the
     variation coarsely and about heavy tails. When the encoder scales the
@@ -204,6 +220,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         if builds_its_rows(processor):
             if name in firsts:
                 parts.append(f"{signal_name(name)}: the rows that nmi.{SIGNALS[processor].__name__}() builds")
+                _warn_constant_channels(name, _without_variation(data))
             continue
         series = np.ndim(data) <= 2
         marks = None if missing is None else missing.get(name)
@@ -226,11 +243,8 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         if name not in firsts:
             continue
         constant = np.flatnonzero(constant_channels(std, lowest, highest)).tolist()
-        if constant:
-            warnings.warn(
-                f"The signal {signal_name(name)} has constant channel(s) {constant}. They carry no information and, under "
-                f"Preprocessing(channel_transform='zca'), no direction to sphere. Drop them before the call.",
-                UserWarning, stacklevel=user_stacklevel())
+        _warn_constant_channels(name, constant, " and, under Preprocessing(channel_transform='zca'), no direction to "
+                                                "sphere")
         live_index = np.setdiff1d(np.arange(len(std)), constant)
         live, live_mean = std[live_index], mean[live_index]
         line = f"{signal_name(name)}: {_count_of_channels(len(std))}"
@@ -265,13 +279,15 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             repeated = live_index[tied > warn_constant_fraction_above].tolist()
             if repeated and scaled:
                 warnings.warn(
-                    f"In {_channels(repeated)} of the signal {signal_name(name)}, more than Preprocessing(warn_constant_fraction_above={warn_constant_fraction_above:g}) of the "
-                    f"values are one repeated value, as in padded or sparse rows such as spike rows built by "
-                    f"hand. The encoder scales each channel to unit scale. That moves the repeated value away from "
-                    f"0 and raises a channel that is quiet because it carries little to the level of the others. "
+                    f"In {_channels(repeated)} of the signal {signal_name(name)}, more than "
+                    f"Preprocessing(warn_constant_fraction_above={warn_constant_fraction_above:g}) of the values are "
+                    f"one repeated value, as in padded or sparse rows such as spike rows built by hand. The encoder "
+                    f"scales each channel to unit scale. That moves the repeated value away from 0 and raises a "
+                    f"channel that is quiet because it carries little to the level of the others. "
                     f"The rows of a record of spikes (nmi.Spikes) take one scale for the whole signal instead, so "
                     f"quiet neurons stay quiet. Rows of spike times are not centred, so their padding stays at 0. "
-                    f"Model(use_input_scaling=False) leaves the rows as they are.",
+                    f"Model(use_input_scaling=False) leaves the rows as they are. Dividing the signal by one number "
+                    f"before the call, such as its overall standard deviation, then brings it near unit scale.",
                     UserWarning, stacklevel=user_stacklevel())
             heavy = live_index[(ratio > warn_heavy_tail_above) & np.isfinite(ratio) & (tied <= warn_constant_fraction_above)].tolist()
             if heavy and (direct is None or direct.divides_by_deviation or direct.reads_covariance):

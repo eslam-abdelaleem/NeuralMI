@@ -3,11 +3,10 @@
 arguments, the loop over the preparations of the data (:func:`_run_preparation_grid`) and the code that turns a
 plan of rows into a result (:func:`_estimate`).
 """
-import glob
+import functools
 import inspect
 import os
 import random
-import time
 import warnings
 from collections import OrderedDict
 from collections.abc import Mapping
@@ -15,16 +14,17 @@ from dataclasses import dataclass, field, fields, replace
 from typing import Any, Dict, FrozenSet, List, NamedTuple, Optional, Tuple, Union
 
 import numpy as np
+import pandas as pd
 import torch
 
 from neural_mi.analysis import report
 from neural_mi.analysis.assemble import build_results, merge_results
 from neural_mi.analysis.estimate import estimated_kind, offsets_of, prepare_offsets, stream_plan
-from neural_mi.analysis.grid import grid_settings, split_grid, split_preparation, written_twice
+from neural_mi.analysis.grid import grid_settings, network_labels, split_grid, split_preparation, written_twice
 from neural_mi.analysis.analyses import ANALYSES, named, networks_of, produce, refusal, view_of
 from neural_mi.analysis.pairwise import PairsOfAPlan, channel_pairs, check_pairs, n_channels, report_pair_rows
-from neural_mi.analysis.permutation import attach_nulls, check_circular_room, permutation_nulls, tested_signals
-from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity, takes_a_list
+from neural_mi.analysis.permutation import attach_nulls, check_room, permutation_nulls, tested_signals
+from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, given_w, resolve_quantity, takes_a_list
 from neural_mi.analysis.report import covariance_reader, direct_reading, scaled_inputs
 from neural_mi.analysis.runner import one_call
 from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing, Rigorous,
@@ -34,40 +34,41 @@ from neural_mi.data.grid import refuse_mixed_streams, sample_clock
 from neural_mi.data.offsets import signals_of_spec
 from neural_mi.data.plan import (RowPlan, Stream, check_clocks, check_rate, check_record, clock_of, drop_note,
                                  read_signal, record_without_window, refuse_step_without_window,
-                                 refuse_unread_grid_keys, report_dropped, resolve_streams, say_label_numbers,
-                                 say_unread_samples, signal_entry, warn_filled, warn_first_interval,
-                                 warn_labels_off_clock, warn_long_bins, warn_spikes_at_window_start,
-                                 warn_spikes_beyond_the_cap, warn_unread_record_settings, window_without_signal)
+                                 refuse_unread_grid_keys, report_rows, resolve_streams, signal_entry,
+                                 warn_first_interval, warn_unread_record_settings, window_without_signal)
 from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.data.rows import PHASES_KEY, ROWS_AT_MOST_KEY, SPAN_KEY, STEP_KEY, kept_rows, record_rows
 from neural_mi.data.streams import prepare as _prepare_streams
 from neural_mi.defaults import (ARGUMENTS, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, RIGOROUS_SETTINGS,
-                                default_of, processor_setting, resolved as resolved_settings, setting)
+                                processor_setting, resolved as resolved_settings, setting)
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.messages import (call_verbosity, function_name, logger, signal_name, signal_words,
                                 user_stacklevel)
 from neural_mi.models.embeddings import encoder_class
 from neural_mi.models.factory import SIDE_ENCODER_SETTINGS, check_custom_critic, image_decoders, library_encoders
 from neural_mi.training.epochs import check_custom_smoothing
-from neural_mi.models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
-from neural_mi.places import WINDOW_KEYS, check_value, empty_list, is_list, listed_as, plain, read_as, wrong_value
+from neural_mi.models.io import announce_saving_several, resolve_model_path, with_labels, with_model_labels
+from neural_mi.places import (FUNCTIONS, WINDOW_KEYS, check_value, empty_list, is_list, listed_as, plain, read_as,
+                              wrong_value)
 from neural_mi.repeats import collect_repeats
 from neural_mi.results import Results
-from neural_mi.transforms import describe as _describe_preprocessing, resolve as _resolve_preprocessing
-from neural_mi.validation import (ENCODER_CHOICES, LOSS_SETTINGS, PROCESSOR_KEYS, DataValidator, ParameterValidator,
+from neural_mi.seeds import generators_kept
+from neural_mi.transforms import (describe as _describe_preprocessing, resolve as _resolve_preprocessing,
+                                  transforms_of_each)
+from neural_mi.validation import (ENCODER_CHOICES, LOSS_SETTINGS, PROCESSOR_KEYS, ParameterValidator,
                                   announce_loss, check_custom_split, check_encoders, check_estimator_options,
-                                  check_grid, check_requests, check_signal, check_values, entry_of, normalise_grid,
-                                  stream_processors,
-                                  warn_depths_beside_a_list, warn_ineffective_settings)
+                                  check_grid, check_pair, check_requests, check_signal, check_values, entry_of,
+                                  normalise_grid, warn_depths_beside_a_list, warn_ineffective_settings)
 
 
 # Each analysis is declared once, in analysis/analyses.py (ANALYSES): its producer, its
 # settings, what it accepts and the settings it sets itself.
 
 
-def _preparation_grid(sweep_grid: Optional[dict], streams: dict, quantity_keys=()) -> dict:
+def _preparation_grid(sweep_grid: Optional[dict], processors: List[Optional[str]], quantity_keys=()) -> dict:
     """The keys of `sweep_grid` that need one preparation of the data each: the window, the settings of a signal, the
     settings that the preparation itself reads (defaults.PREPARATION_SETTINGS), the windows of the quantity and the lag.
+    ``processors`` lists the processor of each signal of the call.
 
     Raises when the grid varies a setting that no signal of the call reads.
     """
@@ -75,7 +76,7 @@ def _preparation_grid(sweep_grid: Optional[dict], streams: dict, quantity_keys=(
         return {}
     keys = [k for k in sweep_grid if k in PROCESSOR_KEYS]
     for key in keys:
-        if not any(key in PROCESSOR_PARAMS_SCHEMA.get(proc, ()) for proc in streams.values()):
+        if not any(key in PROCESSOR_PARAMS_SCHEMA.get(processor, ()) for processor in processors):
             records = [f"nmi.{cls.__name__}" for cls in SIGNALS.values() if key in {f.name for f in fields(cls)}]
             if records:
                 raise ValueError(
@@ -96,8 +97,8 @@ def _n_pairs(call: 'Call') -> List[int]:
     its grid: the pairs it names, or every pair of its channels. A lag other than 0 gives a quantity without a
     direction a value for each order of a pair of one recording (pairwise.PairsOfAPlan)."""
     configs, _ = split_grid(call.grid)
-    if call.analysis_settings.get('pairs') is not None:
-        return [len(call.analysis_settings['pairs'])] * len(configs)
+    if call.listed_pairs is not None:
+        return [len(call.listed_pairs)] * len(configs)
     y_data = call.data('y')
     shape = (n_channels(call.x_stream().data), n_channels(y_data) if y_data is not None else None)
     one_order = len(channel_pairs(*shape))
@@ -105,14 +106,13 @@ def _n_pairs(call: 'Call') -> List[int]:
     return [both_orders if config.get('lag') else one_order for config in configs]
 
 
-def _terms_of_each(kind: QuantityKind, parameters: Dict[str, Any], grid: Optional[dict], with_w: bool) -> List[int]:
+def _terms_of_each(kind: QuantityKind, parameters: Dict[str, Any], grid: Optional[dict]) -> List[int]:
     """The networks that a repeat of each configuration of ``grid`` trains for its estimate, in the order of the
     configurations: one for each term of the quantity that the configuration estimates (estimate.estimated_kind).
-    ``parameters`` gives the parameters of ``kind`` that the grid does not vary, and ``with_w`` says that the call
-    gives a stream W."""
+    ``parameters`` gives the parameters of ``kind`` that the grid does not vary."""
     configs, _ = split_grid(grid)
-    return [len(estimated_kind(kind, {**parameters, **{k: v for k, v in config.items() if k in kind.parameters}},
-                               with_w).terms) for config in configs]
+    return [len(estimated_kind(kind, {**parameters, **{k: v for k, v in config.items() if k in kind.parameters}}).terms)
+            for config in configs]
 
 
 def _announce_call(call: 'Call') -> None:
@@ -123,16 +123,15 @@ def _announce_call(call: 'Call') -> None:
     whose estimator trains one."""
     configs, _ = split_grid(call.grid)
     n_configs = len(configs)
-    each, exact = networks_of(call.analysis, call.grid, call.analysis_settings, rigorous=call.rigorous,
-                              both_directions=bool(call.quantity_parameters.get('both_directions')),
-                              n_pairs=_n_pairs(call),
-                              n_terms=_terms_of_each(call.quantity, call.quantity_parameters, call.grid,
-                                                     'w' in call.streams),
-                              n_permutations=call.permutation['n_permutations'] if call.permutation else 0,
-                              has_y=call.data('y') is not None, n_channels=n_channels(call.x_stream().data))
+    counted = functools.partial(
+        networks_of, call.analysis, call.grid, call.analysis_settings, rigorous=call.rigorous,
+        both_directions=bool(call.quantity_parameters.get('both_directions')), n_pairs=_n_pairs(call),
+        n_terms=_terms_of_each(call.quantity, call.quantity_parameters, call.grid), has_y=call.data('y') is not None,
+        n_channels=n_channels(call.x_stream().data))
+    each, exact = counted(n_permutations=call.permutation['n_permutations'] if call.permutation else 0)
     estimates = sum(each)
-    base = call.settings.get('estimator')
-    count = sum(n for n, config in zip(each, configs) if trains_network(config.get('estimator', base)))
+    trains = [trains_network(config.get('estimator', call.settings.get('estimator'))) for config in configs]
+    count = sum(n for n, a_network in zip(each, trains) if a_network)
     trained = (f"{count} {'network' if count == 1 else 'networks'}" if exact
                else f"at least {count} {'network' if count == 1 else 'networks'}")
     if count == 0:
@@ -149,8 +148,7 @@ def _announce_call(call: 'Call') -> None:
         logger.info(f"This call trains {trained}.")
     if call.permutation is not None:
         n_permutations, below = call.permutation['n_permutations'], call.permutation['warn_permutations_below']
-        across = (f" with all {n_configs} configurations of sweep_grid"
-                  if n_configs > 1 else "")
+        across = f" with all {n_configs} configurations" if n_configs > 1 else ""
         # A trial estimates one direction of transfer entropy (permutation.permutation_nulls).
         reruns, estimate = "the whole call", "the call itself"
         if call.quantity_parameters.get('both_directions'):
@@ -167,10 +165,13 @@ def _announce_call(call: 'Call') -> None:
             )
         else:
             logger.info(cost)
-    one_network = exact and count == 1
-    save_path = call.settings.get('save_best_model_path')
-    if save_path and count and not one_network:
-        announce_saving_several(save_path)
+    # A grid can give several paths, with None for a configuration that saves nothing. No trial of a permutation test
+    # is saved. The networks have no label when no other key makes configurations and each path gets one network.
+    given = [config.get('save_best_model_path', call.settings.get('save_best_model_path')) for config in configs]
+    paths = list(dict.fromkeys(path for path in given if path))
+    saved = sum(n for n, a_network, path in zip(counted()[0], trains, given) if a_network and path)
+    if saved > 1 or (saved and not exact):
+        announce_saving_several(paths, one_each=exact and len(set(given)) == n_configs and saved == len(paths))
     if call.n_workers > 1 and call.permutation is None and exact and estimates == 1:
         warnings.warn(
             f"n_workers={call.n_workers} has no effect here. This call "
@@ -179,7 +180,7 @@ def _announce_call(call: 'Call') -> None:
         )
 
 
-def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Results:
+def _run_preparation_grid(call: 'Call', prep_grid: dict) -> Results:
     """Run a grid that varies processor parameters, a setting that the preparation reads, a window of the quantity
     or the lag (:func:`_preparation_grid`).
 
@@ -187,15 +188,17 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     so that every configuration computes what a separate call with its settings computes. Each part is a copy of
     the record with the values of the part. The trainings of every part go to the runner in one list, with the
     workers of the call (:func:`_results`). The parts merge into one result whose configurations follow the full
-    grid. ``processors`` maps the name of each stream to its processor (validation.stream_processors).
+    grid.
     """
     full_grid = dict(call.grid)
     inner = {k: v for k, v in full_grid.items() if k not in prep_grid}
     one_recording = 'lag' in prep_grid and call.pairs_of_one_signal
-    first = 'x' if 'x' in call.streams else next(iter(call.streams))
+    first = _first_name(call.streams)
     records = []
-    for fixed in split_grid(prep_grid)[0]:
-        settings = dict(call.settings)
+    for at, fixed in enumerate(split_grid(prep_grid)[0]):
+        # The values of the part are labels of each network of the part. They name a saved network, a network that
+        # fails to train and a rigorous fit.
+        settings = with_model_labels(call.settings, **network_labels(prep_grid, at))
         streams = OrderedDict(call.streams)
         if one_recording and fixed['lag']:
             # The pairs of one recording: the lag moves the first channel of each pair against the second, as it
@@ -205,10 +208,7 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
             # The lag 0 moves nothing, so its part is the call without a lag. It estimates each pair once and refuses
             # a listed pair of a channel with itself, before any part runs.
             n_x = n_channels(call.x_stream().data)
-            check_pairs(call.analysis_settings.get('pairs'), (n_x, n_x), cross=False, lagged=False)
-        # The values of the part are labels of each network of the part (models.io.with_model_labels). They name a
-        # saved network, a network that fails to train and a rigorous fit.
-        settings[MODEL_LABELS] = {**(settings.get(MODEL_LABELS) or {}), **fixed}
+            check_pairs(call.listed_pairs, (n_x, n_x), cross=False, lagged=False)
         if 'lag' in fixed:
             # The windows of every stream but X start the lag later than the windows of X, each in the unit of its own
             # window. The row plan reads each stream on its own clock (data.plan.RowPlan).
@@ -217,10 +217,9 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
                                   for name, s in streams.items())
         # Each stream that a processor reads takes the values of the part that its processor accepts. Y and W
         # arrive with their settings resolved, X's where they had none (data.plan.resolve_streams).
-        for name, processor in processors.items():
-            if name in streams and streams[name].processor is not None:
-                streams[name] = replace(streams[name], params={**streams[name].params,
-                                                               **_accepted(fixed, processor)})
+        streams = OrderedDict((name, s if s.processor is None else
+                               replace(s, params={**s.params, **_accepted(fixed, s.processor)}))
+                              for name, s in streams.items())
         if call.quantity.offsets is not None:
             # A function over time reads one row for each time step, the shortest step of its signals. A part reads
             # the step from its own settings, so a bin_size or a sample_rate of the grid sets its rows.
@@ -259,8 +258,8 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     parts = [(fixed, result) for (fixed, _), result in zip(records, _results(values))]
     # The record of the merged result holds the values of the whole grid, as the record of a call without
     # preparation does, and the record of the rows that every part read.
-    params = _with_grid({**parts[0][1].settings, **_read_by_the_parts(parts), 'sweep_grid': full_grid or None,
-                         'n_repeats': len(full_grid.get('repeat_id') or [0])}, full_grid)
+    params = _with_grid({**parts[0][1].settings, **_read_by_the_parts(parts), 'sweep_grid': call.varied or None,
+                         'n_repeats': call.n_repeats}, call.varied)
     # A result whose parts estimated different quantities is described as the quantity that the call named.
     return merge_results(parts, full_grid, params, view=view_of(call.analysis, call.quantity, call.rigorous is not None))
 
@@ -308,18 +307,12 @@ def _equalized(records, cut: bool = True):
     within = ('direction' if call.quantity_parameters.get('both_directions') else
               'pair of channels' if ANALYSES[call.analysis].pairs_of_channels else None)
     counts = []
-    state = (random.getstate(), np.random.get_state(), torch.get_rng_state())
-    try:
-        with call_verbosity(False), warnings.catch_warnings():
-            warnings.simplefilter('ignore')
-            for _, part in (records if within or len(records) > 1 else []):
-                copy = replace(part, settings=dict(part.settings), analysis_settings=dict(part.analysis_settings),
-                               rigorous=dict(part.rigorous) if part.rigorous is not None else None)
-                counts.append(_prepare(copy, rows_only=True))
-    finally:
-        random.setstate(state[0])
-        np.random.set_state(state[1])
-        torch.set_rng_state(state[2])
+    with generators_kept(), call_verbosity(False), warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        for _, part in (records if within or len(records) > 1 else []):
+            copy = replace(part, settings=dict(part.settings), analysis_settings=dict(part.analysis_settings),
+                           rigorous=dict(part.rigorous) if part.rigorous is not None else None)
+            counts.append(_prepare(copy, rows_only=True))
     if not cut:
         return records
     differ = any(len(set(rows)) > 1 for rows in counts)
@@ -338,14 +331,18 @@ def _equalized(records, cut: bool = True):
     return [(fixed, replace(part, settings={**part.settings, ROWS_AT_MOST_KEY: least})) for fixed, part in records]
 
 
-def _pairs_of(pairwise) -> Optional[List[Tuple[int, int]]]:
-    """The pairs of channels that ``pairwise`` names: None for every pair (``True`` or ``False``), or the list of
-    pairs as written. A pair is two channel indices."""
+def _first_name(streams: Mapping[str, Any]) -> str:
+    """The name of the stream that a call reads as X: ``'x'``, or the first name of a mapping without it."""
+    return 'x' if 'x' in streams else next(iter(streams))
+
+
+def _pairs_of(pairwise) -> Union[bool, List[Tuple[int, int]]]:
+    """``pairwise`` as the engine reads it: True for every pair, False without pairs, or the list of the pairs. A pair
+    is two channel indices."""
     if isinstance(pairwise, bool):
-        return None
-    if not isinstance(pairwise, (list, tuple)) or not pairwise or not all(
-            isinstance(p, (list, tuple)) and len(p) == 2 and all(isinstance(c, (int, np.integer)) and
-                                                                 not isinstance(c, bool) for c in p)
+        return pairwise
+    if not is_list(pairwise) or not len(pairwise) or not all(
+            is_list(p) and len(p) == 2 and all(isinstance(c, (int, np.integer)) and not isinstance(c, bool) for c in p)
             for p in pairwise):
         raise TypeError(wrong_value("pairwise=...", pairwise,
                                     "True, for every pair of channels, or a list of one or more pairs of channel "
@@ -387,11 +384,12 @@ def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict], functio
     if streams is not None:
         if 'spec' in parameters:
             streams = signals_of_spec(function or kind.name, streams, parameters['spec'])
-        x_data = streams.get('x', next(iter(streams.values())))
+        x_data = streams[_first_name(streams)]
         y_data = streams.get('y', y_data)
         w_data = streams.get('w')
     if quantity is None:
         return x_data, y_data, w_data, streams, None, sweep_grid, False
+    kind = given_w(kind, w_data is not None)
     given = quantity.parameters if isinstance(quantity, Quantity) else {}
     for name in given:
         if name in (sweep_grid or {}):
@@ -405,8 +403,7 @@ def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict], functio
     fixed = {name: (value[0] if name in swept else value) for name, value in parameters.items()}
     if swept:
         sweep_grid = {**swept, **(sweep_grid or {})}
-    with_w = w_data is not None or (streams is not None and 'w' in streams)
-    several = any(n > 1 for n in _terms_of_each(kind, fixed, swept, with_w))
+    several = any(n > 1 for n in _terms_of_each(kind, fixed, swept))
     return x_data, y_data, w_data, streams, Quantity(kind.name, **{k: v for k, v in fixed.items() if v is not None}), \
         sweep_grid, several
 
@@ -450,25 +447,21 @@ def _step_of(record) -> Optional[float]:
 
 def _time_step(kind: str, bin_size: Optional[float], sample_rate: Optional[float], clock) -> Optional[float]:
     """The time step of a signal of a function over time from its kind and its settings: the bin of a spike signal,
-    or one sample of a continuous signal, in the unit of its clock. None for spikes without a bin."""
+    or one sample of a continuous signal (:func:`neural_mi.data.grid.sample_clock`), in the unit of its clock. None
+    for spikes without a bin."""
     if kind == 'spike':
         return bin_size
-    if sample_rate is not None:
-        return 1.0 / sample_rate
     clock = None if clock is None else np.asarray(clock, dtype=float).ravel()
-    if clock is not None and len(clock) > 1:
-        # The period of a clock is measured once (data.grid.sample_clock).
-        return sample_clock(len(clock), clock)[1]
-    return 1.0
+    return sample_clock(0 if clock is None else len(clock), clock, sample_rate)[1]
 
 
-def _rows_are_the_samples(described, data_of) -> bool:
-    """Whether every stream of the call is a plain array that a window of one sample cuts with a step of one sample:
-    the rows are then the samples that the call passed, in order, and custom split indices still address them."""
-    plain = [entry for name, entry in described.items() if not isinstance(data_of[name], tuple(SIGNALS.values()))]
-    return (bool(plain) and len(plain) == len(described)
-            and all(entry[3].get('window_size') == 1 and entry[3].get('step_size') in (None, 1)
-                    and entry[3].get('step_fraction') in (None, 1) for entry in plain))
+def _rows_are_the_samples(described, data_of, window: Mapping[str, Any]) -> bool:
+    """Whether every stream of the call is a plain array that ``window``, the window of one configuration, cuts into
+    windows of one sample with a step of one sample: the rows are then the samples that the call passed, in order, and
+    custom split indices still address them."""
+    return (bool(described) and not any(isinstance(data_of[name], tuple(SIGNALS.values())) for name in described)
+            and window.get('window_size') == 1 and window.get('step_size') in (None, 1)
+            and window.get('step_fraction') in (None, 1))
 
 
 def _grid_with_window(window: Dict[str, Any], grid: Optional[dict]) -> Tuple[Dict[str, Any], Optional[dict]]:
@@ -532,8 +525,7 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
                 cut[key] = list(grid[key])[0]
         refuse_step_without_window(cut)
         if records and 'window_size' not in cut:
-            name, record = next(iter(records.items()))
-            raise record_without_window(signal_name(name), record, 'the function')
+            raise record_without_window(data_of, 'the function')
     described = OrderedDict()
     for name, signal in data_of.items():
         entry = (signal_entry(signal, cut, where=_where_described(name, signal))
@@ -554,11 +546,11 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
 
 def _rows_are_the_input(kind, parameters) -> bool:
     """Whether the rows that a quantity builds by offset are the rows that the call passed, in order: every
-    offset is 0 and the stride is 1. Custom split indices then still address them."""
-    first = {k: (v[0] if isinstance(v, list) else v) for k, v in parameters.items()}
-    spec = offsets_of(kind, first)
-    return int(first.get('stride') or 1) == 1 and all(offset == 0 for group in spec.values()
-                                                      for _, offset in (group or []))
+    offset is 0 and the stride is 1. Custom split indices then still address them. ``parameters`` are the parameters
+    of the quantity in one configuration."""
+    spec = offsets_of(kind, parameters)
+    return int(parameters.get('stride') or 1) == 1 and all(offset == 0 for group in spec.values()
+                                                           for _, offset in (group or []))
 
 
 def _check_lag_counts(grid: Optional[dict], over_time: bool, rows_given: bool) -> None:
@@ -757,7 +749,8 @@ def run(
     show_progress : bool
         Progress bars.
     device : str, optional
-        Compute device ('cpu'/'cuda'/'mps'); auto-detected if None.
+        Compute device, 'cpu', 'cuda' or 'mps'. None trains on the CPU unless a GPU, timed on the first network of the
+        call, is clearly faster.
     permutation : bool or Permutation, default=False
         Tests every row of the result against a null built by rerunning the
         call with X moved in time, and adds a ``p_value`` column. For the pairs
@@ -770,7 +763,6 @@ def run(
     -------
     neural_mi.results.Results
     """
-    started = time.time()
     correction = Rigorous() if rigorous is True else (rigorous or None)
     test = Permutation() if permutation is True else (permutation or None)
     # Every message of the call names a signal by the argument that took it, from its first check on. Every function
@@ -780,7 +772,7 @@ def run(
     # (_call_quantity).
     words = _words_of(_quantity)
     second = x_data.get('y') if isinstance(x_data, Mapping) else y_data
-    if second is None and (pairwise or _function == 'dimensionality'):
+    if second is None and (pairwise is not False or _function == 'dimensionality'):
         words = {**words, 'x': 'x', 'y': 'x'}
     with call_verbosity(verbose), collect_repeats(), one_call(), signal_words(words):
         call = resolve_call(
@@ -794,13 +786,16 @@ def run(
             n_workers=n_workers, warn_networks_above=warn_networks_above, seed=seed, verbose=verbose,
             show_progress=show_progress, device=device, permutation=test, lag=lag, equalize_rows=equalize_rows,
             pairwise=pairwise)
-        result = _run(call)
-    # A function or a class that the caller gave stands in the record as the text that names it, so that the result
-    # is saved and loaded without it.
-    result.settings = _with_functions_named(result.settings)
-    save_path = call.settings.get('save_best_model_path')
-    if save_path:
-        _report_saved_networks(save_path, started)
+        with generators_kept():
+            result = _run(call)
+        # A function or a class that the caller gave stands in the result as the text that names it, so that the result
+        # is saved and loaded without it.
+        for table in (result.dataframe, result.repeats):
+            for key in call.grid:
+                if key in table and any(callable(value) for value in table[key]):
+                    table[key] = [_with_functions_named(value) for value in table[key]]
+        result.settings = _with_functions_named(result.settings)
+        _report_saved_networks(result)
     return result
 
 
@@ -814,16 +809,25 @@ def _with_functions_named(value):
     return function_name(value) if callable(value) else value
 
 
-def _report_saved_networks(save_path: str, started: float) -> None:
-    """Say how many networks the call saved, and how much space they take."""
-    root, ext = os.path.splitext(save_path)
-    saved = [f for f in glob.glob(glob.escape(root) + '*' + ext)
-             if os.path.getmtime(f) >= started - 1]
-    if not saved:
-        return
-    size = sum(os.path.getsize(f) for f in saved) / 2 ** 20
-    where = save_path if len(saved) == 1 else f"{root}_<labels>{ext}"
-    logger.info(f"Saved {len(saved)} network(s) of {size:.1f} MB in total as {where}.")
+def _report_saved_networks(result) -> None:
+    """Say how many networks the call saved, how much space they take and where they are. The result records the path of
+    each one as ``model_path``: in the rows of ``repeats``, in the trainings of a configuration or in the entry of the
+    frozen network of a configuration."""
+    entries = list(result.details.values())
+    tables = [result.repeats,
+              *(value for entry in entries for value in entry.values() if isinstance(value, pd.DataFrame))]
+    cells = [cell for table in tables if 'model_path' in table for cell in table['model_path'].dropna()]
+    cells += [entry['model_path'] for entry in entries if 'model_path' in entry]
+    # The row of a combined repeat holds the paths of its terms.
+    saved = list(dict.fromkeys(path for cell in cells for path in ([cell] if isinstance(cell, str) else cell)))
+    if saved:
+        size = sum(os.path.getsize(path) for path in saved) / 2 ** 20
+        # A grid can hold several paths, and None. A path under which no network lies is the stem of the names.
+        given = result.settings['save_best_model_path']
+        given = list(dict.fromkeys(path for path in (given if isinstance(given, list) else [given]) if path))
+        stems = given if {os.path.abspath(path) for path in given} == set(saved) else with_labels(given)
+        logger.info(f"Saved {len(saved)} network{'' if len(saved) == 1 else 's'} of {size:.1f} MB in total as "
+                    f"{saved[0] if len(saved) == 1 else listed_as(stems)}.")
 
 
 @dataclass
@@ -877,9 +881,30 @@ class Call:
     # channel of each pair against the second through a copy of X as Y (_run_preparation_grid). The pairs stay pairs of
     # the channels of one signal.
     pairs_of_one_signal: bool = False
-    # What a result records of the signals of the call (_signals_record) and the window of the call.
+    # What a result records of the signals of the call (_signals_record), and the window, the lag and the pairs of the
+    # call as it gave them. The lag and the pairs have an entry in the call of every function that takes them.
     signals: Dict[str, Dict[str, Any]] = field(default_factory=dict)
-    window: Dict[str, Any] = field(default_factory=dict)
+    arguments: Dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def varied(self) -> Dict[str, list]:
+        """The settings that the call varies, each with its values. The repeats and a lag given as a number are keys of
+        the grid inside the library only. The call gives them as ``n_repeats`` and ``lag``."""
+        lag = self.arguments.get('lag')
+        one_lag = not is_list(lag) and lag not in (None, 0)
+        return {key: values for key, values in self.grid.items()
+                if key != 'repeat_id' and not (key == 'lag' and one_lag)}
+
+    @property
+    def n_repeats(self) -> int:
+        """How many times each configuration runs."""
+        return len(self.grid.get('repeat_id') or [0])
+
+    @property
+    def listed_pairs(self) -> Optional[List[Tuple[int, int]]]:
+        """The pairs of channels that the call lists, or None where it takes every pair."""
+        pairs = self.arguments.get('pairwise')
+        return pairs if is_list(pairs) else None
 
     def data(self, name: str):
         """The data of the stream ``name``, or None when the call has no such stream."""
@@ -887,7 +912,7 @@ class Call:
 
     def x_stream(self) -> Stream:
         """The stream X: the stream named ``'x'``, or the first stream of a mapping without one."""
-        return self.streams['x'] if 'x' in self.streams else next(iter(self.streams.values()))
+        return self.streams[_first_name(self.streams)]
 
     def can_add_rigorous(self) -> bool:
         """Whether the call can still turn on the rigorous correction: its analysis accepts the correction
@@ -923,14 +948,15 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         analysis = 'pairwise'
     else:
         analysis = 'estimate'
-    pairs = _pairs_of(pairwise)
-    if model is not None:
-        check_custom_critic(model.custom_critic)
-    if evaluation is not None and evaluation.custom_smoothing_fn is not None:
-        check_custom_smoothing(evaluation.custom_smoothing_fn)
+    pairwise = _pairs_of(pairwise)
+    grid = normalise_grid(sweep_grid)
+    for recipe in [model and model.custom_critic, *(grid or {}).get('custom_critic', ())]:
+        check_custom_critic(recipe)
+    for smooth in [evaluation and evaluation.custom_smoothing_fn, *(grid or {}).get('custom_smoothing_fn', ())]:
+        if smooth is not None:
+            check_custom_smoothing(smooth)
     if preprocessing is not None:
         _resolve_preprocessing(preprocessing)       # a name or transform it cannot use raises here
-    grid = normalise_grid(sweep_grid)
     spec = ANALYSES[analysis]
     # The base settings that the caller gave, and the settings of the analysis that a function runs.
     settings: Dict[str, Any] = {}
@@ -952,18 +978,19 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
                             'verbose': verbose, 'show_progress': show_progress},
                  window=window, lag=lag)
     # The call reads each value as a value of Python, whichever kind the caller gave, and a count given as a float
-    # with a whole value as the whole number (places.read_as).
+    # with a whole value as the whole number (places.read_as). The groups hold the same values, because a check below
+    # reads a setting from its group.
     settings = {key: read_as(entry_of(key)[0], value) for key, value in settings.items()}
+    model, training, evaluation, split, output = (
+        None if group is None else replace(group, **{key: settings[key] for key in group.settings()})
+        for group in (model, training, evaluation, split, output))
     own = {key: read_as(spec.settings.get(key), value) for key, value in own.items()}
     grid = {key: [read_as(entry_of(key)[0], value) for value in values] for key, values in grid.items()} if grid else grid
     window = {key: plain(value.tolist() if isinstance(value, np.ndarray) else value)
               for key, value in (window or {}).items()}
     lag, seed, equalize_rows = plain(lag), read_as(entry_of('seed')[0], seed), plain(equalize_rows)
-    # A count given as None is a count that the call does not give, as the other shared arguments read None.
-    n_workers = read_as(ARGUMENTS['n_workers'], ARGUMENTS['n_workers']['default'] if n_workers is None else n_workers)
-    n_repeats = read_as(ARGUMENTS['n_repeats'], ARGUMENTS['n_repeats']['default'] if n_repeats is None else n_repeats)
-    warn_networks_above = read_as(entry_of('warn_networks_above')[0], default_of('warn_networks_above')
-                                  if warn_networks_above is None else warn_networks_above)
+    n_workers, n_repeats = read_as(ARGUMENTS['n_workers'], n_workers), read_as(ARGUMENTS['n_repeats'], n_repeats)
+    warn_networks_above = read_as(entry_of('warn_networks_above')[0], warn_networks_above)
     verbose, show_progress = plain(verbose), plain(show_progress)
     if n_repeats > 1:
         # The repeats of every configuration are the values of the key repeat_id of the grid, which seed them.
@@ -977,7 +1004,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
                       f"runs as a configuration of its own, with a config_id of its own.", UserWarning,
                       stacklevel=user_stacklevel())
     # A pair of channels is an axis inside a configuration, so a pair that the list names twice is one row.
-    for _, pair, count in written_twice({'pairwise': pairs or []}):
+    for _, pair, count in written_twice({'pairwise': pairwise if is_list(pairwise) else []}):
         warnings.warn(f"The pair {tuple(pair)!r} is written {'twice' if count == 2 else f'{count} times'} in pairwise. "
                       f"Its estimates are repeats of one row of the result.", UserWarning, stacklevel=user_stacklevel())
     # The rows of a call can move where a window of the call cuts them, alone or as a key of the grid, and where a
@@ -994,12 +1021,12 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     warn_ineffective_settings(analysis, model, training, output, split, estimator, several_terms=several,
                                evaluation=evaluation, rows_move=rows_move, grid=grid, records=records, device=device,
                                preprocessing=preprocessing, kinds=kinds,
-                               rate=request is not None and QUANTITIES[request.name].rate)
+                               rate=request is not None and QUANTITIES[request.name].rate,
+                               permutation=permutation, correction=correction)
     check_estimator_options(estimator, grid)
     # The estimator of the group and every estimator of a grid: each configuration computes what a separate call
     # with its settings computes, and such a call refuses an estimator that trains no network.
-    estimators = ([estimator.name] if estimator is not None else []) + [
-        getattr(value, 'name', value) for value in ((grid or {}).get('estimator') or ())]
+    estimators = ([estimator.name] if estimator is not None else []) + list((grid or {}).get('estimator') or ())
     untrained = next((name for name in estimators if not trains_network(name)), None)
     if untrained is not None and ANALYSES[analysis].reads_critic:
         raise ValueError(
@@ -1007,14 +1034,16 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
             f"trains none. Use an estimator that trains a critic "
             f"({listed_as([repr(name) for name in ESTIMATORS if trains_network(name)], 'or')})."
         )
-    # The pairs of the analysis of pairs, and the settings of the rigorous correction (Rigorous). Every analysis that
-    # accepts the correction reads them.
-    if pairwise is not False:
-        own['pairs'] = pairs
+    # The settings of the rigorous correction (Rigorous). Every analysis that accepts the correction reads them.
     corrected = correction is not None
     fit = {key: read_as(RIGOROUS_SETTINGS.get(key), value) for key, value in correction.settings().items()} \
         if corrected else {}
+    if isinstance(fit.get('n_chunks'), list):
+        # The line is fitted through the different values of gamma. The chunks of a value that the list holds twice are
+        # the same rows.
+        fit['n_chunks'] = list(dict.fromkeys(fit['n_chunks']))
     kind, parameters = resolve_quantity(request, function) if request is not None else (QUANTITIES['mi'], {})
+    kind = given_w(kind, w_data is not None)
     check_grid(analysis, grid, model, training, output, split, estimator,
                 quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several,
                 function=function, evaluation=evaluation, rows_move=rows_move)
@@ -1059,19 +1088,21 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     resolved = resolve_streams(entries)
     streams = OrderedDict((name, resolved[name]) for name in data_of)
     signals = _signals_record(data_of, resolved, kind)
-    x_name = 'x' if 'x' in resolved else next(iter(resolved))
+    x_name = _first_name(resolved)
     processor_x, processor_y = resolved[x_name].processor, resolved['y'].processor
     processor_w = resolved['w'].processor if 'w' in resolved else None
-    # The custom split indices address the rows that the caller passed (validation.check_custom_split).
-    if settings.get('train_indices') is not None or settings.get('test_indices') is not None:
-        check_custom_split(analysis, settings.get('train_indices'), settings.get('test_indices'),
-                            processed=(any(p is not None for p in (processor_x, processor_y, processor_w))
-                                       and not _rows_are_the_samples(described, data_of)),
-                            rigorous=corrected,
-                            # A lag of the call shifts X, and the lagged split of dimensionality() shifts one half.
-                            lag=own.get('channel_split_method') == 'lagged' or 'lag' in (grid or {}),
-                            by_offsets=kind.offsets is not None and not _rows_are_the_input(kind, parameters),
-                            function=function)
+    # The custom split indices address the rows that the caller passed. Each configuration that has them is checked
+    # with its own window, lag and parameters of the quantity (validation.check_custom_split).
+    windowed = any(p is not None for p in (processor_x, processor_y, processor_w))
+    for params in grid_settings({**settings, **window, **parameters}, grid,
+                                ('train_indices', 'test_indices', 'lag', *WINDOW_KEYS, *kind.parameters)):
+        if params.get('train_indices') is not None or params.get('test_indices') is not None:
+            check_custom_split(named(analysis, function), params.get('train_indices'), params.get('test_indices'),
+                               rigorous=corrected,
+                               by_offsets=kind.offsets is not None and not _rows_are_the_input(
+                                   kind, {name: params[name] for name in kind.parameters if name in params}),
+                               lagged_split=own.get('channel_split_method') == 'lagged', lag=bool(params.get('lag')),
+                               windowed=windowed and not _rows_are_the_samples(described, data_of, params))
 
     # A group holds only the settings that the caller wrote. The settings of the analysis hold their defaults, so
     # the keywords that the caller wrote tell them apart.
@@ -1084,12 +1115,12 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
             settings[key] = value
     # A directory becomes one file stem, named after the function of the call. Only a call whose estimator trains
     # a network writes one, so only such a call resolves and checks the path.
-    estimators = [getattr(name, 'name', name) for name in (grid or {}).get('estimator') or [settings.get('estimator')]]
-    save_path = (resolve_model_path(settings.get('save_best_model_path'),
-                                    function or (request.name if request is not None else analysis))
-                 if any(trains_network(name) for name in estimators) else None)
-    if save_path:
-        settings['save_best_model_path'] = save_path
+    if any(trains_network(name) for name in (grid or {}).get('estimator') or [settings.get('estimator')]):
+        name, key = function or (request.name if request is not None else analysis), 'save_best_model_path'
+        if settings.get(key) is not None:
+            settings[key] = resolve_model_path(settings[key], name)
+        if key in (grid or {}):
+            grid[key] = [resolve_model_path(path, name) for path in grid[key]]
     return Call(analysis=analysis, quantity=kind, quantity_parameters=parameters, quantity_named=request is not None,
                 settings=settings, set_by_caller=set_by_caller, analysis_settings=own,
                 rigorous=fit if corrected else None, permutation=tested, grid=dict(grid or {}),
@@ -1097,14 +1128,18 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
                 verbose=verbose, show_progress=show_progress, device=device,
                 warn_networks_above=warn_networks_above, equalize_rows=bool(equalize_rows), function=function,
                 pairs_of_one_signal=spec.pairs_of_channels and y_data is None,
-                signals=signals, window={k: v for k, v in window.items() if v is not None})
+                signals=signals, arguments={
+                    **{name: value for name, value in window.items() if value is not None},
+                    **{name: value for name, value in (('lag', lag), ('pairwise', pairwise))
+                       if name in FUNCTIONS.get(function, ())}})
 
 
 def _run(call: Call) -> Results:
     """The engine of one call: seed the call, announce what it costs, and run its preparations of the data.
 
     A grid over a key that changes the rows runs one preparation for each of its values
-    (:func:`_run_preparation_grid`). Every other call is one preparation (:func:`_estimate`). Results do not
+    (:func:`_run_preparation_grid`). Every other call is one preparation (:func:`_estimate`). The call leaves the
+    generators of the process as it found them (:func:`neural_mi.seeds.generators_kept`). Results do not
     depend on ``n_workers`` beyond float rounding: each task seeds random, NumPy and torch inside its worker from
     the call's seed, its repeat and its role (neural_mi/seeds.py), so which worker runs a task, and when, does not
     change what it draws.
@@ -1117,11 +1152,7 @@ def _run(call: Call) -> Results:
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
         if call.grid_part is None:
-            processors = stream_processors('w' in call.quantity.streams_read(), call.x_stream().processor,
-                                            call.streams['y'].processor if 'y' in call.streams else None,
-                                            call.streams['w'].processor if 'w' in call.streams else None,
-                                            call.data('w'))
-            prep_grid = _preparation_grid(call.grid, processors,
+            prep_grid = _preparation_grid(call.grid, [s.processor for s in call.streams.values()],
                                           quantity_keys=tuple(call.quantity.parameters) if call.quantity_named else ())
             _announce_call(call)
             if call.permutation is not None and call.quantity_parameters.get('both_directions'):
@@ -1130,7 +1161,7 @@ def _run(call: Call) -> Results:
                               f"only. both_directions=True adds the reverse direction without a p_value.",
                               UserWarning, stacklevel=user_stacklevel())
             if prep_grid:
-                return _run_preparation_grid(call, prep_grid, processors)
+                return _run_preparation_grid(call, prep_grid)
         return _estimate(call)
     finally:
         torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark = previous_cudnn
@@ -1205,12 +1236,8 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', List[int]]:
     for params in grid_settings(settings, grid, LOSS_SETTINGS):
         announce_loss(params)
 
-    # Every stream of the call passes the checks of one stream, under the word of the call for it. The first stream
-    # of a mapping without a stream 'x' has the name that the caller gave it.
-    first = 'x' if 'x' in call.streams else next(iter(call.streams))
-    others = [(stream.data, stream.processor, name) for name, stream in call.streams.items()
-              if name not in (first, 'y')]
-    DataValidator(x_data, y_data, processor_of['x'], processor_of['y'], names=(first, 'y'), others=others).validate()
+    # The first stream of a mapping without a stream 'x' has the name that the caller gave it.
+    check_pair(x_data, y_data, processor_of['x'], processor_of['y'], (_first_name(call.streams), 'y'))
     # Checked per signal, since the two sides can name different encoders and each signal is read through its own
     # processor. Each signal is checked against the encoder of the library that embeds it (library_encoders) and
     # against the decoder of images that rebuilds it (image_decoders), in every configuration that a grid over the
@@ -1240,32 +1267,43 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', List[int]]:
                         f"Choose")
             else:
                 shape = windows if processor_of[stream] is not None else f"of the shape {tuple(side_data.shape)}"
-                have = (f"The rows of {signal_name(stream)} are {shape}. Pass the images as they are, without a "
-                        f"window, or choose")
+                pass_images = ("Give images of one channel their channel axis, as in images[:, None]"
+                               if processor_of[stream] is None and side_data.ndim == 3 else
+                               "Pass the images as they are, without a window")
+                have = f"The rows of {signal_name(stream)} are {shape}. {pass_images}, or choose"
             raise ValueError(
                 f"{'The decoder of ' if decodes else ''}Model({name}='{encoder}') {'rebuilds' if decodes else 'reads'} "
                 f"images, rows of shape (samples, channels, height, width). {have} an encoder for rows of their shape, "
                 f"such as Model({'encoder' if own == 'x' else 'encoder_y'}='mlp')."
             )
 
-    # How the encoders scale each stream (Model(use_input_scaling=...)), decided once here from the kind of rows each
-    # stream gives, before the paths below clear the processor types of rows they build themselves
-    # (data.processors.stream_scaling). Without y_data, Y is half of X's channels.
+    # How the encoders scale each stream (Model(use_input_scaling=...)), from the kind of rows each stream gives
+    # (data.processors.stream_scaling). Without y_data, Y is half of X's channels. The rows of a quantity over time
+    # consist of groups of streams, and the task takes the scaling of each group from the plan
+    # (analysis.task._scale_inputs).
     def kind_of(stream):
         return stream_kind_of(stream.processor, stream.params if stream.processor else None) if stream is not None \
             else stream_kind_of(None, None)
     scaling_kinds = {'x': kind_of(x_stream), 'w': kind_of(w_stream),
                      'y': kind_of(y_stream) if y_data is not None else kind_of(x_stream)}
     settings['_scaled_streams'] = scaled_streams(settings, scaling_kinds)
-    # The value that pads the spike times of each side, as the record of that side reads it. Y reads X's record
-    # where the call has no Y. A network reads it where it masks padded slots or scales spike times
-    # (models.factory), and a saved network keeps it.
-    y_record = y_stream if y_stream is not None else x_stream
+    # The value that pads the spike times of each signal, as its record gives it. Y reads X's record where the call has
+    # no Y. Rows of another kind have the default, because their record does not read the setting. A network reads the
+    # value where it masks padded slots or scales spike times (models.factory), and a saved network keeps it.
+    records = {'x': x_stream, 'w': w_stream, 'y': y_stream if y_stream is not None else x_stream}
     settings['_padding_values'] = {
-        side: processor_setting('spike', record.params if record.processor is not None else {}, 'padding_value')
-        for side, record in (('x', x_stream), ('y', y_record))}
-    report.warn_padded_times(settings, grid, [name for name, kind in scaling_kinds.items()
-                                              if kind == 'spike_times' and call.data(name) is not None])
+        name: processor_setting('spike', record.params if scaling_kinds[name] == 'spike_times' else {}, 'padding_value')
+        for name, record in records.items()}
+    report.warn_covariance_rows(settings, grid, {name: kind for name, kind in scaling_kinds.items()
+                                                 if call.data(name) is not None})
+    # The transforms that change each signal before its rows are built. A saved network keeps them, because its rows are
+    # those of the transformed signals (models.io.save_network). The signals of a custom quantity have the names that
+    # the caller gave them.
+    read = {name: stream for name, stream in {'x': x_stream, 'y': x_stream if y_data is None else y_stream,
+                                              'w': w_stream, **call.streams}.items() if stream is not None}
+    settings['_transforms'] = transforms_of_each({name: stream.data for name, stream in read.items()},
+                                                 {name: stream.processor for name, stream in read.items()},
+                                                 call.preprocessing)
     # What the estimators of the call do with the rows, when none of them trains a network.
     direct = direct_reading(settings, grid)
     # The streams as Preprocessing(...) asks, before any rows are built from them, and the data check, which
@@ -1282,8 +1320,8 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', List[int]]:
     # Every other call cuts them once, here. Every stream is read by a processor, its own or X's, or arrives as
     # rows built already, and the two cannot share a call.
     reads_w_rows = reads_w and not offsets and w_data is not None
-    kinds = OrderedDict([('x', processor_of['x'])] + ([('w', processor_of['w'])] if reads_w_rows else [])
-                        + ([('y', processor_of['y'])] if y_data is not None else []))
+    kinds = OrderedDict([('x', processor_of['x'])] + ([('y', processor_of['y'])] if y_data is not None else [])
+                        + ([('w', processor_of['w'])] if reads_w_rows else []))
     if not offsets:
         refuse_mixed_streams([n for n, k in kinds.items() if k is None], [n for n, k in kinds.items() if k is not None])
     windowed = processor_of['x'] is not None
@@ -1291,19 +1329,21 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', List[int]]:
     asked = shifts
     streams = OrderedDict()
     if windowed and not offsets:
-        # The records of the call with the data as Preprocessing(...) left them. Their settings are resolved once.
+        # The records of the call with the data as Preprocessing(...) left them. Their settings are resolved once. They
+        # keep the order of the call, because the grid starts on a sample of the first stream that has a clock.
         streams['x'] = replace(x_stream, data=x_data)
-        if reads_w_rows:
-            streams['w'] = replace(w_stream, data=w_data)
         if y_data is not None:
             streams['y'] = replace(y_stream, data=y_data)
+        if reads_w_rows:
+            streams['w'] = replace(w_stream, data=w_data)
     plan, kept, own, fewest = None, None, None, None
     if not offsets:
         # One plan of every stream of the call: the streams that a processor windows, or the rows built already.
         # A task keeps one of those rows in every phase when a stride thins them and they shift.
         lag_of = {name: (call.streams[name].lag if name in call.streams else 0.0) for name in ('y', 'w')}
-        given = OrderedDict([('x', Stream(x_data))] + ([('w', Stream(w_data, lag=lag_of['w']))] if reads_w_rows else [])
-                            + ([('y', Stream(y_data, lag=lag_of['y']))] if y_data is not None else []))
+        given = OrderedDict([('x', Stream(x_data))]
+                            + ([('y', Stream(y_data, lag=lag_of['y']))] if y_data is not None else [])
+                            + ([('w', Stream(w_data, lag=lag_of['w']))] if reads_w_rows else []))
         planned = streams if windowed else given
         if spec.streams is not None:
             planned = spec.streams(planned, call.analysis_settings)
@@ -1332,16 +1372,9 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', List[int]]:
         # process.
         n_rows = kept_rows(len(kept), settings) if fewest is None else fewest.count if cap is None else cap
         rows_of_the_messages = kept.rows() if fewest is None else fewest.rows
-        report_dropped(rows_of_the_messages, setting(settings, 'warn_retained_window_fraction_below'),
-                       pair=None if fewest is None else fewest.pair)
+        report_rows(kept, rows=rows_of_the_messages, threshold=setting(settings, 'warn_retained_window_fraction_below'),
+                    pair=None if fewest is None else fewest.pair, moves=trains)
         dropped = drop_note(rows_of_the_messages)
-        warn_filled(kept)
-        warn_long_bins(kept)
-        say_label_numbers(kept)
-        warn_labels_off_clock(kept)
-        warn_spikes_at_window_start(kept)
-        warn_spikes_beyond_the_cap(kept)
-        say_unread_samples(kept, moves=trains)
         # The lag that each signal read (data.plan.RowPlan), recorded beside the lag of the call. The whole plan gives
         # it, because the streams of a plan that equalize_rows cut can start at their lag (RowPlan.cut).
         _record_lags(call, settings, plan.rows().get('lags'))
@@ -1372,7 +1405,7 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', List[int]]:
     of_a_pair = None
     if offsets:
         # The messages about the rows by offset name the function of the call.
-        where = f"{call.function or kind.name}()"
+        where = named(call.analysis, call.function or kind.name)
         plan, built_ctx = prepare_offsets(call, where)
         # The reverse direction of transfer entropy reads rows of its own.
         directions = plan, built_ctx.get('reverse')
@@ -1390,18 +1423,18 @@ def _prepare(call: Call, rows_only: bool = False) -> Union['_Value', List[int]]:
     if spec.prepare is not None:
         ctx.update(spec.prepare(call) if own is None else own)
     to_bits = settings['units'] == 'bits'
-    if call.permutation is not None and call.permutation['shuffle_method'] == 'circular':
-        # The shift moves what the plan holds of X. These are the samples of X, its windows where the call built them
+    if call.permutation is not None:
+        # The shuffle moves what the plan holds of X. These are the samples of X, its windows where the call built them
         # once because they stay, or its rows in a quantity over time. A pair of a quantity over time builds its rows
         # afterwards, so its plan stands for the rows of each pair. The room is known once these rows are built.
         # A pair of channels moves the windows that it keeps, so the pair with the fewest needs the room.
         built_windows = windowed and not offsets and not plan.shift
         pair = fewest.pair if built_windows and fewest is not None else None
-        check_circular_room((plan if offsets else kept) if of_a_pair is None else of_a_pair,
-                            call.permutation['min_shift_fraction'],
-                            moved=tested_signals(call.pairs_of_one_signal, pair)[0],
-                            unit='rows' if offsets else 'windows' if built_windows else 'samples',
-                            count=n_rows if built_windows else None)
+        check_room((plan if offsets else kept) if of_a_pair is None else of_a_pair, settings,
+                   call.permutation['shuffle_method'], call.permutation['min_shift_fraction'],
+                   moved=tested_signals(call.pairs_of_one_signal, pair)[0],
+                   unit='rows' if offsets else 'windows' if built_windows else 'samples',
+                   count=n_rows if built_windows else None)
     return _Value(call, plan, settings, grid, ctx, record, to_bits)
 
 
@@ -1439,7 +1472,7 @@ def _results(values: List[_Value]) -> List[Results]:
                                      row_scalars=produced['row_scalars'],
                                      view=view_of(value.call.analysis, value.ctx['quantity'],
                                                   value.call.rigorous is not None),
-                                     counted=produced.get('counted')))
+                                     counted=produced['counted'], signed=produced['signed']))
     if call.permutation is not None:
         # resolve_call refused a null that the analysis cannot give (check_requests).
         trials = permutation_nulls(
@@ -1485,11 +1518,11 @@ def _params_of(call: Call) -> Dict[str, Any]:
     params = {'function': call.function,
               'signals': call.signals,
               **settings,
-              **call.window,
-              'sweep_grid': call.grid or None,
+              **call.arguments,
+              'sweep_grid': call.varied or None,
               'seed': call.seed,
               'n_workers': call.n_workers,
-              'n_repeats': len(call.grid.get('repeat_id') or [0]),
+              'n_repeats': call.n_repeats,
               'equalize_rows': call.equalize_rows,
               **{name: _as_list(value) for name, value in call.analysis_settings.items()}}
     if call.rigorous is not None:
@@ -1500,14 +1533,14 @@ def _params_of(call: Call) -> Dict[str, Any]:
         params['preprocessing'] = _describe_preprocessing(call.preprocessing)
     if call.quantity_named or call.quantity.offsets is not None:
         params.update(call.quantity_parameters)
-    return _with_grid(params, call.grid)
+    return _with_grid(params, call.varied)
 
 
 def _with_grid(params: Dict[str, Any], grid: Dict[str, Any]) -> Dict[str, Any]:
-    """``params`` with every key of ``grid`` holding the values of the grid, in the order of the call, at the first
-    level and in the entry of each signal whose record has that setting. No key holds the value of one
-    configuration of the grid. The key ``repeat_id`` is ``n_repeats`` already."""
-    varied = {key: list(values) for key, values in grid.items() if key != 'repeat_id'}
+    """``params`` with every key of ``grid`` (``Call.varied``) holding the values of the grid, in the order of the call,
+    at the first level and in the entry of each signal whose record has that setting. No key holds the value of one
+    configuration of the grid."""
+    varied = {key: list(values) for key, values in grid.items()}
     signals = {word: {**entry, **{key: values for key, values in varied.items()
                                   if entry.get('record') is not None and key in entry}}
                for word, entry in (params.get('signals') or {}).items()}

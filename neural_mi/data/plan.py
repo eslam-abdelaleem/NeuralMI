@@ -55,20 +55,20 @@ from neural_mi.defaults import PROCESSOR_SETTINGS, default_of
 from neural_mi.devices import storage_device
 from neural_mi.exceptions import DataShapeError, InsufficientDataError
 
-from neural_mi.places import check_value, class_place, is_list, listed_as, name_error, read_as, wrong_value
+from neural_mi.places import check_value, class_place, describe, is_list, listed_as, name_error, read_as, wrong_value
 from neural_mi.data.arrays import (as_array, float_tensor, placed, plain_numbers, refuse_uneven_parts,
                                    refuse_values_that_are_no_numbers, signal_array, uneven_shapes, with_window_axis)
 from neural_mi.data.dataset import RowsDataset
-from neural_mi.data.grid import (EARLIER_UP_TO, ONE_MISSING, WHOLE_TOLERANCE, WindowManager, common_period,
-                                 first_sample_from, nearest_index, offsets_inside, one_grid, refuse_mixed_streams,
-                                 rows_line_up, sample_clock, samples_in, shorter_than_a_period, stream_period,
-                                 time_tolerance, whole_number)
+from neural_mi.data.grid import (EARLIER_UP_TO, ONE_MISSING, ROUNDING, WHOLE_TOLERANCE, WindowManager, as_rows_too,
+                                 common_period, first_sample_from, nearest_index, offsets_inside, one_grid,
+                                 refuse_mixed_streams, rows_line_up, sample_clock, samples_in, shorter_than_a_period,
+                                 stream_period, stretch_of_samples, time_text, time_tolerance, whole_number)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import (ENCODINGS, FAR_AFTER_SLOT, FAR_BEFORE_SLOT, READINGS,
                                                    warn_if_encoding_is_wide)
 from neural_mi.data.processors.continuous import (AROUND, KINDS, ContinuousWindowDataset, SINC_HALF_WIDTH,
                                                   check_interpolation, interpolation_reach)
-from neural_mi.data.processors.spikes import SpikeTrains, sorted_trains, spike_population_extent
+from neural_mi.data.processors.spikes import SpikeTrains, is_sorted, sorted_trains, spike_population_extent
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
 from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, attach,
                                      prep_shift_side, stream_spec)
@@ -127,11 +127,13 @@ RECORD_CHOICES = {'interpolation_method': (None, *KINDS), 'encoding_method': ENC
 
 def check_window(window: Dict[str, Any], place=lambda key: f"{key}=...", takes_lists: bool = True) -> None:
     """Refuse a value of the window of a call that its entry does not take (``places.check_value``). With
-    ``takes_lists`` a value of the window may be a list of values, each of which is checked. ``place`` writes a key
-    of the window in a message."""
+    ``takes_lists`` a value of the window may be a list of values, each of which is checked. A list of steps can hold
+    None, the step of one window. A list of windows cannot. ``place`` writes a key of the window in a message."""
     for key, value in (window or {}).items():
-        values = list(value) if takes_lists and is_list(value) else [value]
-        for one in values:
+        listed = takes_lists and is_list(value)
+        for one in list(value) if listed else [value]:
+            if one is None and listed and key == 'window_size':
+                raise TypeError(wrong_value(place(key), one, describe(PROCESSOR_SETTINGS['continuous'][key])))
             if one is not None:
                 check_value(place(key), PROCESSOR_SETTINGS['continuous'][key], one)
 
@@ -182,7 +184,7 @@ def clock_of(record) -> Optional[np.ndarray]:
     timestamps = getattr(record, 'timestamps', None)
     if timestamps is None:
         return None
-    refuse_values_that_are_no_numbers('`timestamps`', timestamps)
+    refuse_values_that_are_no_numbers('`timestamps`', timestamps, text=True)
     clock = as_array(timestamps, float)
     return clock[:, 0] if clock.ndim == 2 and clock.shape[1] == 1 else clock
 
@@ -212,6 +214,7 @@ def check_record(record, where: str) -> None:
                if uneven else f"It has the shape {tuple(np.shape(data))}.")
         raise DataShapeError(f"The data of {where} must be an array of shape (samples, channels), or of shape "
                              f"(samples,) for one channel. {got}")
+    refuse_no_data(where, data)
     _check_channel_names(record, data.shape[1], where)
     try:
         clock = clock_of(record)
@@ -302,8 +305,9 @@ def _check_order(record, clock: np.ndarray, where: str) -> None:
 
 def read_signal(name: str, signal):
     """A signal of a call as the library reads it. A record of a signal stays as it is. Every other signal becomes an
-    array or a tensor (:func:`neural_mi.data.arrays.signal_array`). A signal that forms no array with an axis is
-    refused with the reason. ``name`` is the name of its stream."""
+    array or a tensor (:func:`neural_mi.data.arrays.signal_array`). A signal that forms no array with an axis and one
+    without a value are refused with the reason. A record checks its own data (:func:`check_record`). ``name`` is the
+    name of its stream."""
     if isinstance(signal, tuple(SIGNALS.values())):
         return signal
     data, named = signal_array(signal), signal_name(name)
@@ -311,6 +315,7 @@ def read_signal(name: str, signal):
         if data.ndim == 0:
             raise DataShapeError(f"{named} is a 0-D array, so it has no rows. A signal has the shape (n_samples, "
                                  f"n_channels).")
+        refuse_no_data(named, data)
         return data
     if not isinstance(data, (list, tuple)):
         given = f"the string {data!r}" if isinstance(data, str) else f"of the type {type(data).__name__}"
@@ -321,6 +326,7 @@ def read_signal(name: str, signal):
                              f"has no rows. If each array contains the spike times of one neuron, pass "
                              f"nmi.Spikes({named.strip('`')}, bin_size=...).")
     refuse_uneven_parts(name, data)
+    refuse_no_data(named, data)
     return data
 
 
@@ -344,17 +350,25 @@ def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None) ->
             data = [train if isinstance(train, np.ndarray) and train.dtype != bool else np.asarray(train, dtype=float)
                     for train in plain_numbers(signal.data)]
         else:
-            # numpy reads the labels and the time stamps. A column of time stamps gives one time for each sample.
             data = signal_array(signal.data)
             if signal.kind == 'categorical':
+                # numpy reads the labels.
                 data = as_array(data)
-            if clock is not None:
-                clock = as_array(clock)
-                clock = clock[:, 0] if clock.ndim == 2 else clock
+            clock = clock_of(signal)
         return (data, clock, signal.kind, {**signal.settings(), **window})
     if 'window_size' in window and signal.ndim == 2:
         return (signal, None, 'continuous', dict(window))
     return None
+
+
+def _has_clock(clock, kind: str, settings: Optional[Dict[str, Any]]) -> bool:
+    """Whether a signal has a clock: spike times, time stamps or a sample rate."""
+    return kind == 'spike' or clock is not None or (settings or {}).get('sample_rate') is not None
+
+
+def clock_for(kind: str) -> str:
+    """The sentence that says how a signal of ``kind`` without a clock gets one."""
+    return f"Give it time stamps or a sample_rate, as in nmi.{SIGNALS[kind].__name__}(data, sample_rate=...)."
 
 
 def check_clocks(entries, label, over_time: bool = False, lagged: bool = False) -> None:
@@ -363,15 +377,11 @@ def check_clocks(entries, label, over_time: bool = False, lagged: bool = False) 
     so it refuses the pair. A function that cuts windows warns, because its windows may then cover different
     times. ``entries`` are the streams that the signals describe (:func:`signal_entry`), and ``label`` names a
     signal in a message. ``lagged`` says that the call has a lag, which counts samples as the window does."""
-    clocked = [name for name, (_, clock, kind, settings) in entries.items()
-               if kind == 'spike' or clock is not None or (settings or {}).get('sample_rate') is not None]
-    plain = [name for name, (_, clock, kind, settings) in entries.items()
-             if kind is not None and kind != 'spike' and clock is None
-             and (settings or {}).get('sample_rate') is None]
+    clocked = [name for name, (_, clock, kind, settings) in entries.items() if _has_clock(clock, kind, settings)]
+    plain = [name for name, (_, _, kind, _) in entries.items() if kind is not None and name not in clocked]
     if not clocked or not plain:
         return
-    fix = (f"Give it time stamps or a sample_rate, as in nmi.{SIGNALS[entries[plain[0]][2]].__name__}(data, "
-           f"sample_rate=...).")
+    fix = clock_for(entries[plain[0]][2])
     if over_time:
         raise ValueError(f"A function over time puts every signal on one grid in time. The signal "
                          f"{label(clocked[0])} has a clock. The signal {label(plain[0])} has none, so its samples "
@@ -400,11 +410,20 @@ def window_without_signal(window: Dict[str, Any]) -> ValueError:
                       f"window has no signal to cut.")
 
 
-def record_without_window(label: str, record, function: str) -> ValueError:
-    """The refusal of a record whose rows the window of the call cuts, in a call without window_size. ``label``
-    names the signal and ``function`` the function that takes the window."""
-    return ValueError(f"The rows of the signal {label}, {record!r}, are cut by the window of the call, and the call "
-                      f"has no window_size. Pass window_size=... to {function}.")
+def record_without_window(signals: Dict[str, Any], function: str) -> ValueError:
+    """The refusal of a record whose rows the window of the call cuts, in a call without window_size. ``signals`` are
+    the signals of the call by name and ``function`` is the function that takes the window. A window cuts no rows that
+    are built already, so beside such rows the record needs rows of its own."""
+    records = [name for name, signal in signals.items() if isinstance(signal, tuple(SIGNALS.values()))]
+    built = [name for name, signal in signals.items() if getattr(signal, 'ndim', 0) > 2]
+    text = (f"The rows of the signal {signal_name(records[0])}, {signals[records[0]]!r}, are cut by the window of the "
+            f"call, and the call has no window_size. ")
+    if not built:
+        return ValueError(f"{text}Pass window_size=... to {function}.")
+    whose = listed_as([signal_name(name) for name in built])
+    fix = as_rows_too(built, records)
+    return ValueError(f"{text}A window cannot cut the rows of {whose}, because they are built already. "
+                      f"{fix[0].upper()}{fix[1:]}")
 
 
 def refuse_no_data(named: str, data) -> None:
@@ -418,9 +437,16 @@ def resolve_streams(entries) -> 'OrderedDict[str, Stream]':
     """Every stream of a call with every setting of its processor, resolved once.
 
     ``entries`` maps the name of each stream to its data, its clock, its processor and the settings that the
-    caller gave, X first.
+    caller gave, X first. The log names the neurons whose spike times are not in the order of time.
     """
-    return OrderedDict((name, resolve_stream(*entry, name)) for name, entry in OrderedDict(entries).items())
+    streams = OrderedDict((name, resolve_stream(*entry, name)) for name, entry in OrderedDict(entries).items())
+    for name, stream in streams.items():
+        if stream.processor == 'spike' and stream.data is not None:
+            mixed = [str(i) for i, train in enumerate(stream.data) if not is_sorted(np.asarray(train))]
+            if mixed:
+                logger.info(f"The spike times of {'neuron' if len(mixed) == 1 else 'neurons'} {listed_as(mixed)} of "
+                            f"{signal_name(name)} are not sorted. The library sorts them.")
+    return streams
 
 
 class RowPlan:
@@ -449,10 +475,13 @@ class RowPlan:
         For rows built already at every step of their series: a term keeps one
         row in every ``phases``, from a phase drawn each epoch
         (:class:`~neural_mi.data.shifters.RowPhaseShifter`). One keeps every row.
-    kinds : mapping of str to str, optional
-        The kind of the rows of each stream, which decides how its encoder
-        scales it (:func:`neural_mi.data.processors.stream_scaling`). A task
+    kinds : mapping, optional
+        The kind of the rows of each stream, or of each signal in a stream that several signals share. It decides how
+        the encoder scales the stream (:func:`neural_mi.data.processors.stream_scaling`). A task
         reads it instead of the kinds that the call decided for its raw streams.
+    signals : mapping of str to tuple of str, optional
+        The signals whose values each stream contains, for rows that are built from several series by time offsets.
+        A message of an estimator and a saved network name the signals of the call by it.
     keep_every_window : bool, optional
         Keep every window of the grid, also a window that a stream has no valid
         data in, so that the rows stay one step apart. A continuous stream marks
@@ -471,7 +500,7 @@ class RowPlan:
     """
 
     def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None,
-                 row_geometry=None, phases: int = 1, kinds=None, keep_every_window: bool = False,
+                 row_geometry=None, phases: int = 1, kinds=None, signals=None, keep_every_window: bool = False,
                  in_single_precision: bool = True, over_time: bool = False):
         self.streams = OrderedDict((name, replace(s, name=name)) for name, s in OrderedDict(streams).items())
         self.shift = bool(shift)
@@ -484,6 +513,7 @@ class RowPlan:
         self.row_geometry = row_geometry
         self.phases = int(phases or 1)
         self.kinds = None if kinds is None else dict(kinds)
+        self.signals = None if signals is None else dict(signals)
         self._retention = None
         self._drop = None
         self._filled = []
@@ -706,7 +736,7 @@ class RowPlan:
             at, (_, own_end), word, half = times[name]
             edge = float(time_tolerance(self.window, end))
             tolerance = half if half else edge
-            lost = at[(at < start - tolerance) | (at >= end - tolerance)]
+            lost = at[(at < start - edge) | (at >= end - tolerance)]
             early, late, latest = _read_by_a_window(self.streams[name], self.window, 2 * half, end)
             for read in reads:
                 # The last start of a window, moved by an offset, that can read each sample.
@@ -714,7 +744,9 @@ class RowPlan:
                 last = _last_before(starts + float(self.streams[read].lag), limit)
                 last = last + (np.clip(limit - last, 0.0, self.step) if offsets is None else
                                _last_before(np.asarray(offsets), limit - last))
-                lost = lost[(lost - last < -early) | (lost - last >= late)]
+                # A window that moves by any time can start exactly at the limit, up to the rounding of the times.
+                rounding = time_tolerance(0.0, lost)
+                lost = lost[(lost - last < -early - rounding) | (lost - last >= late)]
             late, beyond_duration = lost[lost >= end - tolerance], 0
             duration = self.streams[name].params.get('duration') if word == 'spikes' else None
             if duration is not None and float(np.max(at)) > float(duration):
@@ -779,7 +811,7 @@ class RowPlan:
                                         lag_samples=lag_samples[moved] if self.streams[moved].lag else None)
         # A chunk leaves these messages to the plan that it was cut from.
         if not self.over_time and whole:
-            _say_samples(notes)
+            _say_samples(notes, self.streams)
         # Row i of a stream starts at its sample offset + i * step. A negative lag leaves the first rows without a
         # sample in a lagged stream, so every stream starts at the first row that all of them hold.
         low = max([0] + [math.ceil(-offsets[name] / spec['step_size']) for name, spec in specs.items()])
@@ -788,10 +820,12 @@ class RowPlan:
             held = len(spec['raw'])
             spec['raw'] = spec['raw'][firsts[name]:]
             if firsts[name] and len(spec['raw']) < spec['window_size']:
+                lags = {n: st.lag for n, st in self.streams.items()}
+                why = 'At this lag' if any(lags.values()) else 'Another signal starts later, so'
                 raise InsufficientDataError(
-                    f"The signals hold no window of {self.window:g} with a step of {self.step:g}"
-                    f"{_at_lag({n: st.lag for n, st in self.streams.items()})}. At this lag the windows of "
-                    f"{signal_name(name)} start at its sample {firsts[name]}. The signal holds {held} samples.")
+                    f"The signals hold no window of {self.window:g} with a step of {self.step:g}{_at_lag(lags)}. {why} "
+                    f"the windows of {signal_name(name)} start at its sample {firsts[name]}, counted from 0. The "
+                    f"signal holds {held} {'sample' if held == 1 else 'samples'}.")
         shifter = BundleShifter(specs, shift=self.shift, offsets=self.offsets() if self.shift else None)
         reference = specs[first]
         step = reference['step_size'] * reference['period']
@@ -835,16 +869,22 @@ class RowPlan:
             lower = float(max(e[0] - lags[name] for name, e in extents.items()))
             end = float(min(e[1] - lags[name] for name, e in extents.items()))
             shared = max(latest, lower)
+            silent = next((name for name, (begin, finish) in extents.items() if begin >= finish), None)
+            if silent is not None:
+                raise InsufficientDataError(
+                    f"The signal {signal_name(silent)} covers no stretch of time. A spike signal lasts from its first "
+                    f"spike to its last one, unless nmi.Spikes(duration=...) gives its end.")
             if shared >= end:
                 raise InsufficientDataError(
                     f"The signals share no stretch of time{_at_lag(lags)}. The latest of their starts is "
-                    f"{shared:.6g}. The earliest of their ends is {end:.6g}."
+                    f"{time_text(shared, self.step)}. The earliest of their ends is {time_text(end, self.step)}."
                 )
             if origin >= end:
                 one = 'row' if self.keep_every_window else 'window'
                 raise InsufficientDataError(
                     f"The signal {signal_name(sampled)} has no sample in the stretch of time that every signal covers"
-                    f"{_at_lag(lags)}, from {shared:.6g} to {end:.6g}. The first {one} starts at a sample of this "
+                    f"{_at_lag(lags)}, from {time_text(shared, self.step)} to {time_text(end, self.step)}. The first "
+                    f"{one} starts at a sample of this "
                     f"signal, so the call has no {one}."
                 )
             # Every window starts within the bounds of each stream (window_starts of the processors), with one step
@@ -867,9 +907,11 @@ class RowPlan:
             if not len(times):
                 raise InsufficientDataError(
                     f"The signals hold no window of {self.window:g} with a step of {self.step:g}{_at_lag(lags)}. The "
-                    f"earliest start of a window is {max(origin, lower):.6g}. The stretch of time that every signal "
-                    f"covers ends at {end:.6g}. The time between them is shorter than one window"
-                    + (" plus the step that the shift of the rows leaves at its end." if self.shift else "."))
+                    f"earliest start of a window is {time_text(max(origin, lower), self.step)}. The stretch of time "
+                    f"that every signal covers ends at {time_text(end, self.step)}. The time between them is shorter "
+                    f"than one window"
+                    + (" plus the step that the shift of the rows leaves at its end. "
+                       "Training(use_random_window_offset=False) needs no such step." if self.shift else "."))
             starts = times
         attach(datasets, managers, times, lags)
         # The streams that are read on a clock. Labels that are read at their time stamps have a period and no clock.
@@ -896,7 +938,7 @@ class RowPlan:
                 notes[name] = _bins_note(self.window, self.streams[name].params['bin_size'])
         # A plan of rows that were chosen before leaves these messages to the plan that chose them.
         if not self.over_time and self._times is None:
-            _say_samples(notes)
+            _say_samples(notes, self.streams)
         # Where each neuron fired, for the pairs of channels. A signal that keeps its silent windows drops none.
         fired = OrderedDict((name, Fired.of(ds)) for name, ds in datasets.items()
                             if isinstance(ds, SpikeTrains) and ds.drop_empty_windows and not self.keep_every_window)
@@ -1030,7 +1072,7 @@ class RowPlan:
             (name, Stream(window, None, None, {}))
             for name, window in rows['windows'].items())
         plan = RowPlan(streams, identity=self.identity(), row_geometry=self.geometry(), phases=self.phases,
-                       kinds=self.kinds)
+                       kinds=self.kinds, signals=self.signals)
         plan._widths = rows.get('widths')
         return plan.with_windows_of(self)
 
@@ -1055,7 +1097,8 @@ class RowPlan:
             windows = self.rows()['windows']
             plan = RowPlan(OrderedDict((name, Stream(_take_rows(windows[name], rows), None, None, s.params))
                                        for name, s in self.streams.items()),
-                           row_geometry=self.row_geometry, phases=self.phases, kinds=self.kinds)
+                           row_geometry=self.row_geometry, phases=self.phases, kinds=self.kinds,
+                           signals=self.signals)
             plan._filled = [filled.of(rows) for filled in self._filled]
             return plan
         lo, hi = int(rows[0]), int(rows[-1]) + 1
@@ -1115,7 +1158,7 @@ class RowPlan:
         periods = None if self._periods is None else {name: self._periods.get(name, self._periods.get('x'))
                                                       for name in streams}
         return RowPlan(streams, shift=self.shift, periods=periods, row_geometry=self.row_geometry,
-                       phases=self.phases, kinds=self.kinds)
+                       phases=self.phases, kinds=self.kinds, signals=self.signals)
 
     def channels_of(self, name: str) -> Tuple[list, int]:
         """The channels that the rows of the stream ``name`` have, each by its number in the data of the call, and how
@@ -1147,7 +1190,8 @@ def _samples_note(stream: Stream, window: float, step: float, period: float, ste
     setting with the value that the caller wrote."""
     lag = float(stream.lag or 0.0) if _reads_samples(stream) else 0.0
     in_window, in_step, in_lag = window / period, step / period, lag / period
-    odd_window, odd_step, odd_lag = (whole_number(size) is None for size in (in_window, in_step, in_lag))
+    # A window and a step count at least one sample, so a size that comes near no sample is no whole number of them.
+    odd_window, odd_step, odd_lag = not whole_number(in_window), not whole_number(in_step), whole_number(in_lag) is None
     if not (odd_window or odd_step or odd_lag):
         return None
     written = []
@@ -1195,10 +1239,15 @@ def _bins_note(window: float, bin_size: float) -> Optional[Tuple[str, str, str, 
                                                                        f"{'bin' if takes == 1 else 'bins'} of {window / takes:g}.")
 
 
-def _say_samples(notes) -> None:
+def _say_samples(notes, streams) -> None:
     """Warn that a window, a step or a lag is no whole number of the samples of a signal, with the samples that the
     call uses (:func:`_samples_note`). ``notes`` gives the text of each signal under the name of its first stream.
-    One warning names every signal with the same text. The messages of a call group the repeats of this warning."""
+    One warning names every signal with the same text. The messages of a call group the repeats of this warning. When
+    none of the ``streams`` of the plan has a clock, the text says that the signals count their samples. Beside a
+    signal with a clock :func:`check_clocks` says it."""
+    clocked = any(_has_clock(s.time, s.processor, s.params) for s in streams.values())
+    unit_of_time = "" if clocked else (f" A signal without a clock counts its samples. "
+                                       f"{clock_for(next(iter(streams.values())).processor)}")
     grouped = OrderedDict()
     for name, note in notes.items():
         if note is not None:
@@ -1210,8 +1259,8 @@ def _say_samples(notes) -> None:
             warnings.warn(f"In bins of the signal{several} {signals}, {settings} {verb} {sizes}.{tail}", UserWarning,
                           stacklevel=user_stacklevel())
         else:
-            warnings.warn(f"In samples of the signal{several} {signals}, {settings} {verb} {sizes}.{tail}",
-                          UserWarning, stacklevel=user_stacklevel())
+            warnings.warn(f"In samples of the signal{several} {signals}, {settings} {verb} {sizes}.{tail}"
+                          f"{unit_of_time}", UserWarning, stacklevel=user_stacklevel())
 
 
 def _lag_read(lag: float, period: float, samples: int) -> float:
@@ -1245,10 +1294,11 @@ def _longer_than_a_stream(datasets, streams, window: float, step: float, lags) -
         if period and samples_in(window, period) > len(getattr(ds, 'timestamps', ())):
             rate = streams[name].params.get('sample_rate')
             needed = samples_in(window, period)
-            text += (f" A window takes {needed} {'sample' if needed == 1 else 'samples'} of the signal {signal_name(name)} at its "
-                     f"sample period of {period:g}"
+            held = len(ds.timestamps)
+            text += (f" A window takes {needed} {'sample' if needed == 1 else 'samples'} of the signal "
+                     f"{signal_name(name)} at its sample period of {period:g}"
                      + (f", from nmi.{SIGNALS[streams[name].processor].__name__}(sample_rate={rate:g})" if rate else "")
-                     + f". The signal holds {len(ds.timestamps)} samples.")
+                     + f". The signal holds {held} {'sample' if held == 1 else 'samples'}.")
     return text
 
 
@@ -1339,7 +1389,7 @@ def _cut_in_time(stream: Stream, start: float, end: float, window: float, clock=
     (:class:`Stream`). The part keeps the times of its own samples on that clock."""
     if stream.processor == 'spike':
         first = start - float(time_tolerance(window, start))
-        neurons = sorted_trains(stream.data, stream.signal)
+        neurons = sorted_trains(stream.data)
         duration = stream.params.get('duration')
         params = stream.params if duration is None else {**stream.params, 'duration': min(duration, end)}
         return replace(stream, params=params, data=[neuron[np.searchsorted(neuron, first, side='left'):
@@ -1550,7 +1600,8 @@ class StreamDrop:
     between the samples of a stream that is slower than the grid. Its ``period`` and the ``step`` of the grid
     name the fix. A window can fail in several streams. ``common`` is the most
     frequent hole and ``longest`` the longest pause, in periods. ``gap`` is the ``gap_factor`` with which
-    ``'linear'`` fills the most frequent hole, and ``rescued`` the windows that the call keeps with it.
+    ``'linear'`` fills the most frequent hole, and ``rescued`` the windows that the call keeps with it. ``together``
+    is the number of windows that the call keeps when every signal with such a hole is filled.
     ``slipped`` counts the kept windows that reach across a missing sample, and ``created`` the values of the
     kept windows that are no recorded sample. ``filled`` marks the kept rows of a quantity over time that an
     interpolation fills (:class:`FilledRows`). ``about`` marks a count of ``rescued`` that a time transform of
@@ -1575,13 +1626,14 @@ class StreamDrop:
     created: int = 0
     filled: Optional['FilledRows'] = None
     gap_factor: Optional[float] = None
-    interpolation: Any = None
+    interpolation_method: Any = None
     min_coverage: Optional[float] = None
     rate: Optional[float] = None
     min_labels: Optional[int] = None
     slots: Optional[int] = None
     about: bool = False
     neuron: Optional[int] = None
+    together: Optional[int] = None
 
     @property
     def any(self) -> bool:
@@ -1602,7 +1654,7 @@ def _drops(datasets, valid, kept, once=None, windows_with=None) -> list:
     of each stream that count for its signal, each window of the signal once (:func:`_each_window_once`). Without it
     every signal has one stream."""
     once = OrderedDict((name, kept) for name in datasets) if once is None else once
-    out = []
+    out, filled_streams, least = [], {}, len(kept)
     for name, reads in streams_of_each_signal(datasets).items():
         ds = datasets[name]
         invalid = [~np.asarray(valid[stream], dtype=bool) for stream in reads]
@@ -1612,7 +1664,7 @@ def _drops(datasets, valid, kept, once=None, windows_with=None) -> list:
             drop.outside = int(np.logical_or.reduce(outside).sum())
             drop.hole = int(np.logical_or.reduce([bad & ~out_of for bad, out_of in zip(invalid, outside)]).sum())
             drop.common, drop.longest = ds.common_hole, ds.longest_pause
-            drop.gap_factor, drop.interpolation = ds.gap_factor, ds.interpolation_method
+            drop.gap_factor, drop.interpolation_method = ds.gap_factor, ds.interpolation_method
             drop.rate = getattr(ds, 'rate_beside_stamps', None)
             drop.slipped = sum(int((datasets[stream].slipped & once[stream]).sum()) for stream in reads
                                if datasets[stream].slipped is not None)
@@ -1625,6 +1677,8 @@ def _drops(datasets, valid, kept, once=None, windows_with=None) -> list:
                 filled = np.logical_and.reduce([remedy[1] for remedy in remedies])
                 n_windows = len(kept) if windows_with is None else windows_with(reads)
                 drop.gap, drop.rescued = remedies[0][0], int((filled & others)[:n_windows].sum())
+                filled_streams.update(dict.fromkeys(reads, filled))
+                least = min(least, n_windows)
         elif getattr(ds, 'min_coverage_fraction', None) is not None:
             # A window without any label is a cause of its own, because no min_coverage_fraction keeps it.
             unlabelled = [bad & (np.asarray(datasets[stream].filled_slots) == 0) for bad, stream in zip(invalid, reads)]
@@ -1636,6 +1690,13 @@ def _drops(datasets, valid, kept, once=None, windows_with=None) -> list:
             drop.empty = int(np.logical_or.reduce(invalid).sum())
         if drop.any:
             out.append(drop)
+    # Two signals can have their holes at the same time. Then neither interpolation alone brings back a window.
+    filled = [drop for drop in out if drop.rescued is not None]
+    if len(filled) > 1:
+        every = np.logical_and.reduce([filled_streams.get(name, np.asarray(v, dtype=bool))
+                                       for name, v in valid.items()])
+        for drop in filled:
+            drop.together = int(every[:least].sum())
     return out
 
 
@@ -1670,7 +1731,8 @@ def _remedies(d: 'StreamDrop', built: int, unit: str) -> list:
                    f"nmi.Spikes(data, bin_size={d.period:g}) gives each of them that step.")
         if d.linear_keeps is not None:
             out.append(f"{_settings_text(d.name, 'Continuous', {'interpolation_method': 'linear'})} reads a value "
-                       f"for each row between its samples and keeps {d.linear_keeps} of the {built} {unit}.")
+                       f"for each row between its samples and keeps {'about ' if d.about else ''}{d.linear_keeps} of "
+                       f"the {built} {unit}.")
     if d.empty:
         out.append(f"{_settings_text(d.name, 'Spikes', {'drop_empty_windows': False})} keeps silent {unit} "
                    f"and estimates the unrestricted quantity.")
@@ -1680,10 +1742,15 @@ def _remedies(d: 'StreamDrop', built: int, unit: str) -> list:
     return out
 
 
+def _periods(length: float) -> str:
+    """The length of a pause in sample periods, as a message writes it."""
+    return f"{length:.0f}" if length >= 100 else f"{length:.3g}"
+
+
 def drop_details(retention, drops, unit: str = 'windows', over_time: bool = False) -> str:
     """For each stream, the number of the dropped windows (or rows) with its cause and the setting that brings
     them back (:func:`_remedies`). The details also give the kept windows that reach across a missing sample and
-    the values that an interpolation read. For a quantity over time they add that a filled row changes the
+    the values that an interpolation read. For a quantity over time they add that such a value changes the
     quantity."""
     built = retention[0]
     parts, fills = [], False
@@ -1696,8 +1763,10 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
                 parts.append(f"The sample period of the signal {signal_name(d.name)} comes from "
                              f"nmi.Continuous(sample_rate={d.rate:g}) and is {1.0 / d.rate:g}.")
             if d.common is not None:
-                parts.append(f"Most such pauses are {d.common:g} periods long. The longest pause is "
-                             f"{d.longest:.3g} periods.")
+                usual, longest = _periods(d.common), _periods(d.longest)
+                parts.append(f"Such a pause is about {usual} periods long." if usual == longest else
+                             f"Most such pauses are about {usual} periods long. The longest pause is {longest} "
+                             f"periods.")
             fills = fills or d.rescued is not None
         if d.between:
             parts.append(f"The signal {signal_name(d.name)} has one sample every {d.period:g}, where the grid steps by "
@@ -1722,11 +1791,15 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
                          f"gap_factor={d.gap_factor:g} lets them. Their later values are one slot early.")
         if d.created:
             parts.append(f"{d.created} values of the kept {unit} of the signal {signal_name(d.name)} are no recorded sample. "
-                         f"interpolation_method={as_written(d.interpolation)} reads them between samples.")
+                         f"interpolation_method={as_written(d.interpolation_method)} reads them between samples.")
             fills = True
+    together = next((d for d in drops if d.together is not None), None)
+    if together is not None:
+        parts.append(f"The interpolations of these signals together keep {'about ' if together.about else ''}"
+                     f"{together.together} of the {built} {unit}.")
     if over_time and fills:
-        parts.append("A filled row changes a quantity over time. In a test with 5% of the samples filled by a "
-                     "line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16%.")
+        parts.append("A value read between samples changes a quantity over time. In a test with 5% of the samples "
+                     "filled by a line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16%.")
     return ' '.join(parts)
 
 
@@ -1779,20 +1852,37 @@ def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows
             logger.info(kept)
     elif share < threshold:
         warnings.warn(f"{built - retained} of {built} {unit} {'was' if built - retained == 1 else 'were'} dropped "
-                      f"({1 - share:.0%}). "
-                      f"{drop_details(retention, drops, unit, over_time)} Change the threshold of this "
-                      f"warning with Evaluation(warn_retained_window_fraction_below=...).", UserWarning,
+                      f"({1 - share:.0%}). {drop_details(retention, drops, unit, over_time)} Change the threshold of "
+                      f"this warning with Evaluation(warn_retained_window_fraction_below=...).", UserWarning,
                       stacklevel=user_stacklevel())
     else:
-        logger.info(f"{drop_message(retention, drops, unit, over_time)}")
+        logger.info(drop_message(retention, drops, unit, over_time))
+
+
+def report_rows(plan: 'RowPlan', *, rows=None, threshold: Optional[float] = None,
+                pair: Optional[Tuple[int, int]] = None, over_time: bool = False, moves: bool = True) -> None:
+    """Every message about the rows of a plan, once for a call or for the rows of ``create_dataset``. ``rows``,
+    ``threshold`` and ``pair`` belong to the message about the dropped windows (:func:`report_dropped`). ``over_time``
+    says that the rows are the grid of a quantity over time, which warns about the filled values of its own rows
+    (:func:`neural_mi.analysis.estimate.report_offset_rows`). ``moves=False`` says that the windows stay at their
+    places (:meth:`RowPlan.unread`)."""
+    report_dropped(plan.rows() if rows is None else rows, threshold, pair=pair)
+    if not over_time:
+        warn_filled(plan)
+    warn_long_bins(plan, over_time)
+    say_label_numbers(plan)
+    warn_labels_off_clock(plan)
+    warn_spikes_at_window_start(plan)
+    warn_spikes_beyond_the_cap(plan)
+    say_unread_samples(plan, moves=moves)
 
 
 def _sample_times(stream: Stream) -> Tuple[np.ndarray, Tuple[float, float], str, float]:
     """The time of each sample of a stream, the stretch of time that the stream covers, the word for its samples
     and half its period. Spike times cover the stretch from the first spike to ``duration`` or to the last spike
     (:func:`neural_mi.data.processors.spikes.spike_population_extent`). Their period is 0. A stream on a clock
-    covers the stretch from its first sample to the end of the period of its last sample, as its dataset does
-    (``SampledStream.get_temporal_extent``)."""
+    covers the stretch from its first sample to the end of the period of its last sample
+    (:func:`neural_mi.data.grid.stretch_of_samples`)."""
     if stream.processor == 'spike':
         trains = [np.asarray(train, dtype=float).ravel() for train in stream.data]
         times = np.concatenate(trains) if trains else np.zeros(0)
@@ -1800,7 +1890,7 @@ def _sample_times(stream: Stream) -> Tuple[np.ndarray, Tuple[float, float], str,
     stamps, period = sample_clock(len(stream.data), stream.time, stream.params.get('sample_rate'))
     if not len(stamps):
         return stamps, (0.0, 0.0), 'samples', 0.5 * period
-    return stamps, (float(stamps[0]), float(stamps[-1]) + period), 'samples', 0.5 * period
+    return stamps, stretch_of_samples(stamps, period), 'samples', 0.5 * period
 
 
 def _read_by_a_window(stream: Stream, window: float, period: float, end: float) -> Tuple[float, float, float]:
@@ -1880,15 +1970,15 @@ def say_unread_samples(plan: 'RowPlan', moves: bool = True) -> None:
         warn_lengths_without_clock(OrderedDict((name, len(plan.streams[name].data)) for name in clockless),
                                    unread={name: counts[0] for name, counts in unread['streams'].items()})
         return
-    start, end = unread['stretch']
+    start, end = (time_text(time, plan.step) for time in unread['stretch'])
     for name, (_, at_end, after, total, _) in unread['streams'].items():
         if after:
-            duration = plan.streams[name].params['duration']
-            logger.info(f"nmi.Spikes(duration={duration:g}) ends the signal {signal_name(name)} at {duration:g}. The "
+            duration = time_text(plan.streams[name].params['duration'], plan.step)
+            logger.info(f"nmi.Spikes(duration={duration}) ends the signal {signal_name(name)} at {duration}. The "
                         f"windows leave out {after} of its {total} spikes, because these come at or after that time.")
         if at_end:
             lie, these = ('lies', 'this spike') if at_end == 1 else ('lie', 'these spikes')
-            logger.info(f"{at_end} of the {total} spikes of {signal_name(name)} {lie} at {end:.6g}, the end of the "
+            logger.info(f"{at_end} of the {total} spikes of {signal_name(name)} {lie} at {end}, the end of the "
                         f"signal. No window of the signal reaches beyond this time. A window reads the spikes before "
                         f"its end, so no window reads {these}.")
     outside = [f"{outside} of the {total} {word} of {signal_name(name)}"
@@ -1896,11 +1986,11 @@ def say_unread_samples(plan: 'RowPlan', moves: bool = True) -> None:
     at_lag = _at_lag({name: s.lag for name, s in plan.streams.items()})
     if outside and at_lag:
         # Under a lag the windows of one signal can read beyond the stretch that every signal covers.
-        logger.info(f"The signals cover different stretches of time. Every signal covers the stretch from {start:.6g} "
-                    f"to {end:.6g}. Outside it the windows{at_lag} leave out {listed_as(outside)}.")
+        logger.info(f"The signals cover different stretches of time. Every signal covers the stretch from {start} "
+                    f"to {end}. Outside it the windows{at_lag} leave out {listed_as(outside)}.")
     elif outside:
-        logger.info(f"The signals cover different stretches of time. The windows read the stretch from {start:.6g} "
-                    f"to {end:.6g} that every signal covers, so they leave out {listed_as(outside)}.")
+        logger.info(f"The signals cover different stretches of time. The windows read the stretch from {start} "
+                    f"to {end} that every signal covers, so they leave out {listed_as(outside)}.")
 
 
 def _first_time(stream: Stream) -> float:
@@ -1942,7 +2032,12 @@ def _reasons_unread(plan: 'RowPlan', stream: Stream, over_time: bool = False) ->
             (f"{counts}.", "{signals} no interpolation_method.")]
         if stream.time is None:
             filled.append((f"{counts} in a pause between two time stamps.", no_stamps))
-        return {'gap_factor': [("gap_factor sets which pause between two time stamps is a hole.", why)
+        clock = ("warn_clock_deviation_above compares the time stamps with a regular clock for "
+                 "interpolation_method='sinc'.")
+        off_clock = [] if stream.time is not None and settings['interpolation_method'] == 'sinc' else [
+            (clock, no_stamps if stream.time is None else "{signals} another interpolation_method.")]
+        return {'warn_clock_deviation_above': off_clock,
+                'gap_factor': [("gap_factor sets which pause between two time stamps is a hole.", why)
                                for why in stamps],
                 'warn_period_deviation_above': [("warn_period_deviation_above compares the first interval between two "
                                                  "time stamps with the median interval.", why) for why in stamps],
@@ -2027,9 +2122,8 @@ def refuse_unread_grid_keys(plans, keys: Sequence[str], over_time: bool = False)
 
 
 def _longer_bin(bin_size: Optional[float], window: Optional[float]) -> bool:
-    """Whether the bin of a spike record is longer than the window. A difference of a billionth of the window is the
-    rounding of the two numbers."""
-    return bin_size is not None and window is not None and bin_size > window * (1 + 1e-9)
+    """Whether the bin of a spike record is longer than the window by more than the rounding of the two numbers."""
+    return bin_size is not None and window is not None and bin_size > window * (1 + ROUNDING)
 
 
 def warn_first_interval(plans) -> None:
@@ -2047,7 +2141,7 @@ def warn_first_interval(plans) -> None:
         if len(intervals) < 2:
             continue
         first, median = float(intervals[0]), float(np.median(intervals))
-        if np.isclose(first, median, rtol=above):
+        if abs(first - median) <= above * abs(median) + float(time_tolerance(median, stamps.ravel()[1])):
             continue
         origin = f" of sample_rate={rate:g}" if rate else ", the mean of the intervals of one period"
         text = (f"The first inter-sample interval of the signal {signal_name(stream.name)} ({first:.6g}) differs from "

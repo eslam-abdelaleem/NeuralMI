@@ -20,7 +20,7 @@ Design notes
   ``PERMUTATION_SETTINGS`` for the steps and ``PROCESSOR_PARAMS_SCHEMA`` for the records. The name of an
   ``Estimator`` is the key ``estimator``. Each option of the estimator is a key of its own. The data, the time
   stamps and the channel names of a record and the two transforms of ``Preprocessing`` have no entry there.
-  ``ParameterValidator`` checks the values.
+  :func:`neural_mi.validation.check_values` checks the values.
 * **One form.** A call takes a group as an object of its class and a step as
   ``True`` or an object of its class (:func:`check_form`). A setting that a
   class does not have stops the call with the message of the rule on a name
@@ -158,6 +158,7 @@ class Training(_Group):
     augmentation_params_x: Optional[Dict[str, Any]] = None
     augmentation_params_y: Optional[Dict[str, Any]] = None
     dataset_device: Optional[str] = None
+    warn_sequential_networks_above: Optional[int] = None
 
 
 @_group('evaluation')
@@ -265,20 +266,20 @@ class Output(_Group):
 @_group('preprocessing')
 @dataclass
 class Preprocessing(_Group):
-    """Transforms of each continuous stream before rows are built from it, made only when asked.
+    """Transforms of each continuous signal before rows are built from it, made only when asked.
 
-    ``channel_transform`` acts across a stream's channels: ``'std'``, ``'zca'``, ``'pca'`` or ``'copula'``, each
+    ``channel_transform`` acts across the channels of a signal: ``'std'``, ``'zca'``, ``'pca'`` or ``'copula'``, each
     leaving every quantity unchanged. ``time_transform`` acts along each channel: ``'ar'`` filters it by its own
     autoregressive fit, which leaves the rate quantities unchanged in the limit of long windows and changes the
     others. Either also takes a transform object (:mod:`neural_mi.transforms`), such as ``PCA(n_components=8)``
     or one of your own. Each is fitted on X, Y and W apart, the time transform first.
 
-    The settings that begin with ``warn_`` or ``check_`` set the data check that every call runs on its streams,
+    The settings that begin with ``warn_`` or ``check_`` set the data check that every call runs on its signals,
     whether or not it asks for a transform.
     """
     channel_transform: Optional[Any] = None
     time_transform: Optional[Any] = None
-    # The data check every call runs on its streams (neural_mi/data/check.py).
+    # The data check that every call runs on its signals (neural_mi/data/check.py).
     warn_scale_factor_above: Optional[float] = None
     warn_predictable_fraction_above: Optional[float] = None
     check_rows_at_once: Optional[int] = None
@@ -399,6 +400,7 @@ class Continuous(_Signal):
     warn_bridged_fraction_above: Optional[float] = None
     channel_names: Optional[List[str]] = None
     interpolation_method: Optional[str] = None
+    warn_clock_deviation_above: Optional[float] = None
 
 
 @_signal('spike')
@@ -439,8 +441,8 @@ class Categorical(_Signal):
     """
     data: Any
     timestamps: Optional[Any] = None
-    min_coverage_fraction: Optional[float] = None
     sample_rate: Optional[float] = None
+    min_coverage_fraction: Optional[float] = None
     encoding_method: Optional[str] = None
     reading_method: Optional[str] = None
     warn_encoding_width_above: Optional[int] = None

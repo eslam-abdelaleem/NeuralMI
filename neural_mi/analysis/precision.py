@@ -10,14 +10,13 @@ measurement, such as unused spike-time slots, are never corrupted.
 """
 import torch
 import numpy as np
-import pandas as pd
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from neural_mi.defaults import processor_setting, setting
 from neural_mi.analysis.task import TRAINED_KEY, make_task
 from neural_mi.analysis.assemble import convert_record
 from neural_mi.analysis.estimate import floor_at_zero, produced
-from neural_mi.analysis.grid import merge_grid_values, split_grid
+from neural_mi.analysis.grid import merge_grid_values, network_labels, split_grid
 from neural_mi.models.io import with_model_labels
 from neural_mi.units import mi_report_units, units_of
 from neural_mi.analysis.runner import Batch, run_tasks
@@ -26,7 +25,8 @@ from neural_mi.data.rows import PAIR
 from neural_mi.data.corruption import corrupt
 from neural_mi.seeds import network_seed
 import warnings
-from neural_mi.messages import logger, user_stacklevel
+from neural_mi.messages import logger, signal_name, user_stacklevel, warn_ignored_settings
+from neural_mi.places import listed_as
 
 
 def _empty_value(stream) -> Optional[float]:
@@ -44,24 +44,19 @@ def _empty_value(stream) -> Optional[float]:
     return 0.0
 
 
-def _pad(stream, window: Optional[float]) -> float:
+def _pad(stream) -> float:
     """The pad that a window of spike times adds to every stored time (``start_pad_fraction`` of the window), or 0
-    for every other representation. ``window`` is the window of X, for a record that has none of its own."""
-    if stream is None or stream.processor != 'spike' or stream.params.get('bin_size') is not None:
+    for every other representation."""
+    if stream.processor != 'spike' or stream.params.get('bin_size') is not None:
         return 0.0
-    window = stream.params.get('window_size') or window
-    return float(processor_setting('spike', stream.params, 'start_pad_fraction') or 0.0) * float(window or 0.0)
+    return float(processor_setting('spike', stream.params, 'start_pad_fraction')) * float(stream.params['window_size'])
 
 
 def side_padding(call) -> Dict[str, Tuple[Optional[float], Optional[float]]]:
     """The value of an empty entry and the pad of the spike times of X and of Y, read from the records of the call
-    (``Call.streams``). Y reads X's record where the call has no Y, and its empty value with X's record when it has
-    no processor of its own."""
-    x = call.x_stream()
-    y = call.streams.get('y') or x
-    window = x.params.get('window_size') if x.processor is not None else None
-    return {'empty_values': (_empty_value(x), _empty_value(y if y.processor is not None else x)),
-            'pads': (_pad(x, window), _pad(y, window))}
+    (``Call.streams``)."""
+    x, y = call.x_stream(), call.streams['y']
+    return {'empty_values': (_empty_value(x), _empty_value(y)), 'pads': (_pad(x), _pad(y))}
 
 def run_precision_analysis(
     plan: RowPlan, settings: Dict[str, Any], *,
@@ -115,15 +110,13 @@ def run_precision_analysis(
         A dictionary with the following keys:
 
         - ``'samples'`` : list with one dict for each evaluation of the network, with its ``corruption_level``, its
-          ``mi`` (float, nats) and, for ``'noise'``, its ``noise_sample``.
-        - ``'dataframe'`` : pd.DataFrame with columns ``corruption_level``, ``train_mi``, ``train_mi_std`` and
-          ``test_eval_rows`` (one row per corruption level).
+          ``mi`` (float, nats) and, for ``'noise'``, its ``noise_draw_id``.
         - ``'details'`` : dict containing:
 
           - ``'baseline_mi'``: MI at zero corruption (float, nats).
           - ``'coding_precision'``: the smallest *tau* at which the MI falls below the
             largest ratio of ``threshold_fraction`` (float), or ``None`` if the MI never
-            fell below it (check with ``is None``, not ``np.isnan``).
+            fell below it or the baseline MI is 0 (check with ``is None``, not ``np.isnan``).
           - ``'threshold_fraction'``: the value of ``threshold_fraction`` (scalar or list).
           - ``'threshold_mi'``: the largest ratio times the baseline MI (float, nats).
           - ``'coding_precision_by_threshold'``: dict mapping each ratio to its
@@ -138,6 +131,9 @@ def run_precision_analysis(
     logger.info("coding_precision(): training the network on the clean data.")
     # The settings arrive resolved, as for every analysis.
     params = dict(settings)
+    # Each level once, with 0 for the exact baseline, and each fraction once, the largest first.
+    levels = sorted({0.0, *corruption_levels})
+    fractions = sorted(set(np.atleast_1d(threshold_fraction).tolist()), reverse=True)
     # The record of the training run keeps the rows at offset 0 for the corruption below (TrainingRun.x).
     [baseline_results] = run_tasks([make_task(TermRows(plan, PAIR), params, keep_trained=True)])
     # Every evaluation reads the rows of the baseline, so each of its rows in the result gives their windows.
@@ -145,7 +141,7 @@ def run_precision_analysis(
     if TRAINED_KEY not in baseline_results:
         # The baseline network failed to train. The training task warned with the cause. The configuration
         # has no curve, so its values are NaN, as for any network that failed, and the call goes on.
-        return {**_without_baseline(corruption_levels, threshold_fraction, corruption_method, corrupted_signal,
+        return {**_without_baseline(levels, fractions, threshold_fraction, corruption_method, corrupted_signal,
                                     baseline_results.get('training_error')), 'windows': windows}
     run = baseline_results.pop(TRAINED_KEY)
     trainer = run.trainer
@@ -161,10 +157,10 @@ def run_precision_analysis(
 
     # 3. The Precision Sweep (Inference Only)
     # Every tau scores the training rows behind the reported estimate (train_eval_rows), as the baseline
-    # does, so the value at tau = 0 is the reported estimate.
+    # does. The value at tau = 0 is the reported estimate.
     corrupted = "`x` and `y`" if corrupted_signal == 'both' else f"`{corrupted_signal}`"
     logger.info(f"coding_precision(): evaluating the network on {corrupted} corrupted by "
-                f"corruption_method='{corruption_method}' at {len(corruption_levels)} levels.")
+                f"corruption_method='{corruption_method}' at {len(levels) - 1} levels.")
     trainer.model.eval()
     # The rows that the network was scored on (TrainingRun): after a shift the
     # rows of the dataset hold the windows of the last shift drawn, not the
@@ -173,13 +169,9 @@ def run_precision_analysis(
     y_train_raw = run.y[run.estimate_rows, ...]
     max_eval = setting(settings, 'max_eval_rows')
 
-    results_list = []
-    # Every individual evaluation, one per tau for rounding and one per noise
+    # The MI at each tau, and every individual evaluation, one per tau for rounding and one per noise
     # draw for noise, so the caller keeps the values the per-tau mean is made of.
-    samples = []
-
-    # Force 0.0 into the grid to log the exact baseline
-    sorted_tau = sorted(list(set([0.0] + corruption_levels)))
+    curve, samples = {}, []
 
     # Entries that count as no measurement (unused spike-time slots and empty bins)
     # are never corrupted, so neither method invents activity.
@@ -191,99 +183,85 @@ def run_precision_analysis(
     draws = torch.Generator().manual_seed(noise_seed) if noise_seed is not None else None
 
     with torch.no_grad():
-        for tau in sorted_tau:
+        for tau in levels:
             # Noise is averaged over several draws; rounding is deterministic.
-            mis = []
-            for _ in range(n_noise_draws if noise and tau > 0 else 1):
+            mis = [] if tau > 0 else [baseline_mi]
+            for _ in range(0 if tau == 0 else n_noise_draws if noise else 1):
                 x_c = (corrupt(x_train_raw, tau, corruption_method, empty_x, generator=draws, offset=pad_x)
                        if corrupted_signal in ('x', 'both') else x_train_raw)
                 y_c = (corrupt(y_train_raw, tau, corruption_method, empty_y, generator=draws, offset=pad_y)
                        if corrupted_signal in ('y', 'both') else y_train_raw)
                 mis.append(trainer.evaluate(x_c.to(device), y_c.to(device), max_eval))
-                sample = {'corruption_level': tau, 'mi': mis[-1]}
-                if noise:
-                    sample['noise_sample'] = len(mis) - 1
-                samples.append(sample)
-            results_list.append({'corruption_level': tau, 'train_mi': float(np.mean(mis)),
-                                 'train_mi_std': float(np.std(mis)) if noise else float('nan'),
-                                 'test_eval_rows': len(run.estimate_rows)})
+            curve[tau] = float(np.mean(mis))
+            samples += [{'corruption_level': tau, 'mi': mi, **({'noise_draw_id': draw} if noise else {})}
+                        for draw, mi in enumerate(mis)]
+    # The value at the level 0 is the reported estimate. A reported 0 whose measured value lies below 0 keeps that value
+    # as the raw one, as the values of the other levels do. A measured value above 0 of a network that learned nothing
+    # comes from the rows of its training and stays in the details of the baseline.
+    samples[0]['mi_raw'] = min(baseline_results.get('train_mi_raw', baseline_mi), baseline_mi)
 
-    df = pd.DataFrame(results_list)
+    # The threshold of each fraction and the first level at which the MI falls below it. A network that found no
+    # information on the clean data has none to lose.
+    coding_precision_by_threshold = {
+        fraction: {'coding_precision': next((tau for tau in levels[1:] if curve[tau] < baseline_mi * fraction), None)
+                   if baseline_mi > 0 else None,
+                   'threshold_mi': baseline_mi * fraction} for fraction in fractions}
 
-    # A negative swept value means the estimator has left the region where its
-    # output is interpretable, not that information went below zero. The critic
-    # is frozen on clean data and then scored on corrupted inputs, and InfoNCE's
-    # bound is unbounded below, so the magnitude reports how badly the bound has
-    # broken instead of how much information the corruption destroyed. Warn on
-    # the first one, because the threshold crossing above it is still readable
-    # and a reader plotting the tail otherwise has nothing telling them so.
-    _neg = df[(df['corruption_level'] > 0) & (df['train_mi'] < 0)]
-    if not _neg.empty:
-        _first = _neg.iloc[0]
-        _worst = df['train_mi'].min()
-        # Reported as a multiple of baseline instead of as an absolute value:
-        # this runs in nats while the returned frame is converted to the caller's
-        # units, so an absolute figure here would not match the curve the
-        # caller prints.
-        _depth = abs(_worst) / baseline_mi if baseline_mi else float('inf')
+    # A negative value at a level means that the estimate has broken. The critic was trained on clean data and scores
+    # corrupted inputs, where the value of the estimator has no lower limit. The depth of the fall therefore says how
+    # badly the estimate has broken and not how much information the corruption destroyed. One warning names every such
+    # level, because the crossing of the threshold before them can still be read.
+    below_zero = [tau for tau in levels[1:] if curve[tau] < 0]
+    negative = below_zero[0] if below_zero else None
+    if not baseline_mi > 0:
+        warnings.warn("coding_precision(): the network found no information between the signals on the clean data. "
+                      "The corruption has nothing to remove, so the coding precision is None.",
+                      UserWarning, stacklevel=user_stacklevel())
+    elif negative is not None:
+        # Reported as a multiple of the baseline instead of as an absolute value: this runs in nats while the
+        # returned frame is converted to the caller's units, so an absolute figure here would not match the curve
+        # that the caller prints.
+        depth = abs(min(curve.values())) / baseline_mi
+        before = levels[levels.index(negative) - 1]
+        late = [fraction for fraction, entry in coding_precision_by_threshold.items()
+                if entry['coding_precision'] == negative]
+        crossing = ("The threshold crossing lies before the first of these levels and is unaffected." if not late else
+                    f"No level before it brings the MI below {late[0] * 100:.0f}% of its value on the clean data, so "
+                    f"the coding precision lies between {before:g} and {negative:g}. Values between the two in "
+                    f"coding_precision(corruption_levels=...) show where.")
         warnings.warn(
-            f"coding_precision(): MI goes negative from corruption_level={_first['corruption_level']:g} onward and "
-            f"reaches roughly {_depth:.0f}x the baseline in the opposite direction. "
-            f"Past this point the frozen critic is evaluated on inputs it was never "
-            f"trained for. The estimator's lower bound is unbounded below there. The "
-            f"depth of the fall measures how badly the bound has broken. MI cannot be "
+            f"coding_precision(): the MI is negative at corruption_level="
+            f"{listed_as([f'{tau:g}' for tau in below_zero])}. Its lowest value is {depth:.2g} times the MI on the "
+            f"clean data, with a minus sign. "
+            f"At these levels the frozen critic reads inputs it was never "
+            f"trained for. The value of the estimator has no lower limit there. The "
+            f"depth of the fall measures how badly the estimate has broken. MI cannot be "
             f"negative. Those values are reported as 0 and the measured ones are kept "
-            f"as estimate_raw in result.repeats. The threshold crossing lies before that "
-            f"point and is unaffected.",
+            f"as estimate_raw in result.repeats. {crossing}",
             UserWarning, stacklevel=user_stacklevel()
         )
-
-    # 4. Find Precision Threshold(s)
-    # Normalise threshold_fraction to a list for uniform handling
-    if isinstance(threshold_fraction, (int, float)):
-        ratio_list = [float(threshold_fraction)]
-    else:
-        ratio_list = sorted([float(r) for r in threshold_fraction], reverse=True)
-
-    coding_precision_by_threshold = {}
-    for ratio in ratio_list:
-        threshold_value_i = baseline_mi * ratio
-        tau_i = None
-        for _, row in df.iterrows():
-            if row['corruption_level'] > 0 and row['train_mi'] < threshold_value_i:
-                tau_i = row['corruption_level']
-                break
-        if tau_i is None:
+    for fraction, entry in coding_precision_by_threshold.items():
+        if entry['coding_precision'] is None and baseline_mi > 0:
             warnings.warn(
-                f"coding_precision(): the MI never dropped below {ratio*100:.0f}% of its value on the clean data. "
+                f"coding_precision(): the MI never dropped below {fraction * 100:.0f}% of its value on the clean data. "
                 f"Larger values in coding_precision(corruption_levels=...) may reach that level.",
                 UserWarning, stacklevel=user_stacklevel()
             )
-        coding_precision_by_threshold[ratio] = {
-            'coding_precision': tau_i,
-            'threshold_mi': threshold_value_i,
-        }
 
-    # The result reports the values of the largest ratio, the first of the list, on their own as well.
-    largest_ratio = ratio_list[0]
-    coding_precision = coding_precision_by_threshold[largest_ratio]['coding_precision']
-    threshold_mi = coding_precision_by_threshold[largest_ratio]['threshold_mi']
-    if coding_precision is None:
-        logger.info(f"coding_precision(): the MI stays above {largest_ratio*100:.0f}% of its value on the clean data "
-                    f"at every corruption level.")
-    else:
-        logger.info(f"coding_precision(): the MI falls below {largest_ratio*100:.0f}% of its value on the clean data "
-                    f"at the corruption level {coding_precision:g}.")
+    # The result reports the values of the largest fraction, the first of the list, on their own as well.
+    largest = coding_precision_by_threshold[fractions[0]]
+    if largest['coding_precision'] is not None:
+        logger.info(f"coding_precision(): the MI falls below {fractions[0] * 100:.0f}% of its value on the clean data "
+                    f"at the corruption level {largest['coding_precision']:g}.")
 
     return {
         'samples': samples,
-        'dataframe': df,
         'windows': windows,
         'details': {
             'baseline_mi': baseline_mi,
-            'coding_precision': coding_precision,
+            'coding_precision': largest['coding_precision'],
             'threshold_fraction': threshold_fraction,        # original input (scalar or list)
-            'threshold_mi': threshold_mi,        # of the largest ratio
+            'threshold_mi': largest['threshold_mi'],
             'coding_precision_by_threshold': coding_precision_by_threshold,  # full multi-threshold dict
             'corruption_method': corruption_method,
             'corrupted_signal': corrupted_signal,
@@ -292,23 +270,20 @@ def run_precision_analysis(
     }
 
 
-def _without_baseline(corruption_levels, threshold_fraction, corruption_method: str, corrupted_signal: str,
+def _without_baseline(levels, fractions, threshold_fraction, corruption_method: str, corrupted_signal: str,
                       error: Optional[str]) -> Dict[str, Any]:
     """The result of a configuration whose baseline network failed to train: NaN at every tau and no threshold,
     with the message of the error as ``training_error`` in the details."""
-    taus = sorted(set([0.0] + list(corruption_levels)))
-    ratios = ([float(threshold_fraction)] if isinstance(threshold_fraction, (int, float))
-              else sorted((float(r) for r in threshold_fraction), reverse=True))
     nan = float('nan')
     return {
-        'samples': [{'corruption_level': tau, 'mi': nan} for tau in taus],
-        'dataframe': pd.DataFrame({'corruption_level': taus, 'train_mi': nan, 'train_mi_std': nan, 'test_eval_rows': nan}),
+        'samples': [{'corruption_level': tau, 'mi': nan} for tau in levels],
         'details': {
             'baseline_mi': nan,
             'coding_precision': None,
             'threshold_fraction': threshold_fraction,
             'threshold_mi': None,
-            'coding_precision_by_threshold': {r: {'coding_precision': None, 'threshold_mi': None} for r in ratios},
+            'coding_precision_by_threshold': {fraction: {'coding_precision': None, 'threshold_mi': None}
+                                              for fraction in fractions},
             'corruption_method': corruption_method,
             'corrupted_signal': corrupted_signal,
             'training_error': error,
@@ -327,7 +302,16 @@ def produce_precision(plan, settings, grid, *, ctx, to_bits):
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'repeat_id']
     kwargs = ctx.get('precision_kwargs') or {}
-    tasks = [(plan, with_model_labels(merge_grid_values(settings, cfg), **cfg), kwargs) for cfg in configs]
+    applied = settings.get('_transforms') or {}
+    transformed = [side for side in ('x', 'y') if side in applied and kwargs.get('corrupted_signal') in (side, 'both')]
+    if transformed:
+        warnings.warn(
+            f"coding_precision(): {listed_as(list(dict.fromkeys(applied[side] for side in transformed)))} transforms "
+            f"{listed_as([signal_name(side) for side in transformed])} before the corruption. corruption_levels and "
+            f"the coding precision are therefore in the units of the transformed values.",
+            UserWarning, stacklevel=user_stacklevel())
+    tasks = [(plan, with_model_labels(merge_grid_values(settings, cfg), **network_labels(grid, cid)), kwargs)
+             for cid, cfg in enumerate(configs)]
     outs = yield Batch(tasks, _precision_of_configuration, "Coding precision", setting(settings, 'show_progress'))
     rows, details = [], {}
     for cid, (cfg, out) in enumerate(zip(configs, outs)):
@@ -344,19 +328,19 @@ def _precision_of_configuration(task) -> Dict[str, Any]:
 
 
 def _precision_rows(out, cid, values, to_bits) -> List[Dict[str, Any]]:
-    """The rows of one baseline network: its MI at every tau and noise sample."""
+    """The rows of one baseline network: its MI at every tau and noise draw."""
     rows = []
     for record in out['samples']:
-        value = convert_record({'mi': record['mi']}, to_bits)['mi']
+        value, raw = (convert_record({'mi': mi}, to_bits)['mi'] for mi in (record['mi'], record.get('mi_raw')))
         row = {'config_id': cid, **values, 'corruption_level': record['corruption_level'], 'estimate': value}
-        # Past the point where the curve crosses zero the frozen critic's bound
-        # has broken. Those values are reported as 0, measured ones kept, and
-        # precision.py's warning says so. The threshold is read off the
-        # measured curve, and a crossing of a positive threshold is the same
-        # either way.
+        # A measured value below 0 is reported as 0 and kept in its own column, and a warning of the call names its
+        # level. The crossing of the threshold was read off the measured values. The threshold lies above 0, so the
+        # reported values cross it at the same level.
         floor_at_zero(row, 'estimate')
-        if 'noise_sample' in record:
-            row['noise_sample'] = record['noise_sample']
+        if raw is not None:
+            row['estimate_raw'] = raw
+        if 'noise_draw_id' in record:
+            row['noise_draw_id'] = record['noise_draw_id']
         rows.append({**row, **out['windows']})
     return rows
 
@@ -377,9 +361,7 @@ def _precision_details(out, to_bits) -> Dict[str, Any]:
 def check_precision_settings(call) -> None:
     """The number of the noise draws, reported in a call that draws no noise."""
     if 'n_noise_draws' in call.set_by_caller and call.analysis_settings.get('corruption_method') != 'noise':
-        warnings.warn(
-            "These settings have no effect in this call and are ignored: coding_precision(n_noise_draws=...) "
-            "(coding_precision(corruption_method='noise') only).", UserWarning, stacklevel=user_stacklevel())
+        warn_ignored_settings("coding_precision(n_noise_draws=...) (coding_precision(corruption_method='noise') only)")
 
 
 def prepare_precision(call) -> Dict[str, Any]:

@@ -79,9 +79,17 @@ class TestTheValues:
         with pytest.raises((TypeError, ValueError), match=words):
             nmi.mi(X, Y, **{**dict(show_progress=False), **given})
 
-    def test_a_number_of_numpy_is_a_number(self):
-        model = nmi.Model(embedding_dim=np.int64(4), hidden_dim=np.int32(16), n_layers=1)
-        assert quietly(nmi.mi, X, Y, **{**FAST, 'model': model}).estimate == quietly(nmi.mi, X, Y, **FAST).estimate
+    def test_a_number_means_the_same_in_every_form(self):
+        """A whole number can be a number of numpy, a float or an entry of an array."""
+        plain = quietly(nmi.mi, X, Y, **FAST).estimate
+        model = nmi.Model(embedding_dim=np.int64(4), hidden_dim=16.0, n_layers=1)
+        assert quietly(nmi.mi, X, Y, **{**FAST, 'model': model}).estimate == plain
+        grid = quietly(nmi.mi, X, Y, sweep_grid={'hidden_dim': np.array([16.0, 8.0])}, **FAST).dataframe
+        assert list(grid['hidden_dim']) == [16, 8] and grid['estimate_mean'][0] == plain
+
+    def test_none_means_the_default_for_every_argument(self):
+        none = dict.fromkeys(set(inspect.signature(nmi.mi).parameters) - {'x', 'y'})
+        assert quietly(nmi.mi, X, Y, **{**none, **KSG}).estimate == quietly(nmi.mi, X, Y, **KSG).estimate
 
     def test_a_list_of_widths_gives_each_layer_its_own(self):
         model = nmi.Model(hidden_dim=[8, 6], embedding_dim=4)
@@ -95,9 +103,12 @@ class TestASettingThatTheCallDoesNotRead:
         (dict(model=nmi.Model(hidden_dim=8), **KSG), 'Model(hidden_dim=...)'),
         (dict(device='cpu', **GAUSSIAN), 'device'),
         ({**FAST, 'model': nmi.Model(n_heads=2)}, 'Model(n_heads=...)'),
+        ({**FAST, 'model': nmi.Model(hidden_dim=8, n_layers=0)}, 'Model(hidden_dim=...)'),
+        ({**FAST, 'model': nmi.Model(use_shared_encoder=True, use_zero_start=True)}, 'Model(use_zero_start=...)'),
         ({**FAST, 'split': nmi.Split(split_method='random', n_test_blocks=3)}, 'Split(n_test_blocks=...)'),
         ({**FAST, 'training': nmi.Training(max_epochs=2, scheduler_params={'gamma': 0.5})}, 'scheduler_params')],
-        ids=['no network', 'no device', 'another encoder', 'another split', 'no scheduler'])
+        ids=['no network', 'no device', 'another encoder', 'no hidden layer', 'one readout', 'another split',
+             'no scheduler'])
     def test_it_is_named_in_one_warning(self, given, name):
         _, texts = with_warnings(nmi.mi, X, Y, **given)
         assert len([text for text in texts if 'have no effect' in text and name in text]) == 1
@@ -114,6 +125,8 @@ class TestASettingThatTheCallDoesNotRead:
     def test_a_key_of_a_grid_that_no_configuration_reads_is_refused(self):
         """Every configuration of the grid would be the same call."""
         assert 'hidden_dim' in refusal(ValueError, nmi.mi, X, Y, sweep_grid={'hidden_dim': [8, 16]}, **KSG)
+        no_window = {'use_random_window_offset': [True, False]}
+        assert 'use_random_window_offset' in refusal(ValueError, nmi.mi, X, Y, sweep_grid=no_window, **FAST)
 
 
 def test_the_classes_of_the_networks_have_the_defaults_of_the_settings():
@@ -128,3 +141,5 @@ def test_the_classes_of_the_networks_have_the_defaults_of_the_settings():
 def test_the_record_of_a_call_has_the_value_of_every_setting():
     settings = quietly(nmi.mi, X, Y, **FAST).settings
     assert settings['hidden_dim'] == 16 and settings['learning_rate'] == BASE_PARAMS_SCHEMA['learning_rate']['default']
+    settings = quietly(nmi.mi, X, Y, lag=[0, 1], pairwise=[(0, 1)], **GAUSSIAN).settings
+    assert settings['lag'] == [0, 1] and settings['pairwise'] == [(0, 1)]

@@ -8,7 +8,7 @@ bad=0; tot=0
 def check(name, X, Y, w, s, sig_x, sig_y, tstep=1.0, grid=False):
     global bad, tot
     rows=nmi.data.create_dataset(sig_x, sig_y, window_size=w, step_size=s, device='cpu')
-    d=np.asarray(rows.stream('x').data)
+    d=np.asarray(rows.signal('x').data)
     # shape and values: find, for each row, its start sample via channel0 of first position
     nrow=d.shape[0]
     # orientation

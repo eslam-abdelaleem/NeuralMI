@@ -46,7 +46,7 @@ class TestTheTransforms:
         lag_one = [np.corrcoef(a[100:-1, 0], a[101:, 0])[0, 1] for a in (series, out)]
         assert lag_one[0] > 0.85 and abs(lag_one[1]) < 0.05 and len(out) == len(series)
 
-    @pytest.mark.parametrize('make', [Standardize, ZCA, PCA, ARWhitening])
+    @pytest.mark.parametrize('make', [Standardize, ZCA, PCA, ARWhitening, Copula])
     def test_a_constant_channel_becomes_0(self, make):
         """The second constant comes out of a computation, so its values differ by their rounding."""
         angle, noise = np.random.default_rng(0).standard_normal((2, 2000))
@@ -116,6 +116,14 @@ class TestTheDataCheck:
         x, y = noisy_copy(n=1000)
         _, texts = with_warnings(nmi.mi, change(x), y, **FAST)
         assert any(re.search(words, text) for text in texts), texts
+
+    @pytest.mark.parametrize('signal', [nmi.Spikes([*spike_trains(), np.array([])], bin_size=0.5),
+                                        nmi.Categorical(np.ones(200, dtype=int), sample_rate=1.0)],
+                             ids=['a neuron without a spike', 'one label'])
+    def test_it_warns_about_a_signal_that_never_changes(self, signal):
+        y = nmi.Continuous(np.random.default_rng(0).standard_normal((200, 1)), sample_rate=1.0)
+        _, texts = with_warnings(nmi.mi, signal, y, window_size=1.0, **GAUSSIAN)
+        assert any('constant' in text for text in texts), texts
 
     @pytest.mark.parametrize('settings, limit', [(GAUSSIAN, 30), (KSG, 1e5)], ids=['gaussian', 'ksg'])
     def test_it_warns_about_a_mean_far_from_zero(self, settings, limit):

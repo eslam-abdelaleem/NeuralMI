@@ -71,7 +71,7 @@ def main():
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore')
                 rows = nmi.data.create_dataset(signal, nmi.Continuous(x[:, None], timestamps=t), window_size=WINDOW)
-                starts, data = np.asarray(rows.window_times), np.asarray(rows.stream('x').data)
+                starts, data = np.asarray(rows.window_times), np.asarray(rows.signal('x').data)
                 for reading in ('nearest start', 'as written'):
                     if reading == 'nearest start':
                         window = np.argmin(np.abs(starts[None, :] - stamps[:, None]), axis=1)

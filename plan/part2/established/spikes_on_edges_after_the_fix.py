@@ -119,7 +119,7 @@ def part_2():
                 for n_bins in (2, 6):
                     rows = rows_of(nmi.Spikes([spikes], bin_size=bin_size), nmi.Continuous(k.astype(float)[:, None], timestamps=stamps),
                                    n_bins * bin_size)
-                    counts = np.rint(np.asarray(rows.stream('x').data)[:, 0, :]).astype(int)
+                    counts = np.rint(np.asarray(rows.signal('x').data)[:, 0, :]).astype(int)
                     found.append(f"{int((counts != 1).any(1).sum())} of {len(counts)} rows of {n_bins} bins")
                 print(f"origin {origin:g} s, bins of {bin_size:g} s, spike times {how} | another count than one spike in each bin in "
                       f"{' and in '.join(found)}")

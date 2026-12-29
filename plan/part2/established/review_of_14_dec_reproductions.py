@@ -468,7 +468,7 @@ def f65():
 
         def call():
             rows = nmi.data.create_dataset(nmi.Continuous(x, timestamps=t, **more), nmi.Continuous(y, timestamps=t, **more), window_size=0.1)
-            width = np.asarray(rows.stream('x').data).shape[-1]
+            width = np.asarray(rows.signal('x').data).shape[-1]
             parts = [f"a window of 0.1 holds {width} samples"]
             for lag in (0.03, 0.06):
                 out, lines, warned = said(lambda: nmi.mi(nmi.Continuous(x, timestamps=t, **more), nmi.Continuous(y, timestamps=t, **more), window_size=0.1, lag=lag, **GAUSSIAN))

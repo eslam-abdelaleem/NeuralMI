@@ -6,9 +6,11 @@ function `f(x, y)`, the core of many lower-bound estimators of
 mutual information. The critics are designed to be flexible and can be
 combined with different embedding models.
 """
+import copy
+from typing import Any, Optional, Tuple
+
 import torch
 import torch.nn as nn
-from typing import Any, Optional, Tuple
 
 from neural_mi.defaults import default_of
 from neural_mi.models.embeddings import ChannelScaling, InputScaling
@@ -118,11 +120,45 @@ def _slice_batch(x, start: int, end: int):
     return x[start:end]
 
 
-def _gives_own_embeddings(critic: nn.Module) -> bool:
-    """Whether a critic gives its embeddings through a ``get_embeddings`` of its own, as a custom critic can,
-    rather than through an encoder per side."""
+# When a critic of the caller gives an embedding of each side, as the refusals of a call and of extract_embeddings()
+# say it.
+OWN_EMBEDDINGS = ("A critic of Model(custom_critic=...) gives embeddings when it defines get_embeddings(x, y) "
+                  "returning (z_x, z_y). It also does when it is a subclass of BaseCritic whose encoders, self.encoder "
+                  "and self.encoder_y, read the rows as they are and return one vector for each row.")
+
+
+def _gives_embeddings(critic: nn.Module) -> bool:
+    """Whether a custom critic gives its embeddings: through a ``get_embeddings`` of its own, or through the one of
+    :class:`BaseCritic`, which needs an encoder per side."""
     own = getattr(type(critic), 'get_embeddings', None)
-    return own is not None and own is not BaseCritic.get_embeddings
+    return _has_encoders(critic) if own is BaseCritic.get_embeddings else own is not None
+
+
+def _has_encoders(critic: nn.Module) -> bool:
+    """Whether a critic has an encoder per side, ``encoder`` and ``encoder_y``."""
+    return all(callable(getattr(critic, name, None)) for name in ('encoder', 'encoder_y'))
+
+
+def try_inherited_embeddings(critic: nn.Module, x, y) -> Optional[str]:
+    """Try the ``get_embeddings`` that a custom critic has from :class:`BaseCritic` on the rows ``x`` and ``y``. The
+    method gives the rows to ``encoder`` and ``encoder_y`` as they are. The encoders of a critic whose ``forward``
+    prepares the rows first can stop on them. Those of a critic whose ``forward`` works on their output can return
+    something else than one vector for each row. Such a critic gives no embeddings, and the critic records it for
+    :func:`embeds_each_side`. Returns the reason as a sentence, or None."""
+    if (getattr(type(critic), 'embeds_each_side', None) is not None or not _has_encoders(critic)
+            or getattr(type(critic), 'get_embeddings', None) is not BaseCritic.get_embeddings):
+        return None
+    try:
+        shapes = [tuple(z.shape) for z in _embeddings_before_training(critic, x, y)]
+    except Exception as error:
+        critic.embeds_each_side = False
+        return f"The encoders of this critic stop on the rows with {type(error).__name__}: {error}."
+    wrong = next((shape for shape in shapes if len(shape) != 2), None)
+    if wrong is None:
+        return None
+    critic.embeds_each_side = False
+    return (f"An encoder of this critic returns an array of the shape {wrong} for {batch_size_of(x)} rows. That is not "
+            f"one vector for each row.")
 
 
 def embeds_each_side(critic) -> bool:
@@ -133,52 +169,66 @@ def embeds_each_side(critic) -> bool:
     declare it: the separable and hybrid critics embed each side with an encoder
     of its own, and the concat critic scores the pair without embedding either
     side. A custom critic gives its embeddings through a ``get_embeddings``
-    of its own, or gives none.
+    of its own or through an encoder per side that reads the rows as they are
+    (:func:`try_inherited_embeddings`), or gives none.
     """
     if isinstance(critic, str):
         return CRITICS[critic].embeds_each_side
-    declared = getattr(type(critic), 'embeds_each_side', None)
-    return declared if declared is not None else _gives_own_embeddings(critic)
+    declared = getattr(critic, 'embeds_each_side', None)
+    return declared if declared is not None else _gives_embeddings(critic)
 
 
 def side_embedding_sizes(critic: nn.Module, x, y) -> Tuple[int, int]:
     """The size of the embedding that a critic gives of each side. A decoder rebuilds the side from it. A call with
     ``use_decoder=True`` refuses a critic that gives none (:func:`embeds_each_side`).
 
-    The sizes are read on the rows ``x`` and ``y`` in eval mode, without gradients
-    and on a forked random stream, so that asking changes nothing in the training
-    that follows.
+    The sizes are read on the rows ``x`` and ``y`` (:func:`_embeddings_before_training`).
     """
-    was_training = critic.training
-    critic.eval()
+    z_x, z_y = _embeddings_before_training(critic, x, y)
+    return int(z_x.shape[-1]), int(z_y.shape[-1])
+
+
+def _embeddings_before_training(critic: nn.Module, x, y) -> Tuple[torch.Tensor, torch.Tensor]:
+    """The embeddings that a critic gives of the rows ``x`` and ``y``, in eval mode, without gradients and on a forked
+    random stream. A layer of torch that has no weights yet, such as ``LazyLinear``, draws them at its first call, so a
+    copy of a critic with such a layer is asked. Asking therefore changes nothing in the training that follows."""
+    asked = copy.deepcopy(critic) if any(nn.parameter.is_lazy(p) for p in critic.parameters()) else critic
+    was_training = asked.training
+    asked.eval()
     try:
         with torch.no_grad(), torch.random.fork_rng(devices=[]):
-            z_x, z_y = critic.get_embeddings(x, y)
+            return asked.get_embeddings(x, y)
     finally:
-        critic.train(was_training)
-    return int(z_x.shape[-1]), int(z_y.shape[-1])
+        asked.train(was_training)
+
+
+def _trained_weight(layer: Optional[nn.Module]) -> Optional[torch.Tensor]:
+    """The weight of a linear layer that trains, behind a spectral norm when it has one. None for a layer of another
+    kind and for one whose weight does not exist yet or is computed from several parameters. The rows of such a layer
+    cannot be set to zero."""
+    if not isinstance(layer, nn.Linear) or any(nn.parameter.is_lazy(p) for p in layer.parameters()):
+        return None
+    if hasattr(layer, 'parametrizations') and hasattr(layer.parametrizations, 'weight'):
+        return getattr(layer.parametrizations.weight, 'original', None)
+    weight = getattr(layer, 'weight_orig', layer.weight)
+    return weight if isinstance(weight, nn.Parameter) else None
 
 
 def _zero_rows(layer: nn.Module, rows: slice) -> None:
     """Set ``rows`` of a linear layer's weight and bias to zero, through a spectral norm when it has one."""
-    if hasattr(layer, 'parametrizations') and hasattr(layer.parametrizations, 'weight'):
-        weight = layer.parametrizations.weight.original
-    else:
-        weight = getattr(layer, 'weight_orig', layer.weight)
+    weight = _trained_weight(layer)
     with torch.no_grad():
         weight[rows] = 0.0
         if getattr(layer, 'bias', None) is not None:
             layer.bias[rows] = 0.0
 
 
-def _start_head_at_zero(head: nn.Module) -> bool:
+def _start_head_at_zero(head: nn.Module) -> None:
     """Start a network that scores pairs at zero: its last layer, all of it, which still receives a gradient
     from the layer below."""
     readout = getattr(head, 'readout', None)
-    if readout is None:
-        return False
-    _zero_rows(readout, slice(None))
-    return True
+    if readout is not None:
+        _zero_rows(readout, slice(None))
 
 
 class BaseCritic(nn.Module):
@@ -202,14 +252,13 @@ class BaseCritic(nn.Module):
         self.encoder = encoder
         self.encoder_y = encoder_y or encoder
 
-    def start_at_zero(self) -> bool:
-        """Start every score at exactly zero (``Model(use_zero_start=True)``), and return whether this critic
-        did. A score that starts at zero gives the training no spread of first scores to inherit, so the start
-        does not depend on the data's dimension. Each library critic does it in the way its scores allow, and a
-        critic without a way keeps its start. Under ``Model(use_variational=True)`` the training draws around the
-        mean that a network gives (:class:`~neural_mi.models.embeddings.VariationalWrapper`), so the scores of the
-        separable and the concat critic are zero in evaluation only."""
-        return False
+    def start_at_zero(self) -> None:
+        """Start every score at exactly zero (``Model(use_zero_start=True)``). A score that starts at zero gives the
+        training no spread of first scores to inherit, so the start does not depend on the data's dimension. Each
+        library critic does it in the way its scores allow, and a critic without a way keeps its start. Under
+        ``Model(use_variational=True)`` the training draws around the mean that a network gives
+        (:class:`~neural_mi.models.embeddings.VariationalWrapper`), so the scores of the separable and the concat
+        critic are zero in evaluation only."""
 
     def _get_embeddings_and_kl(self, x_out: Any, y_out: Any) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Helper to unpack embeddings and KL loss from variational models."""
@@ -298,7 +347,7 @@ class BaseCritic(nn.Module):
         custom critic gives its embeddings by defining this method. A critic that scores the pair as a whole has
         no embedding of either side and raises.
         """
-        if not hasattr(self, 'encoder_y'):
+        if not _has_encoders(self):
             name = next((key for key, cls in CRITICS.items() if type(self) is cls), None)
             raise ValueError(
                 (f"Model(critic={name!r})" if name else f"The critic {type(self).__name__}")
@@ -337,19 +386,24 @@ class SeparableCritic(BaseCritic):
         scores = torch.matmul(x_embedded, y_embedded.t())
         return scores, total_kl_loss
 
-    def start_at_zero(self) -> bool:
+    def start_at_zero(self) -> None:
         """Half of each side's readout rows start at zero, the first half of X's and the second half of Y's.
         The two embeddings then start in complementary halves, so their dot product is zero for every pair,
         while each zeroed row receives a gradient from the other side's live half. A shared encoder has one
-        readout, which could start at zero only as a whole and would then never move, so it keeps its start."""
+        readout, which could start at zero only as a whole and would then never move, so it keeps its start. So do
+        two encoders of which one has no linear layer as its readout."""
         rx = getattr(self.encoder, 'readout', None)
         ry = getattr(self.encoder_y, 'readout', None)
-        if rx is None or ry is None or rx is ry:
-            return False
+        if rx is ry or _trained_weight(rx) is None or _trained_weight(ry) is None:
+            return
         half = rx.out_features // 2
+        # An embedding of one dimension has no second half, so all of Y's readout would start at zero. A spectral norm
+        # divides the weight by its norm, which is then zero.
+        if not half and _trained_weight(ry) is not ry.weight:
+            return
         _zero_rows(rx, slice(None, half))
         _zero_rows(ry, slice(half, None))
-        return True
+
 
 class HybridCritic(BaseCritic):
     """A hybrid critic that embeds inputs independently, then scores their concatenation.
@@ -370,9 +424,9 @@ class HybridCritic(BaseCritic):
         self._set_encoders(encoder, encoder_y)
         self.decision_head = decision_head
 
-    def start_at_zero(self) -> bool:
+    def start_at_zero(self) -> None:
         """The last layer of the decision head starts at zero, so every pair scores zero, and it receives a gradient from the head's layer below."""
-        return _start_head_at_zero(self.decision_head)
+        _start_head_at_zero(self.decision_head)
 
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         # x may be a plain tensor or a tuple (BranchedEncoder's paired
@@ -434,9 +488,9 @@ class ConcatCritic(BaseCritic):
         ``_PAIR_BLOCK_ELEMENTS`` values (:func:`_score_pairs`)."""
         return use_variational or n_hidden_layers == 0
 
-    def start_at_zero(self) -> bool:
+    def start_at_zero(self) -> None:
         """The last layer of the network that scores the pair starts at zero, so every pair scores zero, and it receives a gradient from the layer below."""
-        return _start_head_at_zero(self.network)
+        _start_head_at_zero(self.network)
 
     def forward(self, x, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         if self.scaling is not None:
