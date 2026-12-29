@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use NeuralMI, please cite the papers that describe the work it rests on. The Citing section of the README says which paper goes with which part of the library."
+message: "If you use NeuralMI, please cite the library in addition to the paper behind each part that you used. The Citing section of the README says which paper goes with which part of the library."
 title: "NeuralMI"
 abstract: "A Python toolbox for information-theoretic analysis of neural data at scale."
 type: software
@@ -25,20 +25,19 @@ keywords:
   - mutual information
   - neuroscience
   - neural data analysis
-preferred-citation:
-  type: article
-  title: "Accurate estimation of mutual information in high dimensional data"
-  authors:
-    - family-names: Abdelaleem
-      given-names: Eslam
-    - family-names: Martini
-      given-names: K. Michael
-    - family-names: Nemenman
-      given-names: Ilya
-  journal: "arXiv preprint arXiv:2506.00330"
-  year: 2025
-  url: "https://arxiv.org/abs/2506.00330"
 references:
+  - type: article
+    title: "Accurate estimation of mutual information in high dimensional data"
+    authors:
+      - family-names: Abdelaleem
+        given-names: Eslam
+      - family-names: Martini
+        given-names: K. Michael
+      - family-names: Nemenman
+        given-names: Ilya
+    journal: "arXiv preprint arXiv:2506.00330"
+    year: 2025
+    url: "https://arxiv.org/abs/2506.00330"
   - type: conference-paper
     title: "Mutual information and task-relevant latent dimensionality"
     authors:

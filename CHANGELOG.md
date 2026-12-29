@@ -37,11 +37,11 @@ Each side of a pair passes through an encoder. The encoders of the library are a
 - `permutation=True` tests every row of the result against a null distribution. Each null trial reruns the call with the source shifted in time.
 - `n_repeats` repeats an estimate.
 - `sweep_grid` runs a call over a grid of settings.
-- `n_workers` runs the independent tasks of a call in parallel. A seeded call returns the same numbers at any `n_workers`.
+- `n_workers` runs the independent tasks of a call in parallel. A seeded call makes the same random draws at any `n_workers`. An estimate can still change with the number of threads of each worker ([USING.md](reference/USING.md#workers-and-seeds)).
 
 ### Preparing the data
 
-`nmi.Preprocessing` transforms each continuous stream before rows are built from it, with the transforms of `nmi.transforms`: `Standardize`, `ZCA`, `PCA`, `Copula` and `ARWhitening`. Nothing changes the data unless you ask for it. A check of the data reports how many rows reach the estimator.
+`nmi.Preprocessing` transforms each continuous signal before rows are built from it, with the transforms of `nmi.transforms`: `Standardize`, `ZCA`, `PCA`, `Copula` and `ARWhitening`. Nothing changes the data unless you ask for it. A check of the data reports how many rows reach the estimator.
 
 ### Data with a known answer
 
@@ -64,6 +64,17 @@ Everything below is the detailed change record kept on the development branch.
 It is not part of the release notes.
 
 ## [Unreleased]
+
+### Changed: The final cleaning of the tutorials, the pages and the files of the release
+
+- The cleaning changes no code of the library and no number that a call returns.
+- The five tutorials and the notebook of the README figures store the outputs of the code after the step F-178. The outputs before had come from 14 Dec 2026.
+- The text of 27 cells of the tutorials changes. Most of the changed sentences did not fit what a cell shows or what another tutorial says. Others explain a warning that the text did not mention. Tutorial 05, for example, said that the hybrid critic runs about as fast as the separable one. Its cell prints 6 s for the separable critic and 17 s for the hybrid one.
+- The legends of five figures of the tutorials 02 and 04 no longer cover the data. Code that nothing used is gone from tutorials 01 and 04 and from the notebook of the README figures.
+- `reference/USING.md` said that the hybrid critic trains in about the time that the separable critic takes. It gives measured times for the three critics.
+- The documentation site takes its authors from `pyproject.toml` and its copyright from `LICENSE`. `CITATION.cff` gives the library. Its first reference is the paper of the estimators. `MANIFEST.in`, `.gitignore` and the comments of two workflows no longer describe the development. The source distribution has the same entries.
+- 40 files that are no programs were marked as executable. The mark is gone.
+- The part "The final cleaning of 29 Dec 2026" of `plan/part2/7_audit_before_release.md` is the record. It lists the steps that are left before the release.
 
 ### The eight decisions of the owner (F-171 to F-178)
 

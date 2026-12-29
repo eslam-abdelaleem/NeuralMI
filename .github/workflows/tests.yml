@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # The whole suite took 10 to 16 minutes per job on 9 Dec 2026. The limit stops a run that hangs.
+    # The limit stops a run that hangs.
     timeout-minutes: 45
     strategy:
       fail-fast: false

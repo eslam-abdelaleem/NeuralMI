@@ -3,19 +3,24 @@
 
 Options: https://www.sphinx-doc.org/en/master/usage/configuration.html
 """
-import os
+import re
 import sys
+import tomllib
+from pathlib import Path
 
 # The package is importable from the repository root, for autodoc and for the
 # version below.
-sys.path.insert(0, os.path.abspath('../../'))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 import neural_mi  # noqa: E402
 
 # -- Project -----------------------------------------------------------------
 
+# The package, pyproject.toml and LICENSE give the version, the authors and the copyright.
 project = 'NeuralMI'
-author = 'Eslam Abdelaleem'
-copyright = f'2026, {author}'
+author = ', '.join(person['name'] for person in
+                   tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']['authors'])
+copyright = re.search(r'Copyright \(c\) (.+)', (ROOT / 'LICENSE').read_text(encoding='utf-8'))[1]
 release = neural_mi.__version__
 version = '.'.join(release.split('.')[:2])
 

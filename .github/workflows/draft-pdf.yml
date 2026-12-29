@@ -16,8 +16,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
       - name: Build draft PDF
-        # The commit of master on 23 Sep 2026. The workflow used master until 9 Dec 2026. A pin keeps the build
-        # the same when the action changes.
+        # The commit of master on 23 Sep 2026. A pin keeps the build the same when the action changes.
         uses: openjournals/openjournals-draft-action@af22ceb4b8f9eff6b3a13c05747ccc2f573cf2e6
         with:
           journal: joss
