@@ -736,8 +736,10 @@ For the owner, from this batch:
 
 ### 28 Dec 2026: the audit before the release, its fixes and the small test suite
 
-`7_audit_before_release.md` is the record of this work. It has the findings of the audit of 25 Dec 2026, the steps F-66 to F-126, the cleaning step, the final test of 28 Dec 2026 with the steps F-127 to F-139, the final check of the same day with the steps F-140 to F-170, and the eight decisions of 29 Dec 2026 with the steps F-171 to F-178. The part "The questions for the owner" of the final check has the eight points that the owner decided.
+`7_audit_before_release.md` is the record of this work. It has the findings of the audit of 25 Dec 2026, the steps F-66 to F-126, the cleaning step, the final test of 28 Dec 2026 with the steps F-127 to F-139, the final check of the same day with the steps F-140 to F-170, the eight decisions of 29 Dec 2026 with the steps F-171 to F-178, and the final cleaning of the same day. The part "The questions for the owner" of the final check has the eight points that the owner decided.
 
 The cleaning step replaced the test suite of the development with a small suite for the core of the library. It has 21 files and runs in less than a minute with `python -m pytest`. A second look on the same day made it shorter again. The part "The second look at the test suite of 28 Dec 2026" of `7_audit_before_release.md` describes this step. This file and the steps of the plan name test files, stored numbers and the mark `slow` of the suite before it. That suite is in the repository at `dfca7a0`.
 
-F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of the library. The owner answered its two points on 28 Dec 2026, and the step is done. The final cleaning, the versions and the release come next.
+F-64 of `6_audit_fixes.md`, on time stamps that drift, was the last open step of the library. The owner answered its two points on 28 Dec 2026, and the step is done.
+
+The final cleaning of 29 Dec 2026 changed the tutorials, the pages and the files of the release. It changed no code of the library. The table "The steps that are left" at the end of `7_audit_before_release.md` lists what comes between the cleaning and the published library. Each of these steps needs a word of the owner.

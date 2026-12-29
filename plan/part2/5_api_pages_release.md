@@ -1510,6 +1510,8 @@ rename and every move of this plan would fail a check of the file until the file
 **Done when.** `grep -n "ROADMAP" tests/test_docs_drift.py` shows nothing. The first entry of the
 list in the ideas file is checked.
 
+**As executed, item 2.** The final cleaning of 29 Dec 2026 wrote the names in `IDEAS.md` as the library has them. The functions of the quantities stand in the place of the modes. The terms of transfer entropy, `term_tasks`, `result.settings`, `time_transform`, `channel_transform` and `ladder._find_linear_region` stand in the place of their earlier names. Each paragraph of the file is one line. The rendered page was the same before and after its lines were joined. Item 3 waits for the release.
+
 ### P-08 Store the tutorial data as arrays, with their source
 
 **After Part 1.** Lines 43-44 of `.gitignore` name `tutorials/data/*.npy` and
@@ -1582,6 +1584,8 @@ a paper, and a repository that is connected to Zenodo gets a DOI for every relea
 **Done when.** GitHub's "Cite this repository" gives the software with its DOI.
 
 **As executed, in part.** The owner chose on 9 Dec 2026 that security reports go through the private vulnerability reporting of GitHub. `SECURITY.md` asks for a report through the button "Report a vulnerability" on the tab "Security" of the repository. The owner switches the reporting on in the settings of the repository. On 10 Dec 2026 the owner named eslam.abdelaleem@gatech.edu as the address that receives reports of conduct. `CODE_OF_CONDUCT.md` adopts the Contributor Covenant, version 2.1, through a link to its text and names this address. The owner chose the link over a copy of the text. `CONTRIBUTING.md` points to the code of conduct and to `SECURITY.md`. The DOI of Zenodo comes with the release.
+
+**As executed on 29 Dec 2026, the citation file.** `CITATION.cff` had named the paper of the estimators as the preferred citation, so the button "Cite this repository" gave the paper. The step moved the paper to the first place of the references, so the button gives the library. The message of the file says what the part "Citing" of `README.md` says. The DOI, the date of the release and the archive on Zenodo come with the release.
 
 ### P-12 Rewrite INTERNALS.md and TESTING.md for the new layout
 
